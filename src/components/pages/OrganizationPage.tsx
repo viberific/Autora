@@ -7,10 +7,11 @@ import {
   type Agent, type AgentModel, type AgentModels, type AgentPatch,
 } from "../../lib/organization";
 import { ModelPicker } from "../ModelPicker";
-import { every } from "../../lib/poll";
 import { sure } from "../../lib/sure";
 import { errorMessage } from "../../lib/errors";
 import { usePhone } from "../../lib/screen";
+import { Unread } from "../Unread";
+import { useRead } from "../../lib/poll";
 
 /** The agent's own mark (shape and colour; Autora's triangle for the lead), or for someone who is not an agent,
     a round dot in a colour of their own with their first letter. */
@@ -81,15 +82,7 @@ export function OrganizationPage({ topSlot }: { topSlot?: HTMLElement | null }) 
   }, [agents, folded, phone]);
   const scale = phone ? 1 : Math.min(2, Math.max(0.2, fit * zoom));
 
-  const load = useCallback(() => {
-    if (dirty.current) return;
-    fetchAgents().then(setAgents).catch(() => setError("Could not load the organization."));
-  }, []);
-
-  useEffect(() => {
-    load();
-    return every(load, 10_000);
-  }, [load]);
+  const { unread, again: load } = useRead(useCallback(() => (dirty.current ? undefined : fetchAgents().then(setAgents)), []), 10_000);
 
   const byId = new Map((agents ?? []).map((a) => [a.id, a]));
   const lead = (agents ?? []).find((a) => a.builtin) ?? null;
@@ -171,6 +164,7 @@ export function OrganizationPage({ topSlot }: { topSlot?: HTMLElement | null }) 
           </span>
           <span className="org-tap-hint">Select an agent to edit it; "Reports to" there moves it under another.</span>
         </p>
+        {unread && <Unread what="Your agents" again={load} />}
         {error && <p className="set-warn">{error}</p>}
 
         {topSlot && createPortal(

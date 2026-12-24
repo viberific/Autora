@@ -16,6 +16,8 @@ import { errorMessage } from "../lib/errors";
 import { beforeLeaving } from "../lib/leaving";
 import { printPdf } from "../lib/printPdf";
 import { IconX } from "./Icons";
+import { UNSENT, sendWords } from "../lib/sendWords";
+import { readJson } from "../lib/poll";
 
 /** What the PDF's menu may ask of the window or the board (spectra-editor/src/autora/piece-menu.ts PIECE_ACTS). */
 const MENU_ACTIONS = new Set<PieceAction>(["save", "load", "rename", "download", "print", "versions", "duplicate", "control", "linkto", "max", "close"]);
@@ -84,7 +86,7 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
   const [missing, setMissing] = useState(false);
   useEffect(() => {
     let live = true;
-    fetch("/api/settings").then((r) => r.json())
+    readJson<any>("/api/settings")
       .then((body: { tools?: { installed?: Record<string, boolean> } }) => { if (live) setMissing(body?.tools?.installed?.pdf === false); })
       .catch(() => undefined);
     return () => { live = false; };
@@ -285,11 +287,8 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
         const instruction = msg.instruction.trim().slice(0, 4000);
         const picked = typeof msg.picked === "string" ? msg.picked.trim().slice(0, 400) : "";
         if (instruction) {
-          void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ text: picked ? `[Autora PDF] ${instruction}\n<selection>\n${picked}\n</selection>` : `[Autora PDF] ${instruction}`, fromDoc: true }),
-          }).then((r) => { if (!r.ok) setTrouble("That did not reach Autora. Try again."); }).catch(() => setTrouble("That did not reach Autora. Try again."));
+          void sendWords(sessionId, picked ? `[Autora PDF] ${instruction}\n<selection>\n${picked}\n</selection>` : `[Autora PDF] ${instruction}`, { words: instruction, fromDoc: true })
+            .then((ok) => { if (!ok) setTrouble(UNSENT); });
         }
       } else if (msg.type === "autora:spectra:zoom?") {
         // How large the canvas draws this window now: the editor's menu keeps the size every other menu has on the screen.

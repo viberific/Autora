@@ -21,6 +21,7 @@ import {
   IconMaximize, IconMinus, IconMousePointer, IconPalette, IconPlus, IconRepeat, IconRotateCcw, IconRotateCw, 
   IconSearch, IconSliders, IconSparkle, IconTidy, IconTrash, IconUser, 
 } from "./Icons";
+import { UNSENT, sendWords } from "../lib/sendWords";
 
 /** One of the frame's entries (autora-3d/src/autora/piece.ts, PieceEntry). */
 interface FrameEntry { id: string; label: string; group: string; on?: boolean; keys?: string; heading?: string }
@@ -421,10 +422,8 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
     closeMenu();
     const words = text.trim().slice(0, 4000);
     if (!words) return;
-    void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: `[Autora 3D${name ? `: ${name.slice(0, 80)}` : ""}] ${words}`, fromDoc: true }),
-    }).then((r) => { if (!r.ok) setTrouble("That did not reach Autora. Try again."); }).catch(() => setTrouble("That did not reach Autora. Try again."));
+    void sendWords(sessionId, `[Autora 3D${name ? `: ${name.slice(0, 80)}` : ""}] ${words}`, { words, fromDoc: true })
+      .then((ok) => { if (!ok) setTrouble(UNSENT); });
   }, [closeMenu, name, sessionId]);
 
   return (

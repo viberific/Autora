@@ -21,6 +21,7 @@ import { useSong } from "./studio/useSong";
 import { useTimeZoom } from "./studio/useTimeZoom";
 import { keptAs } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
+import { UNSENT, sendWords } from "../lib/sendWords";
 import {
   IconCopy, IconCopyPlus, IconDownload, IconEdit, IconEraser, IconHeadphones, IconMetronome, IconMinus, IconMusic, IconPause, IconPlay, IconPlus,
     IconRepeat, IconScissors, IconSearch, IconSkipBack, IconSliders, IconSpeaker, IconSpeakerOff, IconTable, IconTrash, IconX } from "./Icons";
@@ -188,12 +189,9 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
     if (pick.clipId && !hit) setPick((p) => ({ trackId: p.trackId, clipId: null }));
   }, [hit, pick.clipId]);
 
-  const sendPrompt = useCallback((text: string) => {
-    void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text }),
-    }).then((r) => { if (!r.ok) setProblem("That did not reach Autora. Try again."); }).catch(() => setProblem("That did not reach Autora. Try again."));
+  const sendPrompt = useCallback((text: string, words = text) => {
+    void sendWords(sessionId, text, { words })
+      .then((ok) => { if (!ok) setProblem(UNSENT); });
   }, [sessionId]);
 
   const preview = useCallback((trackId: string, pitch: number, vel?: number) => { void tp.preview(trackId, pitch, vel); }, [tp]);
@@ -619,7 +617,7 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
         const host = menuHost();
         const m = <BoardMenu x={menu.x} y={menu.y} at={menu.at} label={project.name || "Music"} icons={icons} items={items} pins="music"
           onClose={() => { setMenu(null); root.current?.focus({ preventScroll: true }); }}
-          ask={(text) => { setMenu(null); sendPrompt(`${text}\n\n(About the song "${project.name}" in Music${clip ? `, the clip "${clip.name}"` : ""}.)`); }} />;
+          ask={(text) => { setMenu(null); sendPrompt(`${text}\n\n(About the song "${project.name}" in Music${clip ? `, the clip "${clip.name}"` : ""}.)`, text); }} />;
         return host && host !== root.current ? createPortal(m, host) : m;
       })()}
     </div>

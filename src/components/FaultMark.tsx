@@ -17,11 +17,11 @@ export function FaultMark({ fault }: { fault: Fault }) {
       <button
         type="button"
         className="fault-mark is-harness"
-        title="Something in Autora broke, not the model. Open the harness log to see it."
+        title="Something in Autora broke, not the model. Press to see what."
         onClick={(e) => { e.stopPropagation(); openHarnessIssue(fault.issue); }}
       >
         <IconAlert size={12} />
-        <span>Harness: {fault.reason}. Needs a fix</span>
+        <span>Autora's own fault: {fault.reason}</span>
       </button>
     );
   }

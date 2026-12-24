@@ -1,15 +1,16 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { SessionRow } from "../Sessions";
 import { sessionDot } from "../../lib/derive";
 import type { PageId } from "../Rail";
 import { duration } from "../Settings";
 import type { SystemTab } from "../../lib/systemTabs";
 import { ago } from "../../lib/ago";
-import { every } from "../../lib/poll";
 import { sure } from "../../lib/sure";
 import { creditLeft, type VendorLine } from "../../lib/spend";
 import { IconAlert } from "../Icons";
 import { usd } from "../../lib/num";
+import { Unread } from "../Unread";
+import { readJson, useRead } from "../../lib/poll";
 
 type Snapshot = {
   system: { version: string; uptime_s: number; sessions: number; busy: number; browsers: number } | null;
@@ -59,6 +60,8 @@ function size(bytes: number): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
+const NOTHING: Snapshot = { system: null, settings: null, usage: null, mcp: null, errors: 0, health: [], custom: [], harness: [], scores: [], signals: [] };
+
 /**
  * Status: the installation at a glance. Everything on it is live data from
  * the server, refreshed every few seconds; each card links to the page where
@@ -73,34 +76,27 @@ export function StatusPage({
   /** Another section of the System page. */
   onTab: (tab: SystemTab) => void;
 }) {
-  const [snap, setSnap] = useState<Snapshot>({
-    system: null, settings: null, usage: null, mcp: null, errors: 0, health: [], custom: [], harness: [], scores: [], signals: [],
-  });
+  const [got, setGot] = useState<Snapshot | null>(null);
+  const snap = got ?? NOTHING;
   const [storage, setStorage] = useState<Storage | null>(null);
   const [pruning, setPruning] = useState(false);
 
-  useEffect(() => {
-    let alive = true;
-    const get = (url: string) => fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-    const load = async () => {
-      const [system, settings, usage, mcp, logs, health, custom, disk, harness, scores] = await Promise.all([
-        get("/api/system"), get("/api/settings"), get("/api/usage"), get("/api/mcp"),
-        get("/api/logs?level=error&limit=200"), get("/api/tools/health"), get("/api/custom-tools"),
-        get("/api/storage"), get("/api/harness-issues"), get("/api/model-scores"),
-      ]);
-      if (alive) {
-        setSnap({
-          system, settings, usage, mcp, errors: logs?.lines?.length ?? 0,
-          health: health?.health ?? [], custom: custom?.tools ?? [],
-          harness: harness?.issues ?? [], scores: scores?.scores ?? [], signals: scores?.signals ?? [],
-        });
-        if (disk?.storage) setStorage(disk.storage as Storage);
-      }
-    };
-    void load();
-    const stop = every(load, 5000);
-    return () => { alive = false; stop(); };
-  }, []);
+  const { unread, again } = useRead(useCallback(async () => {
+    const get = (url: string) => readJson<any>(url).catch(() => null);
+    const answers = await Promise.all([
+      "/api/system", "/api/settings", "/api/usage", "/api/mcp", "/api/logs?level=error&limit=200", "/api/tools/health",
+      "/api/custom-tools", "/api/storage", "/api/harness-issues", "/api/model-scores",
+    ].map(get));
+    if (answers.every((a) => a === null)) throw new Error("Autora did not answer");
+    const [system, settings, usage, mcp, logs, health, custom, disk, harness, scores] = answers;
+    // What did not come this time stays as it was: a missed answer is not "nothing has broken".
+    setGot((was) => ({
+      system: system ?? was?.system ?? null, settings: settings ?? was?.settings ?? null, usage: usage ?? was?.usage ?? null, mcp: mcp ?? was?.mcp ?? null,
+      errors: logs?.lines?.length ?? was?.errors ?? 0, health: health?.health ?? was?.health ?? [], custom: custom?.tools ?? was?.custom ?? [],
+      harness: harness?.issues ?? was?.harness ?? [], scores: scores?.scores ?? was?.scores ?? [], signals: scores?.signals ?? was?.signals ?? [],
+    }));
+    if (disk?.storage) setStorage(disk.storage as Storage);
+  }, []), 5000);
 
   /* Opened from a harness mark in the chat: that entry, once it has loaded. */
   const [hash, setHash] = useState(() => location.hash.slice(1));
@@ -115,9 +111,12 @@ export function StatusPage({
   }, [hash, snap.harness.length]);
   const fixed = async (id: string) => {
     const res = await fetch(`/api/harness-issues/${encodeURIComponent(id)}/fixed`, { method: "POST" }).catch(() => null);
-    if (res?.ok) setSnap((s) => ({ ...s, harness: s.harness.map((i) => (i.id === id ? { ...i, fixedAt: Math.floor(Date.now() / 1000) } : i)) }));
+    if (res?.ok) setGot((s) => s && ({ ...s, harness: s.harness.map((i) => (i.id === id ? { ...i, fixedAt: Math.floor(Date.now() / 1000) } : i)) }));
   };
   const openHarness = snap.harness.filter((i) => !i.fixedAt);
+  // Only what went wrong is a row, the most troubled first: twenty full bars say nothing.
+  const failing = snap.health.filter((h) => h.failures > 0).sort((a, b) => b.failures / b.calls - a.failures / a.calls || b.failures - a.failures);
+  const fine = snap.health.length - failing.length;
   const signalLabel = (id: string) => snap.signals.find((x) => x.id === id)?.label ?? id;
   const goodSignal = (id: string) => Boolean(snap.signals.find((x) => x.id === id)?.good);
 
@@ -136,6 +135,7 @@ export function StatusPage({
   const broken = servers.filter((s) => s.status === "error" || s.status === "off").length;
   const mcpTools = connected.reduce((n, s) => n + s.tools.length, 0);
 
+  if (!got) return <div className="page-scroll"><div className="page-inner">{unread && <Unread what="How Autora is doing" again={again} />}</div></div>;
   return (
     <div className="page-scroll">
       <div className="page-inner">
@@ -151,7 +151,7 @@ export function StatusPage({
             <span className={`stat-sub ${snap.settings?.active.model ? "" : "is-warn"}`}>
               {snap.settings?.active.model
                 ? snap.settings?.active.provider ?? ""
-                : "Add an API key in Settings"}
+                : "Connect one in Settings"}
             </span>
           </button>
           <button className="stat-card" onClick={() => onNavigate("sessions")}>
@@ -180,7 +180,7 @@ export function StatusPage({
             <span className="stat-sub">
               {groups.filter((g) => g.available).map((g) => g.label).join(" · ") || "none ready"}
               {groups.some((g) => !g.available)
-                ? ` — not yet: ${groups.filter((g) => !g.available).map((g) => g.label).join(", ")}`
+                ? `. Not yet: ${groups.filter((g) => !g.available).map((g) => g.label).join(", ")}`
                 : ""}
             </span>
           </button>
@@ -201,31 +201,30 @@ export function StatusPage({
         <section className="set-card">
           <h3>How the tools have been going</h3>
           <p className="jf-hint">
-            The last week of tool calls. Tools that fail often are pointed out to the agent so it
-            tries another way.
+            What went wrong in the last week. A tool that fails often is pointed out to Autora, so it tries another way.
           </p>
-          {snap.health.length === 0 && <p className="jf-hint">No tool calls yet.</p>}
+          {snap.health.length === 0 && <p className="jf-hint">Nothing used yet.</p>}
           <div className="health-rows">
-            {snap.health.map((h) => {
-              const share = h.calls ? h.failures / h.calls : 0;
+            {failing.map((h) => {
+              const share = h.failures / h.calls;
               return (
-                <div key={h.label ?? h.tool} className={`health-row ${share >= 0.4 && h.calls >= 3 ? "is-bad" : share > 0 ? "is-warn" : ""}`}>
+                <div key={h.label ?? h.tool} className={`health-row ${share >= 0.4 && h.calls >= 3 ? "is-bad" : "is-warn"}`}>
                   <code>{h.label ?? h.tool}</code>
                   <span className="health-bar" aria-hidden="true"><i style={{ width: `${Math.round((1 - share) * 100)}%` }} /></span>
-                  <span className="health-count">{h.calls - h.failures}/{h.calls} ok</span>
+                  <span className="health-count">{h.calls - h.failures} of {h.calls} worked</span>
                   {h.lastError && <em title={h.lastError}>{h.lastError}</em>}
                 </div>
               );
             })}
           </div>
+          {fine > 0 && <p className="jf-hint">{failing.length ? `The other ${fine === 1 ? "one" : fine} used worked every time.` : fine === 1 ? "The one used worked every time." : `All ${fine} used worked every time.`}</p>}
         </section>
 
         <section className="set-card" id="harness-log">
-          <h3>Harness issues</h3>
+          <h3>Faults in Autora itself</h3>
           <p className="jf-hint">
-            Things that broke on Autora's own side: a tool server, a timeout, a crash, the network. They need fixing in
-            Autora, and they never count against a model. The same list is in harness-issues.md beside the settings, and{" "}
-            <a href="/api/harness-issues?format=md" target="_blank" rel="noreferrer">opens as a page</a>.
+            A tool that would not start, a timeout, a crash, the network. They need fixing in Autora and never count against a
+            model. <a href="/api/harness-issues?format=md" target="_blank" rel="noreferrer">Open the list as a page</a> to pass it on.
           </p>
           {snap.harness.length === 0 && <p className="jf-hint">Nothing has broken.</p>}
           <div className="health-rows">
@@ -255,7 +254,7 @@ export function StatusPage({
             Scored on what actually happened, not thumbs alone: tool calls that worked, replies that finished, thumbs,
             and the model's own mistakes (a wrong tool, bad arguments, going round in circles, a reply you stopped or
             asked again). Recent turns count most, and a few turns cannot swing it. Automatic leans on a score once
-            enough stands behind it. Harness failures are left out.
+            enough stands behind it. Faults in Autora itself are left out.
           </p>
           {snap.scores.length === 0 && <p className="jf-hint">No turns scored yet.</p>}
           <div className="health-rows">
@@ -293,7 +292,8 @@ export function StatusPage({
                 onClick={async () => {
                   if (!(await sure(`Delete my_${t.name}?`))) return;
                   void fetch(`/api/custom-tools/${encodeURIComponent(t.name)}`, { method: "DELETE" })
-                    .then(() => setSnap((s) => ({ ...s, custom: s.custom.filter((c) => c.name !== t.name) })));
+                    .then((r) => { if (r.ok) setGot((s) => s && ({ ...s, custom: s.custom.filter((c) => c.name !== t.name) })); })
+                    .catch(() => undefined);
                 }}
               >
                 Delete
@@ -351,6 +351,7 @@ export function StatusPage({
                   .then((body) => {
                     if (body?.storage) setStorage(body.storage as Storage);
                   })
+                  .catch(() => undefined)
                   .finally(() => setPruning(false));
               }}
             >

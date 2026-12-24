@@ -12,6 +12,7 @@ import { usePieceName } from "../lib/pieceName";
 import { autoraGroup, fileGroup, lastIcons } from "./panacea/pieceMenu";
 import { useWrites } from "../lib/useWrites";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
+import { UNSENT, sendWords } from "../lib/sendWords";
 import { IconArrowLeft, IconCode, IconCube, IconDownload, IconEye, IconImage, IconList, IconPlay, IconPlus,
   IconSlides, IconSliders, IconStop, IconTrash, IconZap, IconGrid, IconLayers, IconMaximize, IconReload, IconSearch, IconGear } from "./Icons";
 
@@ -230,11 +231,8 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
     closeMenu();
     const words = text.trim().slice(0, 4000);
     if (!words) return;
-    void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: `[Autora Games${name ? `: ${name.slice(0, 80)}` : ""}] ${words}`, fromDoc: true }),
-    }).then((r) => { if (!r.ok) setTrouble("That did not reach Autora. Try again."); }).catch(() => setTrouble("That did not reach Autora. Try again."));
+    void sendWords(sessionId, `[Autora Games${name ? `: ${name.slice(0, 80)}` : ""}] ${words}`, { words, fromDoc: true })
+      .then((ok) => { if (!ok) setTrouble(UNSENT); });
   }, [closeMenu, name, sessionId]);
 
   const shown = name || "Your game";

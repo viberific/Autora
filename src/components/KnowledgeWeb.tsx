@@ -4,6 +4,7 @@ import {
   type Knowledge, type MemoryRecord,
 } from "../lib/memory";
 import type { MemoryMark } from "../lib/derive";
+import { sure } from "../lib/sure";
 import { IconBrain, IconMark, IconX } from "./Icons";
 import { MindViewButton } from "./MindViewButton";
 import { fetchMind, forgetMemory } from "../lib/organization";
@@ -54,6 +55,8 @@ export function KnowledgeWeb({
   recent?: MemoryMark[];
 }) {
   const [data, setData] = useState<Knowledge | null>(null);
+  /** What went wrong last: a read that did not come, or a change that was not kept. */
+  const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
   const [kinds, setKinds] = useState<Set<string>>(
@@ -66,13 +69,16 @@ export function KnowledgeWeb({
       ? fetchMind(agentId, true).then((d): Knowledge => ({
           records: d.records ?? [],
           links: (d.links ?? []).filter((l) => (d.records ?? []).some((r) => r.id === l.src) && (d.records ?? []).some((r) => r.id === l.dst)),
-          enabled: true,
         }))
       : fetchKnowledge();
-    read.then(setData).catch(() => setData(null));
+    read.then((d) => { setData(d); setError(null); }).catch((e: Error) => setError(e.message));
   }, [agentId]);
-  useEffect(load, [load]);
-  useEffect(() => setSelected(null), [agentId]);
+  // Another mind: not the last one's records while it loads.
+  useEffect(() => { setData(null); setSelected(null); load(); }, [load]);
+  useEffect(() => setError(null), [selected]);
+  const change = async (work: () => Promise<unknown>) => {
+    try { await work(); load(); return true; } catch (e) { setError(e instanceof Error ? e.message : "That did not work. Try again."); return false; }
+  };
 
   const filtered = useMemo(() => {
     if (!data) return null;
@@ -135,11 +141,10 @@ export function KnowledgeWeb({
 
       <div className="kweb-body">
         {onBuckets && <MindViewButton to="buckets" onClick={onBuckets} />}
-        {!data || !data.enabled ? (
-          <div className="empty">
-            <span className="empty-ring"><IconMark size={20} /></span>
-            <h3>Memory is off</h3>
-            <p>Start the harness with a memory store to let the agent keep what it learns.</p>
+        {!data ? error && (
+          <div className="empty" role="alert">
+            <p>{error}</p>
+            <button className="btn ghost" onClick={load}>Try again</button>
           </div>
         ) : filtered && filtered.records.length === 0 ? (
           <div className="empty">
@@ -211,22 +216,20 @@ export function KnowledgeWeb({
               )}
             </dl>
 
+            {error && <p className="set-warn" role="alert">{error}</p>}
             <div className="kd-actions">
               {!agent && <button
                 className={`btn ${record.pinned ? "primary" : ""}`}
-                onClick={async () => {
-                  await patchRecord(record.id, { pinned: !record.pinned });
-                  load();
-                }}
+                aria-pressed={!!record.pinned}
+                onClick={() => void change(() => patchRecord(record.id, { pinned: !record.pinned }))}
               >
-                {record.pinned ? "Pinned — always loaded" : "Pin to every session"}
+                {record.pinned ? "Used in every session" : "Use in every session"}
               </button>}
               <button
                 className="btn danger"
                 onClick={async () => {
-                  await (agent ? forgetMemory(agent.id, record.id) : deleteRecord(record.id));
-                  setSelected(null);
-                  load();
+                  if (!(await sure(`Delete “${record.title}” from what ${agent ? agent.name : "Autora"} remembers?`))) return;
+                  if (await change(() => (agent ? forgetMemory(agent.id, record.id) : deleteRecord(record.id)))) setSelected(null);
                 }}
               >
                 Delete from memory

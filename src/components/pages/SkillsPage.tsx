@@ -5,8 +5,9 @@ import {
   SKILL_TEMPLATE, approveSkill, authorLabel, checkSkill, createSkill, deleteSkill, exportAllUrl, exportUrl, fetchSkill,
   fetchSkillFile, fetchSkills, importSkills, revertSkill, saveSkill, saveSkillFile, type Skill, type SkillInfo, type SkillVersion,
 } from "../../lib/skills";
-import { every } from "../../lib/poll";
 import { sure } from "../../lib/sure";
+import { Unread } from "../Unread";
+import { useRead } from "../../lib/poll";
 
 const when = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 
@@ -27,14 +28,8 @@ export function SkillsPage({ topSlot }: { topSlot?: HTMLElement | null }) {
   const [editing, setEditing] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
 
-  const load = useCallback(() => {
-    fetchSkills().then(setSkills).catch(() => setSkills([]));
-  }, []);
-  useEffect(() => {
-    load();
-    /* Agents write and improve skills while the page is open. */
-    return every(load, 15_000);
-  }, [load]);
+  /* Agents write and improve skills while the page is open. */
+  const { unread, again: load } = useRead(useCallback(() => fetchSkills().then(setSkills), []), 15_000);
 
   const run = async (work: () => Promise<unknown>) => {
     setBusy(true);
@@ -139,6 +134,7 @@ export function SkillsPage({ topSlot }: { topSlot?: HTMLElement | null }) {
           </section>
         )}
 
+        {unread && <Unread what="The skills" again={load} />}
         {skills && skills.length === 0 && (
           <div className="empty page-empty">
             <span className="empty-ring"><IconSkill size={22} /></span>

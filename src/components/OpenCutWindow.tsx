@@ -14,6 +14,7 @@ import { useWrites } from "../lib/useWrites";
 import { beforeLeaving } from "../lib/leaving";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
 import { MenuControls, menuControls, type MenuControl } from "./panacea/MenuControls";
+import { UNSENT, sendWords } from "../lib/sendWords";
 import {
   IconCopy, IconCutLeft, IconCutRight, IconDownload, IconFolder, IconImage, IconPause, IconPlay, IconRotateCcw, IconRotateCw,
   IconScissors, IconTimeline, IconTitle, IconPlus, IconTrash } from "./Icons";
@@ -448,10 +449,8 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
     setMenu(null);
     const words = text.trim().slice(0, 4000);
     if (!words) return;
-    void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: `[Autora Video${desk.name ? `: ${desk.name.slice(0, 80)}` : ""}] ${words}`, fromDoc: true }),
-    }).then((r) => { if (!r.ok) setTrouble("That did not reach Autora. Try again."); }).catch(() => setTrouble("That did not reach Autora. Try again."));
+    void sendWords(sessionId, `[Autora Video${desk.name ? `: ${desk.name.slice(0, 80)}` : ""}] ${words}`, { words, fromDoc: true })
+      .then((ok) => { if (!ok) setTrouble(UNSENT); });
   }, [desk.name, sessionId]);
 
   return (

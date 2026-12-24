@@ -8,6 +8,7 @@ import { useHoldToSelect } from "../lib/touchSelect";
 import { autoraGroup, fileGroup } from "./panacea/pieceMenu";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
 import { IconArrowDown, IconArrowLeft, IconArrowUp, IconGrid, IconHand, IconPhone } from "./Icons";
+import { UNSENT, sendWords } from "../lib/sendWords";
 
 /**
  * Autora Phone: the phone piece.
@@ -179,11 +180,8 @@ export function PhoneWindow({ sessionId, phone }: { sessionId: string; phone: bo
     closeMenu();
     const said = words.trim().slice(0, 4000);
     if (!said) return;
-    void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: `[Autora Phone: ${device.slice(0, 80)}] ${said}`, fromDoc: true }),
-    }).then((r) => { if (!r.ok) setTrouble("That did not reach Autora. Try again."); }).catch(() => setTrouble("That did not reach Autora. Try again."));
+    void sendWords(sessionId, `[Autora Phone: ${device.slice(0, 80)}] ${said}`, { words: said, fromDoc: true })
+      .then((ok) => { if (!ok) setTrouble(UNSENT); });
   }, [closeMenu, device, sessionId]);
 
   return (

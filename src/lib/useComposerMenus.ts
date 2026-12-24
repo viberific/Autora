@@ -5,6 +5,7 @@ import { choicesFor, suggest as suggestCommands, type Choice } from "./commands"
 import { fileMatches, fileRefAt, type Referable } from "./filerefs";
 import { mentionAt, mentionMatches, type Mentionable } from "./mentions";
 import { fetchArtifacts } from "./notebooks";
+import { readJson } from "./poll";
 
 /**
  * What the composer's menus offer for the draft as it stands, with the caret where it is: the agents an "@" can address,
@@ -22,7 +23,7 @@ export function useComposerMenus(draft: string, caret: number, attached: readonl
   useEffect(() => {
     if (!typing || mentionable) return;
     let alive = true;
-    void fetch("/api/agents").then((r) => r.json()).then((j: { agents?: (Mentionable & { enabled: boolean; builtin?: boolean })[] }) => {
+    void readJson<any>("/api/agents").then((j: { agents?: (Mentionable & { enabled: boolean; builtin?: boolean })[] }) => {
       if (alive) setMentionable((j.agents ?? []).filter((a) => a.enabled && !a.builtin).map(({ id, name, role }) => ({ id, name, role })));
     }).catch(() => { if (alive) setMentionable([]); });
     return () => { alive = false; };
@@ -60,7 +61,7 @@ export function useComposerMenus(draft: string, caret: number, attached: readonl
   useEffect(() => {
     if (!wantsModels) return;
     let live = true;
-    void fetch("/api/models/available").then((r) => r.json()).then((body: { models?: Array<{ provider: string; provider_label: string; model: string; label: string; subscription: boolean; named: boolean }> }) => {
+    void readJson<any>("/api/models/available").then((body: { models?: Array<{ provider: string; provider_label: string; model: string; label: string; subscription: boolean; named: boolean }> }) => {
       if (!live) return;
       setModelChoices([
         { value: "default", label: "Default", hint: "What Settings chooses (Automatic picks per chat)" },

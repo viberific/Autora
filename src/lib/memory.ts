@@ -42,7 +42,6 @@ export type MemoryLink = { src: string; dst: string; rel: string };
 export type Knowledge = {
   records: MemoryRecord[];
   links: MemoryLink[];
-  enabled: boolean;
   /** Whether the agent writes down what it learns after a turn. */
   learning?: boolean;
   /** Whether the agent reads a site's official documentation before acting on a site it has nothing current on. */
@@ -76,55 +75,29 @@ export function onKnowledgeChange(fn: () => void): () => void {
   return () => window.removeEventListener(CHANGED, fn);
 }
 
-export async function createRecord(body: Pick<MemoryRecord, "kind" | "title" | "body" | "tags">) {
-  const res = await fetch("/api/memory", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? "Could not save");
-  return (await res.json()) as MemoryRecord;
+/** Asks the server, and throws words for the person when it says no or does not answer: a change that was not kept is never taken for one that was. */
+async function ask(url: string, no: string, method = "GET", body?: unknown): Promise<Response> {
+  const res = await fetch(url, body === undefined ? { method } : { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+    .catch(() => { throw new Error("That did not reach Autora. Try again."); });
+  if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? no);
+  return res;
 }
 
-export async function fetchKnowledge(): Promise<Knowledge> {
-  const res = await fetch("/api/memory");
-  if (!res.ok) return { records: [], links: [], enabled: false };
-  return res.json();
-}
+export const createRecord = async (body: Pick<MemoryRecord, "kind" | "title" | "body" | "tags">): Promise<MemoryRecord> =>
+  (await ask("/api/memory", "That could not be saved. Try again.", "POST", body)).json();
 
-export async function patchRecord(id: string, body: Partial<MemoryRecord>) {
-  await fetch(`/api/memory/${id}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-}
+export const fetchKnowledge = async (): Promise<Knowledge> => (await ask("/api/memory", "What Autora remembers could not be read.")).json();
 
-export async function deleteRecord(id: string) {
-  await fetch(`/api/memory/${id}`, { method: "DELETE" });
-}
+export const patchRecord = (id: string, body: Partial<MemoryRecord>) => ask(`/api/memory/${id}`, "That could not be saved. Try again.", "PATCH", body);
+
+export const deleteRecord = (id: string) => ask(`/api/memory/${id}`, "That could not be deleted. Try again.", "DELETE");
 
 /** Keep a learned memory: known from now on, replacing what it rewrote. */
-export async function confirmRecord(id: string) {
-  const res = await fetch(`/api/memory/${id}/confirm`, { method: "POST" });
-  if (!res.ok) throw new Error("Could not keep it");
-}
+export const confirmRecord = (id: string) => ask(`/api/memory/${id}/confirm`, "That could not be kept. Try again.", "POST");
 
-export async function setLearning(learning: boolean) {
-  await fetch("/api/memory-settings", {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ learning }),
-  });
-}
+export const setLearning = (learning: boolean) => ask("/api/memory-settings", "That could not be saved. Try again.", "PATCH", { learning });
 
-export async function setGroundFirst(groundFirst: boolean) {
-  await fetch("/api/memory-settings", {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ groundFirst }),
-  });
-}
+export const setGroundFirst = (groundFirst: boolean) => ask("/api/memory-settings", "That could not be saved. Try again.", "PATCH", { groundFirst });
 
 export interface TidyReport {
   dry: boolean;
@@ -134,15 +107,8 @@ export interface TidyReport {
 }
 
 /** Bring the memories up to the mind's rules; `dry` only says what would change. */
-export async function tidyMemory(dry = false): Promise<TidyReport> {
-  const res = await fetch("/api/memory/tidy", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ dry }),
-  });
-  if (!res.ok) throw new Error("Could not tidy the memory");
-  return res.json();
-}
+export const tidyMemory = async (dry = false): Promise<TidyReport> =>
+  (await ask("/api/memory/tidy", "The memories could not be tidied. Try again.", "POST", { dry })).json();
 
 /**
  * Edges the graph draws: only the links the mind made, between memories about the same thing (or one

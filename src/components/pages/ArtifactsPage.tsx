@@ -1,7 +1,4 @@
-import {
-  useCallback, useEffect, useMemo, useRef, useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { SessionRow } from "../Sessions";
 import { LibraryPicker } from "../LibraryPicker";
 import { FolderPicker, type Folder, type FolderChoice } from "../FolderPicker";
@@ -11,10 +8,11 @@ import {
   IconCheck, IconDownload, IconEdit, IconFolder, IconMark, IconNotebook, IconSearch, IconTrash,
   IconUpload, IconUser, IconX,
 } from "../Icons";
-import { every } from "../../lib/poll";
 import { useHoldToSelect } from "../../lib/touchSelect";
 import { sure } from "../../lib/sure";
 import { errorMessage } from "../../lib/errors";
+import { Unread } from "../Unread";
+import { readJson, useRead } from "../../lib/poll";
 
 const size = (bytes: number) =>
   bytes < 1024 ? `${bytes} B`
@@ -138,19 +136,13 @@ export function ArtifactsPage({
   const [opened, setOpened] = useState<string[]>([]);
   const picker = useRef<HTMLInputElement>(null);
 
-  const load = useCallback(() => {
-    fetch("/api/artifacts").then((r) => r.json()).then((d) => {
-      setItems(d.artifacts ?? []);
-      setFolders(Array.isArray(d.folders) ? d.folders : []);
-      setChatFolders(d.chats && typeof d.chats === "object" ? d.chats : {});
-      if (d.max) setMax(d.max);
-    }).catch(() => setError("Could not load artifacts."));
-  }, []);
   // The agent can save one mid-turn; a slow poll keeps the page honest.
-  useEffect(() => {
-    load();
-    return every(load, 8000);
-  }, [load]);
+  const { unread, again: load } = useRead(useCallback(() => readJson<any>("/api/artifacts").then((d) => {
+    setItems(d.artifacts ?? []);
+    setFolders(Array.isArray(d.folders) ? d.folders : []);
+    setChatFolders(d.chats && typeof d.chats === "object" ? d.chats : {});
+    if (d.max) setMax(d.max);
+  }), []), 8000);
 
   // One the agent deleted, or a page left open while another tab cleared the
   // pile, should not stay counted as picked.
@@ -492,6 +484,7 @@ export function ArtifactsPage({
           Everything Autora makes for you and everything you give it, a folder for each chat.
           Press and hold a file to pick it, then move it to another folder.
         </p>
+        {unread && <Unread what="Your files" again={load} />}
         {error && <p className="set-warn">{error}</p>}
         {filed && <p className="jf-hint art-filed" role="status">{filed}</p>}
         {filing && (

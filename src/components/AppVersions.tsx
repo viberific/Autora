@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { ago } from "../lib/ago";
 import { IconX } from "./Icons";
+import { sendWords } from "../lib/sendWords";
+import { readJson } from "../lib/poll";
 
 type Version = { id: string; label: string; ts: number; files: number };
 
@@ -15,7 +17,7 @@ export function VersionsPanel({ sessionId, busy, onClose }: { sessionId: string;
   const [asking, setAsking] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    fetch("/api/versions").then((r) => r.json()).then((d) => setList(d.versions ?? [])).catch(() => setList([]));
+    readJson<any>("/api/versions").then((d) => setList(d.versions ?? [])).catch(() => setList([]));
   }, []);
   useEffect(load, [load]);
 
@@ -77,9 +79,7 @@ export function TemplatesPanel({ sessionId, onClose }: { sessionId: string; onCl
   const [sent, setSent] = useState<string | null>(null);
   const start = (t: (typeof TEMPLATES)[number]) => {
     setSent(t.name);
-    void fetch(`/api/sessions/${sessionId}/message`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: t.prompt }),
-    }).then(() => onClose()).catch(() => setSent(null));
+    void sendWords(sessionId, t.prompt).then(onClose);
   };
   return (
     <div className="shot-panel">

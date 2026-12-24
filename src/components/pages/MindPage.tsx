@@ -12,7 +12,8 @@ import { IconBrain, IconPlus, IconTrash } from "../Icons";
 import { AgentProfile, MindHero, type MindChoice } from "../AgentProfile";
 import { fetchAgents, type Agent } from "../../lib/organization";
 import { sure } from "../../lib/sure";
-import { every } from "../../lib/poll";
+import { Unread } from "../Unread";
+import { every, useRead } from "../../lib/poll";
 
 type Draft = { title: string; body: string; tags: string; kind: Bucket };
 
@@ -82,10 +83,7 @@ export function MindPage({
   /** The learned memory opened in the modal, up for a decision in there too. */
   const [reviewing, setReviewing] = useState<MemoryRecord | null>(null);
 
-  const load = useCallback(() => {
-    fetchKnowledge().then(setData).catch(() => setData(null));
-  }, []);
-  useEffect(load, [load]);
+  const { unread, again: load } = useRead(useCallback(() => fetchKnowledge().then(setData), []));
   useEffect(() => onKnowledgeChange(load), [load]);
   useEffect(() => {
     if (jump) { setBucket(jump.kind); setQuery(""); }
@@ -215,6 +213,7 @@ export function MindPage({
 
   const openRecord = (id: string | null) => {
     const r = id ? byId.get(id) : null;
+    setError(null);
     setOpen(r ? r.id : null);
     setDraft(r ? toDraft(r) : null);
     if (r && !query) setBucket(r.kind);
@@ -258,7 +257,7 @@ export function MindPage({
             <AgentProfile agent={who} choices={choices} onPick={setWhose} onMap={showMap ? () => setView("map") : undefined} />
           ) : (
           <>
-          {data && !data.enabled && <p className="set-warn">Memory is off on this server.</p>}
+          {unread && <Unread what="What Autora remembers" again={load} />}
 
           <MindHero agent={lead} lead current={null} choices={choices} onPick={setWhose} recent={recentTitles} />
 
@@ -350,7 +349,7 @@ export function MindPage({
               })}
             </section>
           )}
-          {error && <p className="set-warn">{error}</p>}
+          {error && !open && !adding && <p className="set-warn" role="alert">{error}</p>}
 
           {/* Nothing learned yet: one card that says what will appear here,
               rather than four zeros and an empty list under them. */}
@@ -359,7 +358,7 @@ export function MindPage({
               <span className="empty-ring"><IconBrain size={22} /></span>
               <h3>Nothing remembered yet</h3>
               <p>
-                As Autora works, it notes what it learns — how you like things done, the steps
+                As Autora works, it notes what it learns: how you like things done, the steps
                 for a recurring job, facts about your setup, and when to reach for a skill. Each note
                 appears here for you to keep, edit or discard.
               </p>
@@ -372,7 +371,7 @@ export function MindPage({
             </section>
           )}
 
-          {!pristine && <>
+          {data && !pristine && <>
           <div className="mind-buckets" role="tablist" aria-label="Buckets">
             {BUCKETS.map((b) => (
               <button
@@ -434,6 +433,7 @@ export function MindPage({
           {adding && (
             <section className="set-card mind-edit">
               <RecordFields draft={adding} onChange={setAdding} />
+              {error && <p className="set-warn" role="alert">{error}</p>}
               <div className="jf-actions">
                 <button className="btn ghost" onClick={() => setAdding(null)}>Cancel</button>
                 <button className="btn primary" disabled={busy || !adding.title.trim()} onClick={() => void add()}>
@@ -448,6 +448,7 @@ export function MindPage({
           {adding && pristine && (
             <section className="set-card mind-edit">
               <RecordFields draft={adding} onChange={setAdding} />
+              {error && <p className="set-warn" role="alert">{error}</p>}
               <div className="jf-actions">
                 <button className="btn ghost" onClick={() => setAdding(null)}>Cancel</button>
                 <button className="btn primary" disabled={busy || !adding.title.trim()} onClick={() => void add()}>
@@ -478,6 +479,7 @@ export function MindPage({
                   {isOpen ? (
                     <>
                       <RecordFields draft={draft} onChange={setDraft} />
+                      {error && <p className="set-warn" role="alert">{error}</p>}
                       <div className="jf-actions mind-edit-actions">
                         <button
                           className={`btn ${r.pinned ? "primary" : "ghost"}`}

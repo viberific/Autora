@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { McpHostCard } from "./McpHostCard";
 import { createPortal } from "react-dom";
 import { IconChevron, IconPlug, IconPlus, IconRotateCcw, IconTrash } from "../Icons";
-import { every } from "../../lib/poll";
 import { sure } from "../../lib/sure";
+import { Unread } from "../Unread";
+import { readJson, useRead } from "../../lib/poll";
 
 type Server = {
   id: string; name: string; transport: "stdio" | "http";
@@ -79,13 +80,12 @@ export function McpPage({ topSlot }: {
   const [error, setError] = useState<string | null>(null);
 
   const adopt = (data: any) => { setServers(data.servers); setCatalog(data.catalog ?? []); };
-  const load = useCallback(() => {
-    fetch("/api/mcp").then((r) => r.json()).then(adopt).catch(() => setError("Could not load MCP servers."));
-    fetch("/api/mcp/suggested")
-      .then((r) => r.json())
+  const { unread, again: load } = useRead(useCallback(() => {
+    readJson<any>("/api/mcp/suggested")
       .then((d) => setSuggested(Array.isArray(d?.suggested) ? d.suggested : []))
       .catch(() => undefined);
-  }, []);
+    return readJson("/api/mcp").then(adopt);
+  }, []), 5000);
 
   /** Set one up on the server, with the same offer-and-install path the agent
       uses. Nothing is installed until this is pressed. */
@@ -110,10 +110,6 @@ export function McpPage({ topSlot }: {
       setInstalling(null);
     }
   };
-  useEffect(() => {
-    load();
-    return every(load, 5000);
-  }, [load]);
 
   const removeServer = async (s: { id: string; name: string }) => {
     if (!(await sure(`Remove the “${s.name}” server? Its tools leave the agent's reach.`, "Remove"))) return;
@@ -171,6 +167,7 @@ export function McpPage({ topSlot }: {
           </button>,
           topSlot,
         )}
+        {unread && <Unread what="Your integrations" again={load} />}
         {error && <p className="set-warn">{error}</p>}
 
         {/* Where the agent's offer cannot reach: the person is already on the

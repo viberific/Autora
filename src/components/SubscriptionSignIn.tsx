@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { readJson } from "../lib/poll";
 
 type SignIn = {
   installed: boolean;
@@ -42,8 +43,7 @@ export function SubscriptionSignIn({ id, label, onSignedIn, onlyWhileSignedOut =
 
   useEffect(() => {
     let live = true;
-    fetch(`/api/providers/${id}/signin`)
-      .then((r) => r.json())
+    readJson<any>(`/api/providers/${id}/signin`)
       .then((body: SignIn) => {
         if (!live) return;
         setStatus(body);

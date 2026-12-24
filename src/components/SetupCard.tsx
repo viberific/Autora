@@ -3,6 +3,7 @@ import { IconArrow, IconCheck } from "./Icons";
 import { answerOffer, dismissNotice, fetchProactive, type Proactive } from "../lib/proactive";
 import { ago } from "../lib/ago";
 import { SubscriptionSignIn } from "./SubscriptionSignIn";
+import { readJson } from "../lib/poll";
 
 type Provider = {
   id: string;
@@ -45,8 +46,7 @@ export function SetupCard({
 
   useEffect(() => {
     let alive = true;
-    fetch("/api/settings")
-      .then((r) => r.json())
+    readJson<any>("/api/settings")
       .then((d) => {
         if (!alive || !Array.isArray(d?.catalog)) return;
         setProviders(d.catalog as Provider[]);
@@ -282,10 +282,10 @@ export function Welcome({
   useEffect(() => {
     let alive = true;
     void fetchProactive().then((found) => { if (alive) setIdeas(found); });
-    fetch("/api/jobs").then((r) => r.json()).then((rows) => {
+    readJson<any>("/api/jobs").then((rows) => {
       if (alive && Array.isArray(rows)) setJobs(rows as JobBrief[]);
     }).catch(() => undefined);
-    fetch("/api/memory").then((r) => r.json()).then((d) => {
+    readJson<any>("/api/memory").then((d) => {
       if (!alive || !Array.isArray(d?.records)) return;
       const live = (d.records as { status: string; superseded_by: string | null }[])
         .filter((r) => !r.superseded_by);

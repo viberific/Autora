@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { IconGrid, IconSparkle, IconTerminal } from "../Icons";
 import { workIcon } from "../panacea/workIcon";
+import { Unread } from "../Unread";
+import { readJson, useRead } from "../../lib/poll";
 
 type WindowKey = "widgets" | "browser" | "app" | "pdf" | "video" | "studio" | "panacea" | "pages" | "sheets" | "slides" | "cad" | "game" | "photo" | "terminal";
 
@@ -107,9 +109,7 @@ export function ToolsPage() {
     if (body?.tools?.config) setState(body.tools as ToolsState);
   }, []);
 
-  useEffect(() => {
-    fetch("/api/settings").then((r) => r.json()).then(adopt).catch(() => setError("Could not load the tools."));
-  }, [adopt]);
+  const { unread, again } = useRead(useCallback(() => readJson("/api/settings").then(adopt), [adopt]));
 
   const toggle = async (key: WindowKey, enabled: boolean, also: WindowKey[] = []) => {
     setBusy(key);
@@ -138,7 +138,8 @@ export function ToolsPage() {
           <p className="jf-hint">What you and Autora can work with on the canvas. Switch one off and Autora stops using it from your next
             message; work you have already made stays.</p>
         {error && <p className="set-warn">{error}</p>}
-        {state === null && !error && <p className="jf-hint">Loading…</p>}
+        {unread && <Unread what="The tools" again={again} />}
+        {state === null && !unread && <p className="jf-hint">Loading…</p>}
         {state && (
           <div className="tw-grid pw-capability-settings">
             {WINDOWS.map((w) => {

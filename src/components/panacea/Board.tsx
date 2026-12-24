@@ -45,6 +45,7 @@ import { workMiddle, workViewport } from "../../lib/frameCoordinates";
 import { useFilled } from "./useFilled";
 import { EngineFrame, setFullscreen, useFullscreen } from "../../lib/fullscreen";
 import { USUAL, openingSize } from "../../lib/panacea/openingSize";
+import { readJson } from "../../lib/poll";
 
 /** Below this zoom, text on the board cannot be read: Autora's own framing does not go under it for the piece being worked on. */
 const READABLE = 0.7;
@@ -1484,7 +1485,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   const [usable, setUsable] = useState<Record<string, boolean>>({});
   useEffect(() => {
     let live = true;
-    fetch("/api/settings").then((r) => r.json()).then((s: { tools?: { installed?: Record<string, boolean>; config?: Record<string, { enabled?: boolean } | undefined> } }) => {
+    readJson<any>("/api/settings").then((s: { tools?: { installed?: Record<string, boolean>; config?: Record<string, { enabled?: boolean } | undefined> } }) => {
       if (!live) return;
       const out: Record<string, boolean> = {};
       for (const mode of Object.keys(WORKSPACE_MODES)) out[mode] = s?.tools?.installed?.[mode] !== false && s?.tools?.config?.[mode]?.enabled !== false;

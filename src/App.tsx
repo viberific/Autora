@@ -6,7 +6,7 @@ import { SessionStream, mergeEvents, type StreamStatus } from "./lib/stream";
 import { eventBatcher } from "./lib/eventBatch";
 import { derive, isRunning, type Cell, type Derived } from "./lib/derive";
 import { share } from "./lib/share";
-import { every } from "./lib/poll";
+import { every, readJson } from "./lib/poll";
 import { useThreadsUnread } from "./lib/threadsUnread";
 import { paintChrome, type Chrome } from "./lib/chrome";
 import { Kind, type AutoraEvent, type BrowserState } from "./lib/types";
@@ -155,6 +155,8 @@ import { sure } from "./lib/sure";
 import { usd } from "./lib/num";
 import { useSessionTrash } from "./lib/sessionTrash";
 import { useAppShortcuts } from "./lib/shortcuts";
+import { onWordsBack, sendWords } from "./lib/sendWords";
+import { useAway } from "./lib/useAway";
 
 /** A phone or tablet keyboard: Enter stays a new line there (the composer). */
 const TOUCH_KEYBOARD = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
@@ -417,8 +419,7 @@ export function App() {
   // The theme saved on the server wins over this browser's cached copy, so a
   // choice made on the desktop shows up on the phone.
   useEffect(() => {
-    fetch("/api/settings")
-      .then((r) => r.json())
+    readJson<any>("/api/settings")
       .then((d) => {
         if (typeof d?.active?.connected === "boolean") setModelReady(d.active.connected);
         setProviderId(typeof d?.active?.provider_id === "string" ? d.active.provider_id : null);
@@ -491,8 +492,7 @@ export function App() {
   // that cannot have a microphone.
   useEffect(() => {
     if (secureOrigin) return;
-    fetch("/api/origin")
-      .then((r) => r.json())
+    readJson<any>("/api/origin")
       .then((d) => {
         // Only a listener that is actually up: a port that is configured but
         // failed to start would be a link to an error page.
@@ -609,8 +609,7 @@ export function App() {
   useEffect(() => {
     if (page !== "chat") return;
     let alive = true;
-    fetch("/api/settings")
-      .then((r) => r.json())
+    readJson<any>("/api/settings")
       .then((d) => {
         if (!alive) return;
         if (typeof d?.active?.connected === "boolean") setModelReady(d.active.connected);
@@ -988,8 +987,7 @@ export function App() {
        only refetched on a ten-second timer, so without this the chat that was
        just created is missing from the switcher -- and from the top of it --
        for however long is left of that. */
-    await fetch("/api/sessions")
-      .then((r) => r.json())
+    await readJson<any>("/api/sessions")
       .then(setSessions)
       .catch(() => undefined);
     return id as string;
@@ -1026,7 +1024,7 @@ export function App() {
       if (typeof id !== "string" || !id) return;
       navigate("chat");
       pickSession(id);
-      void fetch("/api/sessions").then((r) => r.json()).then(setSessions).catch(() => undefined);
+      void readJson<any>("/api/sessions").then(setSessions).catch(() => undefined);
     };
     window.addEventListener("autora-open-session", open);
     return () => window.removeEventListener("autora-open-session", open);
@@ -1036,6 +1034,7 @@ export function App() {
   const incognito = Boolean(incognitoId) && sessionId === incognitoId;
 
   const live = status.state === "live";
+  const away = useAway(live || !sessionId);
   /** The to-do list docked above the message box (lib/stage.ts says which):
       only in a live session -- a recorded one keeps its list in the thread. */
   const dockPlan = useMemo(() => (live ? dockedPlan(view.buckets) : null), [live, view.buckets]);
@@ -1581,10 +1580,13 @@ export function App() {
   /* "Do this one for me" in a lesson: an ordinary message, so it goes through the same turn as anything typed. */
   const askForStep = useCallback((text: string) => {
     if (!sessionId) return;
-    void fetch(`/api/sessions/${sessionId}/message`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }),
-    }).catch(() => undefined);
+    void sendWords(sessionId, text);
   }, [sessionId]);
+  /* Words sent from a menu, a card or a lesson that did not arrive are in the box again, under what is being written there. */
+  useEffect(() => (sessionId ? onWordsBack(sessionId, (words) => {
+    setDraft((now) => (now.trim() ? `${now}\n${words}` : words));
+    setNotice("Could not reach the server; your message was not sent.");
+  }) : undefined), [sessionId]);
   const setSessionAskWhen = useCallback(
     (ask_when: string) => void changeSession({ ask_when }),
     [changeSession],
@@ -1812,7 +1814,7 @@ export function App() {
   const currentName =
     sessions.find((s) => s.id === sessionId)?.title?.trim() ||
     view.title ||
-    "Untitled session";
+    (sessionsLoaded ? "Untitled session" : "…");
 
   const openKnowledge = useCallback(() => navigate("mind"), [navigate]);
   /* The model chip opens the composer's own /model list, so a switch goes the one way it always has (and asks first
@@ -1873,11 +1875,11 @@ export function App() {
 
 
   const refreshSessions = useCallback(() => {
-    fetch("/api/sessions").then((r) => r.json()).then(setSessions).catch(() => undefined);
+    readJson<any>("/api/sessions").then(setSessions).catch(() => undefined);
   }, []);
 
   const readUsage = useCallback(() => {
-    fetch("/api/usage").then((r) => r.json()).then(setUsage).catch(() => undefined);
+    readJson<any>("/api/usage").then(setUsage).catch(() => undefined);
   }, []);
 
   /* The ledger only moves when a turn finishes, so the reads that matter are
@@ -2736,7 +2738,7 @@ export function App() {
                         >
                           {notice}
                         </button>
-                      ) : null}
+                      ) : away ? <span className="hint voice-note" role="status">Autora is not answering. Trying again…</span> : null}
                     </div>
                     <div className="composer-acts">
                       <span className="composer-send-wrap">

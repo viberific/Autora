@@ -48,7 +48,8 @@ interface SheetDrag {
 }
 
 /** What paint() needs of the sheet's surroundings, measured once when it starts to move rather than every frame. */
-interface SheetGeometry { parentH: number; low: number; half: number; min: number }
+/** `foot` is the gap under the sheet, `nav` the canvas's buttons, which stand on it. */
+interface SheetGeometry { parentH: number; low: number; half: number; min: number; foot: number; nav: HTMLElement | null }
 
 const LEVELS = ["Canvas only", "A little", "Half", "Full"] as const;
 const FULL = LEVELS.length - 1;
@@ -57,6 +58,18 @@ const FULL = LEVELS.length - 1;
 function sheetHeights(parentH: number): { low: number; half: number } {
   const half = Math.max(parentH * 0.55, Math.min(parentH, 320));
   return { low: Math.min(half, Math.max(parentH * 0.36, Math.min(parentH, 260))), half };
+}
+const workButtons = (parent: HTMLElement | null) => parent?.querySelector<HTMLElement>(":scope > .conversation-flow__work-navigation") ?? null;
+/** What a move needs to know, read once for every frame of it. `rest` is the folded sheet's height, where it is known. */
+function measureSheet(root: HTMLElement, rest: number | null): SheetGeometry {
+  const room = root.parentElement?.getBoundingClientRect();
+  const parentH = room?.height ?? 0;
+  const { low, half } = sheetHeights(parentH);
+  const entry = root.querySelector<HTMLElement>(".conversation-flow__entry-area")?.offsetHeight ?? 90;
+  return {
+    parentH, low, half, min: Math.min(rest ?? (HANDLE_H + entry + SHEET_PAD), low),
+    foot: (room?.bottom ?? 0) - root.getBoundingClientRect().bottom, nav: workButtons(root.parentElement),
+  };
 }
 
 /** Whether a finger at this x is on the sheet's left half, the only side whose swipes open and close it. */
@@ -124,11 +137,7 @@ export function ConversationFlow({
   };
   /** The sheet starts to move: measure its surroundings once, for every frame of the move. */
   const startMoving = (root: HTMLElement) => {
-    const parent = root.parentElement;
-    const parentH = parent?.getBoundingClientRect().height ?? 0;
-    const { low, half } = sheetHeights(parentH);
-    const entry = root.querySelector<HTMLElement>(".conversation-flow__entry-area")?.offsetHeight ?? 90;
-    geometry.current = { parentH, low, half, min: Math.min(restBox.current ?? (HANDLE_H + entry + SHEET_PAD), low) };
+    geometry.current = measureSheet(root, restBox.current);
     gliding.current = true;
     root.dataset.gliding = "";
   };
@@ -147,6 +156,7 @@ export function ConversationFlow({
     if (!moved && cover === settledAt.current) return;
     settledAt.current = cover;
     parent.style.setProperty("--flow-sheet-h", `${cover}px`);
+    workButtons(parent)?.style.removeProperty("--flow-sheet-h");
     window.dispatchEvent(new Event(SHEET_MOVED));
   };
   const stopMoving = (root: HTMLElement) => {
@@ -197,13 +207,15 @@ export function ConversationFlow({
   const paint = (root: HTMLElement) => {
     const at = geometry.current;
     if (!at) return;
-    const { parentH, low, half, min } = at;
+    const { parentH, low, half, min, foot, nav } = at;
     // Every read comes before every write, so a frame lays the sheet out once, not once per measurement.
     const h = sheetDrag.current?.active ? sheetDrag.current.h : root.getBoundingClientRect().height;
     const p = low > min ? Math.max(0, Math.min(1, (h - min) / (low - min))) : 1;
     const q = parentH > half ? Math.max(0, Math.min(1, (h - half) / (parentH - half))) : 0;
     root.style.setProperty("--flow-p", p.toFixed(3));
     root.style.setProperty("--flow-q", q.toFixed(3));
+    // The canvas's buttons ride on the sheet: told on themselves, so nothing else is styled again each frame.
+    nav?.style.setProperty("--flow-sheet-h", `${Math.round(Math.max(0, h + foot))}px`);
     // The messages stay on the newest at every height: the sheet grows and shrinks above them, it never scrolls them.
     toNewest(root);
   };

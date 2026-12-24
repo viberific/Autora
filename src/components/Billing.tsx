@@ -190,7 +190,7 @@ export function Billing({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ provider, at }),
     })
-      .then((r) => r.json())
+      .then((r) => { if (!r.ok) throw new Error(`the server answered ${r.status}`); return r.json(); })
       .then(setUsage)
       .catch(() => setError("Couldn't undo that payment."));
   }, []);

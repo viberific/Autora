@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { IconX } from "./Icons";
+import { readJson } from "../lib/poll";
 
 export type BrowserPanelKind = "history" | "bookmarks" | "downloads" | "find" | "extensions";
 
@@ -132,7 +133,7 @@ function ExtensionsPanel({ canUse, onClose, onNewTab }: { canUse: boolean; onClo
   const file = useRef<HTMLInputElement>(null);
 
   const load = useCallback(() => {
-    fetch("/api/extensions").then((r) => r.json()).then((d) => setList(d.extensions ?? [])).catch(() => undefined);
+    readJson<any>("/api/extensions").then((d) => setList(d.extensions ?? [])).catch(() => undefined);
   }, []);
   useEffect(load, [load]);
 

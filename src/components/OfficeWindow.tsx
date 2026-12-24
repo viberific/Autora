@@ -18,6 +18,7 @@ import { errorMessage } from "../lib/errors";
 import { beforeLeaving } from "../lib/leaving";
 import { useOfficeFollow } from "../lib/officeFollow";
 import { asPage, overtaken, pageId } from "../lib/page";
+import { UNSENT } from "../lib/sendWords";
 
 /**
  * The Pages, Slides or Sheets window: the document, presentation or spreadsheet the agent is
@@ -248,7 +249,7 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
             case "list-artifacts": reply(true, { artifacts: await chatFiles(sessionId) }); break;
             case "ask-selection": {
               // Not waited for: the box in the document closes at once, and only a failure is said.
-              void askFromDocument(sessionId, kind, payload).catch(() => setTrouble("That did not reach Autora. Try again."));
+              void askFromDocument(sessionId, kind, payload).then((ok) => { if (!ok) setTrouble(UNSENT); });
               reply(true, {});
               break;
             }

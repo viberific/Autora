@@ -12,6 +12,7 @@ import os from "node:os";
 import path from "node:path";
 import { keepChosen, takeChosen } from "../server/officefiles";
 import { askFromDocument, chatFiles } from "../src/lib/officeAsk";
+import { onWordsBack } from "../src/lib/sendWords";
 import { giveFiles, openLink, sendFiles } from "../src/lib/officeHands";
 import { rule } from "./office-shims";
 
@@ -109,7 +110,15 @@ await test("words for Autora go to the chat as the person's message, with what w
   await askFromDocument("s1", "xlsx", { instruction: "   " });
   assert.equal(asked.length, 0, "nothing said, nothing sent");
   answer = () => ({ status: 503, body: {} });
-  await assert.rejects(askFromDocument("s1", "pptx", { instruction: "hello" }), /503/);
+  const back: string[] = [];
+  const page = globalThis as unknown as { window?: EventTarget };
+  const before = page.window;
+  page.window = new EventTarget();
+  const off = [onWordsBack("s1", (w) => back.push(w)), onWordsBack("s2", (w) => back.push(`another chat: ${w}`))];
+  assert.equal(await askFromDocument("s1", "pptx", { instruction: "hello", text: "The launch" }), false);
+  assert.deepEqual(back, ["hello"], "what they wrote is given back to that chat's message box, without what was added for Autora");
+  off.forEach((f) => f());
+  page.window = before;
 });
 
 await test("of the editor's hidden status bar only what was refused, or came to nothing, is told; what worked can be seen", () => {

@@ -11,9 +11,10 @@ import {
   isPictureMime, removeEntry, sizeLabel, updateEntry, updateNotebook,
   type ArtifactInfo, type Notebook, type NotebookEntry, type NotebookRef,
 } from "../../lib/notebooks";
-import { every } from "../../lib/poll";
 import { sure } from "../../lib/sure";
 import { errorMessage } from "../../lib/errors";
+import { Unread } from "../Unread";
+import { useRead } from "../../lib/poll";
 
 const date = (ts: number) =>
   new Date(ts).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -43,17 +44,12 @@ export function NotebooksPage({
   /** Something is being typed: the poll leaves the page alone till it is saved. */
   const editing = useRef(false);
 
-  const load = useCallback(() => {
-    if (editing.current) return;
-    fetchNotebooks().then(setBooks).catch(() => setError("Could not load notebooks."));
-    fetchArtifacts().then(setFiles).catch(() => undefined);
-  }, []);
-
   // The agent fills notebooks mid-turn; a slow poll keeps the page honest.
-  useEffect(() => {
-    load();
-    return every(load, 8000);
-  }, [load]);
+  const { unread, again: load } = useRead(useCallback(() => {
+    if (editing.current) return;
+    fetchArtifacts().then(setFiles).catch(() => undefined);
+    return fetchNotebooks().then(setBooks);
+  }, []), 8000);
 
   const adopt = useCallback((book: Notebook) => {
     setBooks((list) => (list ?? []).some((b) => b.id === book.id)
@@ -120,6 +116,7 @@ export function NotebooksPage({
           Make one here, or ask Autora to compile one; hand a notebook to a chat with the
           notebook button beside the message box.
         </p>
+        {unread && <Unread what="Your notebooks" again={load} />}
         {error && <p className="set-warn">{error}</p>}
 
         {/* The button that makes one sits in the header's corner, where

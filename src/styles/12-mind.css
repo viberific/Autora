@@ -588,6 +588,10 @@ span.learned-open { cursor: default; }
 .health-count { font-variant-numeric: tabular-nums; }
 .health-row em { flex: 1 1 200px; min-width: 0; font-style: normal; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .custom-desc { flex: 1 1 200px; min-width: 0; color: var(--text-3); }
+/* A phone has no pointer to rest on a cut-off line: what went wrong goes on to a second and third one. */
+@media (--phone) {
+  .health-row em { flex-basis: 100%; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+}
 
 /* Scheduled tasks: watchers and run history. */
 .job-watch { color: var(--text-2); }

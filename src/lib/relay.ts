@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { every } from "./poll";
+import { every, readJson } from "./poll";
 
 /* The desktop relay's state, for the header (App) and Settings' relay card (components/RelaySetup.tsx), which is
    loaded with Settings. */
@@ -21,8 +21,7 @@ export function useRelay(pollMs = 8000): RelayStatus | null {
   useEffect(() => {
     let alive = true;
     const read = () =>
-      fetch("/api/relay")
-        .then((r) => r.json())
+      readJson<any>("/api/relay")
         .then((body) => { if (alive) setStatus(body); })
         .catch(() => undefined);
     void read();

@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { IconDownload, IconEdit, IconTrash } from "../Icons";
 import { ago } from "../../lib/ago";
 import { sessionDot } from "../../lib/derive";
-import { every } from "../../lib/poll";
+import { Unread } from "../Unread";
+import { readJson, useRead } from "../../lib/poll";
 
 type Row = {
   id: string; title: string; live: boolean; busy: boolean;
@@ -35,13 +36,7 @@ export function SessionsPage({
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(() => {
-    fetch("/api/sessions").then((r) => r.json()).then(setRows).catch(() => setError("Could not load sessions."));
-  }, []);
-  useEffect(() => {
-    load();
-    return every(load, 8000);
-  }, [load]);
+  const { unread, again: load } = useRead(useCallback(() => readJson<Row[]>("/api/sessions").then(setRows), []), 8000);
 
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -71,7 +66,7 @@ export function SessionsPage({
   const exportSession = async (row: Row) => {
     const events: unknown[] = [];
     for (let from = 0; ; ) {
-      const page = await fetch(`/api/sessions/${row.id}/events?from_seq=${from}&limit=1000`).then((r) => r.json()).catch(() => null);
+      const page = await readJson<any>(`/api/sessions/${row.id}/events?from_seq=${from}&limit=1000`).catch(() => null);
       const batch = Array.isArray(page) ? page : page?.events ?? [];
       events.push(...batch);
       if (batch.length < 1000) break;
@@ -111,6 +106,7 @@ export function SessionsPage({
             ))}
           </div>
         </div>
+        {unread && <Unread what="Your chats" again={load} />}
         {error && <p className="set-warn" onClick={() => setError(null)}>{error}</p>}
 
         <div className="ses-table">

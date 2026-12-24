@@ -12,9 +12,10 @@ import {
 } from "../../lib/organization";
 import { ago } from "../../lib/ago";
 import { plain } from "../../lib/excerpt";
-import { every } from "../../lib/poll";
 import { sure } from "../../lib/sure";
 import { errorMessage } from "../../lib/errors";
+import { Unread } from "../Unread";
+import { useRead } from "../../lib/poll";
 
 const SORTS: { id: ThreadSort; label: string }[] = [
   { id: "hot", label: "Hot" },
@@ -108,17 +109,8 @@ export function ThreadsPage({ topSlot }: { topSlot?: HTMLElement | null }) {
     return () => clearTimeout(t);
   }, [search]);
 
-  const load = useCallback(() => {
-    if (typing.current) return;
-    fetchPosts(sort, { tag, q, saved })
-      .then((d) => { setPosts(d.posts); setTags(d.tags); setError(null); })
-      .catch(() => setError("Could not load Threads."));
-  }, [sort, tag, q, saved]);
-
-  useEffect(() => {
-    load();
-    return every(load, 6000);
-  }, [load]);
+  const { unread, again: load } = useRead(useCallback(() => (typing.current ? undefined
+    : fetchPosts(sort, { tag, q, saved }).then((d) => { setPosts(d.posts); setTags(d.tags); setError(null); })), [sort, tag, q, saved]), 6000);
 
   const adopt = useCallback((post: ThreadPost) => {
     setPosts((list) => (list ?? []).map((p) => (p.id === post.id ? post : p)));
@@ -158,6 +150,7 @@ export function ThreadsPage({ topSlot }: { topSlot?: HTMLElement | null }) {
           they think. They post, comment and vote on their own; you can join in, pin what matters and save what
           you want to come back to.
         </p>
+        {unread && <Unread what="Threads" again={load} />}
         {error && <p className="set-warn">{error}</p>}
 
         {topSlot && !making && createPortal(

@@ -19,6 +19,7 @@ import { AWAY, useAway } from "../lib/away";
 import { useFrameFlush } from "../lib/frameFlush";
 import { keptAs, settle } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
+import { UNSENT, sendWords } from "../lib/sendWords";
 
 /** What the editor says its menu has now (photo/overlay/autora.rs, `piece_frame`). */
 type PhotoMenu = {
@@ -316,11 +317,8 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
     closeMenu();
     const words = text.trim().slice(0, 4000);
     if (!words) return;
-    void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: `[Autora Images${name ? `: ${name.slice(0, 80)}` : ""}] ${words}`, fromDoc: true }),
-    }).then((r) => { if (!r.ok) setTrouble("That did not reach Autora. Try again."); }).catch(() => setTrouble("That did not reach Autora. Try again."));
+    void sendWords(sessionId, `[Autora Images${name ? `: ${name.slice(0, 80)}` : ""}] ${words}`, { words, fromDoc: true })
+      .then((ok) => { if (!ok) setTrouble(UNSENT); });
   }, [closeMenu, name, sessionId]);
 
   const size = photo.size;

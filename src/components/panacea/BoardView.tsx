@@ -9,6 +9,7 @@ import { useHoldToSelect } from "../../lib/touchSelect";
 import { usePanacea } from "./context";
 import { toMarkdown } from "../../lib/panacea/oldDoc";
 import { cellWriter } from "../../lib/panacea/surfaces";
+import { sendWords } from "../../lib/sendWords";
 import "./BoardView.css";
 
 /** A card's middle, for drawing a link to it; its height as last measured. */
@@ -387,10 +388,7 @@ export function BoardView({ surface }: { surface: Surface }) {
                 x={menu.x} y={menu.y} label="Card" onClose={closeMenu} pins="card"
                 ask={(words) => {
                   const card = c.text.trim().slice(0, 400);
-                  void fetch(`/api/sessions/${encodeURIComponent(api.sessionId)}/message`, {
-                    method: "POST", headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ text: `[Autora board, ${surface.title}] ${words.slice(0, 4000)}${card ? `\n<selection>\n${card}\n</selection>` : ""}` }),
-                  }).catch(() => undefined);
+                  void sendWords(api.sessionId, `[Autora board, ${surface.title}] ${words.slice(0, 4000)}${card ? `\n<selection>\n${card}\n</selection>` : ""}`, { words });
                 }}
                 items={[
                   // Autora's question is answered, not written in; a live card is written in its own piece (S-L3).

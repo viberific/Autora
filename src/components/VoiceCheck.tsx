@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { recognitionAvailable, secureOrigin, speechEngine } from "../lib/voice";
+import { readJson } from "../lib/poll";
 
 /**
  * What the speech engine is actually doing, in words.
@@ -29,8 +30,7 @@ export function VoiceCheck() {
   >(null);
 
   useEffect(() => {
-    fetch("/api/origin")
-      .then((r) => r.json())
+    readJson<any>("/api/origin")
       .then((d) => {
         setVersion(typeof d?.version === "string" ? d.version : null);
         setSecure({

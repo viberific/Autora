@@ -20,6 +20,7 @@ import { AppReview } from "./AppReview";
 import { EngineFrame, useWindowFull } from "../lib/fullscreen";
 import { usePageRoom, useViewLease } from "../lib/pageRoom";
 import { useDecodedSrc } from "./Frame";
+import { UNSENT, sendWords } from "../lib/sendWords";
 import { IconAlert, IconArrowLeft, IconGlobe, IconHand, IconMaximize, IconMinimize, IconMonitor, IconRotateCcw,
   IconTerminal, IconX, IconReload } from "./Icons";
 
@@ -642,10 +643,8 @@ export function AppPreview({ sessionId, phone, piece = false }: { sessionId: str
   }, [piece, openMenuAtCorner]);
   const askAutora = (text: string) => {
     const about = sel.length ? `the element ${sel.map((s) => s.selector).join(", ")}` : region ? "the region I drew" : `the page ${state.url ?? ""}`.trim();
-    void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: `${text}\n\n(About ${about} in the app being built.)` }),
-    }).then((r) => { if (!r.ok) say("That did not reach Autora. Try again."); }).catch(() => say("That did not reach Autora. Try again."));
+    void sendWords(sessionId, `${text}\n\n(About ${about} in the app being built.)`, { words: text })
+      .then((ok) => { if (!ok) say(UNSENT); });
   };
   /** The menu, built as it opens from how the window is now (S-M6: what does not apply is left out). */
   const buildMenu = (): { icons: BoardMenuIcon[]; items: BoardMenuItem[] } => {

@@ -73,7 +73,18 @@ async function main() {
       await retract();
       assert.equal(await thread.getAttribute("data-history-kept"), "yes", "retracting keeps the original history viewport mounted");
       assert.equal(await todo.isVisible(), true, "TODO stays attached to the entry when chat retracts");
+      if (phone) await page.waitForTimeout(700); // at rest: what follows is one glide, from its first frame
+      await page.evaluate(`(() => { const seen = window.__covered = []; const end = performance.now() + 900; const box = (s) => document.querySelector(s).getBoundingClientRect();
+        // After each frame has been painted, so what is read is what was seen.
+        const tick = () => setTimeout(() => { seen.push(Math.round(box(".pw-dock").bottom - box(".conversation-flow").top)); if (performance.now() < end) requestAnimationFrame(tick); }); tick(); })()`);
       await show();
+      if (phone) {
+        await page.waitForTimeout(1_000);
+        const covered = await page.evaluate("window.__covered") as number[];
+        assert.ok(Math.max(...covered) <= 0, `the canvas's buttons ride up on the conversation, which never covers them (${covered.join(" ")})`);
+      }
+      await page.evaluate(`document.querySelector(".pw-jump-dock [aria-label='Show all work']").scrollIntoView({ block: "center", inline: "center" })`);
+      assert.equal(await page.evaluate(`document.querySelector(".chat-view").scrollLeft`), 0, "buttons waiting behind the edge never pull the chat aside");
       assert.equal(await page.getByRole("textbox", { name: "Ask Autora", exact: true }).count(), 1, "there is only one main entry");
       assert.equal(await page.getByRole("separator", { name: "Resize the conversation" }).count(), phone ? 0 : 1, "a desktop's conversation is a column with one edge to pull; a phone's is a sheet");
       assert.equal(await workspace.locator('[data-engine="work"]').count(), 0, "activity is contracted in conversation, not a world card");

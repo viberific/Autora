@@ -23,7 +23,7 @@ import { useServerVersion, versions } from "./UpdateNotice";
 import { ThemePicker } from "./Rail";
 import type { Appearance } from "../lib/theme";
 import { announceMoneyChange } from "../lib/spend";
-import { every } from "../lib/poll";
+import { every, readJson } from "../lib/poll";
 import { useMore } from "../lib/more";
 import { sure } from "../lib/sure";
 
@@ -1057,7 +1057,7 @@ function ProviderRow({
       setChecked({ ok: true, text: `Key works. ${body.models} models available.${keyDraft ? " Saved." : ""}` });
       // A key that just passed is the one they meant: keep it.
       if (keyDraft) onKeySave(keyDraft);
-      const fresh = await fetch(`/api/providers/${card.id}/models`).then((r) => r.json());
+      const fresh = await readJson<any>(`/api/providers/${card.id}/models`);
       if (Array.isArray(fresh.models)) onModels(fresh.models);
     } catch {
       setChecked({ ok: false, text: "Could not reach the server." });
@@ -1492,7 +1492,7 @@ function HostCard() {
   const [host, setHost] = useState<HostInfo | null>(null);
   useEffect(() => {
     let alive = true;
-    const load = () => fetch("/api/system").then((r) => r.json()).then((d) => alive && setHost(d)).catch(() => undefined);
+    const load = () => readJson<any>("/api/system").then((d) => alive && setHost(d)).catch(() => undefined);
     void load();
     const stop = every(load, 5000);
     return () => { alive = false; stop(); };
@@ -1604,7 +1604,7 @@ function AutoRoleRow({ label, hint, now, draft, connected, onPick, onModels }: {
   const refresh = useCallback(async () => {
     setBusy(true);
     try {
-      const body = await fetch(`/api/providers/${card.id}/models?refresh=1`).then((r) => r.json());
+      const body = await readJson<any>(`/api/providers/${card.id}/models?refresh=1`);
       if (Array.isArray(body.models)) onModels(card.id, body.models);
     } catch {
       /* The list stays as it was. */
@@ -1786,8 +1786,7 @@ function TrustThisServer() {
   const [offered, setOffered] = useState(false);
 
   useEffect(() => {
-    fetch("/api/origin")
-      .then((r) => r.json())
+    readJson<any>("/api/origin")
       .then((d) => setOffered(!!d?.certificate))
       .catch(() => undefined);
   }, []);

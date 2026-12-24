@@ -171,6 +171,9 @@ class (`.pdf-window`, `.app-window`, `.composer`, `.rail`, `.turn`, `.cell`...).
   `settingsRoutes` does), or inside `startServer` for the browser/preview/session routes that are still there; side
   effects never on `GET`.
 - **Something that polls**: `every()` / `usePoll()` from `lib/poll.ts`, never a bare `setInterval`.
+- **Something a page reads**: `readJson()` from `lib/poll.ts`, which throws when the server refuses (`tests/reads.test.ts` refuses the bare
+  form); a page's own list through `useRead()`, with `<Unread what="…">` while nothing has come: never "none yet" for what is not known.
+- **Words for Autora from outside the message box**: `sendWords()` (`lib/sendWords.ts`); what does not arrive comes back to the box.
 - **Asking before a delete**: `await sure("...")`, never `confirm()`.
 - **New event kind**: emit via `emitEvent`; fold it in `derive()`; render in `CellView` (`Thread.tsx`).
 - **New per-session state on the server**: a map in `server.ts` *and* a line in `forgetSession`.

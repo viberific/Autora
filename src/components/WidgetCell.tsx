@@ -9,6 +9,7 @@ import { onPieceAction, setPieceStatus } from "../lib/pieceBus";
 import { IconAlert, IconMaximize, IconMinimize, IconRotateCcw, IconMark, IconWrench, IconReload } from "./Icons";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
 import { autoraGroup, fileGroup } from "./panacea/pieceMenu";
+import { sendWords } from "../lib/sendWords";
 
 /**
  * Three.js as a data: URL, fetched once for every widget in the tab.
@@ -191,13 +192,7 @@ export function WidgetCell({
   const [asked, setAsked] = useState(false);
   const askFix = () => {
     setAsked(true);
-    void fetch(`/api/sessions/${sessionId}/message`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        text: `The "${widget.title}" widget is broken: ${errors.join("; ")}. Please fix it.`,
-      }),
-    }).catch(() => setAsked(false));
+    void sendWords(sessionId, `The "${widget.title}" widget is broken: ${errors.join("; ")}. Please fix it.`).then(setAsked);
   };
 
   const restart = () => {
@@ -229,10 +224,7 @@ export function WidgetCell({
   const askAbout = (text: string) => {
     const words = text.trim().slice(0, 4000);
     if (!words || !sessionId) return;
-    void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: `${words}\n\n(About the explainer "${widget.title}".)` }),
-    }).catch(() => undefined);
+    void sendWords(sessionId, `${words}\n\n(About the explainer "${widget.title}".)`, { words });
   };
 
   return (

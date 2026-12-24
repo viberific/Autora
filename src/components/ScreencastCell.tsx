@@ -21,6 +21,7 @@ import { createPortal } from "react-dom";
 import { autoraGroup, fileGroup } from "./panacea/pieceMenu";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
 import { onPieceAction, setPieceStatus } from "../lib/pieceBus";
+import { UNSENT, sendWords } from "../lib/sendWords";
 import { IconArrowLeft, IconArrowRight, IconChevron, IconGlobe, IconMaximize, IconMinimize, IconMonitor,
   IconMousePointer, IconDownload, IconHand, IconList, IconMenu, IconMinus, IconPlus, IconRotateCcw, IconSearch,
   IconStar, IconStop, IconX, IconClock, IconPlug, IconReload } from "./Icons";
@@ -749,10 +750,8 @@ export function ScreencastCell({
      S-P7). A right-click on the page opens it; with Alt held the page gets its own right-click (links, copy). A finger held
      still opens it on a phone (S-M1). */
   const askAutora = (text: string) => {
-    void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: `${text}\n\n(About the page ${url ?? ""} in the browser.)` }),
-    }).then((r) => { if (!r.ok) setNudge({ text: "That did not reach Autora. Try again." }); }).catch(() => setNudge({ text: "That did not reach Autora. Try again." }));
+    void sendWords(sessionId, `${text}\n\n(About the page ${url ?? ""} in the browser.)`, { words: text })
+      .then((ok) => { if (!ok) setNudge({ text: UNSENT }); });
   };
   /** The menu, built as it opens from how the browser is now (S-M6: what does not apply is left out). */
   const buildMenu = (): { icons: BoardMenuIcon[]; items: BoardMenuItem[] } => {

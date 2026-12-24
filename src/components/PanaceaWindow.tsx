@@ -49,6 +49,8 @@ import { usePhone } from "../lib/screen";
 import type { HostedWork } from "../lib/workspaceScene";
 import { WORKSPACE_MODES, workspaceMode, type NativeWorkspaceActions, type PieceKey, type WorkspaceMode } from "../lib/workspace";
 import type { MutableRefObject } from "react";
+import { UNSENT, sendWords } from "../lib/sendWords";
+import { readJson } from "../lib/poll";
 
 const show = (v: Value | undefined) => {
   const s = JSON.stringify(v ?? null);
@@ -132,12 +134,12 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, follo
   }, []);
 
   const loadLibrary = useCallback(async () => {
-    const got = (await fetch("/api/panacea/library").then((r) => r.json()).catch(() => null)) as { recipes?: Recipe[] } | null;
+    const got = (await readJson<any>("/api/panacea/library").catch(() => null)) as { recipes?: Recipe[] } | null;
     if (got?.recipes?.length) setRecipes(got.recipes);
   }, []);
   useEffect(() => {
     void loadLibrary();
-    void fetch("/api/panacea/profile").then((r) => r.json()).then((b: { profile?: unknown }) => { setProfile(normalizeProfile(b?.profile)); setProfileRead(true); }).catch(() => undefined);
+    void readJson<any>("/api/panacea/profile").then((b: { profile?: unknown }) => { setProfile(normalizeProfile(b?.profile)); setProfileRead(true); }).catch(() => undefined);
   }, [loadLibrary]);
   // The agent may have composed something new: the picker should find it.
   useEffect(() => { void loadLibrary(); }, [canvas.panels.length, loadLibrary]);
@@ -156,10 +158,8 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, follo
     await fetch(`${base}/activity`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, ...extra }) }).catch(() => null);
   }, [base, saveNow]);
 
-  const sendPrompt = useCallback((text: string) => {
-    void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) })
-      .then((r) => { if (!r.ok) setProblem(`The message was not sent (${r.status}). Try again from the conversation.`); })
-      .catch(() => setProblem("Could not send the message. Check the connection and try again."));
+  const sendPrompt = useCallback((text: string, words = text) => {
+    void sendWords(sessionId, text, { words }).then((ok) => { if (!ok) setProblem(UNSENT); });
   }, [sessionId]);
 
   // ----------------------------------------------------------- the api --
@@ -297,7 +297,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, follo
 
   const ask = useCallback((text: string, panel: Panel) => {
     const vals = [...new Set(bindsOf(panel.tree))].map((b) => `${b}=${show(valueAt(live.current, b))}`).join(", ");
-    sendPrompt(`${text}${vals ? `\n\n(From the Panacea panel "${panel.title}": ${vals}.)` : ""}`);
+    sendPrompt(`${text}${vals ? `\n\n(From the Panacea panel "${panel.title}": ${vals}.)` : ""}`, text);
   }, [live, sendPrompt]);
 
   const expand = useCallback((panel: Panel, open: boolean) => {
