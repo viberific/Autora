@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { IconArrow, IconCheck } from "./Icons";
 import { answerOffer, dismissNotice, fetchProactive, type Proactive } from "../lib/proactive";
 import { ago } from "../lib/ago";
@@ -56,6 +56,9 @@ export function SetupCard({
   }, []);
 
   const card = providers?.find((p) => p.id === picked);
+  /* What a picked provider asks for is under the list, which on a phone is past the end of what is shown. */
+  const asks = useRef<HTMLFormElement>(null);
+  useEffect(() => { if (picked) asks.current?.scrollIntoView({ block: "nearest" }); }, [picked]);
   /** The subscription's CLI said it is signed in, here or already. */
   const [signedIn, setSignedIn] = useState(false);
   const onSignedIn = useCallback(() => setSignedIn(true), []);
@@ -143,6 +146,7 @@ export function SetupCard({
 
       {card && (
         <form
+          ref={asks}
           className="setup-form"
           onSubmit={(e) => { e.preventDefault(); if (ready && !busy) void connect(); }}
         >

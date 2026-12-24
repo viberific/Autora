@@ -1509,7 +1509,7 @@ function resolveOnce(opts: { prefer?: string; pin?: { provider: string; model: s
         ? `Automatic does not choose a router (routing on top of routing). ${routers
             .map((id) => providerSpec(id)?.label ?? id)
             .join(" and ")} is connected — pick a model on it in Settings, or add a key for a direct vendor.`
-        : "No provider is connected yet. Add an API key for one.";
+        : "No provider is connected yet. Add an API key for one, or sign in to a subscription.";
       return {
         provider: "",
         model: "",

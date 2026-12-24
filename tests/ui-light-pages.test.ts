@@ -61,7 +61,8 @@ async function main() {
       await page.goto(`${app.base}/?session=${s}&page=config`);
       await page.locator(".page-host").getByRole("heading").first().waitFor({ timeout: 20_000 });
       assert.equal(await song.count(), 0);
-      app.script.push({ text: "Two bars of it, then." });
+      // Slowly: an answer that is over before the page has drawn once leaves nothing to bring up.
+      app.script.push({ text: "Two bars of it, then.", slow: true });
       await app.turn(s, "how long should the intro be?");
       await song.waitFor({ state: "attached", timeout: 10_000 });
     });

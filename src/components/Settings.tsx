@@ -539,7 +539,7 @@ export function Settings({
   const voiceKeys = state.credentials.filter((c) => c.role === "voice");
   /** Connected: has a key, or (a local server) has a model named. Shown
       first; the rest wait behind "Add another provider". */
-  const isConnected = (card: ProviderCard) => card.key.set || card.cli || (!card.needs_key && !!card.model);
+  const isConnected = (card: ProviderCard) => card.key.set || (card.cli ? card.signed_in !== false : !card.needs_key && !!card.model);
   const connectedCards = state.catalog.filter(isConnected);
   const otherCards = state.catalog.filter((card) => !isConnected(card));
   const choiceCards = allProviders
@@ -559,6 +559,7 @@ export function Settings({
       key={card.id}
       card={card}
       selected={provider === card.id || provider === "auto"}
+      byName={provider === card.id}
       inUse={state.active.provider === card.label}
       keyDraft={keyDrafts[card.id]}
       modelDraft={modelDrafts[card.id]}
@@ -743,11 +744,10 @@ export function Settings({
               onModels={replaceModels}
             />
           )}
-          {choiceCards.length < state.catalog.length && (
+          {/* With nothing connected there is nothing to choose between: every provider is in the card below, open. */}
+          {connectedCards.length > 0 && choiceCards.length < state.catalog.length && (
             <button className="setup-more set-show-all" onClick={() => setAllProviders(true)}>
-              {connectedCards.length === 0
-                ? "Nothing connected yet. Add a key below, or show every provider"
-                : `Show all ${state.catalog.length} providers`}
+              {`Show all ${state.catalog.length} providers`}
             </button>
           )}
         </section>
@@ -996,12 +996,14 @@ export function Settings({
  * chosen.
  */
 function ProviderRow({
-  card, selected, inUse, keyDraft, modelDraft, urlDraft, endpointDraft,
+  card, selected, byName, inUse, keyDraft, modelDraft, urlDraft, endpointDraft,
   onKey, onKeyCancel, onKeySave, onModel,
   onUrl, onEndpoint, onModels, onUse,
 }: {
   card: ProviderCard;
   selected: boolean;
+  /** Chosen by name, and not only passed over by Automatic. */
+  byName: boolean;
   inUse: boolean;
   keyDraft: string | undefined;
   modelDraft: string | undefined;
@@ -1017,8 +1019,8 @@ function ProviderRow({
   onModels: (models: ModelOption[]) => void;
   onUse: () => void;
 }) {
-  /* A subscription that is not signed in opens on its sign-in. */
-  const [open, setOpen] = useState(Boolean(card.cli && card.signed_in === false));
+  /* The chosen subscription, not signed in yet, opens on its sign-in. */
+  const [open, setOpen] = useState(byName && Boolean(card.cli && card.signed_in === false));
   const [busy, setBusy] = useState(false);
   const [checked, setChecked] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -1109,8 +1111,9 @@ function ProviderRow({
       </button>
 
       {/* A subscription has no key to paste: its sign-in is the whole of connecting it, so it stands under the row, open or
-          not, rather than inside a fold nobody thinks to open. */}
-      {card.cli && <SubscriptionSignIn id={card.id} label={card.label} />}
+          not, rather than inside a fold nobody thinks to open. With its program not installed there is nothing to sign in to,
+          and how to install it is said once the row is open. */}
+      {card.cli && <SubscriptionSignIn id={card.id} label={card.label} onlyIfInstalled={!open} />}
 
       {open && (
         <div className="prov-body">

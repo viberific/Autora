@@ -1673,9 +1673,10 @@ export function App() {
     ...(browser?.open ? [{ pane: "browser" as const, since: Number.MAX_SAFE_INTEGER }] : []),
   ];
   /* A phone with a window open and nothing said yet: the conversation has nothing to show, so its sheet is only the entry strip and
-     the work gets the screen. A tap on the strip, or the first message, opens it. */
+     the work gets the screen. A tap on the strip, or the first message, opens it. Not for the bare canvas while no model is
+     connected: then it has to say so (SetupCard). */
   const [sheetAsked, setSheetAsked] = useState(false);
-  const quietPhone = phoneLayout && openWindows.length > 0 && !sheetAsked && !chatCollapsed
+  const quietPhone = phoneLayout && openWindows.some((w) => w.pane !== "panacea" || modelReady !== false) && !sheetAsked && !chatCollapsed
     && !view.buckets.some((bucket) => bucket.prompt || bucket.attachments.length > 0);
   /* A window made full screen on a phone (its Full screen button, or its title bar's Maximise) takes the screen: the sheet
      drops to its strip, so a message can still be typed; a tap on the strip brings the conversation back. */
@@ -1761,9 +1762,14 @@ export function App() {
   const hiddenSteps = useMemo(() => hiddenStepCount(view.buckets[view.buckets.length - 1]?.cells ?? []), [view.buckets]);
   // Nothing said yet (and nothing waiting to be answered): the conversation is only its message box.
   const chatEmpty = !requiresInput && !view.busy && outbox.length === 0 && view.transcript.length === 0 && !view.buckets.some((bucket) => bucket.prompt || bucket.attachments.length > 0);
+  // Except that a chat with no model says so there, and offers them: on a phone too it is open, at half, until it is folded away.
+  const needsSetup = chatEmpty && modelReady === false;
   const retractChat = useCallback(() => {
     setChatCollapsed((collapsed) => !collapsed);
   }, [setChatCollapsed]);
+  /* A phone's conversation is folded, and what a press on it does. */
+  const chatShut = phoneLayout && (fullPhone ? !asked : chatCollapsed || quietPhone);
+  const toggleChat = !phoneLayout ? undefined : fullPhone ? (asked ? unask : ask) : quietPhone ? () => setSheetAsked(true) : retractChat;
   /* On a phone, reaching for the work gives it the screen: a touch on the board folds the conversation to its strip (a tap
      on the strip brings it back). The sheet covered half of a small screen while the person was trying to use what was
      under it, and only its handle put it away. */
@@ -2229,10 +2235,9 @@ export function App() {
           <AutoraTab onOpen={ask} busy={view.busy && !view.asking} waiting={requiresInput} say={lastSaid} />
         )}
 
-        <ConversationFlow collapsed={phoneLayout && (fullPhone ? !asked : chatCollapsed || quietPhone)}
-          onToggle={!phoneLayout ? undefined : fullPhone ? (asked ? unask : ask) : quietPhone ? () => setSheetAsked(true) : retractChat}
+        <ConversationFlow collapsed={chatShut} onToggle={toggleChat}
           onPutAway={fullPhone && asked ? unask : undefined}
-          phone={phoneLayout} empty={chatEmpty} sheet={sheet} onSheet={setSheet} preview={chatPreview} hiddenSteps={hiddenSteps}
+          phone={phoneLayout} empty={chatEmpty && !needsSetup} sheet={needsSetup && sheet === "low" ? "half" : sheet} onSheet={setSheet} preview={chatPreview} hiddenSteps={hiddenSteps}
           conversation={<>
           <Thread
             workspaceHosted
@@ -2418,9 +2423,9 @@ export function App() {
                       onPick={pickSlash}
                     />
                   )}
-                  {modelReady === false && (
+                  {modelReady === false && (!needsSetup || chatShut) && (
                     // The placeholder alone says what is missing and not where to go: this is the way (docs/archive/TRY-IT-2026-11-19-GAME.md, F1).
-                    <button type="button" className="composer-connect" onClick={openModelSettings}>Connect a model</button>
+                    <button type="button" className="composer-connect" onClick={needsSetup ? toggleChat : openModelSettings}>Connect a model</button>
                   )}
                   {view.chatAgent && <ChatAgentPill agent={view.chatAgent} onRemove={leaveChatAgent} busy={running} />}
                   <textarea
@@ -2747,7 +2752,7 @@ export function App() {
                             && ((!draft.trim() && nothingAttached)
                               || (modelReady === false && !draft.trim().startsWith("/"))))}
                           onClick={running && !draft.trim() && nothingAttached ? () => void stopTurn() : () => submit()}
-                          title={running ? (!draft.trim() && nothingAttached ? "Stop" : "Add to what it is doing (Ctrl/Cmd+Enter sends, Alt+Enter stops it first)") : "Send"}
+                          title={running ? (!draft.trim() && nothingAttached ? "Stop" : "Add to what it is doing (Ctrl/Cmd+Enter sends, Alt+Enter stops it first)") : modelReady === false ? "Connect a model first" : "Send"}
                           aria-label={running ? (!draft.trim() && nothingAttached ? "Stop" : "Add to what it is doing") : "Send"}
                         >
                           {running && !draft.trim() && nothingAttached

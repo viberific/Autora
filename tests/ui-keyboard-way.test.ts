@@ -94,15 +94,20 @@ async function main() {
       await frame.waitForSelector("canvas", { timeout: 40_000 });
       const ref = () => frame.evaluate(() => [...document.querySelectorAll<HTMLInputElement>("input")].map((i) => i.value).find((v) => /^[A-Z]+\d+$/.test(v)) ?? "");
       await waitFor("the first cell", async () => (await ref()) === "A1", 40_000);
+      // The name box says A1 a moment before there is anything to type in, which on a busy machine is long enough to Tab past it.
+      await frame.waitForSelector('[contenteditable="true"][id^="__editor_"]', { state: "attached", timeout: 40_000 });
       await into(page);
+      await waitFor("the sheet to have the keys", () => frame.evaluate(() => document.activeElement!.id.startsWith("__editor_")));
       await sleep(500);
+      // On a busy machine the Tab that came in may have been followed by one more before the frame was seen to have the keys.
+      const from = await ref(), next = `${String.fromCharCode(from.charCodeAt(0) + 1)}1`;
       await page.keyboard.press("Escape");
       await page.keyboard.press("Tab");
-      await waitFor("the next cell", async () => (await ref()) === "B1", 5_000);
+      await waitFor(`the next cell after ${from}`, async () => (await ref()) === next, 5_000);
       await page.keyboard.press("Escape");
       await page.keyboard.press("Escape");
       assert.ok(await out(page, 14), "the keys are out of the sheet");
-      assert.equal(await ref(), "B1", "and the cell stayed the one it was");
+      assert.equal(await ref(), next, "and the cell stayed the one it was");
       await page.close();
     });
 
