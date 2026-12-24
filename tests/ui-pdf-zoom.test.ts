@@ -112,6 +112,8 @@ try {
   await test("a press on the page being read draws no line round it; pages picked together have one", async () => {
     const frame = await pdfEditor(page), pages = frame.locator(".docview-row .page");
     const lines = () => frame.evaluate(() => [...document.querySelectorAll<HTMLElement>(".page.selected")].map((e) => getComputedStyle(e).outlineStyle));
+    // The screen can be behind on a busy machine: until the page is seen where it now is, a press goes where it was.
+    await until("the page to be under the mouse", async () => { await pages.first().hover({ position: { x: 30 + (Date.now() % 9), y: 20 } }); return frame.evaluate(() => !!document.querySelector(".page:hover")); });
     await pages.first().click({ position: { x: 30, y: 20 } });
     await until("the first is picked", async () => (await lines()).length === 1);
     assert.deepEqual(await lines(), ["none"]);
@@ -135,6 +137,24 @@ try {
     for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, 100); await sleep(60); }
     await page.keyboard.up("Control");
     await until("the page to be as it was", async () => Math.abs((await fit(page)).width - before.width) < 1.5, 5_000);
+  });
+
+  await test("a computer that draws slowly zooms as far as it was asked to, too", async () => {
+    const frame = await pdfEditor(page), before = await fit(page);
+    // Three pictures a second. The wheel's zoom glides, and was cut off where it stood when the wheel had been still for a moment.
+    await frame.evaluate(() => {
+      const w = window as unknown as { quick?: () => void }, { requestAnimationFrame: ask, cancelAnimationFrame: cancel } = window;
+      w.quick = () => Object.assign(window, { requestAnimationFrame: ask, cancelAnimationFrame: cancel });
+      Object.assign(window, { requestAnimationFrame: (f: FrameRequestCallback) => window.setTimeout(() => f(performance.now()), 330), cancelAnimationFrame: (id: number) => window.clearTimeout(id) });
+    });
+    for (const [by, size] of [[-100, 1.1 ** 4], [100, 1]] as const) {
+      await page.keyboard.down("Control");
+      for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, by); await sleep(40); }
+      await page.keyboard.up("Control");
+      await until(`the page to be ${size.toFixed(2)} times its size`, async () => Math.abs((await fit(page)).width / before.width - size) < 0.005, 4_000);
+    }
+    await frame.evaluate(() => (window as unknown as { quick: () => void }).quick());
+    await settled();
   });
 
   await test("a trackpad's pinch follows the fingers, with no steps", async () => {

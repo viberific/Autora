@@ -173,18 +173,24 @@ export function useColumnZoom({ scroller, column, clamp }: { scroller: RefObject
       };
       frame = requestAnimationFrame(step);
     };
+    /** The wheel is let go of. On a slow computer the glide has not arrived by then, or not begun: what was asked for is done now. */
+    const release = () => {
+      cancelAnimationFrame(frame);
+      if (grip && Math.abs(now.current.zoom / grip.goal - 1) > NEAR) lay({ asked: grip.goal }, grip.point, grip.at);
+      grip = null;
+    };
     const wheel = (e: WheelEvent) => {
-      if (!e.ctrlKey && !e.metaKey) { grip = null; return; }
+      if (!e.ctrlKey && !e.metaKey) { release(); return; }
       e.preventDefault(); // never the browser's own zoom, which would make all of Autora larger
       if (!e.deltaY || !(e.target instanceof Node) || !el.contains(e.target)) return;
       const at = spot(e.clientX, e.clientY);
-      if (!grip || Math.hypot(at.x - grip.at.x, at.y - grip.at.y) > 2) grip = { point: pointAt(at), at, goal: now.current.zoom };
+      if (!grip || Math.hypot(at.x - grip.at.x, at.y - grip.at.y) > 2) grip = { point: pointAt(at), at, goal: grip?.goal ?? now.current.zoom };
       // A trackpad's pinch comes in small pieces and is followed as it is; a mouse's notch is a tenth, and glides.
       const smooth = e.deltaMode === 0 && Math.abs(e.deltaY) < 50;
       grip.goal = limit(grip.goal * (smooth ? Math.exp(-e.deltaY * 0.01) : e.deltaY > 0 ? 1 / 1.1 : 1.1), false);
       if (smooth || still.matches) { cancelAnimationFrame(frame); lay({ asked: grip.goal }, grip.point, grip.at); } else glide();
       window.clearTimeout(turned);
-      turned = window.setTimeout(() => { grip = null; settle(); }, 220);
+      turned = window.setTimeout(() => { release(); settle(); }, 220);
     };
 
     /* Two fingers. A finger's moves go to what it was put down on, also when that has left the page (its words are drawn again as the

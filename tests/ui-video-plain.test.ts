@@ -105,7 +105,9 @@ async function main() {
         await sleep(150);
       }
       assert.ok(seen.every((l, i) => i === 0 || l >= seen[i - 1]! - 3), `lighter all the way: ${seen.join(" ")}`);
-      assert.ok(new Set(seen).size >= 4 && seen.at(-1)! - seen[0]! > 25, `it moved: ${seen.join(" ")}`);
+      // One on the way is what tells playing from a jump to the end. How many are seen is the machine's speed: a look takes it a second, or none.
+      const on = seen.filter((l) => l > seen[0]! + 3 && l < seen.at(-1)! - 3);
+      assert.ok(seen.at(-1)! - seen[0]! > 25 && on.length >= 1, `it moved: ${seen.join(" ")}`);
       await agent([{ name: "video_edit", args: { action: "pause" } }]);
       assert.deepEqual(wrong, []);
     });

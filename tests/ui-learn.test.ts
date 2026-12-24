@@ -8,6 +8,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { chromium } from "playwright-core";
+import { CHROME } from "./chrome";
 import { sleep, startApp } from "./e2e-harness";
 
 let passed = 0;
@@ -15,19 +16,8 @@ async function test(name: string, fn: () => Promise<void>) {
   try { await fn(); passed += 1; console.log(`  ok  ${name}`); } catch (err) { console.error(`  FAIL ${name}`); throw err; }
 }
 
-function browserPath(): string | null {
-  if (process.env.AUTORA_BROWSER_PATH) return process.env.AUTORA_BROWSER_PATH;
-  for (const dir of fs.existsSync("/opt/pw-browsers") ? fs.readdirSync("/opt/pw-browsers") : []) {
-    for (const sub of ["chrome-linux64/chrome", "chrome-linux/chrome"]) {
-      const exe = `/opt/pw-browsers/${dir}/${sub}`;
-      if (dir.startsWith("chromium-") && fs.existsSync(exe)) return exe;
-    }
-  }
-  return null;
-}
-
 async function main() {
-  const exe = browserPath();
+  const exe = CHROME;
   if (!exe) { console.log("  skip  no browser here"); return; }
   if (!fs.existsSync("dist/index.html")) { console.log("  skip  the app is not built"); return; }
   const app = await startApp();
