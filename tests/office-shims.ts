@@ -21,7 +21,7 @@ export function rule<T>(name: string, ret = name): T {
 
 /** An entry of office/shim/menu-map.js: a piece's own by its name ("@save"), a command of the editor's, or a group inside a group. */
 export interface MapEntry { id: string; label: string; icon: string; key?: string; says?: string; items?: undefined }
-export interface MapGroup { name: string; icon: string; items: (string | MapEntry | MapGroup)[]; tab?: string; label?: undefined }
+export interface MapGroup { name: string; icon: string; items: (string | MapEntry | MapGroup)[]; tab?: string; hush?: string | string[]; label?: undefined }
 export interface MenuMap { groups: MapGroup[]; defaults: string[]; first: Record<string, string[]>; lists: string[]; leave: RegExp[] }
 /** What is in the right-click menu of each editor, as the shim says it. */
 export const MENU_MAP: Record<"docs" | "sheets" | "slides", MenuMap> = (() => {

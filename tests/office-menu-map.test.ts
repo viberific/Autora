@@ -95,7 +95,8 @@ for (const [app, map] of Object.entries(MENU_MAP) as [keyof typeof MENU_MAP, (ty
 
   test(`${app}: what is picked has quick icons of its own, each an entry of its group or of the text in it, seven at most (S-M2a)`, () => {
     for (const [tab, icons] of Object.entries(map.first)) {
-      const own = map.groups.filter((g) => g.tab === tab || (!g.tab && !(g as { hush?: string }).hush)).flatMap((g) => entriesIn(g)).map((e) => e.id);
+      const there = (g: MapGroup) => ![g.hush ?? []].flat().some((away) => away === tab || away === "on a thing");
+      const own = map.groups.filter((g) => (g.tab ? g.tab === tab : there(g))).flatMap((g) => entriesIn(g)).map((e) => e.id);
       assert.ok(map.groups.some((g) => g.tab === tab), `no group for ${tab}`);
       assert.deepEqual(icons.filter((id) => !own.includes(id)), [], tab);
       assert.ok(icons.length > 0 && icons.length <= 7 && new Set(icons).size === icons.length, tab);

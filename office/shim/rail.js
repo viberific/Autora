@@ -320,7 +320,7 @@
       }
       return items.length ? { id: `group:${path.join(">")}`, path, name: g.name, icon: glyph(g.icon), items } : null;
     };
-    const out = MAP.groups.filter((g) => (!g.tab || tabs.includes(g.tab)) && !(g.hush && tabs.includes(g.hush))).map((g) => build(g, [g.name])).filter(Boolean);
+    const out = MAP.groups.filter((g) => (!g.tab || tabs.includes(g.tab)) && ![g.hush].flat().some((tab) => tabs.includes(tab))).map((g) => build(g, [g.name])).filter(Boolean);
     // What the right-click was on comes first: a sheet's own group, on its tab.
     const here = MAP.groups.find((g) => g.at && about?.el?.closest(g.at)), i = here ? out.findIndex((g) => g.name === here.name) : -1;
     if (i > 0) out.unshift(...out.splice(i, 1));

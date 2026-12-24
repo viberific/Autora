@@ -15,7 +15,7 @@
   /* The switches that put the menu away all the same: they change what is seen (a pane, a view, a slide's move) or what the pointer
      does next (a pen, the format painter), which the person then turns to. A change to the look of the words keeps it, for the next. */
   const SHUTS = /^(view|draw|review|formulas|data|slide show|transitions|animations):|painter|pane$|format background$|^(notes|formatpane)$/;
-  /* A group's `tab`: it is there while the editor shows that tab, and only then. `hush`: it is not there while the editor shows that one:
+  /* A group's `tab`: it is there while the editor shows that tab, and only then. `hush`: it is not there while the editor shows that one (or one of those):
      the editor still offers its text commands with a picture picked, and none of them does anything to it. A sheet has no tab for a picture
      or a shape: rail.js answers "on a picture", "on a shape", and "on a thing" for any of the three. */
   /* `first`: the quick icons of what is picked, by its tab, in the place of the ones for words and cells (S-M2a: what cannot be used now
@@ -359,7 +359,7 @@
         sub("Theme", "swatch-book", ["Office", "Ember", "Indigo", "Forest", "Cream", "Rose", "Graphite", "Midnight"].map((t) => r(`design:apply theme "${t.toLowerCase()}"`, t, "swatch-book"))),
         r("design:change slide size", "Slide size", "ratio", { ...L, says: "widescreen 16:9 4:3" }), r("view:slide master", "Edit the master", "layers", { says: "slide master" }),
       ] },
-      { name: "Text", icon: "type", items: [
+      { name: "Text", icon: "type", hush: ["picture tools", "chart design"], items: [
         k("bold", "home:bold", "Bold", "bold", { ...T, says: "b strong", key: "Ctrl+B" }), k("italic", "home:italic", "Italic", "italic", { ...T, says: "i ital emph", key: "Ctrl+I" }), k("underline", "home:underline", "Underline", "underline", { ...T, says: "u", key: "Ctrl+U" }), k("strike", "home:strikethrough", "Strikethrough", "strikethrough", { ...T, says: "strikeout s" }),
         k("fontfamily", "home:font ▾", "Font", "type", { value: 1, says: "typeface" }), k("fontsize", "home:font size ▾", "Font size", "a-large-small", { value: 1, says: "text size" }), k("larger", "home:increase font size", "Bigger text", "a-arrow-up", { says: "larger increase" }), k("smaller", "home:decrease font size", "Smaller text", "a-arrow-down", { says: "decrease" }), k("color", "home:font color", "Text colour", "baseline", { value: 1, says: "color fontcolor" }),
         r("home:superscript", "Superscript", "superscript", T), r("home:subscript", "Subscript", "subscript", T), c("bullets", "Bullets", "list", { says: "bul ul unordered list" }), c("numbering", "Numbering", "list-ordered", { says: "numbers ol ordered list" }), k("para", "home:paragraph", "Lists, alignment and spacing", "align-left", { with: "home:bold", says: "paragraph bullets numbering line height" }),
