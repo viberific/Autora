@@ -97,7 +97,7 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
   }, [sessionId, desk.open, desk.rev]);
 
   /** The files the editor asks for while it works (a picture to stamp, pages from another PDF, a certificate). */
-  const picks = usePdfPicks(sessionId);
+  const picks = usePdfPicks(sessionId, setTrouble);
   const { answer: pickFor, cancel: cancelPick } = picks;
   /** What the editor made for the person (an export, a combined file), kept in Artifacts: said for a while, with the way to it. */
   const [kept, setKept] = useState<{ id: string; name: string } | null>(null);
@@ -379,8 +379,8 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
           <button type="button" className="btn" onClick={() => { setUnopened(null); setGeneration((g) => ({ n: g.n + 1, view: "" })); }}>Try again</button>
         </div>
       )}
-      {notice && !trouble && !missing && <div className="office-how pdf-notice" role="status">{notice}</div>}
-      {kept && !notice && !trouble && !missing && (
+      {(picks.busy || notice) && !trouble && !missing && <div className="office-how pdf-notice" role="status">{picks.busy || notice}</div>}
+      {kept && !notice && !picks.busy && !trouble && !missing && (
         <div className="office-how pdf-notice pdf-kept" role="status">
           <span>Kept in Artifacts: <b>{kept.name}</b></span>
           <a className="pdf-pill" href={`/api/artifacts/${kept.id}?download`} download>Download</a>

@@ -325,3 +325,25 @@ body:has(.canvas-status-pending > :not([data-testid="apply-page-edits-btn"])) .p
 .pdf-work.is-failed span { overflow-wrap: anywhere; }
 @keyframes pdf-work { from { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .pdf-work i { animation: none; } }
+
+/* Preferences (src/autora/preferences.tsx): what it is on the left, its control on the right; on a phone the control has a line of its own. */
+.autora-prefs { display: flex; flex-direction: column; gap: 16px; font-size: 13px; }
+.autora-pref { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.autora-pref.is-tick { justify-content: flex-start; align-items: flex-start; gap: 10px; }
+.autora-pref.is-tick input { margin: 2px 0 0; flex: none; }
+.autora-pref.is-under { padding-left: 24px; }
+.autora-pref small { display: block; margin-top: 2px; font-size: 12px; opacity: .7; }
+.autora-pref :is(select, input[type="text"]) { width: 240px; flex: none; }
+.autora-phone .autora-pref:not(.is-tick) { flex-direction: column; align-items: stretch; gap: 6px; }
+.autora-phone .autora-pref :is(select, input[type="text"]) { width: 100%; }
+
+/* A window holds one PDF: which of the open ones to add pages to, or to search, is no question. */
+select:has(> option:only-child)[data-testid="combine-destination"], [data-testid="search-redact-scope"] option[value="all"] { display: none; }
+/* Steps run on this PDF; running them through whole folders was for a disk of one's own. */
+[data-testid^="action-folder-"], [data-testid^="action-inplace-"], [data-testid="folder-route-hint"] { display: none !important; }
+/* The marks of the accessibility check are drawn for a dark ground. */
+[data-theme="light"] [style*="color: rgb(47, 191, 113)"] { color: #1b7f49 !important; }
+[data-theme="light"] [style*="color: rgb(251, 191, 36)"] { color: #96610a !important; }
+[data-theme="light"] [style*="color: rgb(248, 113, 113)"] { color: #c2342f !important; }
+[data-theme="light"] [style*="color: rgb(167, 139, 250)"] { color: #6a4fc4 !important; }
+[data-theme="dark"] [style*="color: rgb(107, 114, 128)"] { color: #98a0ad !important; }

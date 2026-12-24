@@ -13,6 +13,7 @@ import { PDFDocument, StandardFonts } from "@cantoo/pdf-lib";
 import { CHROME, GPU_ARGS } from "./chrome";
 import { sleep, startApp } from "./e2e-harness";
 import { until } from "./office-piece";
+import { strToU8, zipSync } from "fflate";
 import { pdfCommand, pdfEditor } from "./ui-pdf-menu";
 
 if (!fs.existsSync(CHROME) || !fs.existsSync("dist/index.html") || !fs.existsSync("dist/spectra-editor/index.html")) { console.log("  skip  no browser, or the app or the PDF editor is not built"); process.exit(0); }
@@ -242,6 +243,32 @@ try {
     await other.close();
   });
 
+  if (fs.existsSync("dist/office/web/docs/index.html")) await test("a Word file picked for a merge comes in as its pages, laid out as Documents lays it out; one that cannot be read says so and leaves the list as it was", async () => {
+    const frame = await pdfCommand(page, "cmd:merge");
+    await frame.waitForSelector("[data-testid=combine-pick]");
+    const pick = async (name: string, data: Uint8Array) => {
+      await frame.locator("[data-testid=combine-pick]").dispatchEvent("click");
+      const dialog = page.getByRole("dialog", { name: "Pick files to put together" });
+      await dialog.locator("input[type=file]").setInputFiles({ name, mimeType: "application/octet-stream", buffer: Buffer.from(data) });
+      await dialog.waitFor({ state: "detached" });
+    };
+    const rows = () => frame.locator("[data-testid=combine-row]").allInnerTexts();
+    const part = (xml: string) => strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>${xml}`), W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    await pick("letter.docx", zipSync({
+      "[Content_Types].xml": part('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'),
+      "_rels/.rels": part('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'),
+      "word/document.xml": part(`<w:document xmlns:w="${W}"><w:body><w:p><w:r><w:t>Dear harbour master</w:t></w:r></w:p><w:p><w:r><w:br w:type="page"/><w:t>Yours</w:t></w:r></w:p></w:body></w:document>`),
+    }));
+    assert.match(await page.locator(".pdf-notice").innerText({ timeout: 2_000 }), /Making pages of letter\.docx/);
+    await until("the letter in the list, as a PDF", async () => /letter\.pdf/.test((await rows()).join()), 40_000);
+    assert.equal(await page.locator(".pdf-notice").count(), 0, "said while it goes on, and no longer");
+    await until("its two pages counted", async () => /2 pages/.test(await frame.locator("[role=dialog]").innerText()), 10_000);
+    await pick("broken.docx", strToU8("not a document"));
+    await until("why not", async () => /broken\.docx/.test(await page.locator(".pdf-problem").innerText().catch(() => "")), 40_000);
+    assert.equal((await rows()).length, 1);
+    await button(/^Close$/);
+  });
+
   await test("files combined into a new PDF are kept, with Open to put it in this one's place; the window stays one document's", async () => {
     const other = await PDFDocument.create();
     other.addPage([595, 842]).drawText("Anchor", { x: 80, y: 700, size: 24, font: await other.embedFont(StandardFonts.Helvetica) });
@@ -249,11 +276,12 @@ try {
     const frame = await pdfCommand(page, "cmd:merge");
     await frame.waitForSelector("[data-testid=combine-pick]");
     await frame.locator("[data-testid=combine-pick]").dispatchEvent("click");
-    const dialog = page.getByRole("dialog", { name: "Pick files to make a PDF of" });
-    await dialog.locator(".lib-row", { hasText: "anchor.pdf" }).click();
-    await dialog.locator(".lib-row", { hasText: "papers.pdf" }).first().click();
+    const dialog = page.getByRole("dialog", { name: "Pick files to put together" });
+    for (const name of ["papers.pdf", "anchor.pdf", "drawn.pdf"]) await dialog.locator(".lib-row", { hasText: name }).first().click();
     await dialog.getByRole("button", { name: /^Use/ }).click();
-    await until("both in the list", async () => await frame.locator("[data-testid=combine-row]").count() === 2, 10_000);
+    const rows = async () => (await frame.locator("[data-testid=combine-row]").allInnerTexts()).map((t) => `${/\w+\.pdf/.exec(t)?.[0]} ${/\d+ pages?/.exec(t)?.[0]}`).join(", ");
+    await until("the three, in the order they were picked, each with its pages counted", async () => (await rows()) === "papers.pdf 3 pages, anchor.pdf 1 page, drawn.pdf 3 pages", 10_000)
+      .catch(async () => assert.equal(await rows(), "papers.pdf 3 pages, anchor.pdf 1 page, drawn.pdf 3 pages"));
     await frame.locator("[data-testid=combine-target-new]").dispatchEvent("click");
     await until("Combine to be on", async () => frame.locator("[data-testid=combine-run]").isEnabled(), 10_000);
     await frame.locator("[data-testid=combine-run]").dispatchEvent("click");
@@ -261,7 +289,7 @@ try {
     const name = path.basename((await kept.locator("b").innerText()).trim());
     const file = (await files()).find((f) => f.name === name);
     assert.ok(file, `${name} is in Artifacts`);
-    assert.equal((await PDFDocument.load(await (await fetch(`${app.base}/api/artifacts/${file.id}?download`)).arrayBuffer())).getPageCount(), 4);
+    assert.equal((await PDFDocument.load(await (await fetch(`${app.base}/api/artifacts/${file.id}?download`)).arrayBuffer())).getPageCount(), 7);
     assert.equal(await (await pdfEditor(page)).locator("[data-testid=combine-error]").count(), 0);
     await kept.getByRole("button", { name: "Open", exact: true }).click();
     await until("the combined PDF in the window", async () => {

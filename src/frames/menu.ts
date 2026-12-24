@@ -166,13 +166,19 @@ const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""
 /**
  * Puts the caret in the menu's field and keeps it there for the first moment. An editor answers the right-click that opened the menu by taking
  * the caret itself, some of them a frame later: in a document nobody had pressed in yet, the first words typed went into the page, with the
- * menu standing open over it. What it gives ends that early.
+ * menu standing open over it. A command run in that moment ends it, as the editor then has the caret by right; so does what this gives.
  */
 function holdCaret(field: HTMLElement, menu: HTMLElement, up: () => boolean): () => void {
   const take = () => field.focus({ preventScroll: true });
   const keep = (e: FocusEvent) => { if (up() && e.target instanceof Node && !menu.contains(e.target)) take(); };
-  const rest = () => { clearTimeout(held); document.removeEventListener("focusin", keep, true); };
+  const ran = (e: Event) => { if (e.type === "click" || (e as KeyboardEvent).key === "Enter") rest(); };
+  const rest = () => {
+    clearTimeout(held);
+    document.removeEventListener("focusin", keep, true);
+    for (const sort of ["click", "keydown"]) menu.removeEventListener(sort, ran, true);
+  };
   const held = setTimeout(rest, 400);
+  for (const sort of ["click", "keydown"]) menu.addEventListener(sort, ran, true);
   document.addEventListener("focusin", keep, true);
   take();
   return rest;

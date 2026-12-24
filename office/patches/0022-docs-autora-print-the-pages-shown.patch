@@ -1,0 +1,31 @@
+diff --git a/apps/docs/src/renderer/components/PaginationPreview.tsx b/apps/docs/src/renderer/components/PaginationPreview.tsx
+index 9fd4b36..627d19c 100644
+--- a/apps/docs/src/renderer/components/PaginationPreview.tsx
++++ b/apps/docs/src/renderer/components/PaginationPreview.tsx
+@@ -487,7 +487,8 @@ export interface CloneChild {
+  * ("Promise was collected"), so pages switch to pruned clones: blocks outside the
+  * page window collapse into fixed-height spacers.
+  */
+-const CLONE_PRUNE_BUDGET = 150_000
++// Autora: 3,000, not 150,000. Every export goes through these sheets, and 36 plain pages took 16 seconds, each holding the whole document.
++const CLONE_PRUNE_BUDGET = 3_000
+ /**
+  * Blocks under-count a document whose blocks are individually huge (page-long
+  * tables, heavily run-split paragraphs): a 112-page report of 869 blocks but
+diff --git a/apps/docs/src/renderer/file-actions.ts b/apps/docs/src/renderer/file-actions.ts
+index e3462f1..97ca8b4 100644
+--- a/apps/docs/src/renderer/file-actions.ts
++++ b/apps/docs/src/renderer/file-actions.ts
+@@ -1385,7 +1385,12 @@ export async function exportPdf(ctx: FileActionContext, outPath?: string): Promi
+     // print would show them on the last page only — force the preview-merge path too
+     const mixedPaper = counts.size > 1
+     // direct print pads every page by the odd-page margins: mirrored even pages need the per-page sheets
++    // Autora: the direct print has the browser part the pages, which knows nothing of a page break written inside a paragraph (most
++    // Word files' own), a column break, footnotes or floats: what the window shows as three pages came out as one. The preview's
++    // sheets are the window's pages.
++    const asShown = (window as unknown as { __autora?: unknown }).__autora !== undefined
+     if (
++      asShown ||
+       mixedPaper ||
+       ctx.mirrorMargins ||
+       hasPrintableHeaderFooter({

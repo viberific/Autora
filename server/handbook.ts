@@ -211,7 +211,10 @@ const PDF = [
     "Maximise, Download, Export (text, spreadsheet, presentation, pictures of the pages), Print, Properties), with Reset quick icons at the end; beside All commands is Autora, whose Ask Autora puts the caret in the menu's own " +
     "field (about the words picked, if any), and Take control. Each entry and each group has a pin (a pinned group is an icon that opens the menu at it). An entry that does not apply to the PDF as it is now " +
     "is left out rather than greyed (Undo and Redo in File stay, greyed, with nothing to undo or redo), and a group with nothing in it is left out. A tool with settings of its own (Password, Compress, " +
-    "Compare...) opens them in a pane beside the pages, over their lower part on a phone; the same entry, or its ×, puts it away. So to send someone to a tool on a desktop: \"right-click the page, All commands, " +
+    "Compare...) opens them in a pane beside the pages, over their lower part on a phone; the same entry, or its ×, puts it away. " +
+    "A pane is called as its entry is. Merge files takes PDFs, pictures, Word files, sheets and decks, in the order they were picked, and Pages from a file takes the same: what is not a PDF yet is laid out as " +
+    "its own window would, and put into a new PDF or this one. Preferences is one short page (the name on stamps, what Compress starts with, words on a scan that can be selected, one key for a tool, a form's own scripts, the panes' " +
+    "language). So to send someone to a tool on a desktop: \"right-click the page, All commands, " +
     "Pages, Merge files\" names the path, and \"right-click and type merge\" is shorter; on a phone it is the same path from a press and hold on the page.",
   "  The pages are as wide as the piece, and follow it. Ctrl (or ⌘) with the wheel, a trackpad's pinch, Ctrl+= and Ctrl+- zoom, " +
     "Ctrl+0 goes back to the piece's width; on a phone two fingers zoom and move the page. One finger scrolls it, or draws while a tool " +

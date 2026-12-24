@@ -323,6 +323,25 @@ if (!render.editorBuilt("docs")) {
     assert.match(pictures[0].caption ?? "", /report\.docx · page 1 of \d+/);
   });
 
+  await test("a PDF has the pages the window shows: a break inside a paragraph is one, and every page has its margins", async () => {
+    const { strToU8, zipSync } = await import("fflate");
+    const { PDFDocument } = await import("@cantoo/pdf-lib");
+    const part = (xml: string) => strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>${xml}`), main = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    const pages = async (body: string) => (await PDFDocument.load(await render.renderToPdf("docx", Buffer.from(zipSync({
+      "[Content_Types].xml": part('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'),
+      "_rels/.rels": part('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'),
+      "word/document.xml": part(`<w:document xmlns:w="${main}"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`),
+    })), "pages.docx"))).getPageCount();
+    const p = (runs: string) => `<w:p>${runs}</w:p>`, br = '<w:br w:type="page"/>';
+    const exact = '<w:pPr><w:spacing w:before="0" w:after="0" w:line="720" w:lineRule="exact"/></w:pPr>';
+    const [broken, plain] = await Promise.all([
+      pages(p("<w:r><w:t>One</w:t></w:r>") + p(`<w:r>${br}</w:r>`) + p(`<w:r><w:t>Two</w:t>${br}<w:t>Three</w:t></w:r>`)),
+      // 18 lines of half an inch are the nine inches between the margins.
+      pages(Array.from({ length: 54 }, (_, i) => p(`${exact}<w:r><w:t>Line ${i + 1}</w:t></w:r>`)).join("")),
+    ]);
+    assert.deepEqual([broken, plain], [3, 3]);
+  });
+
   await test("Word to PDF is a PDF artifact that opens in the PDF editor", async () => {
     const r = await run("office_pdf", { file: docId });
     assert.ok(r.ok, r.summary);

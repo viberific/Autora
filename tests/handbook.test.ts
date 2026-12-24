@@ -118,7 +118,7 @@ await test("every retained engine's manual identifies its integrated Panacea wor
 
 await test("the PDF manual teaches the window as it is now: the menu, values in it, tap to redact, sign", () => {
   const pdf = manualText("pdf");
-  for (const needle of ["any other at the end of the row", "Redact N regions", "pending", "never an image", "replaces the old toolbar", "there is no tool panel on the page", "Shapes adds its figures", "On a desktop the PDF is a piece", "All commands", "Reset quick icons", "page thumbnails", "the same menu a document has", "did not open"]) {
+  for (const needle of ["any other at the end of the row", "takes PDFs, pictures, Word files, sheets and decks", "Preferences is one short page", "Redact N regions", "pending", "never an image", "replaces the old toolbar", "there is no tool panel on the page", "Shapes adds its figures", "On a desktop the PDF is a piece", "All commands", "Reset quick icons", "page thumbnails", "the same menu a document has", "did not open"]) {
     assert.ok(pdf.includes(needle), `the PDF manual lacks "${needle}"`);
   }
   assert.ok(!/menu bar of|Mark up, Fill & sign|Menu bar/.test(pdf), "and says nothing of the bar it replaced, except that it is replaced");

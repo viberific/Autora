@@ -810,7 +810,11 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   "No documents open" are never drawn in a piece (`overlay/renderer/autora.css`, `NoPages`): a file that does not open is said by the
   window around it, with why and another try (`ownOpened`, `.pdf-missing.is-over`; `tests/ui-pdf-open.test.ts`). Its "choose a file" commands
   are answered by the page, not the server: `src/lib/pdfPicks.ts` is the table, `usePdfPicks.tsx` the picker, and
-  `POST /api/spectra/pick` lends the editor the file, from Artifacts or the device (`picked/`, cleared with the window). Its log of
+  `POST /api/spectra/pick` lends the editor the file, from Artifacts or the device (`picked/`, cleared with the window); a Word file,
+  sheet or deck picked for its pages (`pages` in the table, `&as=pages`) is laid out by `officerender.ts` first. **What it says**: every string of
+  its catalogue goes through `src/autora/in-words.ts` (sentence case, one spelling, panes called as their menu entry, `OURS` for the
+  rest), with `wording.ts` over it for what was about a desktop; `tests/pdf-words.test.ts` holds both to the catalogue. **Preferences** is
+  Autora's own page (`src/autora/preferences.tsx`) of the settings that do something here. Its log of
   operations is replaced by one line for slow or failed work (`src/autora/operations.tsx`). Ghostscript and Tesseract are in the
   image for its engine; LibreOffice (560 MB) is not.
   Search with `--glob '!spectra-editor/**'` unless the task is about it.
@@ -1052,7 +1056,9 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
     says refusals plainly, by the string's name; `apps/sheets/.../autora-words.ts` does the same for Univer's packs. The tool bars keep their
     makers' spelling, "color" and "center", because `ribbon.js` makes a command's id from it; `__autoraMenuSay` spells a list's choices).
     A command also answers to that id's words in the menu's search (`was`), which is its name in Word, Excel and PowerPoint.
-    0021 (the lists of styles show a style's ink turned as the dark page turns it).
+    0021 (the lists of styles show a style's ink turned as the dark page turns it),
+    0022 (a PDF is printed from the page preview's sheets, the pages the window shows: the direct print left the parting to the browser, which
+    lost breaks inside a paragraph and had no margins between pages; the sheets hold only the blocks near them from 3,000 on, not 150,000).
   - A dialog of the editors is drawn by rules in `rail.js`: what they left to the browser has a plain look of no weight (`:where`), so any rule of
     theirs wins; on a phone each is as wide as the screen at most, scrolls inside and keeps its buttons at its foot; Escape presses the Cancel of
     one that never listened for it. `ink.js` turns a logo or an icon in dark ink on a clear ground light on a dark page or sheet, on the

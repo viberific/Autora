@@ -6,7 +6,7 @@ diff --git a/src/renderer/App.tsx b/src/renderer/App.tsx
  import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
  import { AppStateProvider, useAppState, useAppDispatch, useReadAppState, useSubscribeAppState } from './state/AppStateProvider';
  import { restoreHistory } from './lib/disk-history';
-@@ -137,7 +138,7 @@ import { trackInteractive } from './lib/engine-idle-lane';
+@@ -137,7 +138,7 @@ import { trackInteractive } from './lib/
  import type { NewFieldSpec } from './lib/form-authoring';
  import { DropZone } from './components/DropZone';
  import { OperationsProvider, type PerformOperation } from './hooks/useOperations';
@@ -15,7 +15,34 @@ diff --git a/src/renderer/App.tsx b/src/renderer/App.tsx
  import { QueueProvider, useOperationQueue, isTrackableMethod } from './hooks/useOperationQueue';
  import { SearchProvider } from './search/SearchProvider';
  import { SeparationPreviewProvider } from './hooks/useSeparationPreview';
-@@ -1260,6 +1261,11 @@ function AppContent(): React.ReactElement {
+@@ -148,7 +149,8 @@ import { PrinterMarksPanel } from './pan
+ import { HairlinesPanel } from './panels/HairlinesPanel';
+ import { FlattenerPanel } from './panels/FlattenerPanel';
+ import { TrapPresetsPanel } from './panels/TrapPresetsPanel';
+-import { SettingsPanel, getSettings, type PrefCategory } from './panels/SettingsPanel';
++import { getSettings, type PrefCategory } from './panels/SettingsPanel';
++import { Preferences } from '../autora/preferences';
+ import {
+   recoverGsCapability,
+   gsPathIfAvailable,
+@@ -237,7 +239,6 @@ import type { SanitizeRequest } from './
+ // The Preferences shell — a component (not inline JSX) so it can carry the
+ // shared dialog keyboard/focus contract (useAppModal).
+ function PreferencesModal({
+-  category,
+   onClose,
+ }: {
+   category: PrefCategory;
+@@ -264,7 +265,7 @@ function PreferencesModal({
+           </button>
+         </div>
+         <div className="p-5">
+-          <SettingsPanel initialCategory={category} />
++          <Preferences />
+         </div>
+       </div>
+     </div>
+@@ -1260,6 +1261,11 @@ function AppContent(): React.ReactElemen
        onPathOpenResult?: (path: string, opened: boolean) => void | Promise<void>;
      },
    ): Promise<OpenSummary> => {
@@ -27,7 +54,7 @@ diff --git a/src/renderer/App.tsx b/src/renderer/App.tsx
      // Every file this batch reached a verdict on. A cancelled password prompt
      // is neither: the user answered the question and the answer was no.
      const outcomes: OpenOutcome[] = [];
-@@ -1675,14 +1681,11 @@ function AppContent(): React.ReactElement {
+@@ -1675,14 +1681,11 @@ function AppContent(): React.ReactElemen
      [openByPaths, dropOntoDoc, inDocTab, showNotice],
    );
  
@@ -45,7 +72,7 @@ diff --git a/src/renderer/App.tsx b/src/renderer/App.tsx
  
    // The downloaded copy, handed to the ONE open funnel. Nothing here inspects
    // the bytes: whether they are a document is the funnel's existing question,
-@@ -3174,10 +3177,7 @@ function AppContent(): React.ReactElement {
+@@ -3174,10 +3177,7 @@ function AppContent(): React.ReactElemen
    const commandHandlers: AppCommandHandlers = {
      openFiles: handleOpenFile,
      // The same open, minus the tab jump — the panels' "Open a PDF" button.
@@ -57,7 +84,7 @@ diff --git a/src/renderer/App.tsx b/src/renderer/App.tsx
      // Pre-filled, never pre-fetched: opening the dialog is not a request.
      openFromWeb: (url) => setOpenWebUrl(url ?? ''),
      openPath: async (path) => { await openByPaths([path]); },
-@@ -3495,6 +3495,23 @@ function AppContent(): React.ReactElement {
+@@ -3495,6 +3495,23 @@ function AppContent(): React.ReactElemen
      dispatch({ type: 'UI_FOCUS_TAB', tab: firstDoc ? { doc: firstDoc.path } : 'home' });
    }, [dispatch]);
  
@@ -81,7 +108,7 @@ diff --git a/src/renderer/App.tsx b/src/renderer/App.tsx
    // Handle tray actions — land on the document board for Quick Merge, or use
    // the shared dirty-document and peer-acknowledged close flow for Quit.
    useEffect(() => {
-@@ -3584,15 +3601,20 @@ function AppContent(): React.ReactElement {
+@@ -3584,15 +3601,20 @@ function AppContent(): React.ReactElemen
          try {
            // A dropped tab carries the gap its caret marked in the receiving
            // window; every other queued open carries none and appends.
@@ -106,7 +133,7 @@ diff --git a/src/renderer/App.tsx b/src/renderer/App.tsx
            // Refused claims and cancelled password prompts can produce no
            // per-path callback. In either case, return the still-unopened path.
            await completeHandover(false);
-@@ -3601,11 +3623,14 @@ function AppContent(): React.ReactElement {
+@@ -3601,11 +3623,14 @@ function AppContent(): React.ReactElemen
            throw error;
          }
        }
@@ -122,7 +149,7 @@ diff --git a/src/renderer/App.tsx b/src/renderer/App.tsx
  
    // A document coming back from a handover the receiving window died holding.
    // Ownership is already back here; what is left is where it should appear.
-@@ -4022,7 +4047,7 @@ function AppContent(): React.ReactElement {
+@@ -4022,7 +4047,7 @@ function AppContent(): React.ReactElemen
        </div>
  
        {/* Operation queue */}
@@ -134,7 +161,7 @@ diff --git a/src/renderer/App.tsx b/src/renderer/App.tsx
 diff --git a/src/renderer/commands/tools.ts b/src/renderer/commands/tools.ts
 --- a/src/renderer/commands/tools.ts
 +++ b/src/renderer/commands/tools.ts
-@@ -379,7 +379,8 @@ export function worksOnPage(tool: ToolDef): boolean {
+@@ -379,7 +379,8 @@ export function worksOnPage(tool: ToolDe
   * lives here — named, used by PageCell, and tested — rather than as an inline
   * `tool === 'forms' || tool === 'formfields'` that the next mode silently misses.
   */
@@ -144,10 +171,51 @@ diff --git a/src/renderer/commands/tools.ts b/src/renderer/commands/tools.ts
  
  export function showsFormWidgets(mode: CanvasTool): boolean {
    return FORM_WIDGET_MODES.includes(mode);
+diff --git a/src/renderer/components/CombineDialog.tsx b/src/renderer/components/CombineDialog.tsx
+--- a/src/renderer/components/CombineDialog.tsx
++++ b/src/renderer/components/CombineDialog.tsx
+@@ -156,8 +156,13 @@ export function CombineDialog({
+   // field a choice rather than a guess — and `get_page_count` is a pure read
+   // on an EXTERNAL file, so it goes through callRaw (no gate, no queue line).
+   const probedRef = useRef(new Set<string>());
++  // Autora: it goes on until the dialog is closed. Stopped at every change of the list, the first count written down lost the others.
++  const goneRef = useRef(false);
++  useEffect(() => {
++    goneRef.current = false;
++    return () => { goneRef.current = true; };
++  }, []);
+   useEffect(() => {
+-    let cancelled = false;
+     const pending = rows.filter(
+       (row) =>
+         row.kind === 'pdf' &&
+@@ -171,10 +176,10 @@ export function CombineDialog({
+       for (const row of pending) {
+         try {
+           const info = (await callRaw('get_page_count', { file: row.path })) as { pages: number };
+-          if (cancelled) return;
++          if (goneRef.current) return;
+           setRows((prev) => setRowPageCount(prev, row.id, info.pages));
+         } catch (err) {
+-          if (cancelled) return;
++          if (goneRef.current) return;
+           // An unreadable PDF is a REFUSED row, not a row with no count —
+           // otherwise it sits there looking fine until the run fails.
+           setRows((prev) =>
+@@ -183,9 +188,6 @@ export function CombineDialog({
+         }
+       }
+     })();
+-    return () => {
+-      cancelled = true;
+-    };
+   }, [rows, callRaw]);
+ 
+   const blockerKey = combineBlocker(rows, target, destination);
 diff --git a/src/renderer/components/canvas/DocumentView.tsx b/src/renderer/components/canvas/DocumentView.tsx
 --- a/src/renderer/components/canvas/DocumentView.tsx
 +++ b/src/renderer/components/canvas/DocumentView.tsx
-@@ -33,15 +33,11 @@ import { displayWidthAt } from '../../canvas/layout';
+@@ -33,15 +33,11 @@ import { displayWidthAt } from '../../ca
  import { isEditable } from '../../commands/keymap';
  import { pushEscapeInterceptor } from '../../commands/context';
  import {
@@ -164,7 +232,7 @@ diff --git a/src/renderer/components/canvas/DocumentView.tsx b/src/renderer/comp
    READING_BASE_HEIGHT,
    READING_PAGE_GAP as PAGE_GAP,
    ZOOM_SETTLE_MS,
-@@ -57,6 +53,11 @@ import { rulerTicks, type RulerTick } from '../../lib/rulers';
+@@ -57,6 +53,11 @@ import { rulerTicks, type RulerTick } fr
  import { DEFAULT_MEASURE_SCALE, measureUnitsPerPoint } from '../../lib/measure';
  import { tChrome, tNumber } from '../../i18n';
  import { pointerScope } from '../../lib/pointer-scope';
@@ -176,7 +244,7 @@ diff --git a/src/renderer/components/canvas/DocumentView.tsx b/src/renderer/comp
  
  // The continuous reading view: one document, a single
  // vertical column of the SAME PageCells the board uses (the reuse
-@@ -69,11 +70,6 @@ import { pointerScope } from '../../lib/pointer-scope';
+@@ -69,11 +70,6 @@ import { pointerScope } from '../../lib/
  // pure scroll + a scale number, no world matrix.
  
  const OVERSCAN = 2; // pages rendered beyond each viewport edge
@@ -188,7 +256,7 @@ diff --git a/src/renderer/components/canvas/DocumentView.tsx b/src/renderer/comp
  // MIN_ZOOM / MAX_ZOOM / ZOOM_STEP / clampZoom live in canvas/reading-page.ts —
  // the range is load-bearing for the presets (see its header) and tested there.
  
-@@ -337,10 +333,6 @@ export const DocumentView = forwardRef<CanvasHandle, DocumentViewProps>(function
+@@ -337,10 +333,6 @@ export const DocumentView = forwardRef<C
      spreadDirection = 'l2r',
    } = props;
    const scrollRef = useRef<HTMLDivElement>(null);
@@ -199,7 +267,7 @@ diff --git a/src/renderer/components/canvas/DocumentView.tsx b/src/renderer/comp
    // Rotate View: every DISPLAY read in this component sees the page at
    // its EFFECTIVE rotation — (page.rotation + viewRotation), composed once
    // here. The page-tier `doc.pages` stays what commits; only what renders and
-@@ -376,21 +368,24 @@ export const DocumentView = forwardRef<CanvasHandle, DocumentViewProps>(function
+@@ -376,21 +368,24 @@ export const DocumentView = forwardRef<C
    // math), two facing pages per row in two-up. All row↔page mapping is the
    // pure, tested spread-layout module.
    const rowCount = rowCountOf(pageCount, pageLayout, twoUpCover);
@@ -237,7 +305,7 @@ diff --git a/src/renderer/components/canvas/DocumentView.tsx b/src/renderer/comp
    const pageHeight = pageHeightAt(zoom);
    const gap = PAGE_GAP * zoom;
    const rowH = pageHeight + gap;
-@@ -411,13 +406,13 @@ export const DocumentView = forwardRef<CanvasHandle, DocumentViewProps>(function
+@@ -411,13 +406,13 @@ export const DocumentView = forwardRef<C
    // Cumulative Y offset of each row. Rows are uniform-height (widths vary by
    // aspect), so offsets are a simple arithmetic series — the virtualizer needs
    // only counts, and centerOn/current-page are O(1).
@@ -254,7 +322,7 @@ diff --git a/src/renderer/components/canvas/DocumentView.tsx b/src/renderer/comp
  
    // The scrollable WIDTH. Without a real width the spacer is only as
    // wide as the pane, and a page wider than it — routine at Actual Size on
-@@ -433,17 +428,6 @@ export const DocumentView = forwardRef<CanvasHandle, DocumentViewProps>(function
+@@ -433,17 +428,6 @@ export const DocumentView = forwardRef<C
    // widths, reachable under display scaling).
    const contentWidth = widestAtBase * (pageHeight / READING_BASE_HEIGHT);
  
@@ -272,7 +340,7 @@ diff --git a/src/renderer/components/canvas/DocumentView.tsx b/src/renderer/comp
    // Focus the scroller when the reading view appears so PageUp/PageDown/Home/End/
    // arrows/Space scroll it natively (those keys aren't in the keymap table, so
    // they fall through to the focused scroll region). But NEVER steal focus from
-@@ -458,20 +442,13 @@ export const DocumentView = forwardRef<CanvasHandle, DocumentViewProps>(function
+@@ -458,20 +442,13 @@ export const DocumentView = forwardRef<C
      if (!isEditable(document.activeElement)) scrollRef.current?.focus({ preventScroll: true });
    }, []);
  
@@ -294,7 +362,7 @@ diff --git a/src/renderer/components/canvas/DocumentView.tsx b/src/renderer/comp
  
    // A jump's recorded intent — see JumpAnchor's header for why scroll position
    // alone cannot answer this at the extremes.
-@@ -533,8 +510,8 @@ export const DocumentView = forwardRef<CanvasHandle, DocumentViewProps>(function
+@@ -533,8 +510,8 @@ export const DocumentView = forwardRef<C
      jumpAnchorRef.current = null;
      // Current ROW → its first page (a spread reports its leading page, the
      // usual normalization for facing-page readers).
@@ -305,7 +373,7 @@ diff --git a/src/renderer/components/canvas/DocumentView.tsx b/src/renderer/comp
      const p = rowPages.length > 0 ? rowPages[0] + 1 : 1;
      currentPageRef.current = p;
      onCurrentPageChange(p);
-@@ -549,6 +526,8 @@ export const DocumentView = forwardRef<CanvasHandle, DocumentViewProps>(function
+@@ -549,6 +526,8 @@ export const DocumentView = forwardRef<C
      twoUpCover,
      viewportH,
      contentHeight,
@@ -314,7 +382,7 @@ diff --git a/src/renderer/components/canvas/DocumentView.tsx b/src/renderer/comp
      doc.pages,
      onCurrentPageChange,
    ]);
-@@ -558,12 +537,15 @@ export const DocumentView = forwardRef<CanvasHandle, DocumentViewProps>(function
+@@ -558,12 +537,15 @@ export const DocumentView = forwardRef<C
      (pageId: string) => {
        const idx = doc.pages.findIndex((p) => p.id === pageId);
        const el = scrollRef.current;
@@ -333,7 +401,7 @@ diff --git a/src/renderer/components/canvas/DocumentView.tsx b/src/renderer/comp
        el.scrollTo({ top: realTopFor(Math.max(0, top - offset), smap), behavior: 'auto' });
        // Record where it actually LANDED (behavior:'auto' settles scrollTop
        // synchronously, so this is the browser's own clamp applied) together with
-@@ -585,33 +567,9 @@ export const DocumentView = forwardRef<CanvasHandle, DocumentViewProps>(function
+@@ -585,33 +567,9 @@ export const DocumentView = forwardRef<C
        currentPageRef.current = idx + 1;
        onCurrentPageChangeRef.current?.(idx + 1);
      },
@@ -368,7 +436,7 @@ diff --git a/src/renderer/components/canvas/DocumentView.tsx b/src/renderer/comp
    // Hand mode's drag-scroll. Window-level move/up listeners — the
    // canvas pattern — with the full usePageDrag session hygiene, all
    // regression: a `blur` teardown (release outside the window otherwise
-@@ -664,109 +622,42 @@ export const DocumentView = forwardRef<CanvasHandle, DocumentViewProps>(function
+@@ -664,109 +622,42 @@ export const DocumentView = forwardRef<C
      pointers.add('blur', teardown);
    }, []);
  
@@ -504,7 +572,7 @@ diff --git a/src/renderer/components/canvas/DocumentView.tsx b/src/renderer/comp
    useImperativeHandle(
      ref,
      (): CanvasHandle => ({
-@@ -774,11 +665,11 @@ export const DocumentView = forwardRef<CanvasHandle, DocumentViewProps>(function
+@@ -774,11 +665,11 @@ export const DocumentView = forwardRef<C
        // WIDTH-axis element bound (maxZoomFor). The height axis no longer
        // bounds zoom at all — the spacer caps and rows translate under it
        // (scrollMapFor), so presets are honest at any page count.
@@ -521,7 +589,7 @@ diff --git a/src/renderer/components/canvas/DocumentView.tsx b/src/renderer/comp
        // The reading view has no world transform; tools resolve coordinates
        // element-relative (PageCell reads its own getBoundingClientRect), so the
        // camera-space projection the board exposes for its drop math isn't
-@@ -786,11 +677,11 @@ export const DocumentView = forwardRef<CanvasHandle, DocumentViewProps>(function
+@@ -786,11 +677,11 @@ export const DocumentView = forwardRef<C
        clientToWorld: () => null,
        centerOn,
        zoomToPageRect,
@@ -537,7 +605,7 @@ diff --git a/src/renderer/components/canvas/DocumentView.tsx b/src/renderer/comp
    );
  
    // ── Rulers and guides ─────────────────────────────────────────────────
-@@ -962,8 +853,9 @@ export const DocumentView = forwardRef<CanvasHandle, DocumentViewProps>(function
+@@ -962,8 +853,9 @@ export const DocumentView = forwardRef<C
      // offsets it in the pane and over-reports the scrollable width — the
      // same drift, relocated one level up (regression). Two-up: the row
      // width is both cells + the inner gap; cells sit flex-side-by-side inside.
@@ -548,7 +616,7 @@ diff --git a/src/renderer/components/canvas/DocumentView.tsx b/src/renderer/comp
        innerGap * (rowPageIdxs.length - 1);
      const cells = rowPageIdxs.map((i) => {
        const page = viewPages[i];
-@@ -974,7 +866,7 @@ export const DocumentView = forwardRef<CanvasHandle, DocumentViewProps>(function
+@@ -974,7 +866,7 @@ export const DocumentView = forwardRef<C
            page={page}
            viewRotation={viewRotation}
            pdf={proxies.get(page.sourceDocId) ?? null}
@@ -557,7 +625,7 @@ diff --git a/src/renderer/components/canvas/DocumentView.tsx b/src/renderer/comp
            renderVersion={props.renderVersion + zoomVersion}
            selected={props.selectedPageIds.has(page.id)}
            collapsed={false}
-@@ -1129,11 +1021,11 @@ export const DocumentView = forwardRef<CanvasHandle, DocumentViewProps>(function
+@@ -1129,11 +1021,11 @@ export const DocumentView = forwardRef<C
            position: 'absolute',
            // Rows sit at their virtual offset, corrected by the window's
            // slide (scrollTop − virtualTop). Under the cap the correction is
@@ -572,7 +640,7 @@ diff --git a/src/renderer/components/canvas/DocumentView.tsx b/src/renderer/comp
            width,
            left: '50%',
            marginLeft: -width / 2,
-@@ -1229,6 +1121,7 @@ export const DocumentView = forwardRef<CanvasHandle, DocumentViewProps>(function
+@@ -1229,6 +1121,7 @@ export const DocumentView = forwardRef<C
          ref={scrollRef}
          className="docview-scroll"
          data-testid="document-view"
@@ -1125,7 +1193,7 @@ diff --git a/src/renderer/components/canvas/raster.ts b/src/renderer/components/
 diff --git a/src/renderer/components/navpane/NavPane.tsx b/src/renderer/components/navpane/NavPane.tsx
 --- a/src/renderer/components/navpane/NavPane.tsx
 +++ b/src/renderer/components/navpane/NavPane.tsx
-@@ -104,7 +104,11 @@ export function NavPane(props: NavPaneProps): React.ReactElement {
+@@ -104,7 +104,11 @@ export function NavPane(props: NavPanePr
            data-testid="nav-panel-body"
          >
            <div className="nav-panel-header" data-testid="nav-panel-title">
@@ -1243,7 +1311,7 @@ diff --git a/src/renderer/i18n.ts b/src/renderer/i18n.ts
  import { CHROME_STRINGS, type ChromeKey, type ChromePluralKey } from './i18n-chrome';
  import { PANEL_STRINGS, type PanelKey } from './i18n-panels';
  import { DIALOG_STRINGS, type DialogKey } from './i18n-dialogs';
-@@ -200,40 +174,15 @@ function pseudo(catalog: Record<string, string>): Record<string, string> {
+@@ -200,40 +174,15 @@ function pseudo(catalog: Record<string,
    );
  }
  
@@ -1287,7 +1355,7 @@ diff --git a/src/renderer/i18n.ts b/src/renderer/i18n.ts
      ...(import.meta.env.DEV || import.meta.env.VITE_E2E
        ? {
            qps: { chrome: pseudo(enChrome as Record<string, string>) },
-@@ -324,9 +273,28 @@ i18next.on('languageChanged', syncDocumentLanguage);
+@@ -324,9 +273,28 @@ i18next.on('languageChanged', syncDocume
  /** Switch the live UI language (the Settings panel persists the pref and
   * calls this; react-i18next re-renders every hooked component). */
  export function setAppLanguage(pref: string): void {
@@ -1328,7 +1396,7 @@ diff --git a/src/renderer/index.tsx b/src/renderer/index.tsx
  import { adoptStyleNonce } from './lib/style-nonce';
  import React from 'react';
  import { createRoot } from 'react-dom/client';
-@@ -9,6 +11,8 @@ import { signalFirstPaint } from './lib/first-paint';
+@@ -9,6 +11,8 @@ import { signalFirstPaint } from './lib/
  import { stampInitialTheme } from './lib/theme-boot';
  import './i18n'; // Initializes i18next before anything renders a string
  import './styles.css';
@@ -1337,7 +1405,7 @@ diff --git a/src/renderer/index.tsx b/src/renderer/index.tsx
  
  // The shell CSS keys on BOTH [data-theme] and [data-backdrop], so both are
  // stamped before the first render. Theme resolves synchronously; the backdrop
-@@ -51,6 +55,14 @@ window.addEventListener('unhandledrejection', (event) => {
+@@ -51,6 +55,14 @@ window.addEventListener('unhandledreject
    console.error('Unhandled promise rejection:', event.reason);
  });
  
@@ -1352,6 +1420,30 @@ diff --git a/src/renderer/index.tsx b/src/renderer/index.tsx
  adoptStyleNonce();
  stampInitialTheme();
  // The capability report is read before the first render: menus and commands
+diff --git a/src/renderer/lib/combine.ts b/src/renderer/lib/combine.ts
+--- a/src/renderer/lib/combine.ts
++++ b/src/renderer/lib/combine.ts
+@@ -12,16 +12,14 @@
+ // There is no DOM test environment here, so a
+ // rule living inside the component is a rule with no test.
+ 
+-import { addPaths, orderSelection, type SourceKind, type SourceRow } from './create-pdf';
++import { addPaths, type SourceKind, type SourceRow } from './create-pdf';
+ 
+ /**
+- * Add a picked, dropped or File Explorer batch to the list in folder name
+- * order. Every one of those sources delivers the focused item first, so the
+- * delivery order carries no user intent (`orderSelection`); the user sets
+- * the final order with the row controls before anything is written.
++ * Add a picked batch to the list, in the order it was picked. (Autora: a picked file lies in a folder of its own whose name is
++ * made up, so the folder order of `orderSelection` was any order at all.)
+  */
+ export function seedRows(rows: readonly SourceRow[], paths: readonly string[]): SourceRow[] {
+-  return addPaths(rows, orderSelection(paths));
++  return addPaths(rows, paths);
+ }
+ 
+ /** Where the assembled pages go. */
 diff --git a/src/renderer/panels/LinksPanel.tsx b/src/renderer/panels/LinksPanel.tsx
 --- a/src/renderer/panels/LinksPanel.tsx
 +++ b/src/renderer/panels/LinksPanel.tsx
@@ -1360,12 +1452,14 @@ diff --git a/src/renderer/panels/LinksPanel.tsx b/src/renderer/panels/LinksPanel
  import React, { useEffect, useCallback } from 'react';
  import { useActiveFile } from '../hooks/useActiveFile';
  import { useEngine } from '../hooks/useEngine';
-@@ -229,7 +230,7 @@ function LinkEditor({
+@@ -228,8 +229,8 @@ function LinkEditor({
+                 disabled={disabled}
                  onClick={() => {
                    void (async () => {
-                     const picked = await dialog.openFiles();
+-                    const picked = await dialog.openFiles();
 -                    if (picked.length > 0) onTarget({ ...target, path: picked[0] });
-+                    if (picked.length > 0) onTarget({ ...target, path: linkName(picked[0]) });
++                    const picked = await dialog.pickAnyFile();
++                    if (picked) onTarget({ ...target, path: linkName(picked) });
                    })();
                  }}
                >

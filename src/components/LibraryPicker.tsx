@@ -113,7 +113,7 @@ export function LibraryPicker({
   const confirm = () => {
     onPick({
       notebooks: (books ?? []).filter((b) => picked.includes(b.id)),
-      files: (files ?? []).filter((f) => picked.includes(f.id)),
+      files: picked.flatMap((id) => (files ?? []).filter((f) => f.id === id)), // in the order they were picked: a merge goes by it
       folders: (lib?.folders ?? []).filter((f) => picked.includes(f.id)),
     });
   };

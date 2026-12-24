@@ -11,18 +11,20 @@ export interface PdfPick {
   /** Endings it takes; null is any file. */
   ext: readonly string[] | null;
   several?: boolean;
+  /** It is for the pages: a Word file, a sheet or a deck is handed over as a PDF of them. */
+  pages?: boolean;
   /** Several files, answered with null rather than none when nothing was picked. */
   orNull?: boolean;
 }
 
 const PDF = ["pdf"], PICTURE = ["png", "jpg", "jpeg", "bmp", "gif", "webp"];
 const STAMP = [...PICTURE, "jpe", "tif", "tiff", "dib", "jp2", "j2k", "j2c", "jpc", "jpf", "jpx", "avif", "heic", "heif"];
-const OFFICE = ["doc", "docx", "docm", "dot", "dotx", "odt", "ott", "fodt", "rtf", "txt", "xls", "xlsx", "xlsm", "xlt", "xltx", "ods", "ots", "fods", "csv",
-  "ppt", "pptx", "pptm", "pot", "potx", "odp", "otp", "fodp", "odg", "otg", "html", "htm", "xhtml", "ps", "eps"];
+/** What Autora's own editors draw as pages (server/officerender.ts): the PDF editor is handed those, as nothing in it reads an Office file. */
+const OFFICE = ["docx", "xlsx", "pptx"];
 
 const PICKS: Record<string, PdfPick> = {
-  open_files_dialog: { title: "Pick PDFs", ext: PDF, several: true },
-  pick_create_pdf_sources: { title: "Pick files to make a PDF of", ext: [...PDF, ...STAMP, ...OFFICE], several: true },
+  open_files_dialog: { title: "Pick files", ext: [...PDF, ...OFFICE], several: true, pages: true },
+  pick_create_pdf_sources: { title: "Pick files to put together", ext: [...PDF, ...STAMP, "ps", "eps", ...OFFICE], several: true, pages: true },
   pick_watermark_image: { title: "Pick a picture", ext: STAMP },
   pick_watermark_pdf: { title: "Pick a PDF", ext: PDF },
   pick_image_file: { title: "Pick a picture", ext: PICTURE },
@@ -42,10 +44,13 @@ export function pdfPick(command: string, args?: unknown): PdfPick | null {
   return pick;
 }
 
+const ending = (name: string): string => name.toLowerCase().split(".").pop() ?? "";
+
 /** Whether a file may be picked, by its ending. */
-export function pickFits(pick: PdfPick, name: string): boolean {
-  return pick.ext === null || pick.ext.includes(name.toLowerCase().split(".").pop() ?? "");
-}
+export const pickFits = (pick: PdfPick, name: string): boolean => pick.ext === null || pick.ext.includes(ending(name));
+
+/** Whether a picked file is handed over as a PDF of its pages. */
+export const asPages = (pick: PdfPick, name: string): boolean => !!pick.pages && OFFICE.includes(ending(name));
 
 /** The device's own file dialog, told the same. */
 export const pickAccept = (pick: PdfPick): string | undefined => pick.ext?.map((e) => `.${e}`).join(",");

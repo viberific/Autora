@@ -29,6 +29,7 @@ import { NotHere, runCommand, type SpectraContext } from "./spectra/commands";
 import { Once } from "./once";
 import { isSessionId } from "./session-types";
 import { letGo, takeIn } from "./spectra/handover";
+import { APP_OF, renderToPdf, type OfficeKind } from "./officerender";
 import { getArtifact, readArtifact } from "./artifacts";
 import { closeDesk } from "./pdfdesk";
 import { pageOf } from "./frompage";
@@ -318,7 +319,8 @@ export function spectraRoutes(app: Express, opts: SpectraOptions): void {
     })();
   });
 
-  /* A file the person picked for the editor to read: one from Artifacts by its id, or one from their device in the body. */
+  /* A file the person picked for the editor to read: one from Artifacts by its id, or one from their device in the body. `as=pages`: a Word
+     file, a sheet or a deck, handed over as the PDF its own window prints (the PDF engine's way to that is LibreOffice, which the image lacks). */
   app.post("/api/spectra/pick", body, (req: Request, res: Response) => {
     const session = String(req.query.session ?? "");
     if (!session || !opts.exists(session)) return res.status(404).json({ error: "No such session." });
@@ -327,7 +329,13 @@ export function spectraRoutes(app: Express, opts: SpectraOptions): void {
     if (!data || (id && !art)) return res.status(id ? 404 : 400).json({ error: id ? "That file is not in Artifacts any more." : "There was no file." });
     let name = String(req.headers["x-file-name"] ?? "");
     try { name = decodeURIComponent(name); } catch { /* as it came */ }
-    res.json({ path: takeIn(sessionFor(session).dir, art?.name ?? name, data) });
+    name = art?.name ?? name;
+    const kind = req.query.as === "pages" ? path.extname(name).slice(1).toLowerCase() : "";
+    if (!Object.hasOwn(APP_OF, kind)) return res.json({ path: takeIn(sessionFor(session).dir, name, data) });
+    void renderToPdf(kind as OfficeKind, data, name).then(
+      (pdf) => res.json({ path: takeIn(sessionFor(session).dir, name.replace(/\.[^.]*$/, ".pdf"), pdf) }),
+      (err: Error) => res.status(422).json({ error: `${name} could not be read: ${err.message}` }),
+    );
   });
 
   app.get("/api/spectra/status", (_req, res) => {
