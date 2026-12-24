@@ -79,5 +79,16 @@ await test("a part of a sound or a film can still be asked for", async () => {
   assert.equal(await part.text(), "234");
 });
 
+await test("a file with no words in it has an empty preview, not an error (a new document filled the log with warnings)", async () => {
+  const empty = write("blank.txt", "\n\n"), picture = write("dot.bin", Buffer.from([0, 1, 2]), "application/octet-stream");
+  for (const a of [empty, picture]) {
+    const res = await fetch(`${base}/api/artifacts/${a.id}/preview`);
+    assert.equal(res.status, 200, a.name);
+    assert.deepEqual(((await res.json()) as { lines: string[] }).lines, []);
+    assert.equal(res.headers.get("cache-control"), "no-store", "asked again once there are words");
+  }
+  assert.equal((await fetch(`${base}/api/artifacts/file_nope/preview`)).status, 404, "a file that is not there is still an error");
+});
+
 server.close();
 console.log(`\n${passed} passed`);

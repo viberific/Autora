@@ -957,7 +957,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   agent's first edit, not on a read; (5) the Docker build needs the network for `libGD`, the checkout and `GDJS`'s own install.
   **A piece with a menu (0.9.505, MD-5).** No window bar and no tool bar (`game` in Board's `WINDOWLESS`):
   every tool is in the shared `BoardMenu`, built in `GameWindow.tsx` (`buildMenu`) from the editor's state. A right-click on
-  the scene's canvas or the menu key in the frame sends `{autoraGame:true, menu:{x,y}}` (rail.js; the editor's own menus on its
+  the scene's canvas or the menu key in the frame (the canvas is a keyboard stop, `patches.mjs`) sends `{autoraGame:true, menu:{x,y}}` (rail.js; the editor's own menus on its
   lists and the rules sheet stay); the handle's menu is `pieceAction("game","menu")`.
   Each entry is a command id sent as `{autoraGameCmd:'run', id}` and run by `overlay/.../Autora/rail.js` with the
   editor's own members (`__autoraEditor.rail`, patched in by `patches.mjs`); state comes back as
@@ -1055,7 +1055,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
     Its search tries the words as typed first; when they name nothing, `src/frames/words.ts` says what else they may be called (image is Picture, a
     plural, color), for this menu and the canvas's (`src/lib/panacea/menuSearch.ts`). A word only one entry goes by is its `says`, or `ALSO` in `menu-map.js`.
   - `rail.js` says what is in the menu and when it opens, keeps the piece bare (the ribbon out of sight, no status bar, side panes floating over the
-    work; Find stands beside one) and does the piece's own actions (Save, Close...) by asking the page (op `piece`). Sheets' formula bar follows the cell being edited.
+    work; Find stands beside one), lets the keyboard out (Escape twice, then Tab: Tab alone is the document's) and does the piece's own actions (Save, Close...) by asking the page (op `piece`). Sheets' formula bar follows the cell being edited.
   - `touch.js` is a finger: a hold on what is drawn (a sheet, a slide), and picking words in a document. How long a finger was held is read off
     the events, since a busy editor hears the press and the lift together. A finger that did not move on the caret's handle (a box as wide as a
     finger, over the words below) is passed through to those words. Giving the page the caret sets the editor's own caret first: loading leaves it

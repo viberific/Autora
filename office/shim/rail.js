@@ -580,6 +580,22 @@
     if (!top || top.querySelector(".recovery-dialog")) return;
     setTimeout(() => { if (!e.defaultPrevented && top.isConnected) top.querySelector(":is(.modal-actions, .dialog-actions) button:not(.btn-primary, .primary-action), :is(.modal-actions, .dialog-actions) button:only-child")?.click(); }, 60);
   }, true);
+  /* The keyboard's way out of the editor (S-Y1). Tab is the document's (a tab, the next cell), so Escape twice, with nothing open for it
+     to put away, and then Tab or Shift+Tab goes on to the next control, as it does everywhere else. Once is not enough: Escape and then Tab
+     is how a sheet is worked in. */
+  let escapes = 0, escapedAt = 0;
+  window.addEventListener("keydown", (e) => {
+    if (!e.isTrusted || ["Shift", "Control", "Alt", "Meta"].includes(e.key)) return;
+    const soon = e.timeStamp - escapedAt < 3000;
+    if (e.key === "Escape") { escapes = menu() || document.querySelector(".modal-backdrop, .dialog-backdrop") ? 0 : soon ? escapes + 1 : 1; escapedAt = e.timeStamp; return; }
+    if (e.key === "Tab" && escapes > 1 && soon) {
+      e.stopImmediatePropagation();
+      // What a sheet types in are fields off the screen, which would each be a stop, and give the keys back to the sheet.
+      for (const el of document.querySelectorAll('[contenteditable="true"][id^="__editor_"]')) el.tabIndex = -1;
+    }
+    escapes = 0;
+  }, true);
+  window.addEventListener("pointerdown", () => { escapes = 0; }, true);
   document.addEventListener("keydown", (e) => {
     if (!e.isTrusted && e.key === "Escape") return;
     if (e.key === "Escape" && !e.target?.closest?.("#autora-pmenu")) { opening += 1; if (menu()) { e.preventDefault(); e.stopPropagation(); closeMenu(); } return; }

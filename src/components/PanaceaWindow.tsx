@@ -70,6 +70,11 @@ const pickOf = (bind: string) => (isModelBind(bind) ? MODEL_PART : isVideoBind(b
 /** Whether a canvas's name says nothing the header does not already: the chat's own title, or the name a new chat starts with. */
 const sameName = (name: string, chat: string | undefined) => { const n = name.trim(); return !n || n === (chat ?? "").trim() || n === "New Session" || n === "Canvas"; };
 
+/* The canvas shows that the keys are on it (S-Y3) when Tab brought them, and not each time a menu opened with the mouse gives them back:
+   the browser's own :focus-visible counts that too, after typing in the menu. */
+const byTab = (e: { key: string; target: EventTarget; currentTarget: HTMLElement }) => { if (e.key === "Tab" && e.target === e.currentTarget) e.currentTarget.dataset.tabbed = ""; };
+const notByTab = (e: { currentTarget: HTMLElement }) => { delete e.currentTarget.dataset.tabbed; };
+
 export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, followTarget, onJump, onCloseWork, navigationHost, nativeActions, following, followWaiting, onFollow }: {
   sessionId: string;
   hosted?: readonly HostedWork[];
@@ -710,7 +715,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, follo
   return (
     <PanaceaCtx.Provider value={api}>
       <div ref={root} className="pa-window" data-density={densityOf(displayProfile, focusedKind)} data-surface-kind={focusedKind ?? "none"}
-        tabIndex={0} onKeyDown={onKey} aria-label="Panacea"
+        tabIndex={0} onKeyDown={onKey} onKeyUp={byTab} onBlur={notByTab} onPointerDown={notByTab} aria-label="Panacea"
         onPointerDownCapture={() => setPointerBusy(true)}
         onFocusCapture={(e) => { if ((e.target as HTMLElement).closest("input,textarea,[contenteditable='true']")) setFieldBusy(true); }}
         onBlurCapture={(e) => { if (!(e.relatedTarget as HTMLElement | null)?.closest?.("input,textarea,[contenteditable='true']")) setFieldBusy(false); }}>

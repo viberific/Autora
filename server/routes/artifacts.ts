@@ -181,7 +181,7 @@ export function artifactRoutes(app: Express, deps: {
     const preview = previewOf(meta);
     if (!preview) {
       res.setHeader("Cache-Control", "no-store");
-      return res.status(404).json({ error: "There is nothing to read out of this file." });
+      return res.json({ lines: [] });
     }
     if (unchanged(req, res, meta)) return;
     res.json(preview);

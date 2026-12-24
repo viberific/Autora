@@ -811,6 +811,7 @@ await test("the handbook no longer says pieces move by a title bar, Pages has a 
 await test("the Sheets menu opens from the keyboard and lets formatting keys through", () => {
   const o = manualText("office");
   assert.ok(o.includes("the menu key or Shift+F10 opens it at the caret or the picked cell"));
+  assert.ok(o.includes("Escape twice and then Tab goes on to what is next"));
   assert.ok(o.includes("A deck has the same switch (Autora, You write, in its menu"));
   // Sheets and Slides lose their bars (S-K2, S-K3; Brian's answers 9 and 10).
   assert.ok(o.includes("formula bar (with the name box) shows only while a cell is being edited, slim, over that cell"));

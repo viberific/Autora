@@ -567,7 +567,7 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
             className="pdf-frame"
             data-themed="no"
             src={`/office-app/${APP[kind]}/index.html${phone ? "?phone=1" : ""}`}
-            title={`${word.name ?? THING[kind]}, in ${NAME[kind]}`}
+            title={`${word.name ?? THING[kind]}, in ${NAME[kind]}`} aria-description="Press Escape twice, then Tab, to leave it."
             sandbox="allow-scripts allow-downloads allow-modals allow-popups"
             name={seed}
           />

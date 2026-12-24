@@ -378,8 +378,13 @@ button.stat-card:hover { border-color: var(--accent-line); transform: translateY
   .sched-top .seg { min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
   .sched-top .seg::-webkit-scrollbar { display: none; }
   .sched-top .seg button { padding: 0 9px; font-size: var(--fs-sm); flex: 0 0 auto; }
-  /* "Changes save automatically" is a sentence the tabs need the room for;
-     "Saving…" and "Saved" are short, and still said. */
+}
+/* "Changes save automatically" is a sentence the tabs need the room for (on a phone on its side it was a row of its own);
+   "Saving…" and "Saved" are short, and still said. */
+@media (max-width: 440px) {
+  .sched-top .save-state:not(.is-busy):not(.is-done) { display: none; }
+}
+@media (--sideways) {
   .sched-top .save-state:not(.is-busy):not(.is-done) { display: none; }
 }
 /* On a phone a page's tabs span the column, edge to edge with the cards under

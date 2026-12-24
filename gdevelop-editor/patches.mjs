@@ -1001,4 +1001,21 @@ const sections: Array<PreferencesSection> = [`,
     find: `        top: 38 + 40, // Height of the tabs + toolbar.`,
     replace: `        top: 0,`,
   },
+  // The scene is a stop for the keyboard, with a name and the ring in autora.css (S-Y1, S-Y3): the editor's only one was the preview's
+  // frame, empty behind it.
+  { file: SRC + "InstancesEditor/index.js", find: `    this.pixiRenderer.view.style.outline = 'none';\n`, replace: `` },
+  {
+    file: SRC + "InstancesEditor/index.js",
+    find: `    this.pixiRenderer.view.setAttribute('tabIndex', -1);`,
+    replace: `    this.pixiRenderer.view.setAttribute('tabIndex', 0);
+    this.pixiRenderer.view.setAttribute('role', 'application');
+    this.pixiRenderer.view.setAttribute('aria-label', 'Scene');`,
+  },
+  {
+    file: SRC + "EmbeddedGame/EmbeddedGameFrame.js",
+    find: `          tabIndex={0}
+          // Listened on the iframe itself`,
+    replace: `          tabIndex={previewIndexHtmlLocation ? 0 : -1}
+          // Listened on the iframe itself`,
+  },
 ];

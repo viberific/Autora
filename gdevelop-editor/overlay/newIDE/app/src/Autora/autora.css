@@ -10,6 +10,8 @@ body { background: var(--theme-surface-window-background-color, #08090d); }
 .autora-home ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-width: 360px; }
 .autora-home button { width: 100%; text-align: left; cursor: pointer; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--theme-dialog-separator-color); background: var(--theme-surface-alternate-canvas-background-color); color: inherit; font: inherit; }
 .autora-home button:hover { border-color: var(--theme-primary-color); }
+/* The scene reached with the keyboard says so, inside its edge: outside it is the piece's own. */
+#instances-editor-canvas canvas:focus-visible { outline: 2px solid var(--theme-primary-color); outline-offset: -2px; }
 
 /* On a phone (session.js: ?phone=1): the game as a thumb has it. The scene, what is in it, what is selected, undo, save and
    Play. Events, extensions, sharing, the 3D view, version history, the project manager and Home are the desktop's, and the

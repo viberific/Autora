@@ -393,7 +393,8 @@ const OFFICE = [
     "top-left corner with the file's name: a click renames it (the file keeps its kind, and you are told the new name: call it by that), a double-click maximises the page and " +
     "gives it back, a drag moves it, as a drag on its outline does. \"Saving…\" or \"Not saved\" is there when there is something to say.",
   "  The right-click menu is where every tool is, the same menu in all three. A right-click in the work, or on the handle, opens it for what is under the pointer; the menu key or Shift+F10 " +
-    "opens it at the caret or the picked cell; on a phone, a press and hold. It is a small menu at the pointer, the page is not dimmed, and it goes with a press elsewhere, a scroll or Escape. From the top:",
+    "opens it at the caret or the picked cell; on a phone, a press and hold. It is a small menu at the pointer, the page is not dimmed, and it goes with a press elsewhere, a scroll or Escape. " +
+    "Without a mouse, Tab reaches the piece like any other control; inside, Tab is the document's (a tab, the next cell), and Escape twice and then Tab goes on to what is next. From the top:",
   "  - Ask Autora, a field with the caret in it. It is also the search: typing \"table\", \"merge\" or \"landscape\" lists the commands of that name, or of what it is also called (\"image\", \"add a row\", \"spell check\"), its name in Word, Excel or PowerPoint included (\"name manager\" is All names…), and Enter runs the first; the last row " +
     "sends the words to you as a message in the chat, about what is picked (the whole file only when nothing is).",
   "  - Ten icons in two rows of five, each with a tooltip saying why it is there: what the person pinned first, then the defaults, then what they use most. One that cannot be used now is passed " +
@@ -592,7 +593,7 @@ const GAME = [
     "settings are yours; the idea, story, characters, world, look and feel are theirs. For \"make it slippery\" or \"jump\", make the " +
     "behavior and leave each value where they can change it. What the person sees (GDevelop's own tab strip, toolbar, Share and Home " +
     "are away): the game is a piece with no window bar and no tool bar, on a phone too: its name is on the handle and every tool is in " +
-    "its right-click menu (a right-click on the scene, a finger held on it, the menu key, or the handle's menu; GDevelop's own menus on its lists and on the " +
+    "its right-click menu (a right-click on the scene, a finger held on it, the menu key once Tab has reached the scene, or the handle's menu; GDevelop's own menus on its lists and on the " +
     "rules sheet stay). The menu shows only what the moment needs: its row of icons has Play (Stop while it plays, and Restart then), " +
     "Add object, Objects, or Abilities once an object is picked (and Properties), Delete once something on the scene is picked, Save and Undo; " +
     "below them Build (Add object, Show or Hide objects, properties, layers, what is on the scene, object groups: the scene has no list beside it until one of these is chosen), Make it do things " +
