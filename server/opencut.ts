@@ -40,6 +40,7 @@ import { createHandshake } from "./handshake";
 import { PROJECTS, workOf } from "../src/lib/opencutWork";
 import { readJsonFile, writeAtomic } from "./fsx";
 import { sleep } from "./timing";
+import { waitStarted } from "./windowseen";
 import { errorMessage } from "../src/lib/errors";
 
 // ------------------------------------------------------------- the store --
@@ -261,12 +262,9 @@ export async function command(session: string, name: string, args: Record<string
   setOpen(session, true);
   const w = win(session);
   // The frame loads after the window opens: give it time to say it is up, unless it has said why it cannot.
-  for (let waited = 0; !isReady(w) && !w.problem && waited < START_MS; waited += 150) await sleep(150);
+  await waitStarted(session, "The video editor", () => isReady(w) || !!w.problem, START_MS);
   if (w.problem && !isReady(w)) {
     throw new Error(`The video editor could not start: ${w.problem}. The window tries again by itself; if it keeps failing, ask the person to reload the page.`);
-  }
-  if (!isReady(w)) {
-    throw new Error("The video editor did not start. It opens in the browser tab for this chat; if no tab is open, open Autora there and try again.");
   }
   /* A window that has only just mounted hears the command before its editor is up and lets it go by; it is sent
      again until one takes it. (Taking is atomic, so a command is only ever done once.) */

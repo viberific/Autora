@@ -32,7 +32,7 @@ import type { ChatImage } from "./llm";
 import { FileRefError, readFileRef, type FileInput } from "./fileref";
 import { lookAtPdf, type DeskHooks } from "./pdf";
 import type { OfficeHooks } from "./officedesk";
-import { notShownLine, waitSeen } from "./windowseen";
+import { notShownLine, someoneAt, waitSeen } from "./windowseen";
 import { APP_OF, OfficeRenderError, editorBuilt, renderToPdf } from "./officerender";
 import { PdfRenderError } from "./pdfrender";
 import { joinedTouched } from "./joinedtable";
@@ -791,7 +791,7 @@ async function openTool(args: Record<string, any>, ctx: OfficeContext): Promise<
   showInWindow(ctx, file.name, file.data, null, file, "Opened");
   /* Opened is not open: the page has to say it has the window before this tool may claim it (server/windowseen.ts). */
   if (!(await waitSeen(kind, ctx.session, since))) {
-    return { ok: false, summary: notShownLine(file.name, `the ${WINDOW[kind]} window`) };
+    return { ok: !someoneAt(ctx.session), summary: notShownLine(ctx.session, file.name, `the ${WINDOW[kind]} window`) };
   }
   return {
     ok: true,
@@ -814,7 +814,7 @@ async function pdfTool(args: Record<string, any>, ctx: OfficeContext): Promise<O
   const shown = ctx.desk ? await waitSeen("pdf", ctx.session, since) : false;
   return {
     ok: true,
-    summary: `${savedLine(saved)}${ctx.desk && shown ? " It is open in Autora PDF." : ""}${ctx.desk && !shown ? ` ${notShownLine(saved.name, "the PDF window")}` : ""}`,
+    summary: `${savedLine(saved)}${ctx.desk && shown ? " It is open in Autora PDF." : ""}${ctx.desk && !shown ? ` ${notShownLine(ctx.session, saved.name, "the PDF window")}` : ""}`,
     preview: saved.name,
   };
 }

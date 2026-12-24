@@ -59,7 +59,7 @@ import { panaceaFileRoute } from "./panacea-formats";
 import { whyUnsupported } from "../src/lib/panacea/file-formats";
 import type { FileLoadResult, WorkspaceFileOptions } from "./loadfile";
 import { validPanaceaImage } from "./loadfile";
-import { sleep } from "./timing";
+import { waitStarted } from "./windowseen";
 import { isSessionId } from "./session-types";
 
 // ------------------------------------------------------------------ state --
@@ -319,8 +319,7 @@ const hs = createHandshake();
 async function command(session: string, name: string, args: Record<string, unknown> = {}, timeoutMs = 60_000, claimMs?: number): Promise<unknown> {
   setOpen(session, true);
   const e = entryFor(session);
-  for (let waited = 0; !e.ready && waited < 20_000; waited += 150) await sleep(150);
-  if (!e.ready) throw new Error("The Panacea window did not start. It opens in the browser tab for this chat; if no tab is open, open Autora there and try again.");
+  await waitStarted(session, "The canvas", () => e.ready, 20_000);
   const out = await hs.offer<unknown>(session, { type: "panacea.command", session, name, args }, {
     resendMs: 1500,
     totalMs: timeoutMs,

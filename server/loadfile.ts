@@ -140,7 +140,7 @@ async function load(session: string, app: LoadApp, art: Artifact, route?: Panace
       /* Opened is not open: the page has to say it has the window (server/windowseen.ts), or this says so. */
       return (await waitSeen("pdf", session, since))
         ? { ok: true, said: `${art.name} is open in Autora PDF.` }
-        : { ok: true, said: `${notShownLine(art.name, "the PDF window")}` };
+        : { ok: true, said: `${notShownLine(session, art.name, "the PDF window")}` };
     }
     case "pages": case "sheets": case "slides": {
       const win = officeHooks(session);
@@ -171,7 +171,7 @@ async function load(session: string, app: LoadApp, art: Artifact, route?: Panace
       /* Opened is not open: the page has to say it has the window (server/windowseen.ts), or this says so. */
       return (await waitSeen(kind, session, since))
         ? { ok: true, slot, said: `${art.name} is open in ${NAME[app]}.` }
-        : { ok: true, slot, said: `${notShownLine(art.name, NAME[app])}` };
+        : { ok: true, slot, said: `${notShownLine(session, art.name, NAME[app])}` };
     }
     case "photo": {
       const out = await runPhotoTool(session, "photo_open", { file: art.id }, quiet);

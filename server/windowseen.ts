@@ -34,8 +34,36 @@ export async function waitSeen(kind: string, session: string, since = Date.now()
   }
 }
 
+/** Whether a chat is open in any browser now. Until the server has said how to tell (server.ts), one is taken to be. */
+let someoneThere: (session: string) => boolean = () => true;
+export function onSomeoneThere(fn: (session: string) => boolean): void { someoneThere = fn; }
+export const someoneAt = (session: string): boolean => someoneThere(session);
+
+/** How long a chat must have been open nowhere before a tool stops waiting for its page: a phone that woke, or a reload, is back sooner. */
+const ALONE_MS = 10_000;
+
+/**
+ * Wait for a window whose editor runs in the person's browser (Music, Video, the canvas) to say it is up. When it never does, the error
+ * says which of the two it was: the page is there and its editor did not start (a fault, kept in server/harnesslog.ts), or the chat
+ * is open nowhere, as when a job runs at night. That is nobody's fault, and there is no point in waiting it out or trying again.
+ */
+export async function waitStarted(session: string, what: string, ready: () => boolean, ms: number, aloneMs = ALONE_MS): Promise<void> {
+  // A window that was up when its page was closed has nobody behind it now.
+  const up = () => ready() && someoneThere(session);
+  let alone = 0;
+  for (const start = Date.now(); !up() && Date.now() - start < ms && alone < aloneMs;) {
+    await new Promise((r) => setTimeout(r, 150));
+    alone = someoneThere(session) ? 0 : alone + 150;
+  }
+  if (up()) return;
+  throw new Error(someoneThere(session)
+    ? `${what} did not start in the page that has this chat open. Ask the person to reload that page, then try again.`
+    : `${what} works in the person's browser, and this chat is open in none now. Do what can be done without it, say which part waits for them, and do that part once they have the chat open.`);
+}
+
 /** What to tell the agent when a window it opened never appeared, and what to do instead of pretending. */
-export function notShownLine(what: string, where: string, ms = WINDOW_WAIT_MS): string {
+export function notShownLine(session: string, what: string, where: string, ms = WINDOW_WAIT_MS): string {
+  if (!someoneThere(session)) return `${what} is loaded in ${where} and is there when the person opens this chat; it is open in no browser now, so do not say they can see it.`;
   return `${what} is loaded and ready in ${where}, but this chat's page never put the window on screen, so the person cannot see it` +
     ` (waited ${Math.round(ms / 100) / 10}s for the page to say it had it). The usual cause is a browser tab running an older` +
     ` build of Autora, which needs reloading once; the other is the window having been shut in the canvas. Do not tell the` +

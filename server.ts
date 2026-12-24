@@ -184,6 +184,7 @@ import { cadPickNote, cadRoutes, onCadCommand, serveCad } from "./server/caddesk
 import { gameRoutes, onGamePlayRequest, serveGame } from "./server/gamedesk";
 import { writersNote, writesRoutes } from "./server/writes";
 import { onPhotoCommand, photoPickNote, photoRoutes, servePhoto } from "./server/photodesk";
+import { onSomeoneThere } from "./server/windowseen";
 import { onStudioCommand, studioRoutes, studioTurnNote } from "./server/studio";
 import { appOfArtifact, appOfFile, appOfTool } from "./src/lib/panacea/flows";
 import { frameStoreRoutes } from "./server/framestore";
@@ -1330,6 +1331,8 @@ onPanaceaChange(joinsTouched);
 /* The other live links (a picture from Autora Photo into a document or a deck, a document's words onto a slide): kept up to date the same way (server/linkedwork.ts). */
 startLinkedWork({ joinsOf: panaceaJoins, nameOf: (sessionId, kind) => officeHooks(sessionId).at(kind)?.name ?? "the document", cwd: () => terminalDir() });
 onPanaceaChange(linksTouched);
+/* Whether a chat is open in any browser: a tool whose window lives there says which it was when none came up. */
+onSomeoneThere((sessionId) => (sessionSockets.get(sessionId)?.size ?? 0) > 0);
 onPanaceaTouch((sessionId, text) => {
   // Heard by a running turn like any touch, and by the companion, whose remarks are in the chat (docs/PANACEA-SPEC.md, S-A4).
   presenceFor(sessionId).touch("panacea", "*", "edit", text);

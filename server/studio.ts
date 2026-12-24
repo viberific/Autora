@@ -38,7 +38,7 @@ import { describeSongChange } from "./songlog";
 import { readDoc, saveDoc } from "./store";
 import { keptRev, moveOn, nextRev, pageOf, refused, revToKeep, sign, signedBy, stale, type KeptRev, type Signed } from "./frompage";
 import { createHandshake } from "./handshake";
-import { sleep } from "./timing";
+import { waitStarted } from "./windowseen";
 import { isSessionId } from "./session-types";
 
 // ------------------------------------------------------------------ state --
@@ -342,8 +342,7 @@ async function command(session: string, name: string, args: Record<string, unkno
   setOpen(session, true);
   const e = entryFor(session);
   // The page loads after the window opens: give it time to say it is up.
-  for (let waited = 0; !e.ready && waited < 20_000; waited += 150) await sleep(150);
-  if (!e.ready) throw new Error("The music window did not start. It opens in the browser tab for this chat; if no tab is open, open Autora there and try again.");
+  await waitStarted(session, "The music window", () => e.ready, 20_000);
   // The same chat open in two tabs hears it twice and the first to claim does it; one that missed it is sent it again.
   // Asked of a window that may not be there: nobody taking it soon is an answer (`claimMs`).
   const out = await hs.offer<unknown>(session, { type: "studio.command", session, name, args }, {
