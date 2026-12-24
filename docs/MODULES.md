@@ -916,7 +916,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   **Without WebCodecs** (`http://umbrel.local`, and any page that is not a secure context, has no `VideoDecoder`, `VideoEncoder`,
   `AudioDecoder` or `AudioEncoder`, so every clip was black and no export was made). `import ... from "mediabunny"` is
   `src/autora/shims/mediabunny.ts`, the library with its two readers swapped where the browser lacks the decoder; the library itself
-  is `mediabunny-itself`. What stands in is in `src/autora/plain/`: `frames.ts` (pictures from a hidden `<video>`; "seeked" comes before
+  is `mediabunny-itself`. What stands in is in `src/autora/plain/`: `frames.ts` (pictures from a hidden `<video>`, which plays beside the editor and is kept there by its speed: it is moved on when far behind, waits when far ahead, and never goes back unless the editor did; once the editor stands still the preview draws the exact picture, `owes()`; "seeked" comes before
   the picture can be drawn, so it waits for `requestVideoFrameCallback`), `sound.ts` (`decodeAudioData` over the clip's sound copied
   out whole), `record.ts` (the export through `MediaRecorder`, no faster than it plays, then written again with every picture at its
   exact time). AAC is encoded by `@mediabunny/aac-encoder` wherever the browser cannot (its version is the library's, exactly).

@@ -19,10 +19,14 @@ export function playsCodec(codec: string): boolean {
 }
 
 const WAIT_MS = 8000;
-/** How far the playing <video> may be from where the editor is before it is put right. */
+/** How far the playing <video> may be behind the editor before it is moved on; and how far back the editor goes when it begins somewhere else. */
 const DRIFT = 0.25;
-/** The editor asked for nothing this long: it stopped, or the clip is over. */
+/** How late a busy machine may be to ask for a picture. */
+const LATE = 0.3;
+/** The editor asked for nothing this long: it stopped, the clip is over, or the machine is busy. */
 const REST_MS = 400;
+/** After this long it is not a busy moment any more: how fast the editor goes through the clip is worked out anew. */
+const ANEW_MS = 2000;
 /** The most to wait for a picture to be ready after its moment was reached: a page out of sight is never told. */
 const PAINT_MS = 250;
 /** A moment past the start of a picture, so that rounding never lands on the one before it. */
@@ -50,7 +54,8 @@ class Clip {
   private shown: (ClipFrame & { at: number }) | null = null;
   private chain: Promise<unknown> = Promise.resolve();
   private rest: ReturnType<typeof setTimeout> | undefined;
-  private run: { time: number; at: number; last: number } | null = null;
+  /** The editor playing it: from which moment, when that was, the last moment asked for, and when. */
+  private run: { time: number; at: number; last: number; seen: number } | null = null;
   /** When it was last seen that two places in the picture show this clip, at two moments: one <video> cannot play both. */
   private shared = -Infinity;
 
@@ -133,23 +138,31 @@ class Clip {
       return this.still(time);
     }
     clearTimeout(this.rest);
-    this.rest = setTimeout(() => { this.run = null; video.pause(); }, REST_MS);
-    if (!this.run || time < this.run.last || time - this.run.last > 1) {
-      this.run = { time, at: now, last: time };
+    this.rest = setTimeout(() => video.pause(), REST_MS);
+    let run = this.run;
+    const back = !run || time < run.last - DRIFT;
+    if (!run || back || time - run.last > 1 || now - run.seen > ANEW_MS) {
+      this.run = run = { time, at: now, last: time, seen: now };
       video.playbackRate = 1;
-      video.currentTime = time;
+      const off = time - video.currentTime;
+      if (off > DRIFT || (back && off < -DRIFT)) video.currentTime = time;
     }
-    this.run.last = time;
-    // A clip that was sped up or slowed down: how fast the editor goes through it, once that can be told.
-    const gone = (now - this.run.at) / 1000;
-    if (gone > 0.4) {
-      const rate = Math.min(16, Math.max(0.1, (time - this.run.time) / gone));
-      if (Math.abs(rate - video.playbackRate) > 0.06) video.playbackRate = Math.abs(rate - 1) < 0.06 ? 1 : rate;
-    }
+    run.last = time;
+    run.seen = now;
     if (video.seeking || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return this.shown;
-    if (Math.abs(video.currentTime - time) > DRIFT && !video.ended) video.currentTime = time;
+    // A clip that was sped up or slowed down: how fast the editor goes through it, once that is more than being asked late.
+    const gone = (now - run.at) / 1000, went = time - run.time;
+    const speed = Math.abs(went - gone) < LATE + gone * 0.06 ? 1 : went / gone;
+    /* It is kept beside the editor by its speed, and goes back never: that showed again what had just been seen. Far behind, it is moved on;
+       far ahead (a clip slower than a <video> can go), it waits. */
+    const behind = time - video.currentTime;
+    const rate = Math.min(16, Math.max(0.1, speed * (Math.abs(behind) < 0.05 ? 1 : Math.max(0.25, 1 + behind * 1.5))));
+    if (Math.abs(rate - video.playbackRate) > 0.06) video.playbackRate = Math.abs(rate - 1) < 0.06 ? 1 : rate;
+    const picture = this.draw(video.currentTime);
+    if (behind > DRIFT && !video.ended) video.currentTime = time;
+    else if (behind < -DRIFT) video.pause();
     else if (video.paused && !video.ended) void video.play().catch(() => undefined);
-    return this.draw(video.currentTime);
+    return picture;
   }
 
   private draw(at: number): ClipFrame {
@@ -184,6 +197,8 @@ class ClipFrames {
   private readonly clips = new Map<string, Promise<Clip>>();
   /** A picture is being taken, or a video exported: every one is the exact one, though the editor may be playing. */
   private exact = 0;
+  /** The last picture for the screen was one of a playing clip: near the moment it was asked for, not exactly it. */
+  private near = false;
   /** Whether the editor is playing: main.tsx says how to know. */
   isPlaying: () => boolean = () => false;
 
@@ -198,8 +213,13 @@ class ClipFrames {
       return null; // kept: a file the browser cannot play is not opened again for every picture
     });
     if (!clip) return null;
-    return this.exact === 0 && this.isPlaying() ? clip.playing(time) : clip.still(time);
+    if (this.exact) return clip.still(time);
+    this.near = this.isPlaying();
+    return this.near ? clip.playing(time) : clip.still(time);
   }
+
+  /** The editor stands still, on a picture that is only near: the preview draws the exact one (vite.config.ts), though the moment is the same. */
+  owes(): boolean { return this.near && !this.isPlaying(); }
 
   async exactly<T>(work: () => Promise<T>): Promise<T> {
     this.exact += 1;

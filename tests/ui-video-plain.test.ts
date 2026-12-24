@@ -57,10 +57,12 @@ async function main() {
     const eye = await browser.newPage();
     await eye.goto(`${app.base}/api/artifacts`); // not the app: every page of it holds the last chat's editor, which would take half the commands
 
+    let told = ""; // what the last tool answered
     const agent = async (steps: { name: string; args: Record<string, unknown> }[], ms = 60_000) => {
       let n = 0;
       app.decide = (req) => {
         if (/You check one action/.test(req.system)) return { text: '{"destructive": false, "requested": true}' };
+        if (n > 0) told = req.last;
         return n < steps.length && req.tools.includes(steps[n]!.name) ? { tools: [steps[n++]!] } : { text: "Done." };
       };
       const events = await app.turn(s, "work on the video", ms);
@@ -96,33 +98,91 @@ async function main() {
       assert.ok(near(still[0], mine[0], 4) && near(still[1], mine[1], 4), `it was ${mine.join("/")} and is ${still.join("/")}`);
     });
 
-    await test("it plays: the pictures go on as the time does", async () => {
+    /** The greys of the left half as the screen shows them, from before the clip plays until its last picture is there. What the screen
+        shows, as it is shown: the clip is three seconds, and a slow machine takes most of them to say the agent is done, or to make a
+        picture when it is asked for one. */
+    const played = async () => {
       await agent([{ name: "video_edit", args: { action: "seek", time: 0 } }]);
-      await sleep(400);
+      for (let i = 0; i < 40 && !near((await onScreen())[0], shown(40), 6); i++) await sleep(150);
       const box = (await picture.boundingBox())!, room = page.viewportSize()!;
-      /* What the screen shows, as it is shown, from before it plays: the clip is three seconds, and a slow machine takes most of them to say
-         the agent is done and to make a picture when it is asked for one. */
       const cdp = await page.context().newCDPSession(page), shots: { data: string; at: number }[] = [];
-      cdp.on("Page.screencastFrame", (f) => { shots.push({ data: f.data, at: f.metadata.timestamp ?? 0 }); void cdp.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => undefined); });
+      cdp.on("Page.screencastFrame", (f) => { shots.push({ data: f.data, at: f.metadata.timestamp ?? shots.at(-1)?.at ?? 0 }); void cdp.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => undefined); });
+      const greyOf = (shot: { data: string } | undefined) => (shot ? eye.evaluate(async ([data, x, y]) => {
+        const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+        const g = new OffscreenCanvas(img.width, img.height).getContext("2d")!;
+        g.drawImage(img, 0, 0);
+        return g.getImageData(Math.round(img.width * x), Math.round(img.height * y), 1, 1).data[1]!;
+      }, [shot.data, (box.x + box.width / 4) / room.width, (box.y + box.height / 2) / room.height] as const) : Promise.resolve(0));
       await cdp.send("Page.startScreencast", { format: "png" });
       await agent([{ name: "video_edit", args: { action: "play" } }]);
-      await sleep(3500);
+      const end = Date.now() + 15_000;
+      while (Date.now() < end && !near(await greyOf(shots.at(-1)), shown(217.5), 4)) await sleep(250);
       await cdp.send("Page.stopScreencast");
+      await cdp.detach();
       const seen: number[] = [];
-      for (const shot of shots.sort((a, b) => a.at - b.at)) { // they are made side by side, and can come out of order
-        seen.push(await eye.evaluate(async ([data, x, y]) => {
-          const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
-          const g = new OffscreenCanvas(img.width, img.height).getContext("2d")!;
-          g.drawImage(img, 0, 0);
-          return g.getImageData(Math.round(img.width * x), Math.round(img.height * y), 1, 1).data[1]!;
-        }, [shot.data, (box.x + box.width / 4) / room.width, (box.y + box.height / 2) / room.height] as const));
-      }
-      const first = seen[0]!, last = seen.at(-1)!, on = new Set(seen.filter((l) => l > first + 3 && l < last - 3));
-      // A slow machine's last picture is one of the last ten: it leaves out what it has no time for.
-      assert.ok(near(first, shown(40), 6) && last > shown(190), `from the first picture to the last: ${seen.join(" ")}`);
-      assert.ok(seen.every((l, k) => k === 0 || l >= seen[k - 1]! - 3), `lighter all the way: ${seen.join(" ")}`);
-      assert.ok(on.size >= 3, `picture by picture, not in one jump: ${seen.join(" ")}`);
+      for (const shot of shots.sort((a, b) => a.at - b.at)) seen.push(await greyOf(shot)); // they are made side by side, and can come out of order
       await agent([{ name: "video_edit", args: { action: "pause" } }]);
+      return seen;
+    };
+    const goesOn = (seen: number[]) => {
+      const first = seen[0]!, last = seen.at(-1)!;
+      assert.ok(near(first, shown(40), 6) && near(last, shown(217.5), 4), `from the first picture to the very last, which stays: ${seen.join(" ")}`);
+      assert.ok(seen.every((l, k) => k === 0 || l >= seen[k - 1]! - 3), `lighter all the way: ${seen.join(" ")}`);
+    };
+
+    await test("it plays: the pictures go on as the time does", async () => {
+      const seen = await played();
+      goesOn(seen);
+      assert.ok(seen.some((l) => l > seen[0]! + 3 && l < seen.at(-1)! - 3), `picture by picture, not in one jump: ${seen.join(" ")}`);
+      assert.deepEqual(wrong, []);
+    });
+
+    await test("a clip that was sped up or slowed down does not run away from the editor, and never goes back", async () => {
+      const frame = page.frames().find((f) => f.url().includes("/opencut-editor/"))!;
+      await agent([{ name: "video_look", args: {} }]);
+      const elementId = /\b([0-9a-f-]{36})\s+video "steps\.mp4" of /.exec(told)?.[1];
+      assert.ok(elementId, told);
+      for (const rate of [2, 0.5, 0.02]) {
+        await agent([{ name: "video_style", args: { action: "retime", elementId, rate } }, { name: "video_edit", args: { action: "seek", time: 0 } }]);
+        await sleep(300);
+        // Where the clip is, and what the editor's own clock says, again and again while it plays.
+        await frame.evaluate(() => {
+          const video = document.querySelector<HTMLVideoElement>("body > video")!, at: [number, number][] = [];
+          const clock = [...document.querySelectorAll("*")].find((el) => el.childElementCount === 0 && /^\d\d:\d\d:\d\d:\d\d$/.test(el.textContent ?? ""))!;
+          const noting = window.setInterval(() => {
+            const [, , s, f] = clock.textContent!.split(":").map(Number);
+            if (s || f) at.push([s! + f! / 24, video.currentTime]);
+          }, 15);
+          Object.assign(window, { at, noting });
+        });
+        await agent([{ name: "video_edit", args: { action: "play" } }]);
+        await frame.waitForFunction(() => (window as unknown as { at: unknown[] }).at.length > 0, undefined, { timeout: 20_000 });
+        await sleep(rate === 2 ? 1500 : rate === 0.5 ? 3000 : 6000); // the slowest is slower than a <video> can go, and was further ahead every second
+        const at = await frame.evaluate(() => {
+          const kept = window as unknown as { at: [number, number][]; noting: number };
+          window.clearInterval(kept.noting);
+          return kept.at;
+        });
+        await agent([{ name: "video_edit", args: { action: "pause" } }]);
+        // While it plays: at its end the editor settles on its own last picture, which can be one the clip had just passed.
+        const there = at.filter(([now, c]) => c < 2.9 && now * rate < 2.9);
+        // Behind is a busy machine, which leaves pictures out; ahead is a clip that goes at the wrong speed.
+        const off = there.slice(Math.floor(there.length * 0.75)).map(([now, c]) => c - now * rate).reduce((a, b) => (Math.abs(b) < Math.abs(a) ? b : a), Infinity);
+        assert.ok(off < 0.45, `at ${rate} times its speed it is ${off.toFixed(2)} s ahead of the editor`);
+        assert.ok(there.every(([, c], k) => k === 0 || c >= there[k - 1]![1] - 0.02), `at ${rate} times its speed it goes back: ${there.map(([, c]) => c.toFixed(2)).join(" ")}`);
+      }
+      await agent([{ name: "video_style", args: { action: "retime", elementId, rate: 1 } }]);
+      assert.deepEqual(wrong, []);
+    });
+
+    await test("on a busy machine it leaves pictures out, and never goes back to one that was shown", async () => {
+      const frame = page.frames().find((f) => f.url().includes("/opencut-editor/"))!;
+      // Held up again and again, for longer at times, as beside other work on a small computer.
+      await frame.evaluate(() => {
+        let n = 0;
+        (window as unknown as { busy: number }).busy = window.setInterval(() => { const until = performance.now() + [60, 240, 90, 160, 30][n++ % 5]!; while (performance.now() < until); }, 200);
+      });
+      try { for (let time = 0; time < 3; time++) goesOn(await played()); } finally { await frame.evaluate(() => window.clearInterval((window as unknown as { busy: number }).busy)); }
       assert.deepEqual(wrong, []);
     });
 

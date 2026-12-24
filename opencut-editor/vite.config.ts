@@ -79,6 +79,9 @@ const MARKS: Array<{
     to: '\t\tif (!mount) return;\n\t\tif (!isGpuAvailable()) {\n\t\t\tmount.textContent = "This browser cannot draw the picture: it has neither WebGPU nor WebGL.";\n\t\t\treturn;\n\t\t}\n\t\tconst outputCanvas = renderer.getOutputCanvas();',
   },
   { file: "/src/web/preview/components/index.tsx", from: "if (!renderTree || renderingRef.current) return;", to: "if (!renderTree || renderingRef.current || !isGpuAvailable()) return;" },
+  // Paused, or played to the end, at a plain http address: the picture that stayed was the one the clip had got to, up to a quarter second away.
+  { file: "/src/web/preview/components/index.tsx", from: "\t\t\trenderTree === lastSceneRef.current\n", to: "\t\t\trenderTree === lastSceneRef.current &&\n\t\t\t!clipFrames.owes()\n" },
+  { file: "/src/web/preview/components/index.tsx", from: "function usePreviewSize() {", to: 'import { clipFrames } from "../../../autora/plain/frames";\nfunction usePreviewSize() {' },
   { file: "/src/web/preview/components/index.tsx", from: "function PreviewCanvas(", to: 'import { isGpuAvailable } from "@/services/renderer/gpu-renderer";\nfunction PreviewCanvas(' },
   // The flags' folder without a slash after it, which the rule above does not see: every flag was its name in words.
   { file: "/src/web/stickers/providers/flags.ts", from: 'DEFAULT_FLAGS_BASE_URL = "/flags"', to: 'DEFAULT_FLAGS_BASE_URL = "./flags"' },

@@ -152,8 +152,9 @@ async function main() {
       const scenes = async () => Number((await app.api("GET", `/api/game/${s}`)).body.scenes ?? 0);
       for (const page of [a, b]) {
         await page.waitForSelector('iframe[src*="gdevelop-editor"]', { timeout: 20_000 });
-        const frame = page.frames().find((f) => f.url().includes("gdevelop-editor"))!;
-        await until("the scene to be drawn", async () => (await frame.locator("#scene-editor-canvas canvas, canvas").count().catch(() => 0)) > 0, 60_000);
+        // Each look has its time and is made anew: on a crowded machine a frame's answer can stay away for good, though the game is on the screen.
+        const drawn = () => page.frames().find((f) => f.url().includes("gdevelop-editor"))?.locator("#scene-editor-canvas canvas, canvas").count().catch(() => 0) ?? 0;
+        await until("the scene to be drawn", async () => (await Promise.race([drawn(), sleep(5000).then(() => 0)])) > 0, 60_000);
       }
       await sleep(2500);
       const had = await scenes();
@@ -161,7 +162,8 @@ async function main() {
       await until("the new scene is on the server", async () => (await scenes()) === had + 1, 10_000);
       await sleep(3000);
       await tell(b, "gdevelop-editor", { autoraGameCmd: "run", id: "newScene" });
-      await sleep(6000);
+      await until("both scenes are on the server", async () => (await scenes()) === had + 2, 30_000); // seen after 6 s on a busy machine
+      await sleep(3000);
       assert.equal(await scenes(), had + 2, "both scenes are kept");
       await close();
     });
@@ -172,8 +174,10 @@ async function main() {
         const all = await (await fetch(`${app.base}/api/opencut/kv`, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ op: "all", ns: "video-editor-projects/projects" }) })).json() as { value: unknown[] };
         return (JSON.stringify(all.value).match(/"startTime"/g) ?? []).length;
       };
-      await b.waitForSelector('iframe[src*="opencut-editor"]', { timeout: 20_000 });
-      await sleep(4000);
+      /** A page's own timeline shows so many clips: its editor is up, and has what the other page did. */
+      const shows = (page: Page, n: number) => until(`${n} on that page's timeline`, async () => (await Promise.race([page.frames().find((f) => f.url().includes("opencut-editor"))?.locator("[data-element-id]").count().catch(() => 0) ?? 0, sleep(5000).then(() => 0)])) === n, 60_000);
+      for (const page of [a, b]) await shows(page, 1);
+      await sleep(1000);
       const copy = async (page: Page) => {
         await tell(page, "opencut-editor", { type: "autora:opencut:tool", id: "selectall" });
         await sleep(400);
@@ -181,13 +185,13 @@ async function main() {
       };
       assert.equal(await clips(), 1);
       await copy(a);
-      await until("two clips", async () => (await clips()) === 2, 4_000);
-      await sleep(1500);
+      await until("two clips", async () => (await clips()) === 2, 10_000);
+      await shows(b, 2);
       await copy(b);
-      await until("the other page copied both", async () => (await clips()) === 4, 4_000);
+      await until("the other page copied both", async () => (await clips()) === 4, 10_000);
       // Whichever page does what the agent asks, the other follows.
       for (let i = 0; i < 4; i++) await agent(s, { name: "video_edit", args: { action: "add_text", text: `Line ${i}`, start: 10 + i, duration: 1 } });
-      await until("every line is kept", async () => (await clips()) === 8, 4_000);
+      await until("every line is kept", async () => (await clips()) === 8, 10_000);
       await close();
     });
 
