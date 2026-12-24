@@ -83,6 +83,7 @@ Phase 1 was tested in Chromium in a container, with a scripted model. Everything
 | P2-B23 | **UNKNOWN** | Autora's tab, the canvas buttons' tab and the message box's grip on a phone in the dark theme |
 | P2-B24 | **UNKNOWN** | The phone-device piece (an Android phone on the canvas): its tool is not installed in the container, so it was never seen |
 | P2-B25 | **UNKNOWN** | How large a piece's menu is when the canvas is zoomed far out, in Documents, Sheets, Slides and PDF |
+| P2-B26 | **FIX** | A panel's grip on its right edge (a chart, for one) wears the diagonal stripes meant for a corner grip, two grey marks half outside the card; and a table's corner grip is drawn over the last number. Both show in `docs/screenshots/canvas.png`. `.pa-panel > .pa-resize` in `src/styles/18-panacea.css` never takes the corner's background off |
 
 ## Part C. Tool by tool
 
