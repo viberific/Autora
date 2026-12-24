@@ -563,6 +563,18 @@ await test("an incognito chat has no canvas; a chat closed lets go of its canvas
   assert.equal(fs.existsSync(path.join(dir, `panacea-${S}.json`)), false);
 });
 
+await test("a workbook's dates come into a canvas table as dates, its other numbers as they are", async () => {
+  const { zipSync, strToU8 } = await import("fflate");
+  const xlsx = Buffer.from(zipSync({
+    "xl/workbook.xml": strToU8('<workbook><sheets><sheet name="A" sheetId="1"/></sheets></workbook>'),
+    "xl/styles.xml": strToU8('<styleSheet><numFmts><numFmt numFmtId="164" formatCode="d mmm yyyy"/></numFmts><cellXfs><xf numFmtId="0"/><xf numFmtId="164"/><xf numFmtId="3"/></cellXfs></styleSheet>'),
+    "xl/worksheets/sheet1.xml": strToU8('<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Day</t></is></c><c r="B1" t="inlineStr"><is><t>Boats</t></is></c></row>'
+      + '<row r="2"><c r="A2" s="1"><v>46143</v></c><c r="B2" s="2"><v>1234.5</v></c></row></sheetData></worksheet>'),
+  }));
+  const rows = panacea.readTable("s.xlsx", xlsx)!.rows;
+  assert.deepEqual(rows, [["1 May 2026", 1234.5]]);
+});
+
 await test("an xlsx's first sheet reads as a table", async () => {
   const { zipSync, strToU8 } = await import("fflate");
   const xlsx = Buffer.from(zipSync({

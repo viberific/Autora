@@ -84,7 +84,7 @@ async function main() {
     assert.equal(status.available, false);
     assert.equal(status.provider, null);
     assert.equal(status.voices.length, 0);
-    assert.match(String(status.reason), /paste a Deepgram API key/);
+    assert.match(String(status.reason), /save a Deepgram key in Settings/);
     assert.equal(asked, false);
   });
 
@@ -177,7 +177,7 @@ async function main() {
   await test("with no key, speaking falls back with a reason rather than falling silent", async () => {
     process.env.DEEPGRAM_API_KEY = "";
     forgetSpeech();
-    await assert.rejects(() => speak("Say it."), /paste a Deepgram API key/);
+    await assert.rejects(() => speak("Say it."), /save a Deepgram key in Settings/);
   });
 
   await test("a key Deepgram refuses is reported in words, not as silence", async () => {

@@ -5,8 +5,8 @@
  * says nothing at all when there are fifty of them. Drawing page one costs a
  * browser, so each picture is drawn once and kept on disk beside the artifact,
  * where a reload can send it straight back. Office files have no picture to
- * draw; instead the first few lines of what they actually say are read out of
- * them for the page to show as text.
+ * draw; instead the first few lines of what they actually say, or a sheet's
+ * first cells, are read out of them for the page to show.
  *
  * Nothing here throws at the caller: a file that cannot be drawn answers null
  * and the page falls back to a plain tile. Whatever is wrong with the renderer
@@ -20,6 +20,8 @@ import { unzipCapped } from "./unzip";
 import { readArtifact, type Artifact } from "./artifacts";
 import { rendererMissing, withBrowserContext, withPdf } from "./pdfrender";
 import { stateDir } from "./state";
+import { sheetTable } from "./officejoin";
+import { splitDelimited } from "../src/lib/panacea/surfaces";
 import { writeAtomic } from "./fsx";
 
 const DIR = path.join(stateDir(), "thumbs");
@@ -160,7 +162,7 @@ async function drawPdf(data: Buffer): Promise<Buffer> {
 
 /* ---------------------------------------------------------------- text ---- */
 
-type Preview = { kind: string; lines: string[] };
+type Preview = { kind: string; lines: string[]; /** A sheet's first cells, as it shows them. */ rows?: string[][] };
 
 /** A word for what a file is, for the badge on a card with no picture. */
 function kindOf(a: Artifact): string {
@@ -171,6 +173,10 @@ function kindOf(a: Artifact): string {
 
 const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+
+const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+/** As much of a sheet as a card has room for. */
+const ROWS = 6, COLUMNS = 4;
 
 const isText = (mime: string) =>
   mime.startsWith("text/") || /^(application\/(json|xml|x-yaml|javascript)|image\/svg\+xml)/.test(mime);
@@ -184,6 +190,12 @@ export function previewOf(a: Artifact): Preview | null {
     if (!data) return null;
     const lines = a.mime === DOCX ? docxLines(data) : pptxLines(data);
     return lines.length ? { kind: kindOf(a), lines } : null;
+  }
+  if (a.mime === XLSX || /\.csv$/i.test(a.name)) {
+    const data = readArtifact(a.id);
+    const rows = !data ? [] : a.mime === XLSX ? sheetTable(data)?.rows ?? [] : splitDelimited(data.subarray(0, 24_000).toString("utf8"));
+    const first = rows.slice(0, ROWS).map((r) => r.slice(0, COLUMNS).map((c) => c.slice(0, 40)));
+    return first.length ? { kind: kindOf(a), lines: [], rows: first } : null;
   }
   if (!isText(a.mime)) return null;
   const data = readArtifact(a.id);
@@ -216,7 +228,9 @@ const entities = (s: string) =>
 function docxLines(data: Buffer): string[] {
   const xml = entry(data, "word/document.xml");
   if (!xml) return [];
-  return textOf(xml.replace(/<\/w:p>/g, "\n"), /<[^>]+>/g);
+  // Not a field's own code (a table of contents' "TOC \\o"), nor words struck out, nor a shape's words a second time.
+  const said = xml.replace(/<w:(instrText|delText)\b[^>]*>[\s\S]*?<\/w:\1>|<mc:Fallback>[\s\S]*?<\/mc:Fallback>/g, "");
+  return textOf(said.replace(/<\/w:p>/g, "\n"), /<[^>]+>/g);
 }
 
 /** The first slide's text out of a .pptx: its title, usually. */
@@ -237,7 +251,8 @@ function entry(data: Buffer, name: string): string | null {
 }
 
 function textOf(xml: string, tags: RegExp): string[] {
-  return entities(xml.replace(tags, " "))
+  // A word can be in pieces (one letter of it bold): only a tab or a line's break is a space.
+  return entities(xml.replace(/<(?:w:tab|w:br|a:br)\b[^>]*>/g, " ").replace(tags, ""))
     .replace(/\r/g, "")
     .split("\n")
     .map((line) => line.replace(/\s+/g, " ").trim())

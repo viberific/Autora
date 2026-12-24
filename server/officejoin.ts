@@ -37,12 +37,6 @@ interface SheetTable { sheet: string; rows: string[][]; clipped: boolean }
 
 const colNumber = (letters: string) => [...letters].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
 
-/** A value as the sheet shows it: a float's binary noise rounded off ("0.30000000000000004" is 0.3). */
-function shown(value: string): string {
-  if (/^-?\d+\.\d{9,}$/.test(value)) return String(Number(Number(value).toPrecision(12)));
-  return value;
-}
-
 /** The first sheet's filled cells as rows, from its top-left filled cell to its bottom-right; null when it has none. */
 export function sheetTable(xlsx: Buffer): SheetTable | null {
   const cells = xlsxCells(xlsx, { values: true });
@@ -65,7 +59,7 @@ export function sheetTable(xlsx: Buffer): SheetTable | null {
   const rows: string[][] = [];
   for (let r = top; r <= lastRow; r += 1) {
     const row: string[] = [];
-    for (let c = left; c <= lastCol; c += 1) row.push(shown(at.get(`${r}:${c}`) ?? ""));
+    for (let c = left; c <= lastCol; c += 1) row.push(at.get(`${r}:${c}`) ?? "");
     rows.push(row);
   }
   return { sheet: first, rows, clipped: lastRow < bottom || lastCol < right };

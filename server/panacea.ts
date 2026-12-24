@@ -50,6 +50,7 @@ import { checkTree, fingerprint, generalize, parseBind, readRecipePart, treeWord
 import { addSurfaceTo, placeComposed, placeRecipe, recipeContext, type SurfaceInput } from "../src/lib/panacea/rules";
 import { filteredRows, splitDelimited, tableCsv, tableFrom, type Table } from "../src/lib/panacea/surfaces";
 import { MAX_ARTIFACT_BYTES, keepCopy, saveArtifact } from "./artifacts";
+import { shownBy } from "./cellformat";
 import { chatTitle } from "./folders";
 import { readFileRef } from "./fileref";
 import { stateDir } from "./state";
@@ -512,7 +513,7 @@ function sharesDelimiter(text: string): boolean {
 function xlsxGrid(data: Buffer): string[][] | null {
   let files: Record<string, Uint8Array>;
   try {
-    files = unzipSync(new Uint8Array(data), { filter: (f) => f.name === "xl/sharedStrings.xml" || /^xl\/worksheets\/sheet1\.xml$/.test(f.name) });
+    files = unzipSync(new Uint8Array(data), { filter: (f) => /^xl\/(sharedStrings|styles|workbook|worksheets\/sheet1)\.xml$/.test(f.name) });
   } catch {
     return null;
   }
@@ -522,6 +523,8 @@ function xlsxGrid(data: Buffer): string[][] | null {
   const shared: string[] = [];
   const sst = files["xl/sharedStrings.xml"];
   if (sst) for (const si of strFromU8(sst).matchAll(/<si>([\s\S]*?)<\/si>/g)) shared.push(unxml([...si[1]!.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((t) => t[1]).join("")));
+  const part = (n: string) => (files[n] ? strFromU8(files[n]) : "");
+  const dated = shownBy(part("xl/styles.xml"), part("xl/workbook.xml"), true);
   const grid: string[][] = [];
   const colOf = (ref: string) => [...ref.replace(/\d+/g, "")].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
   for (const row of strFromU8(sheet).matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)) {
@@ -531,7 +534,7 @@ function xlsxGrid(data: Buffer): string[][] | null {
       const type = /\bt="(\w+)"/.exec(c[1]!)?.[1];
       const v = c[2] ? /<v>([\s\S]*?)<\/v>/.exec(c[2])?.[1] : undefined;
       const inline = c[2] ? /<is>([\s\S]*?)<\/is>/.exec(c[2]) : null;
-      const value = type === "s" && v !== undefined ? shared[Number(v)] ?? "" : inline ? unxml([...inline[1]!.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((t) => t[1]).join("")) : v !== undefined ? unxml(v) : "";
+      const value = type === "s" && v !== undefined ? shared[Number(v)] ?? "" : inline ? unxml([...inline[1]!.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((t) => t[1]).join("")) : v !== undefined ? type ? unxml(v) : dated(unxml(v), /\bs="(\d+)"/.exec(c[1]!)?.[1]) : "";
       const at = ref ? colOf(ref) : cells.length;
       if (at < 0 || at > 200) continue;
       while (cells.length < at) cells.push("");

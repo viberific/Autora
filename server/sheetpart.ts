@@ -110,10 +110,7 @@ export function partTable(xlsx: Buffer, at: { sheet: string; range: string }): {
   const rows: string[][] = [];
   for (let r = c.top; r <= bottom; r += 1) {
     const row: string[] = [];
-    for (let col = c.left; col <= right; col += 1) {
-      const v = cells.get(`${at.sheet}!${colLetters(col)}${r}`) ?? "";
-      row.push(/^-?\d+\.\d{9,}$/.test(v) ? String(Number(Number(v).toPrecision(12))) : v);
-    }
+    for (let col = c.left; col <= right; col += 1) row.push(cells.get(`${at.sheet}!${colLetters(col)}${r}`) ?? "");
     rows.push(row);
   }
   return { sheet: at.sheet, rows, clipped: bottom < c.bottom || right < c.right };

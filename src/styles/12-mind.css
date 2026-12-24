@@ -317,7 +317,7 @@
 .art-tile.is-image, .art-paper.is-image { --tint: #9fb3c4; --wash: rgba(82, 114, 142, 0.16); }
 .art-tile.is-pdf, .art-paper.is-pdf { --tint: #ff8b84; --wash: rgba(226, 86, 79, 0.14); }
 .art-tile.is-doc, .art-paper.is-doc { --tint: #7db4ff; --wash: rgba(76, 141, 240, 0.14); }
-.art-tile.is-sheet, .art-paper.is-sheet { --tint: #6fd39a; --wash: rgba(66, 190, 124, 0.14); }
+.art-tile.is-sheet, .art-paper.is-sheet, .art-cells.is-sheet { --tint: #6fd39a; --wash: rgba(66, 190, 124, 0.14); }
 .art-tile.is-slide, .art-paper.is-slide { --tint: #f5b26b; --wash: rgba(235, 150, 60, 0.14); }
 .art-tile.is-text, .art-paper.is-text { --tint: #6fd6d0; --wash: rgba(70, 200, 190, 0.14); }
 .art-tile.is-zip, .art-paper.is-zip { --tint: #c79a6b; --wash: rgba(160, 120, 70, 0.16); }
@@ -347,6 +347,18 @@
   color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .art-paper-text i:first-child { opacity: 1; color: var(--text); }
+/* A sheet's first cells, ruled as the sheet is; what does not fit is cut off at the card's edge, as the sheet goes on. */
+.art-cells {
+  position: relative; display: block; width: 100%; height: 100%; box-sizing: border-box; overflow: hidden; padding-top: 24px;
+  background: var(--s1); border-left: 3px solid var(--tint);
+}
+.art-cells > span:not(.art-paper-tag) { display: flex; border-top: 1px solid var(--border); }
+.art-cells i {
+  flex: 0 0 38%; min-width: 0; box-sizing: border-box; padding: 3px 6px; border-right: 1px solid var(--border);
+  font-style: normal; font-size: var(--fs-2xs); line-height: 1.35; min-height: calc(var(--fs-2xs) * 1.35 + 6px);
+  color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.art-cells > .art-paper-tag + span i { color: var(--text); font-weight: 600; }
 @media (--phone) {
   .art-tools { flex-wrap: nowrap; }
   .art-tools > .spacer { display: none; }

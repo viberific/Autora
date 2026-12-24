@@ -29,6 +29,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { squeezed } from "./staticfiles";
 import express, { type Express, type Request, type Response } from "express";
+import { shownBy } from "./cellformat";
 import { MAX_ARTIFACT_BYTES, cleanName, deleteArtifact, getArtifact, readArtifact, renameArtifact, saveArtifact } from "./artifacts";
 import { wire } from "./officehost";
 import { createOfficeEngines, Overtaken } from "./officeengine";
@@ -380,7 +381,7 @@ export function pptxParagraphs(data: Buffer): string[] | null {
 }
 
 /** Each filled cell as "Sheet1!B2" -> its value (and formula), or null when the file cannot be read this way. With
-    `values`, a formula's cell is its last computed value alone, as the sheet shows it. */
+    `values`, each is as the sheet shows it: a formula's last computed value, a date, a percentage or a sum as its format writes it. */
 export function xlsxCells(data: Buffer, opts: { values?: boolean } = {}): Map<string, string> | null {
   try {
     const book = zipEntry(data, "xl/workbook.xml")?.toString("utf8");
@@ -390,6 +391,7 @@ export function xlsxCells(data: Buffer, opts: { values?: boolean } = {}): Map<st
     const sst = zipEntry(data, "xl/sharedStrings.xml")?.toString("utf8");
     if (sst) for (const si of sst.matchAll(/<si>([\s\S]*?)<\/si>/g)) shared.push(unescapeXml([...si[1].matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((t) => t[1]).join("")));
     const cells = new Map<string, string>();
+    const shown = opts.values ? shownBy(zipEntry(data, "xl/styles.xml")?.toString("utf8") ?? "", book) : null;
     const sheets = zipNames(data)
       .map((n) => /^xl\/worksheets\/sheet(\d+)\.xml$/.exec(n))
       .filter((m): m is RegExpExecArray => m !== null)
@@ -407,7 +409,8 @@ export function xlsxCells(data: Buffer, opts: { values?: boolean } = {}): Map<st
         let value = "";
         if (type === "s" && v !== undefined) value = shared[Number(v)] ?? "";
         else if (type === "inlineStr" && inline) value = unescapeXml([...inline[1].matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((t) => t[1]).join(""));
-        else if (v !== undefined) value = unescapeXml(v);
+        else if (type === "b" && shown) value = v === "1" ? "TRUE" : "FALSE";
+        else if (v !== undefined) value = shown && !type?.match(/^(str|e)$/) ? shown(unescapeXml(v), /\bs="(\d+)"/.exec(c[1])?.[1]) : unescapeXml(v);
         const formula = f && !opts.values ? `=${unescapeXml(f)}` : "";
         if (value === "" && !formula) continue;
         cells.set(`${sheet}!${ref}`, formula ? `${formula}${value !== "" ? ` (${value})` : ""}` : value);
