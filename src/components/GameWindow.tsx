@@ -289,6 +289,7 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
       items.push({ label: "Make it do things", icon: <IconZap size={15} />, items: [
         ...(r.picked ? [{ label: `Abilities of ${r.picked.slice(0, 40)}`, icon: <IconZap size={15} />, act: go("abilities") }] : []),
         { label: r.on === "events" ? "Back to the scene" : "Rules", icon: <IconCode size={15} />, act: go("rules") },
+        { label: "Search the rules…", icon: <IconSearch size={15} />, act: go("search") },
       ] });
       items.push({ label: "Scenes", icon: <IconSlides size={15} />, items: [
         ...r.scenes.slice(0, 30).map((s) => ({ label: s, on: s === r.scene, heading: "Go to", act: go(`scene:${s}`) })),
@@ -304,7 +305,6 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
       items.push({ label: "Game", icon: <IconImage size={15} />, items: [
         { label: "Pictures & sounds", icon: <IconImage size={15} />, act: go("pictures") },
         { label: r.projectManager ? "Close game settings" : "Game settings", icon: <IconSliders size={15} />, act: go("project") },
-        { label: "Search the whole game…", icon: <IconSearch size={15} />, act: go("search") },
         { label: "Preferences", icon: <IconGear size={15} />, act: go("preferences") },
       ] });
     }

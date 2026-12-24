@@ -71,10 +71,10 @@ sounds, Game settings; Share: Export web game; Advanced: rules) and GDevelop's o
 
 - Quick icons: Play, Restart, Add object, Objects, Properties, Abilities, Scenes, Grid, Undo, Delete.
 - **Build**: Add object, Objects, Properties, Layers, On the scene, Object groups.
-- **Make it do things**: Abilities, Rules (the event sheet).
+- **Make it do things**: Abilities, Rules (the event sheet), Search the rules…
 - **Scenes**: Scenes, Scene settings, Scene variables.
 - **View**: 2D or 3D, Grid, Zoom.
-- **Game**: Pictures & sounds, Game settings, Search the whole game…, Preferences (both were in the File, View and Help of the
+- **Game**: Pictures & sounds, Game settings, Preferences (it and the search were in the File, View and Help of the
   settings drawer, which is gone: the rest of it is in File here, or was GDevelop's own pages and shop).
 - File adds: Export web game.
 

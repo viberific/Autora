@@ -123,7 +123,7 @@ async function main() {
       await waitFor("the piece's menu", async () => { if (!(await page.locator(".pa-board-menu").count())) await frame.locator("body").press("Shift+F10"); await sleep(300); return (await page.locator(".pa-board-menu").count()) > 0; });
       await (await groupRow(page, /^Game$/)).click();
       const names = await page.getByRole("menu", { name: "Game" }).locator("[role^=menuitem]").allInnerTexts();
-      for (const want of ["Pictures & sounds", "Game settings", "Search the whole game…", "Preferences"]) assert.ok(names.some((n) => n.startsWith(want)), `${want} in ${names.join(", ")}`);
+      for (const want of ["Pictures & sounds", "Game settings", "Preferences"]) assert.ok(names.some((n) => n.startsWith(want)), `${want} in ${names.join(", ")}`);
       await page.getByRole("menu", { name: "Game" }).getByRole("menuitem", { name: "Preferences" }).click();
       await waitFor("the preferences", async () => /Playing it/.test(await words()));
       assert.doesNotMatch(await words(), /Updates|UI Theme|GDevelop language|Help translate|crash reports/, "only what does something here");
@@ -174,8 +174,15 @@ async function main() {
       assert.ok(r.panel.width >= 240 && r.panel.width < r.wide / 2, `and less than half of the width: ${JSON.stringify(r)}`);
       assert.ok(Math.abs(r.scene.right - r.panel.left) <= 1, `beside the scene, not over it: ${JSON.stringify(r)}`);
       assert.ok(r.across <= 0.96 && r.down <= 0.96, `the game's screen is whole in what is left: ${JSON.stringify(r)}`);
-      await phone.frame.getByRole("button", { name: "Close the panel" }).tap();
+      const cross = phone.frame.getByRole("button", { name: "Close the panel" });
+      await cross.tap();
       await waitFor("the scene to have the room again", async () => { const now = await room(); return now.scene.width >= now.wide - 1; }, 5_000);
+      // The dialogs fit the little height there is: what one is for is in view as it opens.
+      await ask(phone.page, "export");
+      const make = phone.frame.getByRole("button", { name: "Make the .zip" });
+      await make.waitFor({ timeout: 10_000 });
+      const box = await make.evaluate((b) => { const r = b.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, hit: b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)), high: innerHeight }; });
+      assert.ok(box.hit && box.bottom <= box.high, `the button that makes it is in view: ${JSON.stringify(box)}`);
       await phone.context.close();
     });
   } finally {

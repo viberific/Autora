@@ -40,6 +40,8 @@ html.autora-rail-ui #toolbar-history-button,
 html.autora-rail-ui #toolbar-save-button,
 html.autora-rail-ui #game-editor-toggle { display: none !important; }
 html.autora-rail-ui[data-autora-on="scene"] .autora-toolbar { display: none !important; }
+/* A page with nothing to put in it has no toolbar, not an empty strip. */
+html.autora-rail-ui[data-autora-on="other"] .autora-toolbar:not(:has(button)) { display: none !important; }
 
 /* A list at the right edge keeps its buttons clear of the tab Autora's own toolbar is tucked behind there. */
 #scene-editor [class*="TreeView_rowContentSideRight"] { padding-right: 20px; }

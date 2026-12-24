@@ -768,6 +768,137 @@ import Cross from '../../UI/CustomSvgIcons/Cross';`,
       }`,
     replace: `      openProjectManager(false);`,
   },
+  // ---- Export: short and true. It makes a .zip, not a folder, and on a phone on its side its button was below the fold, under a row of
+  // other companies' logos. ----
+  {
+    file: SRC + "ExportAndShare/GenericExporters/HTML5Export.js",
+    find: `            This will export your game to a folder. You can then upload it on a
+            website/game hosting service and share it on marketplaces and gaming
+            portals like CrazyGames, Poki, Game Jolt, itch.io, Newgrounds...`,
+    replace: `            The whole game as a web page, in a .zip: for a website of your own or
+            a place for games such as itch.io.`,
+  },
+  {
+    file: SRC + "ExportAndShare/GenericExporters/HTML5Export.js",
+    find: `      <Line justifyContent="center">
+        <ItchIo color="secondary" style={iconStyle} />
+        <GameJolt color="secondary" style={iconStyle} />
+        <Poki color="secondary" style={iconStyle} />
+        <CrazyGames color="secondary" style={iconStyle} />
+        <NewsGround color="secondary" style={iconStyle} />
+      </Line>
+    </Column>`,
+    replace: `    </Column>`,
+  },
+  {
+    file: SRC + "ExportAndShare/GenericExporters/HTML5Export.js",
+    find: `import ItchIo from '../../UI/CustomSvgIcons/ItchIo';
+import GameJolt from '../../UI/CustomSvgIcons/GameJolt';
+import Poki from '../../UI/CustomSvgIcons/Poki';
+import CrazyGames from '../../UI/CustomSvgIcons/CrazyGames';
+import NewsGround from '../../UI/CustomSvgIcons/NewsGround';
+import { useResponsiveWindowSize } from '../../UI/Responsive/ResponsiveWindowMeasurer';
+`,
+    replace: ``,
+  },
+  {
+    file: SRC + "ExportAndShare/GenericExporters/HTML5Export.js",
+    find: `const getIconStyle = ({ isMobile }: {| isMobile: boolean |}) => {
+  return {
+    height: isMobile ? 30 : 48,
+    width: isMobile ? 30 : 48,
+    margin: 10,
+  };
+};
+
+`,
+    replace: ``,
+  },
+  {
+    file: SRC + "ExportAndShare/GenericExporters/HTML5Export.js",
+    find: `  const { isMobile } = useResponsiveWindowSize();
+  const iconStyle = getIconStyle({ isMobile });
+`,
+    replace: ``,
+  },
+  {
+    file: SRC + "ExportAndShare/GenericExporters/HTML5Export.js",
+    find: `<Trans>Export as a HTML5 game</Trans>`,
+    replace: `<Trans>Make the .zip</Trans>`,
+  },
+  {
+    file: SRC + "ExportAndShare/GenericExporters/HTML5Export.js",
+    find: `<Trans>Exporting...</Trans>`,
+    replace: `<Trans>Making it…</Trans>`,
+  },
+  {
+    file: SRC + "ExportAndShare/GenericExporters/HTML5Export.js",
+    find: `      <Text>
+        <Trans>
+          You can now upload the game to a web hosting service to play it.
+        </Trans>
+      </Text>
+`,
+    replace: ``,
+  },
+  {
+    file: SRC + "ExportAndShare/GenericExporters/HTML5Export.js",
+    find: `            Your game won't work if you open the index.html file on your
+            computer. You must upload it to a web hosting platform (Itch.io,
+            Poki, CrazyGames etc...) or a web server to run it.`,
+    replace: `            It plays once it is on a website. Opened as a file on a computer it
+            stays blank.`,
+  },
+  {
+    file: SRC + "ExportAndShare/BrowserExporters/BrowserHTML5Export.js",
+    find: `<Trans>Download the exported game</Trans>`,
+    replace: `<Trans>Download the .zip</Trans>`,
+  },
+  // ---- Search: it looks through the rules (GDevelop's event sheets), so it says so, and its page starts as its field alone. ----
+  {
+    file: SRC + "MainFrame/EditorContainers/GlobalSearch/GlobalEventsSearchEditor.js",
+    find: `t\`Search in all event sheets...\``,
+    replace: `t\`Search the rules of every scene\``,
+  },
+  {
+    file: SRC + "MainFrame/EditorContainers/GlobalSearch/GlobalEventsSearchEditor.js",
+    find: `                <div style={styles.emptyStateContainer}>
+                  <SearchIcon style={styles.emptyStateIcon} />
+                  <Text noMargin align="center" color="secondary">
+                    <Trans>
+                      Enter a query and press Search to find matches across all
+                      event sheets in your project.
+                    </Trans>
+                  </Text>
+                </div>
+              ) :`,
+    replace: `                <div />
+              ) :`,
+  },
+  {
+    file: SRC + "MainFrame/EditorContainers/GlobalSearch/GlobalEventsSearchEditor.js",
+    find: `Found 1 match in 1 event sheet<`,
+    replace: `Found 1 match<`,
+  },
+  {
+    file: SRC + "MainFrame/EditorContainers/GlobalSearch/GlobalEventsSearchEditor.js",
+    find: `Found 1 match in {groups.length} event sheets`,
+    replace: `Found 1 match in {groups.length} places`,
+  },
+  {
+    file: SRC + "MainFrame/EditorContainers/GlobalSearch/GlobalEventsSearchEditor.js",
+    find: `matches in 1 event sheet
+`,
+    replace: `matches in 1 place
+`,
+  },
+  {
+    file: SRC + "MainFrame/EditorContainers/GlobalSearch/GlobalEventsSearchEditor.js",
+    find: `                                {groups.length} event sheets
+`,
+    replace: `                                {groups.length} places
+`,
+  },
   // ---- Pictures & sounds: the files first, and what one of them is beside them, or under them on a phone. GDevelop gave two thirds
   // of the room to a pane that says nothing until a file is picked. ----
   {

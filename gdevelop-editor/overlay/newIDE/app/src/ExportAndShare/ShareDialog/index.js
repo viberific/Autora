@@ -91,7 +91,7 @@ const ShareDialog = ({
     <Dialog
       id="export-dialog"
       maxWidth={'md'}
-      title={<Trans>Export your game</Trans>}
+      title={<Trans>Export web game</Trans>}
       actions={[
         <FlatButton
           label={<Trans>Close</Trans>}

@@ -596,11 +596,11 @@ const GAME = [
     "rules sheet stay). The menu shows only what the moment needs: its row of icons has Play (Stop while it plays, and Restart then), " +
     "Add object, Objects, or Abilities once an object is picked (and Properties), Delete once something on the scene is picked, Save and Undo; " +
     "below them Build (Add object, Show or Hide objects, properties, layers, what is on the scene, object groups: the scene has no list beside it until one of these is chosen), Make it do things " +
-    "(the picked object's Abilities, and Rules, the game's events sheet), Scenes (each scene to go to, New scene, Scene settings, Scene " +
+    "(the picked object's Abilities, Rules, the game's events sheet, and Search the rules…, through every scene's), Scenes (each scene to go to, New scene, Scene settings, Scene " +
     "variables), View (See it in 3D or 2D, the grid, Fit everything in view; the scene zooms with the wheel, and opens with the whole of the game's screen in view, and again beside or above a panel that is opened, until the person zooms or moves it. A list opens beside the scene on a computer and on a phone on its side, where a cross closes it; on a phone held upright it is a sheet under the scene, closed by a tap on its name), " +
-    "Game (Pictures & sounds: the files, and beside or under them what the picked one is; Game settings: the drawer with every part of the game; Search the whole game…, " +
-    "every rule in it; Preferences, how the rules and the scene are shown) and File " +
-    "(Save, Open a file…, Close, Undo, Redo, Rename, Link to…, Maximise, Export web game as a .zip) and Autora (Ask Autora, You write), with Ask Autora's field at its top. Play " +
+    "Game (Pictures & sounds: the files, and beside or under them what the picked one is; Game settings: the drawer with every part of the game; " +
+    "Preferences, how the rules and the scene are shown) and File " +
+    "(Save, Open a file…, Close, Undo, Redo, Rename, Link to…, Maximise, Export web game: Make the .zip, then Download the .zip) and Autora (Ask Autora, You write), with Ask Autora's field at its top. Play " +
     "runs the game inside the window (a box with Restart, Full screen and Stop), never in a pop-up. Add object opens the editor's New " +
     "object dialog, which starts on objects from scratch (there is no Asset Store: nothing is fetched). Abilities is the picked object's " +
     "behaviors (jump, move, physics). On the Rules sheet or another editor a Back to the scene chip returns. Name an entry by its group, " +
