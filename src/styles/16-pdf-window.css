@@ -32,10 +32,13 @@
 .pdf-window.is-phone .pdf-bar > .pdf-full-btn,
 .app-window.is-phone .app-bar > .app-full-btn { order: -1; position: sticky; left: 0; z-index: 2; background: var(--s1); }
 .pdf-missing { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 24px; text-align: center; color: var(--text-2); font-size: var(--fs-sm); }
+/* Over the editor, which is there and has nothing to show. */
+.pdf-missing.is-over { position: absolute; inset: 0; z-index: 3; background: var(--s1); }
+.pdf-missing .btn { margin-top: 8px; }
 .pdf-missing b { color: var(--text); font-size: var(--fs-base); }
 .pdf-problem {
   padding: 7px 12px; font-size: var(--fs-sm); color: var(--warn);
-  background: rgba(var(--warn-rgb), 0.08); border-bottom: 1px solid rgba(var(--warn-rgb), 0.25);
+  background: color-mix(in srgb, var(--warn) 8%, var(--s2)); border-bottom: 1px solid rgba(var(--warn-rgb), 0.25);
 }
 .pdf-pill {
   flex: 0 0 auto; display: inline-flex; align-items: center; padding: 4px 11px; border-radius: var(--r-pill);

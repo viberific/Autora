@@ -2,7 +2,7 @@ diff --git a/src/renderer/App.tsx b/src/renderer/App.tsx
 --- a/src/renderer/App.tsx
 +++ b/src/renderer/App.tsx
 @@ -1,3 +1,4 @@
-+import { askToOpen, ownDocument } from '../autora/results';
++import { askToOpen, ownDocument, ownOpened } from '../autora/results';
  import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
  import { AppStateProvider, useAppState, useAppDispatch, useReadAppState, useSubscribeAppState } from './state/AppStateProvider';
  import { restoreHistory } from './lib/disk-history';
@@ -81,7 +81,32 @@ diff --git a/src/renderer/App.tsx b/src/renderer/App.tsx
    // Handle tray actions — land on the document board for Quick Merge, or use
    // the shared dirty-document and peer-acknowledged close flow for Quit.
    useEffect(() => {
-@@ -3601,11 +3618,14 @@ function AppContent(): React.ReactElement {
+@@ -3584,15 +3601,20 @@ function AppContent(): React.ReactElement {
+         try {
+           // A dropped tab carries the gap its caret marked in the receiving
+           // window; every other queued open carries none and appends.
+-          await openByPaths(
++          let own = false;
++          const summary = await openByPaths(
+             pending.files,
+             {
+               ...(pending.index === null ? {} : { index: pending.index }),
+-              onPathOpenResult: token === undefined
+-                ? undefined
+-                : (_path, opened) => completeHandover(opened),
++              // Autora: the window says that its document did not open, not a dialog over Home (src/autora/results.ts).
++              reportFailures: false,
++              onPathOpenResult: (_path, opened) => {
++                own ||= opened;
++                return token === undefined ? undefined : completeHandover(opened);
++              },
+             },
+           );
++          if (!cancelled) ownOpened(own, summary.kind === 'single' ? summary.reason : undefined);
+           // Refused claims and cancelled password prompts can produce no
+           // per-path callback. In either case, return the still-unopened path.
+           await completeHandover(false);
+@@ -3601,11 +3623,14 @@ function AppContent(): React.ReactElement {
            throw error;
          }
        }
@@ -97,7 +122,7 @@ diff --git a/src/renderer/App.tsx b/src/renderer/App.tsx
  
    // A document coming back from a handover the receiving window died holding.
    // Ownership is already back here; what is left is where it should appear.
-@@ -4022,7 +4042,7 @@ function AppContent(): React.ReactElement {
+@@ -4022,7 +4047,7 @@ function AppContent(): React.ReactElement {
        </div>
  
        {/* Operation queue */}
@@ -893,16 +918,17 @@ diff --git a/src/renderer/components/canvas/PageView.tsx b/src/renderer/componen
 diff --git a/src/renderer/components/canvas/WorkspaceCanvasView.tsx b/src/renderer/components/canvas/WorkspaceCanvasView.tsx
 --- a/src/renderer/components/canvas/WorkspaceCanvasView.tsx
 +++ b/src/renderer/components/canvas/WorkspaceCanvasView.tsx
-@@ -7,6 +7,8 @@ import React, {
+@@ -7,6 +7,9 @@ import React, {
    useState,
    useSyncExternalStore,
  } from 'react';
++import { NoPages } from '../../../autora/results';
 +import { formAnswers } from '../../autora-forms';
 +import { getAutoraColor, subscribeAutoraStyle } from '../../autora-style';
  import { PermissionRefusal, capabilityBlockText, signBlock } from '../../lib/document-permission-text';
  import { useAppState, useAppDispatch, useReadAppState, useReadLinkDrafts, useSubscribeAppState } from '../../state/AppStateProvider';
  import { usePdfProxyState } from '../../hooks/usePdfProxies';
-@@ -942,6 +944,15 @@ export function WorkspaceCanvasView({
+@@ -942,6 +945,15 @@ export function WorkspaceCanvasView({
    // (yellow highlight, dark freetext, blue ink); a pick applies to whichever
    // tool creates the next annotation, across tool switches.
    const [toolColor, setToolColor] = useState<string | null>(null);
@@ -918,7 +944,7 @@ diff --git a/src/renderer/components/canvas/WorkspaceCanvasView.tsx b/src/render
    const [stampPreset, setStampPreset] = useState<StampPreset | null>(null);
    // Shape mode's figure picker — the stamp-preset pattern.
    const [shapeType, setShapeType] = useState<ShapeType>('rect');
-@@ -1514,6 +1525,19 @@ export function WorkspaceCanvasView({
+@@ -1514,6 +1526,19 @@ export function WorkspaceCanvasView({
  
    const clearFormValues = useCallback(() => setPendingFormValues(NO_FORM_VALUES), []);
  
@@ -938,7 +964,7 @@ diff --git a/src/renderer/components/canvas/WorkspaceCanvasView.tsx b/src/render
    // What the widgets DRAW: the values the user typed plus the dependents the
    // document's own /CO computes from them. The computed half is derived here
    // rather than written into `pendingFormValues`, because the fill names what
-@@ -1522,11 +1546,11 @@ export function WorkspaceCanvasView({
+@@ -1522,11 +1547,11 @@ export function WorkspaceCanvasView({
    // /CO when the fill lands, so the previewed value and the saved one come
    // from one rule either way.
    const formDisplayValues = useMemo(() => {
@@ -953,7 +979,7 @@ diff --git a/src/renderer/components/canvas/WorkspaceCanvasView.tsx b/src/render
        const scripted = fieldScripts.values.get(path);
        if (computed.size === 0 && !scripted) continue;
        const merged = new Map<string, FormFieldValue>(next.get(path) ?? []);
-@@ -1538,8 +1562,8 @@ export function WorkspaceCanvasView({
+@@ -1538,8 +1563,8 @@ export function WorkspaceCanvasView({
        next.set(path, merged);
        changed = true;
      }
@@ -964,7 +990,7 @@ diff --git a/src/renderer/components/canvas/WorkspaceCanvasView.tsx b/src/render
  
    // pageId -> widgets, resolved through (sourceDocId, sourcePageIndex) — an
    // in-memory moved page keeps its widgets because both travel with the ref.
-@@ -2363,6 +2387,10 @@ export function WorkspaceCanvasView({
+@@ -2363,6 +2388,10 @@ export function WorkspaceCanvasView({
        for (const [path, values] of snapshot) {
          try {
            if (await onFillFormValues(path, Object.fromEntries(values)) === EDIT_DECLINED) continue;
@@ -975,7 +1001,7 @@ diff --git a/src/renderer/components/canvas/WorkspaceCanvasView.tsx b/src/render
            // Retire only values this successful publication consumed. Input
            // typed while the engine was running still belongs to the user.
            setPendingFormValues((prev) => {
-@@ -2393,6 +2421,8 @@ export function WorkspaceCanvasView({
+@@ -2393,6 +2422,8 @@ export function WorkspaceCanvasView({
        setFillingForms(false);
      }
    }, [pendingFormValues, onFillFormValues]);
@@ -984,7 +1010,7 @@ diff --git a/src/renderer/components/canvas/WorkspaceCanvasView.tsx b/src/render
  
    // Workspace-flattened page order (doc order, then page order) — the basis
    // for workspace-order group moves (selection semantics themselves moved
-@@ -3974,8 +4004,14 @@ export function WorkspaceCanvasView({
+@@ -3974,8 +4005,14 @@ export function WorkspaceCanvasView({
              box: { x: vx0, y: vy0, width: vx1 - vx0, height: vy1 - vy0 },
              bakedRotate: p.rotate,
            };
@@ -1000,7 +1026,7 @@ diff --git a/src/renderer/components/canvas/WorkspaceCanvasView.tsx b/src/render
            const placements = await fetchEditPlacements(call, f.workingPath, pageNumber, geometry);
            if (editFetchTokenRef.current !== token) return;
            const vectors = await fetchEditVectors(call, f.workingPath, pageNumber, geometry);
-@@ -4059,7 +4095,7 @@ export function WorkspaceCanvasView({
+@@ -4059,7 +4096,7 @@ export function WorkspaceCanvasView({
      void runListingPass().finally(() => {
        if (editListingPendingRef.current === token) editListingPendingRef.current = 0;
      });
@@ -1009,6 +1035,15 @@ diff --git a/src/renderer/components/canvas/WorkspaceCanvasView.tsx b/src/render
  
    // A mutation's status line (neutral notice or red error) + in-flight flag.
    // Renderer-side failures (decode, IO) would otherwise vanish as unhandled
+@@ -7016,6 +7053,8 @@ export function WorkspaceCanvasView({
+         </div>
+       );
+     }
++    // Autora: the page around says it, and offers another try (src/autora/results.ts).
++    if (unrenderableNames.length > 0) return <NoPages />;
+     return (
+       <div className="canvas-view flex-1 flex flex-col">
+         {unrenderableBanner}
 diff --git a/src/renderer/components/canvas/raster.ts b/src/renderer/components/canvas/raster.ts
 --- a/src/renderer/components/canvas/raster.ts
 +++ b/src/renderer/components/canvas/raster.ts

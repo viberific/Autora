@@ -195,7 +195,8 @@ const PDF = [
     "All tools and no left panel. A tap on the page shows its handle (its name; a double-tap on the name, or Maximise in the menu, " +
     "gives it the whole screen, and Restore gives it back), and a press and hold on the page (half a second, without moving) opens " +
     "the same menu a desktop's right-click opens, described next, at the finger, as a document's does on a phone; its File group " +
-    "has Rename and Close there too. So on a phone every tool is reached through that menu, by the same path as on a desktop.",
+    "has Rename and Close there too. So on a phone every tool is reached through that menu, by the same path as on a desktop. A file that " +
+    "cannot be opened leaves the piece with its name and \"did not open\", why (damaged, or not a PDF) and Try again.",
   "  On a desktop the PDF is a piece on the board like a document: no bar, no rail, no title bar, only its handle (its name) above " +
     "the page. Everything is in its right-click menu, the same menu a document has: a right-click in the page or on the handle (or the menu key, Shift+F10) opens a " +
     "small menu at the pointer. At its top is a box to type a command or ask Autora, then ten quick icons in two rows (Highlight, Text, " +

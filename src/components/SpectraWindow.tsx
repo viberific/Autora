@@ -55,6 +55,8 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
   /** The event names the frame has asked to be told about. */
   const wanted = useRef(new Set<string>());
   const [trouble, setTrouble] = useState<string | null>(null);
+  /** Why the file did not open, in a sentence; null while it is on its way and once it is there. */
+  const [unopened, setUnopened] = useState<string | null>(null);
   /** A line that something was done (Duplicate), gone after a few seconds. */
   const [notice, setNotice] = useState<string | null>(null);
   useEffect(() => {
@@ -252,6 +254,8 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
       } else if (msg.type === "autora:spectra:kept") {
         // What the person does is kept as they do it (spectra-editor/src/autora/keep.ts); a file that cannot be says Not saved, and Save asks.
         setUnsaved(msg.ok === false);
+      } else if (msg.type === "autora:spectra:unopened" && typeof msg.why === "string") {
+        setUnopened(msg.why.slice(0, 300) || null);
       } else if (msg.type === "autora:spectra:saved") {
         savedNow.current?.(msg.ok !== false);
       } else if (msg.type === "autora:spectra:asset" && typeof msg.id === "number" && typeof msg.path === "string") {
@@ -299,6 +303,7 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
       } else if (msg.type === "autora:spectra:ready") {
         booted.current = true;
         setTrouble(null);
+        setUnopened(null);
         /* The editor has booted: tell it to take the document, if it did not
            get one already. The frame can be up before the desk has the file
            (the window opens with the desk's own change), and an editor that
@@ -365,6 +370,13 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
         </ul>
       )}
       {trouble && !missing && <div className="pdf-problem" role="status">{trouble}</div>}
+      {unopened && !missing && (
+        <div className="pdf-missing is-over" role="alert">
+          <b>{desk.name?.replace(/\.pdf$/i, "") || "The PDF"} did not open.</b>
+          <span>{unopened}</span>
+          <button type="button" className="btn" onClick={() => { setUnopened(null); setGeneration((g) => ({ n: g.n + 1, view: "" })); }}>Try again</button>
+        </div>
+      )}
       {notice && !trouble && !missing && <div className="office-how pdf-notice" role="status">{notice}</div>}
       {kept && !notice && !trouble && !missing && (
         <div className="office-how pdf-notice pdf-kept" role="status">

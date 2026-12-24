@@ -804,7 +804,9 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   **Files in and out** (`server/spectra/handover.ts`): Spectra asks a desktop's file dialogs for a place to write. The answer is a
   fresh folder under the window's own (`promiseFile`, `promiseFolder`), and what a command leaves there once it has worked is kept
   in Artifacts (`step`, `ctx.keep`; several files as one zip) and named to the window (`autora:kept`). A window is one document's:
-  what Spectra would open as a second tab goes the same way (`keep_results`, `src/autora/results.ts`). Its "choose a file" commands
+  what Spectra would open as a second tab goes the same way (`keep_results`, `src/autora/results.ts`), and its start page (Home) and
+  "No documents open" are never drawn in a piece (`overlay/renderer/autora.css`, `NoPages`): a file that does not open is said by the
+  window around it, with why and another try (`ownOpened`, `.pdf-missing.is-over`; `tests/ui-pdf-open.test.ts`). Its "choose a file" commands
   are answered by the page, not the server: `src/lib/pdfPicks.ts` is the table, `usePdfPicks.tsx` the picker, and
   `POST /api/spectra/pick` lends the editor the file, from Artifacts or the device (`picked/`, cleared with the window). Its log of
   operations is replaced by one line for slow or failed work (`src/autora/operations.tsx`). Ghostscript and Tesseract are in the

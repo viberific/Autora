@@ -305,6 +305,10 @@ html[data-autora-pages="dark"] .page:not(:has(> .pageview > [data-paper="own"]))
 /* What a signature is drawn on. The ink that is kept has its own colour. */
 html[data-autora-pages="dark"] [data-testid^="signature-"] canvas, html[data-autora-pages="dark"] canvas[data-testid^="signature-"] { filter: url(#autora-dark-ink); }
 
+/* A piece is one document's, and Home (every tool as a tile, a drop hint, no recent files) is no part of it: not for the moment its file is on
+   its way, nor when that does not open, which the page around says (src/autora/results.ts, ownOpened). */
+.autora-piece [data-testid="home-tab"] { visibility: hidden; }
+
 /* ── What is being worked on, and what did not work (src/autora/operations.tsx): one line at the foot, over the page, never a strip of it. ── */
 .pdf-work {
   position: fixed; left: 50%; bottom: 14px; z-index: 70; transform: translateX(-50%); box-sizing: border-box; max-width: calc(100vw - 24px);

@@ -43,6 +43,12 @@ export class EngineProblem extends Error {
   }
 }
 
+/** Why the program did not start is for the log; the person is told that it did not. */
+function cannotStart(err: unknown): EngineProblem {
+  console.error("[spectra] the engine could not start:", err);
+  return new EngineProblem("start", "The PDF engine could not start.");
+}
+
 /** Where the engine lives. Set by the image; the fallbacks are this
  *  workspace's own checkouts, which is how it runs in development. */
 export function engineRoot(): string | null {
@@ -152,7 +158,7 @@ export class SpectraEngine {
         child = spawn(bin, ["-m", "engine"], { cwd: path.dirname(src), env, stdio: ["pipe", "pipe", "pipe"] });
       } catch (err) {
         this.starting = null;
-        return reject(new EngineProblem("start", `The PDF engine could not start (${(err as Error).message}).`));
+        return reject(cannotStart(err));
       }
       this.child = child;
 
@@ -167,7 +173,7 @@ export class SpectraEngine {
 
       child.on("error", (e) => {
         clearTimeout(welcome);
-        settle(() => reject(new EngineProblem("start", `The PDF engine could not start (${e.message}).`)));
+        settle(() => reject(cannotStart(e)));
       });
 
       child.stdout.setEncoding("utf8");
