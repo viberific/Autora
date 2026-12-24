@@ -128,7 +128,7 @@ export function Sessions({
           <button
             className="btn icon"
             onClick={onIncognito}
-            title="Incognito chat — nothing is saved"
+            title="Incognito chat: nothing is saved"
             aria-label="New incognito chat"
           >
             <IconMask size={14} />
@@ -210,7 +210,7 @@ export function Sessions({
         </div>
         <div className="modal-foot">
           <button className="setup-more" onClick={onOpenPage}>
-            All sessions — rename, export, sort by cost
+            All sessions: rename, export, sort by cost
           </button>
         </div>
       </div>

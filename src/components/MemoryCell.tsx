@@ -148,12 +148,11 @@ export function MemoryPeek({
           {state === "loading" && <p className="jf-hint">Opening…</p>}
           {state === "gone" && (
             <p className="jf-hint">
-              This one is no longer in the graph — it was forgotten, or replaced by a
-              newer memory.
+              This one is gone: it was forgotten, or a newer memory took its place.
             </p>
           )}
           {state === "error" && (
-            <p className="jf-hint">Could not read this one from the graph.</p>
+            <p className="jf-hint">This memory could not be read.</p>
           )}
           {state === "ok" && (
             <>

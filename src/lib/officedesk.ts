@@ -17,6 +17,8 @@ type OfficeWindowState = {
   name?: string;
   /** The artifact the document is kept in, once there is one. */
   working?: string | null;
+  /** The file it was opened from: what it is until something in it changes. */
+  source?: string | null;
   /** Goes up on every change by anyone. */
   rev?: number;
   /** Goes up when the agent changed the document: the window loads it again. */

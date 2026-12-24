@@ -93,7 +93,7 @@ async function openNewFile(session: string, kind: NewKind, slot?: number): Promi
     data,
     mime: MIME[kind],
     session,
-    note: `A new blank ${kind} file, opened from the toolbox`,
+    note: `A new ${{ docx: "document", xlsx: "workbook", pptx: "deck", pdf: "PDF" }[kind]}`,
   });
   if (kind === "pdf") {
     deskHooks(session).open({ name, base: data, items: [], working: art.id, source: null, outName: name });

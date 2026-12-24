@@ -688,7 +688,7 @@ export async function runPhotoTool(session: string, tool: string, args: Record<s
               data,
               mime: kind.mime,
               session,
-              note: `Exported from Autora Photo as ${kind.ext.toUpperCase()}`,
+              note: `Exported from Images as ${kind.ext.toUpperCase()}`,
             });
             hooks.showFile?.({ id: art.id, name: art.name, mime: art.mime, size: art.size });
             return { ok: true, summary: `Exported the picture as ${art.name} (${data.length} bytes), saved as artifact ${art.id}. The person can download it from the thread.`, preview: art.name };
@@ -829,7 +829,7 @@ export function photoRoutes(app: Express, opts: {
         first(r.slice(1), "Could not save it as a PNG");
         return fs.readFileSync(path.join(folder(id), out));
       });
-      const art = savePiece({ session: id, title: chatTitle(id), fallback: "Picture", ext: "png", data, mime: "image/png", note: "Saved from Autora Photo", app: "photo" });
+      const art = savePiece({ session: id, title: chatTitle(id), fallback: "Picture", ext: "png", data, mime: "image/png", note: "Saved from Images", app: "photo" });
       res.json({ artifact: art.id, name: art.name });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });

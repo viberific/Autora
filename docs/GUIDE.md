@@ -671,8 +671,8 @@ pip install websockets mss pyautogui pillow   # Windows: py -m pip install ...
 python relay.py                               # Windows: py relay.py
 ```
 
-**Settings → Desktop relay** in the UI has those same three commands with your
-server's own address already in them, says whether a relay is connected, and
+**Settings → Tools → Let Autora use a computer** has those same three commands with your
+server's own address already in them, says whether a computer is connected, and
 lists what to check when one will not connect.
 
 `python relay.py 192.168.1.5:8817` points it at a different address; any form

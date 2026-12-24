@@ -112,9 +112,8 @@ export function NotebooksPage({
     <div className="page-scroll">
       <div className="page-inner">
         <p className="jf-hint page-lede">
-          Files grouped by purpose, with notes between them — a case, a report, a project.
-          Make one here, or ask Autora to compile one; hand a notebook to a chat with the
-          notebook button beside the message box.
+          Files that belong together, with your notes between them: a case, a report, a project. Make one here or ask Autora
+          to, and give it to a chat with the notebook button in the message box.
         </p>
         {unread && <Unread what="Your notebooks" again={load} />}
         {error && <p className="set-warn">{error}</p>}
@@ -152,14 +151,14 @@ export function NotebooksPage({
           <form className="nb-new" onSubmit={(e) => { e.preventDefault(); void make(); }}>
             <input
               autoFocus
-              placeholder="Title, e.g. Dispute with Acme — evidence"
+              placeholder="Title, e.g. Evidence for the dispute with Acme"
               value={title}
               maxLength={200}
               onChange={(e) => setTitle(e.target.value)}
               aria-label="Notebook title"
             />
             <textarea
-              placeholder="What it is for (optional) — Autora reads this when it works in the notebook"
+              placeholder="What it is for (optional). Autora reads this when it works in the notebook"
               value={purpose}
               rows={2}
               maxLength={2000}

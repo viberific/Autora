@@ -784,11 +784,14 @@ label + .jf-hint { margin-top: -5px; }
 .prov-others > summary { margin-bottom: 8px; }
 .set-show-all { margin-top: 8px; }
 
-/* In place of a Save button: settings save themselves, and this says so. */
+/* In place of a Save button: settings save themselves, and this says so for a moment at the page's foot. */
 .save-state {
-  display: inline-flex; align-items: center; gap: 5px;
+  position: absolute; z-index: 5; right: 18px; bottom: calc(14px + env(safe-area-inset-bottom)); pointer-events: none;
+  display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px;
+  border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--s2); box-shadow: var(--shadow);
   font-size: var(--fs-sm); color: var(--text-3); white-space: nowrap;
 }
+.save-state:empty { display: none; }
 .save-state.is-busy { color: var(--text-2); }
 .save-state.is-done { color: var(--live); }
 

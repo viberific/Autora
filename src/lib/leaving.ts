@@ -1,5 +1,5 @@
 /**
- * Leaving a chat. An editor in a frame holds the last moments of the work itself (a word still being typed), and hands it to its window
+ * Leaving a chat, or closing a piece of it. An editor in a frame holds the last moments of the work itself (a word still being typed), and hands it to its window
  * to be saved. The window goes with the chat, so what it holds is asked for before the chat is left, not after. The page put away (another
  * tab, another app on a phone, which may never come back) is the same moment for a window that does not see to it itself: `alsoHidden`.
  */

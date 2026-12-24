@@ -132,7 +132,7 @@ export function PermissionsPill({
       <button
         className={`badge mode-pill m-${current.id}${open ? " open" : ""}${dot ? " is-dot" : ""}`}
         onClick={() => (open ? close() : setOpen(true))}
-        title={`Permissions for this chat: ${current.label} — press to change`}
+        title={`Permissions for this chat: ${current.label}. Press to change`}
         aria-label={`Permissions for this chat: ${current.label}`}
         aria-haspopup="menu"
         aria-expanded={open}

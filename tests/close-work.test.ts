@@ -39,6 +39,24 @@ await test("work that is not saved: Cancel keeps it, Don't save closes it", asyn
   assert.equal(closed, 1, "Don't save");
 });
 
+await test("what an editor still holds is kept before the piece goes, and not after Don't save", async () => {
+  const { beforeLeaving } = await import("../src/lib/leaving");
+  const seen: string[] = [];
+  const off = beforeLeaving(async () => { await new Promise((r) => setTimeout(r, 30)); seen.push("written"); });
+  setPieceStatus("sheets", { unsaved: false, saving: false });
+  answers = [true];
+  await closeAsking("sheets", "Budget", 0, () => { seen.push("closed"); });
+  answers = [true];
+  await closeManyAsking([{ key: "sheets", title: "Budget", close: () => { seen.push("closed"); } }]);
+  assert.deepEqual(seen, ["written", "closed", "written", "closed"]);
+  seen.length = 0;
+  setPieceStatus("pages", { unsaved: true, saving: false });
+  answers = [false, true];
+  await closeAsking("pages", "Plan", 0, () => { seen.push("closed"); });
+  assert.deepEqual(seen, ["closed"]);
+  off();
+});
+
 await test("Save closes once the save went through", async () => {
   setPieceStatus("slides", { unsaved: true, saving: false });
   const off = onPieceAction("slides", (action) => {

@@ -218,9 +218,6 @@
   --ts: 1;
   --is: 1;
 
-  /* How wide a pinned corner widget is, and the gap it keeps from the text. */
-  --dock-w: 196px;
-
   /* Automations: one hue per kind of block, so a flow's shape reads at a glance (src/lib/flows/blocks.ts CATEGORIES).
      The hat that starts a flow is the warm one, as in Scratch; the blocks that wake a model wear the accent. */
   --flow-when-rgb: var(--warn-rgb);

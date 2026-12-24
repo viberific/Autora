@@ -36,7 +36,6 @@ type Credential = {
   name: string;
   label: string;
   note: string;
-  role: "model" | "voice";
   set: boolean;
   hint: string;
 };
@@ -281,6 +280,11 @@ export function Settings({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    if (!saved) return;
+    const gone = window.setTimeout(() => setSaved(false), 2500);
+    return () => window.clearTimeout(gone);
+  }, [saved]);
   const [allProviders, setAllProviders] = useState(false);
 
   const adopt = useCallback((next: SettingsState) => {
@@ -536,7 +540,6 @@ export function Settings({
     );
   }
 
-  const voiceKeys = state.credentials.filter((c) => c.role === "voice");
   /** Connected: has a key, or (a local server) has a model named. Shown
       first; the rest wait behind "Add another provider". */
   const isConnected = (card: ProviderCard) => card.key.set || (card.cli ? card.signed_in !== false : !card.needs_key && !!card.model);
@@ -576,8 +579,7 @@ export function Settings({
     />
   );
 
-  // Appearance saves as it changes, and every key, sign-in and secret has its own Save button: on those tabs "Changes
-  // save automatically" was not true, so there is nothing for this corner to report.
+  // Appearance saves as it changes, and every key, sign-in and secret has its own Save button: nothing to report there.
   const saveable = section !== "system" && section !== "keys" && !(section === "config" && (tab === "appearance" || tab === "keys"));
 
   return (
@@ -588,21 +590,17 @@ export function Settings({
           <span className="brand-word">{title}</span>
         </div>
         <div className="spacer" />
-        {saveable && (
-          <span className={`save-state ${saving || dirty ? "is-busy" : saved ? "is-done" : ""}`} role="status">
-            {saving || (dirty && moneyOk)
-              ? "Saving…"
-              : saved
-                ? <><IconCheck size={12} /> Saved</>
-                : "Changes save automatically"}
-          </span>
-        )}
         {onClose && !embedded && (
           <button className="btn icon ghost" onClick={onClose} aria-label="Close settings">
             <IconX size={14} />
           </button>
         )}
       </div>
+
+      {/* Changes save themselves: said while it happens, over the page's foot, so no row comes and goes above the tabs. */}
+      <span className={`save-state ${saving || dirty ? "is-busy" : saved ? "is-done" : ""}`} role="status">
+        {!saveable ? null : saving || (dirty && moneyOk) ? "Saving…" : saved && !dirty ? <><IconCheck size={12} /> Saved</> : null}
+      </span>
 
       {error && <div className="sched-error">{error}</div>}
       {!budgetOk && <div className="sched-error">The monthly budget must be a number of dollars, 0 or more.</div>}
@@ -694,8 +692,7 @@ export function Settings({
             >
               <b>Automatic</b>
               <span>
-                Picks the cheapest connected provider, by your own usage first and
-                then list prices. It never picks a router.
+                The cheapest provider you have connected, going by your own usage first and then by list prices. It never picks a router.
               </span>
             </button>
             {choiceCards.map((card) => (
@@ -730,8 +727,7 @@ export function Settings({
           {/* A named provider still picks among its own models by what each message asks (server/state.ts resolveOnce). */}
           {provider !== "auto" && chosenCard && (
             <p className="jf-hint">
-              Each message picks among {chosenCard.label}'s models: a quick one for a small ask, its strongest for hard
-              work, and the model chosen for it below for everything else. /model in a chat holds that chat to one model.
+              Autora picks one of {chosenCard.label}'s models for each message: a quick one for a small ask, its strongest for hard work, and the one chosen below for everything else. To keep a chat on one model, type /model in it.
             </p>
           )}
           {/* Automatic's models for each part of the work: it fills them in itself; each is the person's to change. */}
@@ -756,8 +752,7 @@ export function Settings({
           <h3>Providers and models</h3>
           <p className="jf-hint set-providers-hint">
             Add a key, or sign in to a subscription, and pick a model. Each provider remembers its own choice.
-            Prices are published rates as of {state.prices_checked}, and are
-            what Usage counts with.
+            Usage counts with list prices from {state.prices_checked}.
           </p>
           {connectedCards.map(providerRow)}
           {otherCards.length > 0 && (
@@ -771,9 +766,7 @@ export function Settings({
             </details>
           )}
           <p className="set-note set-where">
-            Keys are saved to <code>{state.state_file}</code>, readable only by
-            the account Autora runs as. A key from the environment is used when
-            none is saved here.
+            Keys are saved in <code>{state.state_file}</code>, where only Autora can read them. One set in the environment is used when none is saved here.
           </p>
         </section>
 
@@ -785,10 +778,9 @@ export function Settings({
           <section className="set-card">
             <h3>Model providers</h3>
             <p className="jf-hint">
-              One key per vendor. Typing replaces it; clearing removes it. Pick
-              the provider and model under Model.
+              One key for each provider. Which of them answers is chosen under Model.
             </p>
-            {state.credentials.filter((c) => c.role === "model").map((c) => (
+            {state.credentials.map((c) => (
               <KeyField
                 key={c.name}
                 label={c.label}
@@ -802,8 +794,7 @@ export function Settings({
               />
             ))}
             <p className="set-note set-where">
-              Keys are saved to <code>{state.state_file}</code>, readable only by
-              the account Autora runs as.
+              Keys are saved in <code>{state.state_file}</code>, where only Autora can read them.
             </p>
           </section>
         )}
@@ -832,15 +823,14 @@ export function Settings({
         <section className="set-card">
           <h3>Limits</h3>
           <p className="jf-hint">
-            When a turn counts as looping, and how long old work is kept.
-            0 days means never delete by age.
+            When to stop work that goes round in circles, and how long old chats and files are kept.
           </p>
           <div className="limit-grid">
             {loop && ([
-              ["warnAt", "Warn after", "repeats of one call"],
-              ["stopAt", "Stop after", "repeats"],
-              ["staleAfter", "Flag no progress after", "calls in a row"],
-              ["checkEvery", "Self-check every", "rounds"],
+              ["warnAt", "Warn it after", "repeats of one step"],
+              ["stopAt", "Stop it after", "repeats of one step"],
+              ["staleAfter", "Warn it after", "steps with nothing new"],
+              ["checkEvery", "Have it look back every", "rounds of work"],
             ] as [keyof LoopConfig, string, string][]).map(([key, label, unit]) => (
               <label className="tool-opt" key={key}>
                 <span className="tool-label">{label}</span>
@@ -855,9 +845,9 @@ export function Settings({
               </label>
             ))}
             {keep && ([
-              ["sessionDays", "Delete sessions after", "days (0 = never)"],
-              ["keepSessions", "Always keep the newest", "sessions"],
-              ["artifactDays", "Delete artifacts after", "days (0 = never)"],
+              ["sessionDays", "Delete chats after", "days (0: never)"],
+              ["keepSessions", "Always keep the newest", "chats"],
+              ["artifactDays", "Delete artifacts after", "days (0: never)"],
               ["keepArtifacts", "Always keep the newest", "artifacts"],
             ] as [keyof RetentionPolicy, string, string][]).map(([key, label, unit]) => (
               <label className="tool-opt" key={key}>
@@ -882,11 +872,7 @@ export function Settings({
         <section className="set-card">
           <h3>Project check</h3>
           <p className="jf-hint">
-            Runs when the agent says it is done and has changed something: your
-            linter, tests or build, in the terminal's directory. A failure sends
-            the agent back with the output. Left empty, the project's own check
-            is used when it has one (its type check, tests or build), unless you
-            turn that off below.
+            A command that runs when Autora says its work on code is done, in the terminal's folder: your linter, tests or build. If it fails, Autora goes back to work with what it said. Left empty, the project's own type check, tests or build are used, unless you turn that off below.
           </p>
           <input
             className="set-prompt"
@@ -908,7 +894,7 @@ export function Settings({
                 value={verify.tries}
                 onChange={(e) => setVerify({ ...verify, tries: Number(e.target.value) })}
               />
-              <span className="tool-unit">times a turn</span>
+              <span className="tool-unit">times for one message</span>
             </label>
             <label className="tool-opt">
               <span className="tool-label">Find the project's own check</span>
@@ -932,8 +918,7 @@ export function Settings({
         <section className="set-card">
           <h3>Standing instructions</h3>
           <p className="jf-hint">
-            House rules added to every turn, like "be concise" or "say when you
-            don't know". Open sessions pick them up on their next turn.
+            Rules for every chat, like "be concise" or "say when you don't know". They hold from your next message on.
           </p>
           <textarea
             className="set-prompt"
@@ -941,7 +926,7 @@ export function Settings({
             rows={6}
             maxLength={state.system_prompt_limit ?? 4000}
             onChange={(e) => setPrompt(e.target.value)}
-            placeholder={"Be concise.\nDo not invent facts — say when you are unsure.\nAsk before anything destructive."}
+            placeholder={"Be concise.\nDo not invent facts. Say when you are unsure.\nAsk before anything destructive."}
             aria-label="Standing instructions"
           />
           <div className="set-count">
@@ -955,28 +940,6 @@ export function Settings({
         {inTab("voice") && <QuietCard />}
         {inTab("voice") && <NotifyCard />}
         {inTab("tools") && <AgreementsCard />}
-
-        {inTab("keys") && voiceKeys.length > 0 && (
-          <section className="set-card">
-            <h3>Voice keys</h3>
-            <p className="jf-hint">
-              Speech in and out. Read at startup, so changes need a restart.
-            </p>
-            {voiceKeys.map((c) => (
-              <KeyField
-                key={c.name}
-                label={c.label}
-                note={c.note}
-                hint={c.hint}
-                set={c.set}
-                value={keyDrafts[c.name]}
-                onChange={(v) => setKeyDrafts((d) => ({ ...d, [c.name]: v }))}
-                onReset={() => setKeyDrafts(({ [c.name]: _drop, ...rest }) => rest)}
-                onSave={(v) => void saveKey(c.name, v)}
-              />
-            ))}
-          </section>
-        )}
 
         {shows("system") && <VoiceCheck />}
 
@@ -1332,10 +1295,7 @@ function ToolsCard({
     <section className="set-card">
       <h3>Tools</h3>
       <p className="jf-hint">
-        What the agent can reach. The terminal runs commands on this machine,
-        the browser opens real pages, computer control drives the machine
-        running the relay, and memory outlives the session. Turning one off
-        removes it from the agent's tools, and it is told so.
+        What Autora may use, in every chat. Whether it asks first is each chat's own choice: Yolo or Ask, in the header.
       </p>
 
       {error && <p className="set-warn">{error}</p>}
@@ -1351,7 +1311,7 @@ function ToolsCard({
                 <span className={`tool-state ${
                   group.available ? "ok" : group.enabled ? "warn" : ""}`}
                 >
-                  {group.available ? "ready" : group.enabled ? "not usable" : "off"}
+                  {group.available ? "ready" : group.enabled ? "not ready" : "off"}
                 </span>
                 <div className="spacer" />
                 <button
@@ -1372,11 +1332,11 @@ function ToolsCard({
 
               {config.enabled && (
                 <>
-                  <p className="jf-hint">Runs without asking.</p>
+                  
 
                   {group.group === "browser" && (
                     <div className="set-note is-boxed">
-                      <strong>Sign-ins:</strong> Google, GitHub and Cloudflare often block automated browsers at login. For a login or CAPTCHA, press <em>&ldquo;take control&rdquo;</em> on the browser card and type it yourself, or give the agent an API token in <strong>Workspace Secrets</strong>.
+                      <strong>Signing in:</strong> Google, GitHub and some others refuse a browser that is not used by a person. Press <strong>Take control</strong> on the page and sign in yourself, or save a token under <strong>Keys</strong>.
                     </div>
                   )}
 
@@ -1389,11 +1349,7 @@ function ToolsCard({
                     />
                   )}
 
-                  {group.available && (
-                    <p className="tool-names">
-                      {group.tools.map((name) => <code key={name}>{name}</code>)}
-                    </p>
-                  )}
+                  
                 </>
               )}
 

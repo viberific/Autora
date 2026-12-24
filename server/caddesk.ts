@@ -450,7 +450,7 @@ export async function runCadTool(
         data,
         mime: EXPORT_MIME[format] ?? "application/octet-stream",
         session,
-        note: `Exported from Autora 3D as ${format.toUpperCase()}`,
+        note: `Exported from 3D as ${format.toUpperCase()}`,
       });
       hooks.showFile?.({ id: art.id, name: art.name, mime: art.mime, size: art.size });
       return { ok: true, summary: `Exported the model as ${art.name} (${data.length} bytes), saved as artifact ${art.id}. The person can download it from the thread.`, preview: art.name };
@@ -660,10 +660,10 @@ export function cadRoutes(app: Express, opts: {
       const r = out.result as { data?: string };
       const art = savePiece({
         session: id, title: chatTitle(id), fallback: "Model", ext: "glb",
-        data: Buffer.from(r.data ?? "", "base64"), mime: EXPORT_MIME.glb, note: "Saved from Autora 3D", app: "cad",
+        data: Buffer.from(r.data ?? "", "base64"), mime: EXPORT_MIME.glb, note: "Saved from 3D", app: "cad",
       });
       // The model itself too, as JSON: a GLB opens in other programs, this is what Load takes back in.
-      savePiece(modelFile(id, engine, "Saved from Autora 3D (the model, to load again)"));
+      savePiece(modelFile(id, engine, "Saved from 3D (the model, to open again)"));
       res.json({ artifact: art.id, name: art.name });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });

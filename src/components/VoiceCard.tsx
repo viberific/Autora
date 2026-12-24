@@ -75,7 +75,7 @@ export function VoiceCard() {
       });
       if (!res.ok) {
         const body = await res.json().catch(() => null);
-        throw new Error(body?.error ?? `The console answered ${res.status}.`);
+        throw new Error(body?.error ?? `Autora answered ${res.status}.`);
       }
       /* A reply being read aloud stops first: two voices at once is the one
          thing worse than not hearing this one. */
@@ -98,8 +98,7 @@ export function VoiceCard() {
     <section className="set-card">
       <h3>Voice</h3>
       <p className="jf-hint">
-        The voice for replies read aloud, on every device. Deepgram voices are
-        used when a key is set; otherwise the browser's own.
+        The voice that reads replies aloud, on every device.
       </p>
 
       {!loaded ? (
@@ -135,8 +134,7 @@ export function VoiceCard() {
             <span>
               Let it think before it answers what you said
               <span className="opt-note">
-                Off means spoken replies start sooner, at the cost of a little
-                polish. Typed messages are not affected.
+                Off, spoken replies start sooner and are a little less polished. Typed messages are not affected.
               </span>
             </span>
           </label>
@@ -150,12 +148,7 @@ export function VoiceCard() {
             <span>
               Live view: the camera, in talk mode
               <span className="opt-note">
-                On, talk mode opens with the camera on: you get a small live
-                picture in the bar, and the agent is shown what the camera has --
-                a frame about every second, on the message it is answering, and
-                on camera_look when it needs to look again. Nothing is recorded
-                or written down: one frame is held in memory and the rest are
-                gone. Off by default.
+                On, talk mode opens with the camera on: you see a small live picture, and Autora sees what the camera sees, about once a second. Nothing is recorded.
               </span>
             </span>
           </label>

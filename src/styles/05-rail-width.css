@@ -152,15 +152,6 @@
 }
 .tool-unit { font-size: var(--fs-xs); color: var(--text-3); }
 
-.tool-names {
-  display: flex; gap: 5px; flex-wrap: wrap; margin: 10px 0 0;
-}
-.tool-names code {
-  font-family: var(--mono); font-size: var(--fs-2xs); color: var(--text-3);
-  background: var(--s2); border: 1px solid var(--border);
-  border-radius: var(--r-sm); padding: 2px 6px;
-}
-
 .tool-row .set-card {
   margin-top: 10px; background: var(--s2); animation: none;
 }

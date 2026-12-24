@@ -1092,11 +1092,14 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   - Trap: an editor may take the caret a frame after a right-click, or late from its opening (a frame that was not drawn hears of it at the
     first press): the menu gives it back for its first moments (`show` in `src/frames/menu.ts`), or what is typed goes into the page.
   - Saving as you go (S-W5): `common.js` `atWork` asks for a save when the work has rested about two seconds (longer where a save takes
-    long), when the page is hidden and for the window's Save. What takes the work out of the window (Download, Save as PDF, another chat) waits for the
+    long), when the page is hidden and for the window's Save. What takes the work out of the window (Download, Save as PDF, another chat, Close: `closeWork.ts`) waits for the
     last of it: `written()` in `OfficeWindow.tsx`, and `src/lib/leaving.ts`, which every window that holds work uses
     (3D and Images ask their frame with `flush`, `src/lib/frameFlush.ts`; Video runs its `keep` command, and each agent command there is written before it is
     answered; Music, the canvas, Video, 3D and Images also write when the page is hidden, `alsoHidden`). Test: `tests/ui-kept.test.ts`. A download is
     the file as it is now (`/api/officedesk/:session/data`, `/api/pdfdesk/:session/file`), never a kept copy of an artifact.
+  - One file until it changes (`tests/officedesk.test.ts`, `tests/office-rename.test.ts`): a file opened from Artifacts or put on the canvas gets no
+    second artifact until its bytes differ (`untouched` in `officedesk.ts`; `working` is null and `source` names it); a rename names that file. A blank
+    file closed with nothing in it and no name takes its artifact with it (`dropBlank`).
   - A document has one zoom, GenOffice's own, worked through its slider by `docs.js`: the page fits its piece until the person zooms.
   - An editor that breaks (a throw while drawing empties the page) tells the page (`broke`), which starts it again on the file as last saved, once a minute at most.
   - The engines behind Slides and Sheets are `server/officeengine.ts`: one process per open file, a view in it for each page of Autora that has it on screen, and a file of its own that is watched

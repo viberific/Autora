@@ -291,7 +291,7 @@ export const SpendBar = memo(function SpendBar({
       className={`spend ${tone}`.trim()}
       onClick={() => setOpen(true)}
       aria-label={`${said}. Open what this has cost.`}
-      title={`${said}${view.over ? " — over the ceiling you set" : view.near ? " — close to the ceiling you set" : ""}. Open what this has cost.`}
+      title={`${said}${view.over ? ", over the ceiling you set" : view.near ? ", close to the ceiling you set" : ""}. Open what this has cost.`}
     >
       {chosen && (
         <span className="spend-logos" aria-hidden="true">

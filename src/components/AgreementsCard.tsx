@@ -60,8 +60,7 @@ export function AgreementsCard() {
         <button className="btn ghost" onClick={() => void remove()}>Remove all</button>
       </div>
       <p className="agree-why">
-        These calls run without an approval card. Everything else still waits for one,
-        and anything that cannot be undone is asked about every time.
+        In a chat set to Ask, these run without asking. Anything that cannot be undone is still asked about every time.
       </p>
       {error && <p className="set-warn" role="alert">{error}</p>}
       {rules.map((rule) => (

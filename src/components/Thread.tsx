@@ -96,7 +96,6 @@ export const Thread = memo(function Thread({
   onPermissionDecide,
   onSuggest,
   placeholder,
-  dock,
   dockedPlanKey = "",
   widgetHeld = "",
   onOpenWidget,
@@ -114,9 +113,6 @@ export const Thread = memo(function Thread({
   onSuggest?: (text: string, title?: string) => void;
   /** What an empty session shows: the setup card, or tasks to start from. */
   placeholder?: ReactNode;
-  /** The pinned corner widgets, if any: they sit in the pane's corners, over
-      the margin rather than in the scroll. See components/Dock.tsx. */
-  dock?: ReactNode;
   /** The key (cellKey) of the to-do list docked above the message box, which
       the thread then shows as a one-line stub. */
   dockedPlanKey?: string;
@@ -515,7 +511,6 @@ export const Thread = memo(function Thread({
 
   return (
     <div className={`thread-wrap${immersive ? " is-immersive" : ""}${activeKind && expanded && !folded ? " has-expanded-stage" : ""}`}>
-      {dock}
       {immersive && (
         <ImmersiveChat
           say={lastSaid}
@@ -699,7 +694,7 @@ const MessageFiles = memo(function MessageFiles({
           href={`/api/artifacts/${file.id}`}
           target="_blank"
           rel="noreferrer"
-          title={`${file.name} — ${sizeLabel(file.size)}`}
+          title={`${file.name}, ${sizeLabel(file.size)}`}
         >
           {isPicture(file.mime)
             ? <img src={`/api/artifacts/${file.id}`} alt={file.name} loading="lazy" />

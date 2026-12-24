@@ -35,8 +35,9 @@ async function main() {
       assert.equal(await body.inputValue(), "One sentence is enough.");
       refuse = "";
       await page.locator(".mind-item.is-open").getByRole("button", { name: "Save" }).click();
+      // Closed once it is kept, with the new words in the list. (The box itself holds them before that.)
+      await page.locator(".mind-item.is-open").waitFor({ state: "detached", timeout: 5_000 });
       await page.getByText("One sentence is enough.").waitFor({ timeout: 5_000 });
-      assert.equal(await page.locator(".mind-item.is-open").count(), 0);
     });
 
     await test("a refresh that does not come leaves the page as it was", async () => {

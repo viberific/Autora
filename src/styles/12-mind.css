@@ -372,7 +372,7 @@
   border-radius: var(--r-sm); background: var(--s3); border: 1px solid var(--border); color: var(--text-3);
 }
 .tw-card.on .tw-icon { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
-.tw-card .jf-hint, .tw-card .set-warn, .tw-card .tool-names { margin: 0; }
+.tw-card .jf-hint, .tw-card .set-warn { margin: 0; }
 
 /* Notebooks */
 .nb-search {

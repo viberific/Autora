@@ -155,7 +155,10 @@ async function main() {
       await open("light");
       for (const e of editors) {
         await until(`${e.name} to be shown, light`, async () => (await inFrame(e, "--autora-scheme")) === "light"
-          && await page.locator(`.pw-engine[data-work="engine:${e.mode}"] iframe`).evaluate((f) => getComputedStyle(f).visibility === "visible"), 20_000);
+          && await page.locator(`.pw-engine[data-work="engine:${e.mode}"] iframe`).evaluate((f) => getComputedStyle(f).visibility === "visible"), 20_000).catch(async (err: Error) => {
+          const page_ = await page.evaluate((m) => `Autora is ${document.documentElement.dataset.mode}, the frame ${document.querySelector<HTMLElement>(`.pw-engine[data-work="engine:${m}"] iframe`)?.dataset.themed ?? "gone"}`, e.mode);
+          throw new Error(`${err.message}: ${page_}, in it ${await inFrame(e, "--autora-scheme").catch(() => "nothing")}`);
+        });
       }
       assert.deepEqual(await page.evaluate(() => (window as unknown as { early: string[] }).early), []);
       // The PDF editor has a theme of its own, which its tool windows are drawn in: that one is light as well, not dark words on a dark window.

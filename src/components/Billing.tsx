@@ -429,7 +429,7 @@ export function Billing({
                 key={day.day}
                 className={`bill-bar ${day.cost > 0 ? "has-spend" : ""}`}
                 style={{ height: `${Math.max(day.cost > 0 ? 3 : 1, (day.cost / peak) * 100)}%` }}
-                title={`${day.day} — ${money(day.cost)}`}
+                title={`${day.day}: ${money(day.cost)}`}
               />
             ))}
           </div>

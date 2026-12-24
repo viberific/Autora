@@ -29,7 +29,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { squeezed } from "./staticfiles";
 import express, { type Express, type Request, type Response } from "express";
-import { MAX_ARTIFACT_BYTES, cleanName, getArtifact, renameArtifact, saveArtifact } from "./artifacts";
+import { MAX_ARTIFACT_BYTES, cleanName, deleteArtifact, getArtifact, readArtifact, renameArtifact, saveArtifact } from "./artifacts";
 import { wire } from "./officehost";
 import { createOfficeEngines, Overtaken } from "./officeengine";
 import { pageOf, refused, sign, signedBy, stale, type Signed } from "./frompage";
@@ -556,16 +556,18 @@ function persist(session: DeskKey) {
   }, 300));
 }
 
+function forget(key: DeskKey) {
+  engines.forget(key);
+  dropPages(key);
+  desks.delete(key);
+  personSaveAt.delete(key);
+  writing.delete(key);
+  rewriting.delete(key);
+}
+
 /** A session that is deleted takes its windows with it. */
 export function dropOfficeDesk(session: string) {
-  for (const key of desksOf(session)) {
-    engines.forget(key);
-    dropPages(key);
-    desks.delete(key);
-    personSaveAt.delete(key);
-    writing.delete(key);
-    rewriting.delete(key);
-  }
+  for (const key of desksOf(session)) forget(key);
   extraSlots.delete(session);
   try {
     for (const f of fs.readdirSync(DIR)) {
@@ -657,6 +659,9 @@ function officeLogText(session: string, sinceRev = 0, kind: OfficeKind = "xlsx",
 
 const rewriting = new Map<string, NodeJS.Timeout>();
 
+/** The file it was opened from, as it still is in Artifacts: opened and not changed, it needs no second file. */
+const untouched = (desk: Desk) => Boolean(!desk.working && desk.source && readArtifact(desk.source)?.equals(desk.data));
+
 /** Write the artifact again, soon: typing sends a few saves in a row. */
 function rewrite(session: DeskKey) {
   const pending = rewriting.get(session);
@@ -675,7 +680,7 @@ function writeArtifact(session: DeskKey) {
     const keep = desk.working ? getArtifact(desk.working) : null;
     const art = saveArtifact({
       origin: "agent", name: keep?.name ?? desk.outName, data: desk.data, mime: MIME[desk.kind], session: sessionOf(session),
-      note: `Edited in the ${THING[desk.kind]} window`, app: desk.kind === "docx" ? "pages" : desk.kind === "xlsx" ? "sheets" : "slides",
+      note: `Edited in ${desk.kind === "docx" ? "Documents" : desk.kind === "xlsx" ? "Sheets" : "Slides"}`, app: desk.kind === "docx" ? "pages" : desk.kind === "xlsx" ? "sheets" : "slides",
     });
     desk.working = art.id;
     desk.problem = null;
@@ -726,12 +731,19 @@ function takenLive(key: DeskKey) {
 /** The first version of a file the person began themselves (newfile.ts). */
 export const BEGUN = "Started by you";
 
+/** Still the blank file it was begun as: nothing has been written in it. */
+const begun = (desk: Desk) => desk.versions.length === 1 && desk.versions[0]!.label === BEGUN && !desk.dirty;
+
+/** A blank file put away as it was begun, not even named, leaves no empty file behind in Artifacts. */
+const dropBlank = (desk: Desk): boolean =>
+  Boolean(desk.working && begun(desk) && desk.versions[0]!.name === desk.name && deleteArtifact(desk.working));
+
 /** One window's state, as the page reads it (one tab and one window on screen, per app): everything but the document itself. */
 function windowOf(desk: Desk, slot: number) {
   return {
-    // Still the blank file it was begun as: a phone opens it to work in, not as pictures of an empty page.
-    ...(desk.versions.length === 1 && desk.versions[0]!.label === BEGUN && !desk.dirty ? { begun: true } : {}),
-    open: desk.open, kind: desk.kind, slot, name: desk.name, working: desk.working, rev: desk.rev, loadRev: desk.loadRev,
+    // A phone opens it to work in, not as pictures of an empty page.
+    ...(begun(desk) ? { begun: true } : {}),
+    open: desk.open, kind: desk.kind, slot, name: desk.name, working: desk.working, source: desk.source, rev: desk.rev, loadRev: desk.loadRev,
     since: desk.since, problem: desk.problem, body: desk.body.rev, ...signedBy(desk.body), versions: desk.versions, writes: desk.writes === "person" ? "person" : "agent",
   };
 }
@@ -844,6 +856,7 @@ export function officeHooks(session: string): OfficeHooks {
       const was = load(key);
       const carried = Boolean(was && ((was.working !== null && was.working === next.working) || was.name === next.name || (was.source !== null && was.source === next.source)));
       if (was && !carried) {
+        dropBlank(was);
         for (const v of was.versions) fs.rmSync(versionFile(key, v.n, was.kind), { force: true });
       }
       // A deck or workbook the person has open is changed in place; only if that fails does the window load it again.
@@ -879,7 +892,7 @@ export function officeHooks(session: string): OfficeHooks {
       if (kind !== "docx") engines.fileChanged(key, desk, desk.data);
       persist(key);
       changed(key);
-      if (!desk.working) rewrite(key);
+      if (!desk.working && !untouched(desk)) rewrite(key);
       if (live) takenLive(key);
       return slotOfKey(key);
     },
@@ -929,7 +942,7 @@ export function officeBriefing(session: string): string | null {
     const desk = load(key);
     if (!desk || !desk.open) continue;
     lines.push(
-      `${desk.name} is open in the ${THING[desk.kind]} window beside the conversation${desk.working ? ` (artifact ${desk.working})` : ""}. ` +
+      `${desk.name} is open in the ${THING[desk.kind]} window beside the conversation${desk.working ?? desk.source ? ` (artifact ${desk.working ?? desk.source})` : ""}. ` +
         (desk.kind === "docx"
           ? "The person can read it and type in it as you work, and what they type is saved as they go. office_edit on it is recorded as tracked changes " +
             "(unless you say track:false) that they accept or reject in the editor's Review tab; office_read, office_look and office_check read it as it is now."
@@ -1014,7 +1027,8 @@ function renameDocument(key: DeskKey, wanted: unknown): { name: string } | { err
   const before = desk.name;
   desk.name = name;
   desk.outName = name;
-  if (desk.working) renameArtifact(desk.working, name);
+  // Not changed yet, the file is the one it was opened from.
+  if (desk.working ?? desk.source) renameArtifact((desk.working ?? desk.source)!, name);
   desk.news.push(`renamed the document from ${before} to ${name}`);
   desk.news = desk.news.slice(-40);
   desk.rev++;
@@ -1133,6 +1147,10 @@ function closeOffice(session: DeskKey) {
   const desk = load(session);
   if (!desk || !desk.open) return;
   desk.open = false;
+  if (dropBlank(desk)) {
+    forget(session);
+    for (const f of fs.readdirSync(DIR)) if (f.startsWith(`${session}.`)) fs.rmSync(path.join(DIR, f), { recursive: true, force: true });
+  }
   engines.stop(session);
   persist(session);
   changed(session);
@@ -1256,9 +1274,9 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
     const pending = rewriting.get(key);
     if (pending) clearTimeout(pending);
     rewriting.delete(key);
-    snapshot(key, desk, "Saved by you", "person");
-    writeArtifact(key);
-    const art = desk.working ? getArtifact(desk.working) : null;
+    const as = untouched(desk) ? desk.source : null;
+    if (!as) { snapshot(key, desk, "Saved by you", "person"); writeArtifact(key); }
+    const art = getArtifact(as ?? desk.working ?? "");
     if (!art) return res.status(500).json({ error: desk.problem ?? "The file could not be saved." });
     res.json({ artifact: art.id, name: art.name });
   });

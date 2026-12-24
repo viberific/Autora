@@ -1683,7 +1683,7 @@ export function gameRoutes(app: Express, opts: { exists: (session: string) => bo
     const project = projectOf(id);
     if (!looksLikeGame(project)) return res.status(404).json({ error: "There is no game yet." });
     try {
-      const art = savePiece(gameFile(id, project, "Saved from Autora Games (a GDevelop project)"));
+      const art = savePiece(gameFile(id, project, "Saved from Games (a GDevelop project)"));
       res.json({ artifact: art.id, name: art.name });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });

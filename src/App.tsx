@@ -45,7 +45,6 @@ import { AutoraTab } from "./components/AutoraTab";
 import { DocBubbles } from "./components/DocBubbles";
 import { previewOf, useSheetFolded, useSheetHeight } from "./components/panacea/chatLayout";
 import { hiddenStepCount, lastProblem } from "./lib/workspaceThread";
-import { Dock } from "./components/Dock";
 import { Rail, pageFromAddress, pageLabel, type PageId } from "./components/Rail";
 import { isSystemTab, type SystemTab } from "./lib/systemTabs";
 import { TodoDock } from "./components/TodoDock";
@@ -425,7 +424,7 @@ export function App() {
         setProviderId(typeof d?.active?.provider_id === "string" ? d.active.provider_id : null);
         if (!d?.appearance) return;
         // Everything is validated on the way in: the server may be a release
-        // behind, and an older payload has no sizes or corner widgets in it.
+        // behind, and an older payload has no sizes in it.
         const next = saneAppearance(d.appearance);
         setAppearance(next);
         applyAppearance(next);
@@ -1701,7 +1700,7 @@ export function App() {
   }, [fullPhone, asked, unask]);
   const officeLooks = OFFICE_PANES.flatMap((o) => {
     const win = windowAt(o.kind);
-    return win ? [{ pane: o.pane as "pages" | "sheets" | "slides", working: win.working, name: win.name }] : [];
+    return win ? [{ pane: o.pane as "pages" | "sheets" | "slides", working: win.working ?? win.source, name: win.name }] : [];
   });
   /* The working pulse on the handle of the piece the agent is in, with the line under the thread (S-W2, S-G8). */
   const pulse = runningPanes(view.buckets, officeLooks);
@@ -1927,20 +1926,6 @@ export function App() {
     />
   ) : undefined), [modelReady, openModelSettings, sessions, sessionId, openSession, navigate, startFrom, suggestFromThread]);
 
-  /* The corner widgets, made once per change of what they hold rather than on
-     every render: Thread's props must be stable. */
-  const dockEl = useMemo(() => (
-    <Dock
-      dock={appearance.dock}
-      targets={{
-        go: navigate,
-        openSession,
-        openMemory: (id, kind) => { setMindBucket({ kind, id }); navigate("mind"); },
-        settingsTab: (tab) => { setConfigJump({ tab }); navigate("config"); },
-      }}
-    />
-  ), [appearance.dock, navigate, openSession]);
-
   // ------------------------------------------------------ undoable delete --
   const { trash, trashError, clearTrashError, deleteSession, undoDelete, listed } = useSessionTrash({
     sessionId, sessions, pickSession, newSession, refreshSessions,
@@ -2112,7 +2097,7 @@ export function App() {
             <button
               className="badge incognito"
               onClick={() => { void newSession(); }}
-              title="Incognito — nothing here is saved. Another chat or leaving the chat ends it."
+              title="Incognito: nothing here is saved. Going to another chat or leaving this one ends it."
               aria-label="Leave the incognito chat"
             >
               <IconMask size={12} />
@@ -2148,7 +2133,7 @@ export function App() {
               className="badge tokens"
               data-gives-way="1"
               onClick={() => navigate("analytics")}
-              title={`${fmt(view.tokens.in)} tokens in · ${fmt(view.tokens.out)} out · ${fmt(view.tokens.cached)} cached — open Usage`}
+              title={`${fmt(view.tokens.in)} tokens in · ${fmt(view.tokens.out)} out · ${fmt(view.tokens.cached)} cached. Open Usage`}
             >
               {sessionCost > 0 ? `${usd(sessionCost)} this session` : `${fmt(view.tokens.in + view.tokens.out)} tokens`}
             </button>
@@ -2279,7 +2264,6 @@ export function App() {
             showing={page === "chat" && (!phoneLayout || !chatCollapsed || requiresInput)}
             // Anything pinned to the corners of the conversation. Empty
             // unless it is asked for in Settings -> Appearance.
-            dock={dockEl}
           />
 
           <Approvals
@@ -2315,7 +2299,7 @@ export function App() {
                         </em>
                         {hasCertificate && (
                           <em className="voice-help-trust">
-                            Rather not see that warning — or install this to your home
+                            Rather not see that warning, or want Autora on your home
                             screen? <a href="/autora-ca.crt" download>Install the
                             certificate</a>, and this becomes an ordinary trusted
                             site on this device. Settings explains where it goes.

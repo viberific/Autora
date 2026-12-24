@@ -228,7 +228,6 @@
 .conversation-flow .msg,
 .conversation-flow .work > *,
 .conversation-flow .jump-pill.on,
-.conversation-flow .thread-dock,
 .conversation-flow__conversation > .empty > * {
   pointer-events: auto;
 }

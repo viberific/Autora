@@ -1,7 +1,7 @@
 /**
  * What Settings -> Appearance may put on the page.
  *
- * The sizes, the column width and the corner widgets all arrive from a file
+ * The sizes and the page width arrive from a file
  * or a request, so each one is only ever used if it is one of the known names:
  * a hand-edited settings file, or a server one release behind, must fall back
  * to something the stylesheet understands rather than to a missing number --
@@ -12,7 +12,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {
-  DEFAULT_APPEARANCE, clockNight, dockCount, iconScale, saneAppearance, textScale, themeForMode,
+  DEFAULT_APPEARANCE, clockNight, iconScale, saneAppearance, textScale, themeForMode,
 } from "../src/lib/theme";
 import { mergeAppearance } from "../server/state";
 
@@ -53,7 +53,6 @@ test("nothing at all gives the defaults", () => {
   assert.equal(a.text, "default");
   assert.equal(a.icons, "default");
   assert.equal(a.column, "comfort");
-  assert.equal(dockCount(a.dock), 0);
 });
 
 test("an older payload, with only a theme in it, keeps the other choices and migrates the theme", () => {
@@ -64,7 +63,7 @@ test("an older payload, with only a theme in it, keeps the other choices and mig
   assert.equal(a.font, "mono");
   // and everything the old payload never had comes back usable
   assert.equal(a.text, DEFAULT_APPEARANCE.text);
-  assert.deepEqual(a.dock, DEFAULT_APPEARANCE.dock);
+  assert.deepEqual(Object.keys(a).sort(), Object.keys(DEFAULT_APPEARANCE).sort());
 });
 
 test("a mode is what picks the theme, and auto follows the local clock", () => {
@@ -85,16 +84,15 @@ test("a mode is what picks the theme, and auto follows the local clock", () => {
 test("junk is refused rather than passed on", () => {
   const a = saneAppearance({
     theme: "chartreuse", mode: "sepia", font: 7, text: "huge", icons: {}, column: null,
-    dock: { tl: "weather", tr: "usage" },
+    dock: { tl: "usage" }, // the corner widgets of an older build: they stood on the conversation
   });
+  assert.ok(!("dock" in a));
   assert.equal(a.mode, "auto");
   assert.ok(a.theme === "charcoal" || a.theme === "sandstone");
   assert.equal(a.font, "inter");
   assert.equal(a.text, "default");
   assert.equal(a.icons, "default");
   assert.equal(a.column, "comfort");
-  assert.equal(a.dock.tl, "none");
-  assert.equal(a.dock.tr, "usage");
 });
 
 test("the scales are numbers the stylesheet can multiply by", () => {
@@ -106,34 +104,27 @@ test("the scales are numbers the stylesheet can multiply by", () => {
   assert.ok(iconScale("largest") > iconScale("large"));
 });
 
-test("the server keeps the sizes and the corners too, and merges the corners", () => {
+test("the server keeps the sizes and the width too, and what is not mentioned stays", () => {
   const into = {
     theme: "charcoal" as const, mode: "auto" as const, font: "inter" as const,
     text: "default" as const, icons: "default" as const, column: "comfort" as const,
-    dock: { tl: "none" as const, tr: "none" as const, bl: "none" as const, br: "none" as const },
   };
   mergeAppearance(into as any, {
-    text: "large", column: "wide", dock: { tl: "system", br: "sessions" },
+    text: "large", column: "wide",
   });
   assert.equal(into.text, "large");
   assert.equal(into.column, "wide");
-  assert.equal(into.dock.tl, "system");
-  assert.equal(into.dock.br, "sessions");
-  // the corners not mentioned are left alone, so one can be cleared on its own
-  mergeAppearance(into as any, { dock: { tl: "none" } });
-  assert.equal(into.dock.tl, "none");
-  assert.equal(into.dock.br, "sessions");
-  // and nonsense changes nothing
-  mergeAppearance(into as any, { text: "enormous", dock: { tr: "weather" } });
+  mergeAppearance(into as any, { column: "fill" });
   assert.equal(into.text, "large");
-  assert.equal(into.dock.tr, "none");
+  // and nonsense changes nothing
+  mergeAppearance(into as any, { text: "enormous" });
+  assert.equal(into.text, "large");
 });
 
 test("a saved old theme migrates to auto, and a mode picks the theme", () => {
   const into: any = {
     theme: "charcoal", mode: "auto", font: "inter",
     text: "default", icons: "default", column: "comfort",
-    dock: { tl: "none", tr: "none", bl: "none", br: "none" },
   };
   // an old settings file: violet, no mode at all
   mergeAppearance(into, { theme: "violet" });

@@ -371,7 +371,7 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
   /** New: a blank document, spreadsheet or presentation with a fresh name, in place of the one that is open (which is
       already saved as it was typed, and stays in Artifacts). */
   const startNew = useCallback(async () => {
-    if (word.name && !(await sure(`Start a new ${THING[kind]}? ${word.name} is closed; it stays in Artifacts.`, "Start new"))) return;
+    if (word.name && !word.begun && !(await sure(`Start a new ${THING[kind]}? ${word.name} is closed; it stays in Artifacts.`, "Start new"))) return;
     try {
       const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/new`, {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind, slot }),
@@ -385,7 +385,7 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
     } catch (err) {
       setTrouble(`A new ${THING[kind]} could not be started: ${err instanceof Error ? err.message : String(err)}`);
     }
-  }, [kind, slot, sessionId, word.name]);
+  }, [kind, slot, sessionId, word.name, word.begun]);
 
   /* The first document this window shows says how it came to be there: started new, or reopened from where it was left. */
   const stemOfName = (word.name ?? "").replace(/\.(docx|pptx|xlsx)$/i, "");

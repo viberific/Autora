@@ -56,6 +56,34 @@ function zip(name: string, body: string): Buffer {
   return Buffer.concat([local, n, data, central, n, end]);
 }
 
+// A file that is only opened is the file: no second one appears beside it in Artifacts until something in it changes.
+{
+  const { officeHooks, officeState, officeBriefing } = await import("../server/officedesk");
+  const { listArtifacts, saveArtifact } = await import("../server/artifacts");
+  const doc = (text: string) => zip("word/document.xml", `<w:document><w:body><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:body></w:document>`);
+  const settle = () => new Promise((r) => setTimeout(r, 900));
+  const mine = (s: string) => listArtifacts().filter((a) => a.session === s);
+  const given = saveArtifact({ origin: "user", session: "s-open", name: "trip.docx", data: doc("as given") });
+  const win = officeHooks("s-open");
+  const look = () => officeState("s-open").windows[0]!;
+  win.open({ name: "trip.docx", data: doc("as given"), working: null, source: given.id, outName: "trip.docx" });
+  await settle();
+  test("a file that is only opened is not copied, and Autora is told which file it is", () => {
+    assert.deepEqual(mine("s-open").map((a) => a.id), [given.id]);
+    assert.equal(look().source, given.id);
+    assert.match(officeBriefing("s-open")!, new RegExp(`artifact ${given.id}`));
+  });
+  win.open({ name: "trip.docx", data: doc("as changed"), working: null, source: given.id, outName: "trip.docx" });
+  await settle();
+  test("once it is changed the change is kept in a file of its own, and the one given stays as it was", () => {
+    const files = mine("s-open");
+    assert.equal(files.length, 2);
+    const kept = files.find((a) => a.id !== given.id)!;
+    assert.equal(kept.id, look().working);
+    assert.equal(kept.note, "Edited in Documents");
+  });
+}
+
 test("a reworded word is quoted whole, with where it is", () => {
   const out = fragment("Meet on Friday.", "Meet on Monday.");
   assert.match(out, /changed "Friday\." to "Monday\."/);

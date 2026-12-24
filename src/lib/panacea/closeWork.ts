@@ -1,11 +1,13 @@
 import { pieceAction, pieceStatusOf } from "../pieceBus";
+import { leave } from "../leaving";
 import { sure, sureOr } from "../sure";
 import type { PieceKey } from "../workspace";
 
 /**
  * Closing a piece of work (docs/PANACEA-SPEC.md, S-W8). It always asks. Work that is not saved gets three answers, Save,
  * Don't save and Cancel, and Save closes only once the save went through; the question says how many other pieces show
- * this one's work (its joins), since they lose it too.
+ * this one's work (its joins), since they lose it too. What an editor still holds (a word only just typed) is kept first, as it is on
+ * leaving a chat; after "Don't save" it is not.
  */
 export async function closeAsking(mode: PieceKey, title: string, shownIn: number, close: () => void): Promise<void> {
   const where = shownIn ? ` It is shown in ${shownIn === 1 ? "one other piece" : `${shownIn} other pieces`}, which ${shownIn === 1 ? "loses" : "lose"} it.` : "";
@@ -16,7 +18,9 @@ export async function closeAsking(mode: PieceKey, title: string, shownIn: number
     close();
     return;
   }
-  if (await sure(`Close ${title}?${where}`, "Close")) close();
+  if (!(await sure(`Close ${title}?${where}`, "Close"))) return;
+  await leave();
+  close();
 }
 
 /**
@@ -28,6 +32,7 @@ export async function closeManyAsking(pieces: readonly { key?: PieceKey; title: 
   const unsaved = pieces.filter((p) => p.key && pieceStatusOf(p.key).unsaved);
   if (!unsaved.length) {
     if (!(await sure(all, "Close"))) return false;
+    await leave();
     for (const p of pieces) p.close();
     return true;
   }

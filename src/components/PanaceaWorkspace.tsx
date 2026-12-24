@@ -42,7 +42,7 @@ export function PanaceaWorkspace({
         <header className="pw-bar">
           <div className="spacer" />
           <button type="button" className={`${phone ? "stage-follow" : "pane-follow"}${following ? " is-on" : ""}`} onClick={onFollow}
-            aria-pressed={following} title={following ? "Following the agent — stop following" : "Follow the agent's work"}>
+            aria-pressed={following} title={following ? "Following the agent: stop following" : "Follow the agent's work"}>
             <span className="watch-dot" aria-hidden="true" /> Follow
           </button>
           {onExpand && !collapsed && <button className="stage-expand" type="button" onClick={onExpand}

@@ -280,7 +280,6 @@
   .rail-mem-ask .btn { height: 32px; padding: 0 12px; font-size: var(--fs-base); }
   .rail-icon-btn { width: 38px; height: 38px; }
   .sm-font { padding: 11px 8px; font-size: var(--fs-md); }
-  .sm-dock-head, .sm-dock-w { padding: 11px 9px; font-size: var(--fs-base); }
 }
 
 /* The phone's drawer: nine pages, the context ring, what it remembers, the
@@ -378,14 +377,6 @@ button.stat-card:hover { border-color: var(--accent-line); transform: translateY
   .sched-top .seg { min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
   .sched-top .seg::-webkit-scrollbar { display: none; }
   .sched-top .seg button { padding: 0 9px; font-size: var(--fs-sm); flex: 0 0 auto; }
-}
-/* "Changes save automatically" is a sentence the tabs need the room for (on a phone on its side it was a row of its own);
-   "Saving…" and "Saved" are short, and still said. */
-@media (max-width: 440px) {
-  .sched-top .save-state:not(.is-busy):not(.is-done) { display: none; }
-}
-@media (--sideways) {
-  .sched-top .save-state:not(.is-busy):not(.is-done) { display: none; }
 }
 /* On a phone a page's tabs span the column, edge to edge with the cards under
    them, instead of a pill stopping short on the right that read as off-centre. */
@@ -489,7 +480,7 @@ button.stat-card:hover { border-color: var(--accent-line); transform: translateY
 .sched.is-embedded .sched-top {
   height: auto; min-height: 0; padding: 12px 22px; background: none; border-bottom: 0;
 }
-.sched.is-embedded .sched-top:not(:has(.btn, .seg, .save-state)) { display: none; }
+.sched.is-embedded .sched-top:not(:has(.btn, .seg)) { display: none; }
 .kweb.is-embedded .kweb-top { height: auto; min-height: 58px; }
 @media (--phone) { .sched.is-embedded .sched-top { padding: 10px 12px 0; } }
 /* As a page, the column lines up with every other page's (.page-inner): its

@@ -101,7 +101,7 @@ export function McpPage({ topSlot }: {
       }
       const missing = Array.isArray(data.missing) ? data.missing : [];
       if (missing.length > 0) {
-        setError(`${s.title} is connected, but it still needs ${missing.join(", ")} — add that under Settings › Keys.`);
+        setError(`${s.title} is connected, but it still needs ${missing.join(", ")}. Add that in Settings, under Keys.`);
       }
       load();
     } catch {
@@ -197,8 +197,7 @@ export function McpPage({ topSlot }: {
                 <p className="mcp-suggest-why">{s.reason}</p>
                 {s.needs.length > 0 && (
                   <p className="mcp-suggest-needs">
-                    {s.needs.map((n) => n.env).join(", ")} — from the secret store; a missing one is
-                    asked for after it connects.
+                    Needs {s.needs.map((n) => n.env).join(", ")}, from Settings, under Keys.
                   </p>
                 )}
               </article>

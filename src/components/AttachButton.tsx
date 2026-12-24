@@ -182,8 +182,8 @@ function CameraSheet({
       })
       .catch((err: unknown) => {
         const said = errorField(err, "name") === "NotAllowedError"
-          ? "The camera was blocked — allow it in the browser, or attach a file instead."
-          : "No camera here — attach a file instead.";
+          ? "The camera was blocked. Allow it in the browser, or attach a file instead."
+          : "No camera here. Attach a file instead.";
         setError(said);
         troubleRef.current(said);
       });
@@ -219,7 +219,7 @@ function CameraSheet({
     canvas.toBlob(
       (blob) => {
         if (!blob) {
-          setError("The photo could not be taken — attach a file instead.");
+          setError("The photo could not be taken. Attach a file instead.");
           return;
         }
         const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");

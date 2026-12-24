@@ -324,7 +324,7 @@ export function Welcome({
     const session = lastRun?.session ?? job.last_session;
     threads.push({
       key: `j-${job.id}`,
-      text: `${job.name} ran ${ago(job.last_run!)} — ${failed ? "it hit a problem" : "all fine"}`,
+      text: `${job.name} ran ${ago(job.last_run!)}: ${failed ? "it hit a problem" : "all fine"}`,
       tone: failed ? "warn" : "ok",
       go: () => (session ? onOpenSession(session) : onOpenSchedules()),
     });
@@ -343,7 +343,7 @@ export function Welcome({
   if (memory.waiting > 0) {
     threads.push({
       key: "m-waiting",
-      text: `I learned ${memory.waiting} thing${memory.waiting === 1 ? "" : "s"} recently — keep or discard?`,
+      text: `I learned ${memory.waiting} thing${memory.waiting === 1 ? "" : "s"} recently. Keep or discard?`,
       tone: "warn",
       go: onOpenMind,
     });

@@ -981,8 +981,8 @@ export function ScreencastCell({
             aria-pressed={dragMode}
             aria-label="Drag on the page"
             title={dragMode
-              ? "Dragging with a finger — tap to scroll again"
-              : "Drag on the page — a slider, a canvas, a map"}
+              ? "Dragging with a finger. Tap to scroll again"
+              : "Drag on the page: a slider, a canvas, a map"}
           >
             <IconMousePointer size={15} />
           </button>
@@ -993,7 +993,7 @@ export function ScreencastCell({
           <button
             className="shot-tool shot-zoom-cycle"
             onClick={() => setZoom((z) => (z >= 4 ? 1 : z < 2 ? 2 : z + 1))}
-            aria-label={`${zoom === 1 ? "Whole page" : `${zoom} times`} — tap to change the size`}
+            aria-label={`${zoom === 1 ? "Whole page" : `${zoom} times`}. Tap to change the size`}
             title="Change the size of the page"
           >
             {zoom === 1 ? "Fit" : `${zoom}×`}
@@ -1012,7 +1012,7 @@ export function ScreencastCell({
               className="shot-zoom-at"
               onClick={() => setZoom(1)}
               title="Back to fit"
-              aria-label={`${Math.round(zoom * 100)} percent — tap to fit`}
+              aria-label={`${Math.round(zoom * 100)}  percent. Tap to fit`}
             >
               {Math.round(zoom * 100)}%
             </button>

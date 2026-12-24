@@ -35,7 +35,7 @@ export function RelaySetup() {
 
   return (
     <section className="set-card">
-      <h3>Desktop relay</h3>
+      <h3>Let Autora use a computer</h3>
 
       <div className={`relay-state ${relay.connected ? "on" : ""}`}>
         <IconMonitor size={14} />
@@ -46,20 +46,18 @@ export function RelaySetup() {
             {relay.screen.w ? ` · ${relay.screen.w}×${relay.screen.h}` : ""}
           </span>
         ) : (
-          <span><b>No relay connected.</b> The agent cannot see a desktop yet.</span>
+          <span><b>Not connected</b></span>
         )}
       </div>
 
       <p className="jf-hint">
-        The relay runs on the machine you want the agent to control — your PC,
-        not necessarily the machine Autora is running on. It connects out to
-        Autora, so nothing needs to be opened up on your side.
+        A small program, the relay, runs on the computer Autora should use: yours, not the one Autora is on. It calls Autora
+        itself, so nothing has to be opened up on your side. That computer needs Python.
       </p>
 
       <ol className="relay-steps">
         <li>
-          <span>Download it — the copy this server hands out already knows its
-            own address, so there is nothing to fill in.</span>
+          <span>Download it. This copy already knows the way to this Autora.</span>
           <Cmd id="dl" text={download} alt={windows} altLabel="Windows"
                copied={copied} onCopy={copy} />
         </li>
@@ -76,41 +74,24 @@ export function RelaySetup() {
         </li>
       </ol>
 
-      <p className="jf-hint">
-        Already have Autora installed on that machine? <code>autora relay{" "}
-        {relay.ws_url.replace(/^wss?:\/\//, "").replace(/\/ws\/desktop-relay$/, "")}</code>{" "}
-        does the same thing.
-      </p>
-
       <details className="relay-trouble">
         <summary>It says it cannot connect</summary>
         <ul>
           <li>
-            <b>Is this address reachable from that machine?</b> The relay was
-            handed <code>{relay.ws_url}</code>. Open{" "}
-            <code>{relay.download.replace(/\/relay\.py$/, "")}</code> in a
-            browser there — if the page does not load, neither will the relay.
+            <b>Open Autora in a browser on that computer:</b> <code>{relay.download.replace(/\/relay\.py$/, "")}</code>. If the
+            page does not load there, the relay cannot connect either.
           </li>
           <li>
-            <b>Is Autora listening beyond this machine?</b> <code>autora up</code>{" "}
-            binds to <code>127.0.0.1</code> by default, which nothing else on the
-            network can reach. Start it with <code>--host 0.0.0.0</code>.
+            <b>If you run Autora yourself</b>, it answers only on its own computer until it is started with{" "}
+            <code>AUTORA_HOST=0.0.0.0</code>. Everyone on your network can then use it.
           </li>
           <li>
-            <b>"No module named autora"</b> means you ran{" "}
-            <code>python -m autora.relay</code> on a machine that does not have
-            Autora installed. Use the downloaded <code>relay.py</code> above
-            instead; it has no Autora imports.
+            <b>At an https address with Autora's own certificate</b>, install{" "}
+            <a href="/autora-ca.crt" download>the certificate</a> on that computer, or add <code>--insecure</code>.
           </li>
           <li>
-            <b>https with Autora's own certificate:</b> add{" "}
-            <code>--insecure</code>, or install the certificate from{" "}
-            <a href="/autora-ca.crt" download>/autora-ca.crt</a> on that machine.
-          </li>
-          <li>
-            <b>macOS:</b> System Settings → Privacy &amp; Security →
-            Accessibility, and tick the terminal you ran it from — screen capture
-            works without it, clicking and typing do not.
+            <b>On a Mac it sees the screen but cannot click or type:</b> System Settings, Privacy &amp; Security,
+            Accessibility, and tick the terminal you ran it from.
           </li>
         </ul>
       </details>

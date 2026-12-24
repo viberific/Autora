@@ -131,7 +131,7 @@ export const IconVideo = ({ size = 16, className }: Props) => (
   </svg>
 );
 
-/** Nothing pinned, drawn rather than spelled: the fourth corner widget. */
+/** A minus. */
 export const IconMinus = ({ size = 16, className }: Props) => (
   <svg {...base(size)} className={ic(className)}>
     <path d="M6.5 12h11" />

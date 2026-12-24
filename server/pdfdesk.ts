@@ -255,7 +255,7 @@ async function rewriteNow(session: string, cwd: string) {
     const keep = desk.working ? getArtifact(desk.working) : null;
     const art = saveArtifact({
       origin: "agent", name: keep?.name ?? desk.outName, data, mime: "application/pdf", session,
-      note: "Edited in the PDF window", app: "pdf",
+      note: "Edited in the PDF editor", app: "pdf",
     });
     desk.working = art.id;
     desk.problem = skipped.length ? `Left out of the file: ${skipped.slice(0, 3).join("; ")}` : null;
@@ -729,7 +729,8 @@ export function renamePdf(session: string, wanted: unknown): { name: string } | 
   const before = desk.name;
   desk.name = name;
   desk.outName = name;
-  if (desk.working) renameArtifact(desk.working, name);
+  // Not changed yet, the file is the one it was opened from.
+  if (desk.working ?? desk.source) renameArtifact((desk.working ?? desk.source)!, name);
   desk.news.push(`renamed the PDF from ${before} to ${name}`);
   desk.news = desk.news.slice(-40);
   desk.rev++;

@@ -150,8 +150,8 @@ export function useLiveView(sessionId: string | null, on: boolean): LiveViewStat
       .catch((err: unknown) => {
         if (!live) return;
         const said = errorField(err, "name") === "NotAllowedError"
-          ? "The camera was blocked — allow it in the browser, or leave the view off."
-          : "No camera here — leave the view off.";
+          ? "The camera was blocked. Allow it in the browser, or leave the view off."
+          : "No camera here. Leave the view off.";
         setError(said);
       });
     return () => {

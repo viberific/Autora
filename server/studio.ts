@@ -968,7 +968,7 @@ export function studioRoutes(app: Express, opts: {
     const e = entryFor(id);
     if (!e.project) return res.status(404).json({ error: "There is no song yet." });
     try {
-      const art = savePiece(songFile(id, e.project, "Saved from Autora Music"));
+      const art = savePiece(songFile(id, e.project, "Saved from Music"));
       res.json({ artifact: art.id, name: art.name });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
@@ -1036,7 +1036,7 @@ export function studioRoutes(app: Express, opts: {
     if (!id) return;
     if (!Buffer.isBuffer(req.body) || req.body.byteLength < 44) return res.status(400).json({ error: "empty" });
     const raw = String(req.query.name ?? "song").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "-").replace(/\.wav$/i, "").slice(0, 80);
-    const art = saveArtifact({ origin: "agent", name: `${raw || "song"}.wav`, data: req.body, mime: "audio/wav", session: id, note: "Bounced from Autora Music", app: "studio" });
+    const art = saveArtifact({ origin: "agent", name: `${raw || "song"}.wav`, data: req.body, mime: "audio/wav", session: id, note: "Exported from Music", app: "studio" });
     res.json({ artifact: art.id, name: art.name, size: art.size, mime: art.mime });
   });
 }

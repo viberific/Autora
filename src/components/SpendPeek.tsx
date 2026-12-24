@@ -138,7 +138,7 @@ export function SpendPeek({
                         <p className="spend-peek-said">
                           {bar.remaining
                             ? `${bar.label}: ${money(bar.drawn)} left there`
-                            : `${bar.label}: ${money(bar.drawn)} of the ${money(bar.paid!)} paid in — ` +
+                            : `${bar.label}: ${money(bar.drawn)} of the ${money(bar.paid!)} paid in, ` +
                               `${money(Math.max(0, bar.paid! - bar.drawn))} left.`}
                         </p>
                       </div>
@@ -179,8 +179,8 @@ export function SpendPeek({
                     (cap === null
                       ? `${money(spent)} this month, with no ceiling set.`
                       : view.over
-                        ? `${money(spent)} this month — ${money(spent - cap)} past the ${money(cap)} ceiling you set.`
-                        : `${money(spent)} of the ${money(cap)} ceiling you set — ${money(left ?? 0)} left.`)}
+                        ? `${money(spent)} this month, ${money(spent - cap)} past the ${money(cap)} ceiling you set.`
+                        : `${money(spent)} of the ${money(cap)} ceiling you set, ${money(left ?? 0)} left.`)}
                 </p>
               </div>
 

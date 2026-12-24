@@ -56,8 +56,7 @@ export function PermissionCell({
         )}
 
         <p className="perm-waiting">
-          Waiting on your answer — Run it and Deny are on the card above the
-          message box.
+          Waiting for your answer, on the card above the message box.
         </p>
       </div>
     );

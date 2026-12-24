@@ -1,6 +1,5 @@
 // How long until, and how long since, in the words the schedule pages use.
-// Apart from the page so the rail and the corner widgets can use them
-// without loading it.
+// Apart from the page so the rail can use them without loading it.
 
 /** "in 4h", "in 3d" -- a countdown answers "is this on?" faster than a date.
     Same units as ago() below, so a row reading "ran 3d ago, next in 3d" speaks

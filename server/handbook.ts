@@ -450,7 +450,8 @@ const OFFICE = [
     "pressing the editor's own shortcut; in a sheet the cell is clicked, typed into and confirmed with Enter; in a deck the box is opened on its slide with a double-click and its words typed over. office_edit makes the change in the " +
     "file directly and the window shows the result; a new document (office_create) simply appears.",
   "  Saving. Edits are saved as you go. The menu has Save too (one of the ten icons, in File, and Ctrl+S): it writes the file in Artifacts now and keeps a version named \"Saved by you\", without asking you; History, in File, lists the versions, each with Download and Restore. " +
-    "New document starts a blank one with a fresh name in place of the one that is open, which stays in Artifacts. " +
+    "A file the person opened or put on the canvas is that one file until something in it changes; from then on the changes are in a file of the same name beside it in Artifacts, and the one they gave stays as it was. " +
+    "New document starts a blank one with a fresh name in place of the one that is open, which stays in Artifacts; a blank one closed with nothing in it and no name of its own leaves no file behind. " +
     "The window says in words how it came to hold a file: \"Reopened Untitled 9\" when it picked up where the person left off, \"Started a new document: Untitled 10\" when it is blank. " +
     "While the editor starts, the window shows a page outline and \"Opening…\" until the editor says it is up. If the editor has not come up after twenty seconds, it says the file did not open, with Reload, which starts the editor again. " +
     "An editor that breaks while it is open starts again by itself on the file as last saved, and says so.",

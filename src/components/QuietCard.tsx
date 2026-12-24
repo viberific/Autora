@@ -87,8 +87,7 @@ export function QuietCard() {
     <section className="set-card">
       <h3>Proactivity</h3>
       <p className="jf-hint">
-        When the agent holds back. Anything it starts on its own, like a note about a finished job, waits until the
-        window ends and goes out with your next message. Your questions are still answered and your schedules still run.
+        When Autora may speak up by itself. In quiet hours anything it would say on its own, like a note about finished work, waits for your next message. Your questions are still answered and your automations still run.
       </p>
 
       <label className="opt-check">
@@ -98,9 +97,9 @@ export function QuietCard() {
           onChange={(e) => change({ quiet: e.target.checked })}
         />
         <span>
-          Hold the agent's own initiative between two times
+          Quiet hours
           <span className="opt-note">
-            Off means it can speak up at any hour.
+            Off, it can speak up at any hour.
           </span>
         </span>
       </label>
@@ -125,7 +124,7 @@ export function QuietCard() {
           </label>
           <p className="jf-hint">
             {same
-              ? "Same start and end, so there is no quiet window."
+              ? "It starts and ends at the same time, so there are no quiet hours."
               : `Your local clock: ${clock(state.from)} to ${clock(state.to)}${state.from > state.to ? ", over midnight" : ""}.`}
           </p>
         </>
@@ -142,12 +141,9 @@ export function QuietCard() {
           onChange={(e) => change({ wake: e.target.checked })}
         />
         <span>
-          Let the console start a turn of its own when a background job finishes
+          Report on finished background work by itself
           <span className="opt-note">
-            Off by default. It reads the job's output and reports it in the chat that started it,
-            at most three times an hour, never inside quiet hours, and only within the day's
-            automation budget. A turn costs what a turn costs, so this is the one setting here
-            that spends without you saying anything.
+            When a long job ends, Autora reads the result and tells you in the chat that started it, without waiting for you to ask. It costs what a message costs, at most three times an hour, never in quiet hours, and within the day's budget for automations.
           </span>
         </span>
       </label>

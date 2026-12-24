@@ -45,9 +45,9 @@ export function settingsRoutes(app: Express, deps: {
     const activePrice = () => {
       const models = modelsFor(active.provider);
       const spec = models.find((m) => m.id === active.model);
-      if (activeSpec?.cli) return "Runs on your subscription: its turns are counted, not billed per token.";
+      if (activeSpec?.cli) return "Runs on your subscription, so Usage counts its messages and not what they cost.";
       if (!spec || spec.priced === false) {
-        return `No published price for ${active.model} — its turns are counted but not billed.`;
+        return `${active.model} has no published price, so Usage counts its messages and not what they cost.`;
       }
       return `$${spec.input} in / $${spec.output} out per 1M tokens`;
     };
@@ -127,13 +127,12 @@ export function settingsRoutes(app: Express, deps: {
       retention: { ...state.retention },
       automation: { ...state.automation },
       state_file: stateFilePath(),
-      credentials: PROVIDERS.filter((spec) => spec.id !== "local").map((spec) => {
+      credentials: PROVIDERS.filter((spec) => spec.id !== "local" && !spec.cli).map((spec) => {
         const source = keySource(spec.id);
         return {
           name: spec.id,
           label: spec.label,
           note: spec.note,
-          role: "model" as const,
           set: source !== null,
           hint:
             source === "app"

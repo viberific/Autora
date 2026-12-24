@@ -371,13 +371,15 @@ function stage(file: FileInput, kind: Kind, work: string): string {
 
 /** The name a result is saved under. The agent's own file is updated in place;
     the person's never is -- theirs gets a new name beside it. */
-function outputName(file: FileInput | null, kind: Kind, output: unknown, suffix: string): string {
+function outputName(file: FileInput | null, kind: Kind, output: unknown, suffix: string, inWindow = false): string {
   const asked = String(output ?? "").trim();
   if (asked) {
     const name = cleanName(asked, `document-${suffix}.${kind}`);
     return new RegExp(`\\.${kind}$`, "i").test(name) ? name : `${name}.${kind}`;
   }
   if (file?.artifact?.origin === "agent" && kindOf(file.artifact.name) === kind) return file.artifact.name;
+  // Open in the window and not changed yet: the change is kept under the window's own name, the file it came from left as it was.
+  if (file && inWindow) return cleanName(file.name);
   const base = (file?.name ?? "document").replace(/\.(docx|xlsx|pptx)$/i, "").trim() || "document";
   return cleanName(`${base}-${suffix}.${kind}`);
 }
@@ -715,7 +717,7 @@ async function editTool(args: Record<string, any>, ctx: OfficeContext): Promise<
     if (kind === "pptx" && joinedSlideTouched(file.data, data).length) {
       return { ok: false, summary: "That edit changes the slide linked from Sheets, which is read-only here: change the sheet and the slide's table follows, or unlink it first. Nothing was written." };
     }
-    const name = outputName(file, kind, args.output, "edited");
+    const name = outputName(file, kind, args.output, "edited", inWindow);
     const saved = deliver(ctx, name, data, MIME[kind], `${file.name} edited`);
     showInWindow(ctx, file.name, data, saved, file, "Changed by the agent");
     const there = ctx.win

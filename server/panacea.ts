@@ -1035,14 +1035,14 @@ export async function runPanaceaTool(session: string, name: string, args: Record
         const s = c.surfaces.find((x) => x.id === args.surface) ?? refuse(`Say which: \`surface\` (${c.surfaces.map((x) => x.id).join(", ") || "none on the canvas"}) or \`panel\` (a chart).`);
         if (s.kind === "data") {
           const rows = filteredRows(s.table!, s.params);
-          const art = saveArtifact({ origin: "agent", name: `${(typeof args.name === "string" && args.name.trim()) || s.title}.csv`, data: Buffer.from(tableCsv(s.table!.columns, rows), "utf8"), mime: "text/csv", session, note: "Exported from Panacea" });
+          const art = saveArtifact({ origin: "agent", name: `${(typeof args.name === "string" && args.name.trim()) || s.title}.csv`, data: Buffer.from(tableCsv(s.table!.columns, rows), "utf8"), mime: "text/csv", session, note: "Exported from the canvas" });
           hooks.showFile?.({ id: art.id, name: art.name, mime: art.mime, size: art.size });
           return { ok: true, summary: `Saved ${art.name} (${rows.length} rows, as filtered) as artifact ${art.id}, in the project.`, preview: art.name };
         }
         if (s.kind === "board") {
           if (args.format !== undefined && args.format !== "svg" && args.format !== "markdown") refuse("A board exports as svg or markdown; Save keeps its editable .panacea.json graph.");
           const svg = args.format === "svg" || (args.format === undefined && s.board!.diagram === "flowchart");
-          const art = saveArtifact({ origin: "agent", name: `${(typeof args.name === "string" && args.name.trim()) || s.title}.${svg ? "svg" : "md"}`, data: Buffer.from(svg ? boardSvg(s.board!, s.title) : boardMarkdown(s.board!, s.title), "utf8"), mime: svg ? "image/svg+xml" : "text/markdown", session, note: "Exported from Panacea" });
+          const art = saveArtifact({ origin: "agent", name: `${(typeof args.name === "string" && args.name.trim()) || s.title}.${svg ? "svg" : "md"}`, data: Buffer.from(svg ? boardSvg(s.board!, s.title) : boardMarkdown(s.board!, s.title), "utf8"), mime: svg ? "image/svg+xml" : "text/markdown", session, note: "Exported from the canvas" });
           hooks.showFile?.({ id: art.id, name: art.name, mime: art.mime, size: art.size });
           return { ok: true, summary: `Saved ${art.name} (${s.params.cards} cards, as ${svg ? "standalone SVG; the native graph remains editable" : "a Markdown outline"}) as artifact ${art.id}, in the project.`, preview: art.name };
         }
@@ -1112,7 +1112,7 @@ function retireDocuments(session: string, e: Entry): void {
   const kept: Array<ReturnType<typeof saveArtifact>> = [];
   for (const d of docs) {
     const md = toMarkdown(d.doc!.json);
-    kept.push(saveArtifact({ origin: "user", name: `${d.title || "Document"}.md`, data: Buffer.from(md, "utf8"), mime: "text/markdown", session, note: "A canvas document, moved to Pages" }));
+    kept.push(saveArtifact({ origin: "user", name: `${d.title || "Document"}.md`, data: Buffer.from(md, "utf8"), mime: "text/markdown", session, note: "Moved from the canvas to Documents" }));
   }
   const gone = new Set(docs.map((d) => d.id));
   next.surfaces = next.surfaces.filter((x) => !gone.has(x.id));
@@ -1272,14 +1272,14 @@ export function panaceaRoutes(app: Express, opts: {
     if (route.status === "unsupported") return res.status(415).json({ error: whyUnsupported(name, route.reason) });
     if (route.status !== "native" || route.kind === "canvas") {
       if (!opts.loadFile) return res.status(503).json({ error: "Workspace file loading is unavailable on this server." });
-      const art = saveArtifact({ origin: "user", name, data: req.body, session: id, note: "Dropped on Panacea" });
+      const art = saveArtifact({ origin: "user", name, data: req.body, session: id, note: "Added on the canvas" });
       const out = await opts.loadFile(id, art, { engine, native, replace: req.query.replace === "true", insert: req.query.insert === "true", beside: req.query.beside === "true" });
       return res.status(out.ok ? 200 : out.status ?? 400).json({ ...out, artifact: art.id, name: art.name });
     }
     if (IMAGE_EXT.test(name)) {
       if (!validPanaceaImage(req.body)) return res.status(400).json({ error: "That is not an image Panacea can read." });
       const mime = `image/${/png$/i.test(name) ? "png" : /gif$/i.test(name) ? "gif" : /webp$/i.test(name) ? "webp" : "jpeg"}`;
-      const art = saveArtifact({ origin: "user", name, data: req.body, mime, session: id, note: "Dropped on Panacea" });
+      const art = saveArtifact({ origin: "user", name, data: req.body, mime, session: id, note: "Added on the canvas" });
       setOpen(id, true);
       return res.json({ kind: "image", artifact: art.id, name: art.name, px: imageSize(req.body) });
     }
@@ -1289,14 +1289,14 @@ export function panaceaRoutes(app: Express, opts: {
          Pages, converted to a .docx on the way, as a dropped .md is. */
       if (!opts.loadFile) return res.status(503).json({ error: "Workspace file loading is unavailable on this server." });
       const asMd = name.replace(/\.(txt|markdown)$/i, ".md").replace(/^(?!.*\.md$)(.*)$/i, "$1.md");
-      const art = saveArtifact({ origin: "user", name: asMd, data: req.body, mime: "text/markdown", session: id, note: "Dropped on Panacea" });
+      const art = saveArtifact({ origin: "user", name: asMd, data: req.body, mime: "text/markdown", session: id, note: "Added on the canvas" });
       const out = await opts.loadFile(id, art, { engine: "pages", replace: req.query.replace === "true", insert: req.query.insert === "true", beside: req.query.beside === "true" });
       return res.status(out.ok ? 200 : out.status ?? 400).json({ ...out, artifact: art.id, name: art.name });
     }
     if (TABLE_EXT.test(name)) {
       const table = tabular;
       if (!table) return res.status(400).json({ error: `${name} has no table in it: a header row and rows.` });
-      const art = saveArtifact({ origin: "user", name, data: req.body, mime: /xlsx$/i.test(name) ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "text/csv", session: id, note: "Dropped on Panacea" });
+      const art = saveArtifact({ origin: "user", name, data: req.body, mime: /xlsx$/i.test(name) ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "text/csv", session: id, note: "Added on the canvas" });
       setOpen(id, true);
       return res.json({ kind: "data", artifact: art.id, name: art.name, table });
     }
@@ -1330,7 +1330,7 @@ export function panaceaRoutes(app: Express, opts: {
     const ext = TYPES[given] ?? "png";
     const mime = Object.entries(TYPES).find(([, e]) => e === ext)![0];
     const raw = String(req.query.name ?? "panacea").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "-").replace(/\.(png|jpe?g|svg|csv|md)$/i, "").slice(0, 80) || "panacea";
-    const art = saveArtifact({ origin: "agent", name: `${raw}.${ext}`, data: req.body, mime, session: id, note: "Exported from Panacea" });
+    const art = saveArtifact({ origin: "agent", name: `${raw}.${ext}`, data: req.body, mime, session: id, note: "Exported from the canvas" });
     res.json({ artifact: art.id, name: art.name, size: art.size, mime: art.mime });
   });
 

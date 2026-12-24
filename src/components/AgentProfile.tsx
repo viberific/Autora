@@ -203,7 +203,7 @@ export function AgentProfile({ agent, choices, onPick, onMap }: {
           <ul>
             {shown.map((m) => (
               <li key={m.id}>
-                <span>{m.text}{m.from ? <small> — {m.from}</small> : null}</span>
+                <span>{m.text}{m.from ? <small> · {m.from}</small> : null}</span>
                 <button
                   type="button" className="btn-x"
                   onClick={() => { setMemories((l) => (l ? l.filter((x) => x.id !== m.id) : l)); void forgetMemory(agent.id, m.id).catch(() => undefined); }}

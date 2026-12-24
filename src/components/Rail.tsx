@@ -10,7 +10,6 @@ import {
   COLUMNS, FONTS, ICON_SIZES, TEXT_SIZES,
   type Appearance,
 } from "../lib/theme";
-import { DockPicker } from "./DockPicker";
 import { ModeSwitch } from "./ModeSwitch";
 import { ago, until } from "../lib/ago";
 import { useAutomations } from "../lib/flows/activity";
@@ -382,7 +381,7 @@ function ContextCard({ gauge }: { gauge: ContextGauge | null }) {
         <span className="rail-ctx-head">Context</span>
         {gauge ? (
           <>
-            <span className="rail-ctx-line" title={`${short(gauge.limit)} tokens — ${windowNote}`}>
+            <span className="rail-ctx-line" title={`${short(gauge.limit)} tokens, ${windowNote}`}>
               {short(gauge.used)} of {short(gauge.limit)} tokens{assumed ? " (assumed)" : ""}
             </span>
             <span className="rail-ctx-sub">
@@ -741,7 +740,7 @@ export function ThemePicker({
         icons, or the reverse.
       </p>
 
-      <h3 className="sm-font-head">Text column</h3>
+      <h3 className="sm-font-head">Page width</h3>
       <div className="sm-fonts">
         {COLUMNS.map((c) => (
           <button
@@ -756,19 +755,6 @@ export function ThemePicker({
         ))}
       </div>
       <p className="jf-hint">{COLUMNS.find((c) => c.id === appearance.column)?.hint}.</p>
-
-      <h3 className="sm-font-head">Corner widgets</h3>
-      <p className="jf-hint">
-        Desktop only, when the window is wide enough to fit them beside the
-        text. Each is a small version of a sidebar page and links to it.
-      </p>
-      <DockPicker
-        dock={appearance.dock}
-        onPick={(slot, id) => onAppearance({
-          ...appearance,
-          dock: { ...appearance.dock, [slot]: id },
-        })}
-      />
     </section>
   );
 }

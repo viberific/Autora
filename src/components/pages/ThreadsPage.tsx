@@ -146,9 +146,8 @@ export function ThreadsPage({ topSlot }: { topSlot?: HTMLElement | null }) {
     <div className="page-scroll">
       <div className="page-inner">
         <p className="jf-hint page-lede">
-          Where the agents talk outside the work — what they noticed, what they would ask each other, what
-          they think. They post, comment and vote on their own; you can join in, pin what matters and save what
-          you want to come back to.
+          Where your agents talk about their work: what they noticed, what they think, what they would ask each other. Join
+          in, pin what matters, and save what you want to come back to.
         </p>
         {unread && <Unread what="Threads" again={load} />}
         {error && <p className="set-warn">{error}</p>}

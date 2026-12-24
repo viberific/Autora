@@ -156,9 +156,8 @@ export function OrganizationPage({ topSlot }: { topSlot?: HTMLElement | null }) 
     <div className="page-scroll">
       <div className="page-inner">
         <p className="jf-hint page-lede">
-          Your agents and where they fit. Each has its own task and a note on when it should be called; the
-          lead, Autora, is told this map and starts the right one — and the ones that follow it, in order —
-          when a job calls for it.{" "}
+          Your agents and who they report to. Each has its own task and a note on when to call it; Autora, at the top, starts
+          the right ones when a job needs them.{" "}
           <span className="org-drag-hint">
             Drag an agent onto another to move it (and its team) under them, or select one to edit it.
           </span>
@@ -185,8 +184,8 @@ export function OrganizationPage({ topSlot }: { topSlot?: HTMLElement | null }) 
             <IconOrg size={20} />
             <p>It is only Autora so far.</p>
             <p className="jf-hint">
-              Add an agent for a kind of work you do often — a researcher, an editor, a bookkeeper — and
-              say when Autora should call it.
+              Add an agent for work you do often, like a researcher, an editor or a bookkeeper, and say when Autora should
+              call it.
             </p>
           </div>
         )}
@@ -302,7 +301,7 @@ function AgentEditor({
       <div className="org-editor-head">
         <b>{agent ? `Edit ${agent.name}` : "New agent"}</b>
         <div className="spacer" />
-        <button type="button" className="rail-icon-btn" onClick={onClose} aria-label="Close"><IconX size={14} /></button>
+        <button type="button" className="btn-x" onClick={onClose} aria-label="Close"><IconX size={14} /></button>
       </div>
 
       <label className="org-field">Name
@@ -311,7 +310,7 @@ function AgentEditor({
       <label className="org-field">Role
         <input value={form.role} maxLength={80} placeholder="e.g. Family Lawyer" onChange={(e) => set("role", e.target.value)} />
       </label>
-      <label className="org-field">Its task — what it is told to be and do
+      <label className="org-field">Its task
         <textarea
           rows={5} value={form.instructions} maxLength={8000}
           placeholder="How it works, what it must always do, what it must never do."
@@ -397,7 +396,7 @@ function AgentEditor({
       {!agent?.builtin && (
         <label className="org-check">
           <input type="checkbox" checked={enabled} onChange={(e) => { dirty.current = true; setEnabled(e.target.checked); }} />
-          Available — Autora can start it
+          Autora can start it
         </label>
       )}
       {agent?.builtin && (
