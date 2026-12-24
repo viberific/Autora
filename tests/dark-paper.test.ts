@@ -35,7 +35,7 @@ test("one dark paper everywhere: in PDFs, documents, sheets, and a phone's pages
   const css = fs.readFileSync("src/styles/01-foundation.css", "utf8");
   assert.equal(/--dark-paper:\s*(#[0-9a-f]{6})/i.exec(css)?.[1], DARK_PAPER, "the page's token");
   const editors = fs.readdirSync("office/patches").filter((f) => /dark/.test(f));
-  assert.equal(editors.length, 2, "Sheets' ground and the document editor's page");
+  assert.equal(editors.length, 3, "Sheets' ground, the charts on it and the document editor's page");
   for (const patch of editors) assert.ok(fs.readFileSync(`office/patches/${patch}`, "utf8").includes(DARK_PAPER), patch);
 });
 

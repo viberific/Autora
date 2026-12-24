@@ -385,7 +385,7 @@ const OFFICE = [
     "gives it back, a drag moves it, as a drag on its outline does. \"Saving…\" or \"Not saved\" is there when there is something to say.",
   "  The right-click menu is where every tool is, the same menu in all three. A right-click in the work, or on the handle, opens it for what is under the pointer; the menu key or Shift+F10 " +
     "opens it at the caret or the picked cell; on a phone, a press and hold. It is a small menu at the pointer, the page is not dimmed, and it goes with a press elsewhere, a scroll or Escape. From the top:",
-  "  - Ask Autora, a field with the caret in it. It is also the search: typing \"table\", \"merge\" or \"landscape\" lists the commands of that name and Enter runs the first; the last row " +
+  "  - Ask Autora, a field with the caret in it. It is also the search: typing \"table\", \"merge\" or \"landscape\" lists the commands of that name, or of what it is also called (\"image\", \"add a row\", \"spell check\"), and Enter runs the first; the last row " +
     "sends the words to you as a message in the chat, about what is picked (the whole file only when nothing is).",
   "  - Ten icons in two rows of five, each with a tooltip saying why it is there: what the person pinned first, then the defaults, then what they use most. One that cannot be used now is passed " +
     "over (a file just opened has nothing to undo), and a slot never moves when a tool is used. The defaults are, in a document, Bold, Italic, Underline, Bullets, Numbering, Heading 1, Centre, Save, Undo, Redo; " +

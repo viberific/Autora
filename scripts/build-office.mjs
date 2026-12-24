@@ -64,7 +64,7 @@ const stamp = path.join(out, "BUILT");
 const recipe = createHash("sha1");
 /* The Docker stage that builds only the spreadsheet engine copies just this script and the pin, so what is
    not there is not part of what that stage builds. */
-for (const f of ["office/vite/editor.mjs", "office/shims.mjs", "src/frames/menu.ts", "src/frames/menu.css", ...["shim", "host", "patches"].flatMap((d) => (fs.existsSync(path.join(root, "office", d)) ? fs.readdirSync(path.join(root, "office", d)).sort() : []).map((n) => `office/${d}/${n}`))]) {
+for (const f of ["office/vite/editor.mjs", "office/shims.mjs", "src/frames/menu.ts", "src/frames/words.ts", "src/frames/menu.css", ...["shim", "host", "patches"].flatMap((d) => (fs.existsSync(path.join(root, "office", d)) ? fs.readdirSync(path.join(root, "office", d)).sort() : []).map((n) => `office/${d}/${n}`))]) {
   if (fs.existsSync(path.join(root, f))) recipe.update(fs.readFileSync(path.join(root, f)));
 }
 const marker = `${pin.sha}:${recipe.digest("hex").slice(0, 12)}${wantSidecar ? ":sidecar" : ""}:${targets.join("+")}`;

@@ -44,7 +44,11 @@
     html.autora-desktop aside.nav-pane { left: 12px; top: 12px; bottom: 12px; }
     /* Comments are read against the words they are about, so with room for both the page stands beside them instead of under them. */
     @media (min-width: 800px) { html.autora-docs.autora-desktop body:has(aside.comments-pane) .editor-scroll { margin-right: 324px; } }
-    html.autora-rail-ui :is(.comment-compose, .comment-edit-compose, .comment-reply-compose) textarea:focus { outline: none; border-color: var(--autora-accent, #6e5bff); box-shadow: 0 0 0 3px rgba(var(--autora-accent-rgb, 110, 91, 255), .2); }
+    /* Text fields: Autora's one focus look (src/styles/01-foundation.css), where the editors had a white ring, a blue one or a border alone. */
+    html.autora-rail-ui :is(.find-panel, .find-replace-panel, .modal, aside, .comment-compose, .comment-edit-compose, .comment-reply-compose) :is(textarea, select, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], .nav-search input)):focus {
+      outline: none; border-color: var(--autora-accent, #6e5bff); box-shadow: 0 0 0 3px rgba(var(--autora-accent-rgb, 110, 91, 255), .2); }
+    /* Find has the same corner: with a pane there it stands beside it. */
+    @media (min-width: 700px) { html.autora-desktop body:has(:is(aside.styles-pane, aside.comments-pane, aside.format-pane)) :is(.find-panel, .find-replace-panel) { right: 324px; max-width: calc(100vw - 336px); } }
     html.autora-phone :is(aside.styles-pane, aside.comments-pane, aside.format-pane, aside.nav-pane) { left: 8px; right: 8px; bottom: 8px; top: auto; width: auto !important; max-height: 55vh; }
     /* No status bar (S-K2, S-K3): its zoom is the wheel's, its word count and its notes are in the menu. */
     html.autora-rail-ui footer.status-bar { display: none !important; }
@@ -159,21 +163,21 @@
   const pieceAct = (action, arg) => void tell("piece", arg === undefined ? { action } : { action, arg });
   /** The piece's own actions: the page does them, not the editor. */
   const ACTS = {
-    save: ["Save", "save", "Ctrl+S"], rename: ["Rename", "pencil", "F2"], new: [`New ${WHAT}`, "file-plus"], load: ["Open a file…", "folder-open"], versions: ["History", "history"], duplicate: ["Duplicate", "copy"],
-    download: [`Download .${DOC ? "docx" : SHEET ? "xlsx" : "pptx"}`, "download"], pdf: ["Save as PDF", "file-text"], control: ["Take control", "hand"], max: ["Maximise", "maximize"], close: ["Close", "x"], linkto: ["Link to…", "link"],
+    save: ["Save", "save", "Ctrl+S", "keep"], rename: ["Rename", "pencil", "F2"], new: [`New ${WHAT}`, "file-plus"], load: ["Open a file…", "folder-open"], versions: ["History", "history", "", "versions earlier restore"], duplicate: ["Duplicate", "copy"],
+    download: [`Download .${DOC ? "docx" : SHEET ? "xlsx" : "pptx"}`, "download", "", `export ${DOC ? "word" : SHEET ? "excel" : "powerpoint"}`], pdf: ["Save as PDF", "file-text", "", "export"], control: ["Take control", "hand"], max: ["Maximise", "maximize", "", "full screen maximize"], close: ["Close", "x"], linkto: ["Link to…", "link"],
     // Back to the pictures of the pages, which only a phone has (DO-7).
     pages: ["Page view", "file"],
   };
   function pieceEntry(id) {
     const what = id.slice(1);
     if (what === "writes") return { id, label: "You write", icon: glyph("pencil"), on: writes === "person", stay: true, act: () => { writes = writes === "person" ? "agent" : "person"; pieceAct("writes"); } };
-    if (what === "darkpages") { const pages = window.__autora.pages; return { id, label: "Dark pages", icon: glyph("moon"), says: "black white paper night", on: pages.dark(), stay: true, act: () => pages.choose(!pages.dark()) }; }
+    if (what === "darkpages") { const pages = window.__autora.pages; return { id, label: "Dark pages", icon: glyph("moon"), says: "black white paper night mode", on: pages.dark(), stay: true, act: () => pages.choose(!pages.dark()) }; }
     /* A part of the sheet (LK-5, S-L1): the cells picked now, linked on their own, following them as rows go in above them. Offered
        only with a range picked and somewhere for it to go. */
     if (what === "linkpart") { const part = SHEET && links ? partPicked() : ""; return part ? { id, label: `Link ${part.replace(/^.*!/, "")} to…`, icon: glyph("link"), act: () => pieceAct("linkpart", part) } : null; }
     const a = ACTS[what];
     if (!a || (what === "pages" && !phone) || (what === "linkto" && !links)) return null;
-    return what === "max" && maxed ? { id, label: "Restore", icon: glyph("minimize"), act: () => pieceAct("max") } : { id, label: a[0], icon: glyph(a[1]), key: a[2], act: () => pieceAct(what) };
+    return what === "max" && maxed ? { id, label: "Restore", icon: glyph("minimize"), act: () => pieceAct("max") } : { id, label: a[0], icon: glyph(a[1]), key: a[2], says: a[3], act: () => pieceAct(what) };
   }
 
   /* Sheets has no buttons for its sheets, nor for rows and columns to hide: those were in Univer's own menus, which this one took the

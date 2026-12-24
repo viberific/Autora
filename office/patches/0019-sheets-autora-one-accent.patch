@@ -1,0 +1,61 @@
+diff --git a/apps/sheets/src/renderer/App.tsx b/apps/sheets/src/renderer/App.tsx
+--- a/apps/sheets/src/renderer/App.tsx
++++ b/apps/sheets/src/renderer/App.tsx
+@@ -114,7 +114,7 @@
+ import { UniverSheetsTablePreset, UniverSheetsTableUIPlugin } from '@univerjs/preset-sheets-table'
+ import UniverPresetSheetsTableEnUS from '@univerjs/preset-sheets-table/locales/en-US'
+ import '@univerjs/preset-sheets-table/lib/index.css'
+-import { greenTheme } from '@univerjs/themes'
++import { accentTheme } from './accent-theme'
+ import { createUniver } from './create-univer'
+ 
+ import {
+@@ -1625,8 +1625,8 @@
+       document.documentElement.getAttribute('data-theme') === 'dark' ||
+       (!document.documentElement.hasAttribute('data-theme') && prefersDark.matches)
+     const runtime = createUniver({
+-      // green selection/highlight instead of Univer's default blue
+-      theme: greenTheme,
++      // Autora: its accent, not a green of the grid's own (accent-theme.ts)
++      theme: accentTheme(),
+       darkMode: isDarkTheme(),
+       locale: LocaleType.EN_US,
+       locales: {
+@@ -1757,6 +1757,8 @@
+     // matchMedia listener covers OS appearance flips while in system mode
+     const themeService = runtime.univer.__getInjector().get(ThemeService)
+     const applyUniverDark = () => {
++      // Autora: the light and the dark look have an accent each
++      themeService.setTheme(accentTheme())
+       themeService.setDarkMode(isDarkTheme())
+       crossHighlightRef.current?.refresh()
+     }
+diff --git a/apps/sheets/src/renderer/accent-theme.ts b/apps/sheets/src/renderer/accent-theme.ts
+new file mode 100644
+--- /dev/null
++++ b/apps/sheets/src/renderer/accent-theme.ts
+@@ -0,0 +1,24 @@
++/** Autora: the grid's selection, its handles and Univer's own panes are drawn in the page's accent, as the rest of the editor is. */
++import { greenTheme } from '@univerjs/themes'
++
++type Rgb = [number, number, number]
++
++/** How far each shade is from the accent: towards white, or (below 0) towards black. 600 is what a filled button stands on. */
++const SHADES = {
++  50: 0.92, 100: 0.82, 200: 0.65, 300: 0.45, 400: 0.22, 500: 0.08, 600: 0, 700: -0.15, 800: -0.3, 900: -0.45,
++} as const
++
++const hex = (rgb: Rgb): string => `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`
++
++export function accentTheme(): typeof greenTheme {
++  const said = getComputedStyle(document.documentElement).getPropertyValue('--autora-accent-rgb')
++  const rgb = said.split(',').map(Number)
++  if (rgb.length !== 3 || rgb.some((v) => !Number.isFinite(v))) return greenTheme
++  const primary = Object.fromEntries(
++    Object.entries(SHADES).map(([shade, by]) => [
++      shade,
++      hex(rgb.map((v) => (by < 0 ? v * (1 + by) : v + (255 - v) * by)) as Rgb),
++    ]),
++  ) as typeof greenTheme.primary
++  return { ...greenTheme, primary }
++}

@@ -104,6 +104,18 @@ await officeTests(async ({ app, browser, test }) => {
     await sheet.closeMenu();
   });
 
+  await test("the grid's selection and its panes have the page's accent, not a green of their own, and take the light's when that is chosen", async () => {
+    const colours = () => f.evaluate(() => {
+      const css = getComputedStyle(document.documentElement);
+      return { grid: css.getPropertyValue("--univer-primary-600").trim(), page: `#${css.getPropertyValue("--autora-accent-rgb").split(",").map((v) => Number(v).toString(16).padStart(2, "0")).join("")}` };
+    });
+    const dark = await colours();
+    assert.equal(dark.grid, dark.page);
+    await page.locator(".mode-switch [role=radio]").nth(1).click();
+    await until("the light", async () => (await colours()).page !== dark.page);
+    await until("the grid's accent with it", async () => { const now = await colours(); return now.grid === now.page; });
+  });
+
   await test("in the light it has the file's own colours", async () => {
     assert.equal((await app.api("PATCH", "/api/settings", { appearance: { mode: "light" } })).status, 200);
     await page.reload();

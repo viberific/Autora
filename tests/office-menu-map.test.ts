@@ -9,6 +9,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { findCommands } from "../src/frames/menu";
 import { entriesIn, MENU_MAP, type MapGroup } from "./office-shims";
 
 let passed = 0;
@@ -34,6 +35,20 @@ const HAD: Record<keyof typeof MENU_MAP, Record<string, string>> = {
   },
 };
 
+/** What people type, and what it must find first (S-M9). With one of them missed, Enter sent the word to the chat as a message. */
+const TYPED: Record<keyof typeof MENU_MAP, Record<string, string>> = {
+  docs: {
+    hyperlink: "Link", image: "Picture", "add a table": "Table", "cross out": "Strikethrough", "numbered list": "Numbering", "double space": "Line spacing", "new page": "Page break", "two columns": "Columns",
+    "page numbers": "Page number", "page color": "Page colour", background: "Page colour", "spell check": "Spelling", "count words": "Word count", search: "Find", "remove formatting": "Clear formatting",
+    "capital letters": "Change case", password: "Protect…", landscape: "Orientation", toc: "Table of contents",
+  },
+  sheets: {
+    hyperlink: "Link…", image: "Picture", vlookup: "Insert a function…", euro: "Currency", "cell color": "Cell colour", "sort a to z": "Sort & filter", "text to columns": "Split text into columns",
+    "drop down list": "Rules for a cell…", "colour scale": "Conditional formatting", "add row": "Insert row", "named range": "Name these cells…", sum: "AutoSum",
+  },
+  slides: { image: "Picture", music: "Sound…", arrow: "Shape", "add slide": "New slide", "page number": "Slide number", animate: "All animations", png: "Export as images…", "16:9": "Slide size" },
+};
+
 for (const [app, map] of Object.entries(MENU_MAP) as [keyof typeof MENU_MAP, (typeof MENU_MAP)["docs"]][]) {
   const all = map.groups.flatMap((g) => entriesIn(g));
 
@@ -53,6 +68,13 @@ for (const [app, map] of Object.entries(MENU_MAP) as [keyof typeof MENU_MAP, (ty
     }
     const said = new Set<string>();
     for (const e of all) { const words = `${e.path} > ${e.label}`; assert.ok(!said.has(words), `twice: ${words}`); said.add(words); }
+  });
+
+  test(`${app}: the words people type find it, also when the menu calls it something else (S-M9)`, () => {
+    // With nothing picked: the groups about what is picked are not there.
+    const pool = map.groups.filter((g) => !g.tab).flatMap((g) => entriesIn(g)).map((e) => ({ label: e.label, says: e.says, group: e.path.split(" > ").at(-1)! }));
+    for (const [typed, label] of Object.entries(TYPED[app])) assert.equal(findCommands(typed, pool)[0]?.label, label, `“${typed}”`);
+    assert.deepEqual(findCommands("make this shorter and friendlier", pool), [], "a sentence is for Autora");
   });
 
   test(`${app}: every group and entry has a picture the frame carries`, () => {

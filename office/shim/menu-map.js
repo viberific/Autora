@@ -107,7 +107,7 @@
         c("view image", "View it large", "eye"), c("save image as…", "Save the picture…", "image-down"),
       ] },
       { name: "Shape", icon: "shapes", tab: "shape format", items: [
-        r("shape format:shape fill", "Fill", "paint-bucket"), r("shape format:shape outline", "Outline", "square"),
+        r("shape format:shape fill", "Fill", "paint-bucket"), r("shape format:shape outline", "Outline", "square", { says: "border line" }),
       ] },
       { name: "Header & footer", icon: "panel-top", tab: "header & footer", items: [
         r("header & footer:page number", "Page number", "hash", L), r("header & footer:insert the current date o…", "Date or time", "calendar", L),
@@ -333,11 +333,11 @@
         formatpane,
       ] },
       { name: "Picture", icon: "image", tab: "picture tools", items: [
-        r("picture tools:crop the picture", "Crop…", "crop"), r("picture tools:replace picture", "Replace…", "image-up"), r("picture tools:remove background", "Remove background…", "scissors"), r("picture tools:transparency", "See-through", "droplets", { ...L, says: "transparency opacity" }), r("picture tools:outline", "Outline", "square"),
+        r("picture tools:crop the picture", "Crop…", "crop"), r("picture tools:replace picture", "Replace…", "image-up"), r("picture tools:remove background", "Remove background…", "scissors"), r("picture tools:transparency", "See-through", "droplets", { ...L, says: "transparency opacity" }), r("picture tools:outline", "Outline", "square", { says: "border line" }),
         c("save as picture…", "Save the picture…", "image-down"), formatpane,
       ] },
       { name: "Shape", icon: "shapes", tab: "shape tools", items: [
-        c("edit text", "Type in it", "square-pen", { says: "edit text" }), r("shape tools:fill", "Fill", "paint-bucket"), r("shape tools:outline", "Outline", "square"), r("shape tools:preset shape styles", "Ready-made looks", "swatch-book"), r("shape tools:change shape", "Change the shape", "shapes"),
+        c("edit text", "Type in it", "square-pen", { says: "edit text" }), r("shape tools:fill", "Fill", "paint-bucket"), r("shape tools:outline", "Outline", "square", { says: "border line" }), r("shape tools:preset shape styles", "Ready-made looks", "swatch-book"), r("shape tools:change shape", "Change the shape", "shapes"),
         c("edit points", "Move its points", "spline"), c("set as default shape", "New shapes look like this", "check"), c("save as picture…", "Save as a picture…", "image-down"), formatpane,
       ] },
       { name: "Chart", icon: "chart-column", tab: "chart design", items: [
@@ -412,6 +412,18 @@
       /^r:picture tools:(rotate (right|left) 90°|flip (horizontal|vertical))$/,
       /^c:(cut|copy|paste|bold|italic|underline|hyperlink…|new comment|format .*|change shape…|replace picture|crop picture|remove background|group|bring to front|send to back|layout|new slide|reset slide|ruler|gridlines|guides|cell shading|align (left|center|right|top|middle|bottom)|distribute (horizontally|vertically)|(cut|copy|paste|new|duplicate|delete|hide|unhide) slide.*|paste as picture|add section.*|change background picture…|slide show)$/],
   };
+
+  /* More of what people type for a thing, by its name in the menu: the same in the three. `says` beside an entry is what only that one goes
+     by; "image" for Picture and the like, which every piece's menu knows, are in src/frames/words.ts. */
+  const ALSO = {
+    "Change case": "letters", "Numbering": "numbered", "Strikethrough": "cross out", "Line spacing": "double single space", "Columns": "two three", "Page colour": "background",
+    "Spelling": "spell check grammar proofread", "Date, page or file name": "time today", "Protect…": "read only", "Clear": "contents",
+    "Sort & filter": "atoz ztoa ascending descending alphabetical", "Split text into columns": "comma separate", "Rules for a cell…": "drop down list allowed", "Conditional formatting": "colourscale scale bars heatmap",
+    "Name these cells…": "named range define", "Fill down or across": "series", "Insert a function…": "vlookup xlookup lookup countif sumif", "Show what feeds it": "trace",
+    "Shape": "line arrow circle rectangle square star", "Slide number": "page", "All animations": "animate", "Export as images…": "png jpg", "Edit the master": "template", "Skip it in the show": "hidden",
+  };
+  const more = (items) => { for (const it of items) { if (it.items) more(it.items); else if (ALSO[it.label]) it.says = `${it.says || ""} ${ALSO[it.label]}`.trim(); } };
+  for (const app of [docs, sheets, slides]) more(app.groups);
 
   window.__autoraMenuMap = { docs, sheets, slides };
 })();

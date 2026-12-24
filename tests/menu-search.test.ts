@@ -31,6 +31,15 @@ test("a question matches nothing, so it goes to Autora", () => {
   for (const q of ["make the sky brighter", "delete the red ones", "what is this", ""]) assert.deepEqual(topMatches(q, POOL), [], q);
 });
 
+test("another word for a thing finds it, only when the words as typed name nothing", () => {
+  const pool = [...POOL, { label: "Picture", group: "New" }, { label: "Volume", group: "Clip" }, { label: "Transparency", group: "Text" }];
+  assert.deepEqual(topMatches("add a photo", pool).map((f) => f.label), ["Picture"]);
+  assert.deepEqual(topMatches("louder", pool).map((f) => f.label), ["Volume"]);
+  assert.deepEqual(topMatches("opacity", pool).map((f) => f.label), ["Transparency"]);
+  assert.deepEqual(topMatches("save the picture and make it louder", pool), [], "a sentence");
+  assert.deepEqual(topMatches("remove", pool), [], "what is done, and to nothing");
+});
+
 test("three at most, each once", () => {
   const many = Array.from({ length: 6 }, (_, i) => ({ label: `Export ${i}` }));
   assert.equal(topMatches("export", [...many, ...many]).length, 3);

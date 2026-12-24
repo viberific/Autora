@@ -8,15 +8,15 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { transformSync } from "esbuild";
+import { buildSync } from "esbuild";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const MENU_FILES = ["src/frames/menu.ts", "src/frames/menu.css"];
 
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 function menu() {
-  const [ts, css] = MENU_FILES.map(read);
-  const { code } = transformSync(ts, { loader: "ts", format: "iife", globalName: "__autoraPieceMenu", target: "es2020", charset: "utf8" });
+  const css = read("src/frames/menu.css");
+  const { outputFiles } = buildSync({ entryPoints: [path.join(root, "src/frames/menu.ts")], bundle: true, write: false, format: "iife", globalName: "__autoraPieceMenu", target: "es2020", charset: "utf8", logLevel: "silent" });
+  const code = outputFiles[0].text;
   return `/* src/frames/menu.ts and menu.css, made into a script by office/shims.mjs. */\n${code}\n`
     + `(() => { const style = document.createElement("style"); style.textContent = ${JSON.stringify(css)}; (document.head || document.documentElement).appendChild(style); })();\n`;
 }

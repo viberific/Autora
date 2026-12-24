@@ -77,6 +77,15 @@ await test("findCommands: words in any order, and the group they are in; a word 
   assert.deepEqual(found("format"), ["clearfmt"]);
   assert.deepEqual(found("matting"), ["clearfmt"]);
 });
+await test("findCommands: what a thing is also called, when the words as typed name nothing: another word for it, one of many, spelt the other way, asked for in a phrase", () => {
+  assert.deepEqual(found("add a table"), ["table", "contents"]);
+  assert.deepEqual(found("page breaks"), ["pagebreak"]);
+  assert.deepEqual(found("remove formatting"), ["clearfmt"]);
+  assert.deepEqual(found("enlarge text"), ["larger"]);
+  assert.deepEqual(found("make it bold"), ["bold"]);
+  assert.deepEqual(found("remove"), [], "what is done, and to nothing: that is for Autora, about what is picked");
+  assert.deepEqual(found("make the table look more like the one above"), [], "a sentence");
+});
 await test("findCommands: nothing for a sentence, for nothing typed, or for a command that cannot be used now", () => {
   assert.deepEqual(found("make this friendlier and shorter"), []);
   assert.deepEqual(found("  "), []);

@@ -92,6 +92,14 @@ await officeTests(async ({ app, browser, test }) => {
       await until("the comment", async () => frame.evaluate(() => /Which coat\?/.test(document.querySelector("aside.comments-pane")!.textContent!) && !document.querySelector(".comment-compose")));
       await sleep(1200);
       assert.deepEqual(await places(), before, "the page is where it was, and the comment is said once");
+      // Find has the same corner of the window, so it stands beside the pane too.
+      await page.mouse.click(on.x, on.y);
+      await page.keyboard.press("Control+f");
+      await until("Find beside the pane", async () => frame.evaluate(() => {
+        const find = document.querySelector(".find-panel")?.getBoundingClientRect(), side = document.querySelector("aside.comments-pane")!.getBoundingClientRect();
+        return !!find && find.width > 100 && find.right <= side.left;
+      }));
+      await page.keyboard.press("Escape");
       await frame.locator(".comments-pane-close").click();
       await until("the page has the room again", async () => frame.evaluate(() => document.querySelectorAll(".has-markup-area").length === 1));
       await page.locator('.pw-handle button[aria-label^="Restore"]').first().click();

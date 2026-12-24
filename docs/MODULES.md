@@ -1023,8 +1023,10 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   - The menu itself, its panels, field, icons, pins, keys and values, is `src/frames/menu.ts` and `menu.css`: one for Documents,
     Sheets, Slides and the PDF editor. Office's pages take it as a script that `office/shims.mjs` makes of it (`window.__autoraPieceMenu`);
     the PDF editor imports it. Change it there and both change; tests drive it through `office/shim/rail.js` (`docmenu`) and the PDF (`ui-pdfwindow`).
+    Its search tries the words as typed first; when they name nothing, `src/frames/words.ts` says what else they may be called (image is Picture, a
+    plural, color), for this menu and the canvas's (`src/lib/panacea/menuSearch.ts`). A word only one entry goes by is its `says`, or `ALSO` in `menu-map.js`.
   - `rail.js` says what is in the menu and when it opens, keeps the piece bare (the ribbon out of sight, no status bar, side panes floating over the
-    work) and does the piece's own actions (Save, Close...) by asking the page (op `piece`). Sheets' formula bar follows the cell being edited.
+    work; Find stands beside one) and does the piece's own actions (Save, Close...) by asking the page (op `piece`). Sheets' formula bar follows the cell being edited.
   - `touch.js` is a finger: a hold on what is drawn (a sheet, a slide), and picking words in a document. How long a finger was held is read off
     the events, since a busy editor hears the press and the lift together. A finger that did not move on the caret's handle (a box as wide as a
     finger, over the words below) is passed through to those words. Giving the page the caret sets the editor's own caret first: loading leaves it
@@ -1040,7 +1042,8 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
     the sheet, on the screen only: each colour is written `light-dark(the file's, the dark one)`, so what is printed keeps the file's; and
     no tip on a picked chart), 0018 (the engine tells a chart's axes apart by how they cross, since openpyxl says "left" of both; its test
     runs with `cargo test --release visuals` in the crate, not with ours). A CSS rule that reaches a chart must not hold a comma inside
-    `:is()`: the print page takes rules apart at their commas (tests/ui-office-chart.test.ts).
+    `:is()`: the print page takes rules apart at their commas (tests/ui-office-chart.test.ts). 0019 (the grid's selection and Univer's own
+    panes in Autora's accent, which light and dark have one each of; they were a green of their own).
   - Saving as you go (S-W5): `common.js` `atWork` asks for a save when the work has rested about two seconds (longer where a save takes
     long), when the page is hidden and for the window's Save. What takes the work out of the window (Download, Save as PDF, another chat) waits for the
     last of it: `written()` in `OfficeWindow.tsx`, and `src/lib/leaving.ts`, which every window that holds work uses

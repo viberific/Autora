@@ -7,9 +7,10 @@
  * Ask Autora on top, which finds a command as its name is typed (S-M9), ten quick icons, groups beside their row, pins, the keys, a
  * value under its entry, and where it stands on the screen. It decides nothing of when it opens: that is each editor's own.
  *
- * This file imports nothing. The PDF editor bundles it; for the Office editors it is made into a plain script at the top of their page
- * (office/shims.mjs), as `__autoraPieceMenu`.
+ * The PDF editor bundles it; for the Office editors it is made into a plain script at the top of their page (office/shims.mjs), as
+ * `__autoraPieceMenu`. It imports only what stands beside it.
  */
+import { meanings, means } from "./words";
 
 export interface Box { left: number; top: number; right: number; bottom: number; width: number; height: number }
 /** One of the choices beside an entry that is a list. */
@@ -101,8 +102,8 @@ export interface OpenMenu {
  * its name starts, then every word typed starting a word of its name, of what else it is called, of its group. A word in the middle
  * of another counts last. 9 is no answer.
  */
+const split = (s: string | undefined) => String(s || "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 function commandScore(typed: string, e: Pick<MenuEntry, "label" | "says" | "group">): number {
-  const split = (s: string | undefined) => String(s || "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   const q = split(typed);
   if (!q.length) return 9;
   const name = split(e.label), all = [...name, ...split(e.says)];
@@ -115,10 +116,15 @@ function commandScore(typed: string, e: Pick<MenuEntry, "label" | "says" | "grou
   if (starts([...all, ...split(e.group)])) return 5;
   return q.length === 1 && q[0].length > 2 && all.some((w) => w.includes(q[0])) ? 6 : 9;
 }
-/** The best few for what was typed. Alike, the shorter name comes first and then the order of the menu, so a letter always lands on the same one. */
+/**
+ * The best few for what was typed. Alike, the shorter name comes first and then the order of the menu, so a letter always lands on the
+ * same one. Words that name nothing as they stand are taken for what they mean (words.ts).
+ */
 export function findCommands<E extends Pick<MenuEntry, "label" | "says" | "group" | "off">>(typed: string, pool: readonly E[], limit = 3): E[] {
-  return pool.map((e, i) => ({ e, i, s: e.off ? 9 : commandScore(typed, e) })).filter((x) => x.s < 9)
+  const best = (score: (e: E) => number) => pool.map((e, i) => ({ e, i, s: e.off ? 9 : score(e) })).filter((x) => x.s < 9)
     .sort((a, b) => a.s - b.s || a.e.label.length - b.e.label.length || a.i - b.i).slice(0, limit).map((x) => x.e);
+  const as = best((e) => commandScore(typed, e)), want = as.length ? null : meanings(split(typed));
+  return want ? best((e) => { const name = split(e.label), all = [...name, ...split(e.says)]; return means(want, name) ? 0 : means(want, all) ? 1 : means(want, [...all, ...split(e.group)]) ? 2 : 9; }) : as;
 }
 
 /* ---------------------------------------------------------------- the ten quick icons (S-M2a) */
