@@ -409,27 +409,48 @@ async function main() {
       await open.close();
     });
 
-    await test("a browser whose GPU never answers still gets an editor, and the agent can use it", async () => {
+    await test("a browser whose GPU never answers still gets an editor with its picture, the next time too, and the agent can use it", async () => {
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-      // The editor's own request for a GPU adapter, made to never answer (its script, rewritten on the way in): a sandboxed
-      // frame takes no init script, and this is the call that hangs on the machines where it does.
-      let hangs = 0;
-      await ctx.route(/\/opencut-editor\/assets\/.*\.js$/, async (route) => {
+      // A request for a GPU adapter made to never answer (written into the editor's script on the way in: a sandboxed frame takes
+      // no init script). This is the call that hangs on the machines where it does.
+      await ctx.route(/\/opencut-editor\/assets\/index-.*\.js$/, async (route) => {
         const res = await route.fetch();
-        const body = (await res.text()).replace(/return (\w+)\.requestAdapter\((\w*)\)\}/g, () => { hangs++; return "return new Promise(function(){})}"; });
-        await route.fulfill({ response: res, body });
+        await route.fulfill({ response: res, body: `GPU.prototype.requestAdapter = () => { self.asked = (self.asked ?? 0) + 1; return new Promise(() => {}); };\n${await res.text()}` });
       });
-      const hung = await ctx.newPage();
-      await hung.goto(`${app.base}/?session=${s}`);
-      await hung.waitForSelector(".app-pane[data-pane=video]", { timeout: 20_000 });
-      n = steps.length - 1;
-      app.seen.length = 0;
-      const started = Date.now();
-      const events = await app.turn(s, "look at it once more", 150_000);
-      assert.deepEqual(events.filter((e) => e.kind === "tool.error").map((e) => e.payload.error), [], "the editor answered");
-      assert.match(said(), /image "violet.png"/);
-      assert.ok(Date.now() - started < 45_000, `it answered in ${Math.round((Date.now() - started) / 1000)}s`);
-      assert.ok(hangs > 0, "the GPU request was the one that hangs");
+      const eye = await ctx.newPage();
+      await eye.goto(`${app.base}/api/artifacts`);
+      /** The colour in the middle of the video's picture, as it is on the screen. */
+      const colour = async (page: Page) => {
+        const picture = (await editorIn(page)).locator("canvas").first();
+        await picture.waitFor({ timeout: 30_000 });
+        const shot = (await picture.screenshot()).toString("base64");
+        return eye.evaluate(async (data) => {
+          const img = new Image();
+          img.src = `data:image/png;base64,${data}`;
+          await img.decode();
+          const c = document.createElement("canvas");
+          c.width = img.width; c.height = img.height;
+          const g = c.getContext("2d")!;
+          g.drawImage(img, 0, 0);
+          return [...g.getImageData(Math.floor(img.width / 2), Math.floor(img.height / 4), 1, 1).data.slice(0, 3)];
+        }, shot);
+      };
+      for (const time of ["the first time", "the next time"]) {
+        const hung = await ctx.newPage();
+        await hung.goto(`${app.base}/?session=${s}`);
+        await hung.waitForSelector(".app-pane[data-pane=video]", { timeout: 20_000 });
+        n = steps.length - 1;
+        app.seen.length = 0;
+        const started = Date.now();
+        const events = await app.turn(s, `look at it, ${time}`, 150_000);
+        assert.deepEqual(events.filter((e) => e.kind === "tool.error").map((e) => e.payload.error), [], "the editor answered");
+        assert.match(said(), /image "violet.png"/);
+        assert.ok(Date.now() - started < 45_000, `it answered in ${Math.round((Date.now() - started) / 1000)}s`);
+        assert.ok(await (await editorIn(hung)).evaluate(() => (self as unknown as { asked?: number }).asked), "it asked, and was not answered");
+        const seen = await colour(hung);
+        assert.ok(seen[2] > 200 && seen[1] < 140, `${time} the violet picture is on the screen, not ${seen.join(" ")}`);
+        await hung.close();
+      }
       await ctx.close();
     });
 

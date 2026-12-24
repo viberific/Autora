@@ -71,6 +71,15 @@ const MARKS: Array<{
     from: 'type: "sceneEffect",\n\t\t\teffectPassGroups: [node.resolved.passes],',
     to: 'type: "sceneEffect",\n\t\t\teffectPassGroups: [node.resolved.passes],\n\t\t\teffect_pass_groups: [node.resolved.passes],',
   },
+  // A browser that can draw with neither WebGPU nor WebGL: the preview asked for its canvas, which threw, and the whole editor went blank.
+  // It says so in the picture's place, and everything else works.
+  {
+    file: "/src/web/preview/components/index.tsx",
+    from: "\t\tif (!mount) return;\n\t\tconst outputCanvas = renderer.getOutputCanvas();",
+    to: '\t\tif (!mount) return;\n\t\tif (!isGpuAvailable()) {\n\t\t\tmount.textContent = "This browser cannot draw the picture: it has neither WebGPU nor WebGL.";\n\t\t\treturn;\n\t\t}\n\t\tconst outputCanvas = renderer.getOutputCanvas();',
+  },
+  { file: "/src/web/preview/components/index.tsx", from: "if (!renderTree || renderingRef.current) return;", to: "if (!renderTree || renderingRef.current || !isGpuAvailable()) return;" },
+  { file: "/src/web/preview/components/index.tsx", from: "function PreviewCanvas(", to: 'import { isGpuAvailable } from "@/services/renderer/gpu-renderer";\nfunction PreviewCanvas(' },
   // The flags' folder without a slash after it, which the rule above does not see: every flag was its name in words.
   { file: "/src/web/stickers/providers/flags.ts", from: 'DEFAULT_FLAGS_BASE_URL = "/flags"', to: 'DEFAULT_FLAGS_BASE_URL = "./flags"' },
   // Typing in a title can be started by Add > Text, not by a double click alone; and one left empty goes (src/autora/title.ts).

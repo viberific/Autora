@@ -51,7 +51,6 @@ Phase 1 was tested in Chromium in a container, with a scripted model. Everything
 | P2-A8 | **CHECK** | `tests/ui-offline.test.ts`, "Games: what is made without a connection is kept", failed once in a full run: the scene was not drawn within 60 seconds. Not reproduced since: 94 openings, up to seven at a time, each drew within 6.3 seconds and none had its frame replaced. So it was not a slow machine, and the cause is **unknown** | If it is seen again: log whether the frame held was detached, what the frame says and a screenshot, before the test gives up. A blank Games window for a person would be the same fault |
 | P2-A9 | **UNKNOWN** | **Screen readers.** Work without a mouse was done; what a screen reader says was not looked at in any tool | One pass with VoiceOver or NVDA over the conversation, a menu, the canvas and a document |
 | P2-A10 | **CHECK** | **What GitHub's tests leave out.** Only one of the four groups builds Images, so the Images parts of `tests/ui-offline.test.ts` and `tests/ui-two-pages.test.ts` are skipped there without a word. They passed here | Build it in the groups that need it, or give those parts a file of their own that `tests/affected.ts` sends to the group with Images |
-| P2-A11 | **CHECK** | `tests/ui-video.test.ts`, "a reload finds the project again", failed once in Google Chrome with three browsers at work at once. Not looked into | Run it alone in Google Chrome a few times (`AUTORA_BROWSER_PATH`); if it fails, a project is lost on a reload |
 
 ## Part B. Known work, Panacea first
 
@@ -154,6 +153,7 @@ Phase 1 was tested in Chromium in a container, with a scripted model. Everything
 | P2-D7 | **UNKNOWN** | Text at 200% and the system's larger text size |
 | P2-D8 | **CHECK** | `docs/improvements/memory-write-named-fields-stripped.md` is `taking-it`: named fields reported as lost on the way to a tool. Not reproduced. The log now says which fields arrived; look at the next sighting |
 | P2-D9 | **FIX** | Stale documentation: `docs/PANACEA.md` ("started from Capabilities → Flowchart"), `docs/MEDIA-MENUS.md` (Video's "Today: OpenCut's header…"), the comment on `setWritingFull` in `src/lib/fullscreen.ts`, R21 of `docs/REVIEW-2026-12.md` |
+| P2-D10 | **CHECK** | A chat on a subscription (Claude Code, Gemini): the folder is looked through when the program says it is about to write, which may be before it has. The card for that file would then come only with the next write or at the end of the reply (`cliWrote` in `server/turn/askmodel.ts`). Seen in the code, not on the screen |
 
 ## Part E. The person's to decide or confirm
 

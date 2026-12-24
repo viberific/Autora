@@ -133,8 +133,9 @@ async function main() {
       // The hand goes down and across to a low entry, over the row under All commands.
       const autora = await middle(root(page).filter({ hasText: "Autora" }));
       const last = await middle(panel(page, 1).locator(":scope > button").last());
-      await page.mouse.move(autora.x + 30, autora.y, { steps: 2 });
-      await page.mouse.move(last.x, last.y, { steps: 5 });
+      // In one go, as a hand does: a script that waits for each move to be answered rests on the row on a busy machine, which does open it.
+      const way = [0, 0.25, 0.5, 0.75, 1].map((k) => ({ x: autora.x + 30 + (last.x - autora.x - 30) * k, y: autora.y + (last.y - autora.y) * k }));
+      await Promise.all(way.map((at) => page.mouse.move(at.x, at.y)));
       await sleep(400);
       assert.equal(await panel(page, 1).getAttribute("aria-label"), "All commands", "the group it was going to is still the one open");
       // Resting on the other row does change it.

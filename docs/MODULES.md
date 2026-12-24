@@ -862,11 +862,12 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   `open?new=1` (New > Video) starts afresh, and a blank project nobody used is not started over (`src/autora/blank.ts`); a start that fails says why
   (`trouble` in `bridge.ts`, from the overlay's `editor-provider.tsx` and `start()`), the window shows it and a command
   fails at once with it; a frame not up after 30 s is loaded once more; a command waits up to 90 s for a start, and the
-  `video_*` tools are capped at 150 s; the GPU is waited on 6 s at most (overlay `services/renderer/gpu-renderer.ts`:
-  on some machines (a mini PC with no graphics card) the adapter request never answers, and the editor hung on "Loading
-  project..."; a machine that did not answer is remembered in the editor's preferences, `autora-no-gpu`, and not waited
-  on again, and a browser with no `navigator.gpu` does not wait at all; the "open OpenCut in Chrome" banner is gone
-  from the overlay `page.tsx`); `PUT /api/opencut/file` streams the clip to disk (it used `express.raw`, which held
+  `video_*` tools are capped at 150 s; the adapter request is waited on 6 s at most (overlay `services/renderer/gpu-renderer.ts`:
+  on some machines, a mini PC with no graphics card for one, it never answers): then `navigator.gpu` is taken away and the wasm engine
+  starts on WebGL; such a machine is remembered in the editor's preferences, `autora-no-gpu`, and starts on WebGL at once. **The engine
+  itself is always waited for**: a preview that asks for its canvas before it is up throws, and React drops the whole editor (it was a
+  blank window for everybody on such a machine, and for anybody whose engine lost that race). With neither, the preview says so in its
+  place. The "open OpenCut in Chrome" banner is gone from the overlay `page.tsx`; `PUT /api/opencut/file` streams the clip to disk (it used `express.raw`, which held
   the whole file in RAM and took small servers down); an unanswered
   question about the chat's project is asked again rather than read as "none"; (3) a command can arrive in two tabs: `/api/opencut/claim` makes one of them do it (the one worked on last), and the
   server sends an unclaimed one again every 1.5 s; (4) theme: the window reads Autora's tokens off its own page and
