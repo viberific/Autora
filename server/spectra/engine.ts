@@ -43,6 +43,9 @@ export class EngineProblem extends Error {
   }
 }
 
+/** The engine had gone before a request got to it. */
+class NotReached extends Error {}
+
 /** Why the program did not start is for the log; the person is told that it did not. */
 function cannotStart(err: unknown): EngineProblem {
   console.error("[spectra] the engine could not start:", err);
@@ -107,7 +110,6 @@ export class SpectraEngine {
   private buffer = "";
   private stderr = "";
   private starting: Promise<void> | null = null;
-  private stopping = false;
   /** Whether the engine has told us it is ready (`engine: ready` on stderr). */
   private ready = false;
 
@@ -161,6 +163,9 @@ export class SpectraEngine {
         return reject(cannotStart(err));
       }
       this.child = child;
+      // What the one before it said, "ready" among it, is not said by this one.
+      this.stderr = "";
+      this.buffer = "";
 
       const settle = (fn: () => void) => {
         this.starting = null;
@@ -175,6 +180,9 @@ export class SpectraEngine {
         clearTimeout(welcome);
         settle(() => reject(cannotStart(e)));
       });
+
+      // A write to one that has gone is answered by the write itself (ask). Nobody listening here, Node ends the whole server for it.
+      child.stdin.on("error", () => undefined);
 
       child.stdout.setEncoding("utf8");
       child.stdout.on("data", (chunk: string) => this.read(chunk));
@@ -194,14 +202,14 @@ export class SpectraEngine {
 
       child.on("close", (code) => {
         clearTimeout(welcome);
+        // One that was stopped, whose end comes when the next is up already: that one is not touched.
+        if (this.child !== child) return;
         this.child = null;
         this.ready = false;
-        const why = new EngineProblem("engine", this.diagnosis(code));
-        for (const [, entry] of this.pending) {
-          clearTimeout(entry.timer);
-          entry.reject(why);
-        }
-        this.pending.clear();
+        // Its own last words are for the log; the person is told what happened to what they asked for.
+        console.error(`[spectra] the engine stopped (exit ${code}): ${this.stderr.trim().split("\n").slice(-3).join(" ").trim()}`);
+        const why = new EngineProblem("engine", "The PDF engine stopped before this was done. Try it again.");
+        this.fail(why);
         if (!this.starting) return;
         settle(() => reject(why));
       });
@@ -210,10 +218,11 @@ export class SpectraEngine {
     return this.starting;
   }
 
-  /** Why an engine that stopped, stopped. Its own last words beat a code. */
-  private diagnosis(code: number | null): string {
-    const tail = this.stderr.trim().split("\n").slice(-3).join(" ").trim();
-    return tail || `The PDF engine stopped (exit ${code}).`;
+  /** What was asked of an engine that is gone gets its answer now. */
+  private fail(why: EngineProblem): void {
+    const asked = [...this.pending.values()];
+    this.pending.clear();
+    for (const entry of asked) { clearTimeout(entry.timer); entry.reject(why); }
   }
 
   /** One line of the engine's output: exactly one JSON-RPC message. */
@@ -258,13 +267,35 @@ export class SpectraEngine {
   }
 
   /** One operation. Rejects with the engine's own words when it refuses. */
-  async request<T = any>(method: string, params: Record<string, any> = {}): Promise<T> {
-    await this.start();
-    const child = this.child;
-    if (!child) throw new EngineProblem(method, "The PDF engine is not running.");
+  request<T = any>(method: string, params: Record<string, any> = {}): Promise<T> {
+    return this.requestWithId<T>(method, params).promise;
+  }
+
+  /** One operation, with the handle needed to stop it by the caller's own id. */
+  requestWithId<T = any>(method: string, params: Record<string, any> = {}): { id: number; promise: Promise<T> } {
+    /* The id is minted here, before the engine is up, because the caller has to be able to name the same request to cancel it. */
     const id = this.nextId++;
+    const promise = (async () => {
+      for (let again = false; ; again = true) {
+        await this.start();
+        const child = this.child;
+        if (!child) throw new EngineProblem(method, "The PDF engine is not running.");
+        try {
+          return await this.ask<T>(child, id, method, params);
+        } catch (err) {
+          /* It had gone before this got to it, and its end was not known yet: nothing of it was done, so it is asked of the next one. */
+          if (!(err instanceof NotReached)) throw err;
+          if (this.child === child) this.kill();
+          if (again) throw new EngineProblem(method, "The PDF engine stopped.");
+        }
+      }
+    })();
+    return { id, promise };
+  }
+
+  private ask<T>(child: ChildProcessWithoutNullStreams, id: number, method: string, params: Record<string, any>): Promise<T> {
     const line = `${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`;
-    return await new Promise<T>((resolve, reject) => {
+    return new Promise<T>((resolve, reject) => {
       const budget = this.role === "health" ? HEALTH_MS : RUN_MS;
       const timer = setTimeout(() => {
         this.pending.delete(id);
@@ -279,38 +310,9 @@ export class SpectraEngine {
         if (!err) return;
         this.pending.delete(id);
         clearTimeout(timer);
-        reject(new EngineProblem(method, `The PDF engine could not be written to (${err.message}).`));
+        reject(new NotReached(err.message));
       });
     });
-  }
-
-  /** One operation, with the handle needed to stop it by the caller's own id. */
-  requestWithId<T = any>(method: string, params: Record<string, any> = {}): { id: number; promise: Promise<T> } {
-    /* The id is minted here rather than inside request(), because the caller
-       has to be able to name the same request to cancel it. */
-    const id = this.nextId++;
-    const promise = (async () => {
-      await this.start();
-      const child = this.child;
-      if (!child) throw new EngineProblem(method, "The PDF engine is not running.");
-      const line = `${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`;
-      return await new Promise<T>((resolve, reject) => {
-        const budget = this.role === "health" ? HEALTH_MS : RUN_MS;
-        const timer = setTimeout(() => {
-          this.pending.delete(id);
-          this.kill();
-          reject(new EngineProblem(method, `That took longer than ${Math.round(budget / 1000)} seconds and was stopped.`));
-        }, budget);
-        this.pending.set(id, { method, resolve: resolve as (v: any) => void, reject, timer });
-        child.stdin.write(line, (err) => {
-          if (!err) return;
-          this.pending.delete(id);
-          clearTimeout(timer);
-          reject(new EngineProblem(method, `The PDF engine could not be written to (${err.message}).`));
-        });
-      });
-    })();
-    return { id, promise };
   }
 
   /** Stop one operation by the id this side issued. The engine still answers
@@ -324,13 +326,7 @@ export class SpectraEngine {
     return true;
   }
 
-  /** What the engine has said that is not protocol — its own diagnostics. */
-  diagnostics(): string {
-    return this.stderr;
-  }
-
   kill(): void {
-    this.stopping = true;
     const child = this.child;
     this.child = null;
     this.ready = false;

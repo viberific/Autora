@@ -16,7 +16,7 @@ import { errorMessage } from "../src/lib/errors";
 import { writeAtomic } from "./fsx";
 import { stale, type Signed } from "./frompage";
 import type { OfficeKind } from "./officedesk";
-import { hostBuilt, OfficeHost, wire } from "./officehost";
+import { EngineGone, hostBuilt, OfficeHost, wire } from "./officehost";
 import { sleep } from "./timing";
 
 /** What of a window's document an engine needs. */
@@ -49,9 +49,11 @@ interface View {
   at: number;
   /** Its page has the document on the screen from an engine that has been stopped since: opened again here before its next call. */
   asleep: boolean;
-  /** After that, the workbook session the page still names (once it has), and the one that took its place. */
-  session?: { was?: string; now: string };
+  /** After that, the page still names workbook sessions of the engine before: what stands for each here, and the last one made here. */
+  session?: Sessions;
 }
+
+interface Sessions { now: string; own: Set<string>; stands: Map<string, string> }
 
 interface Engine {
   host: OfficeHost;
@@ -68,6 +70,8 @@ interface Engine {
   lastIpc: number;
   /** The page that wrote its document last (or is writing it): whose a changed file is. */
   writer: string | null;
+  /** A deck here has changes its file has not: they go with it if it falls over. */
+  unsaved: boolean;
   /** Views are made and brought up to date one at a time. */
   lock: Promise<unknown>;
 }
@@ -78,11 +82,25 @@ const IDLE_MS = Number(process.env.AUTORA_OFFICE_IDLE_MS) || 15 * 60_000;
 const MAX_VIEWS = 4;
 /** What an editor calls to write its document. */
 const SAVES = new Set(["slides:save", "workbook:save"]);
+/** What leaves a deck as it is. Anything else may have changed it, until it is saved or says itself that it has not. */
+const READS = /^slides:(get-|is-|has-|private-font|font-|media-data|chart-color|clipboard-|open-path|consume-|recent|pick-|files-read|history-|presenter-|audience-|show-)/;
 /** The workbook session a call is about: its one argument, or a field of it. */
 const sessionIn = (args: unknown[]) => {
   const [a] = args, id = typeof a === "string" ? a : (a as { sessionId?: unknown } | null | undefined)?.sessionId;
   return typeof id === "string" ? id : undefined;
 };
+/** The session an answer hands out: opening a workbook does, and saving it. */
+const sessionOut = (value: unknown) => (value && typeof value === "object" ? sessionIn([value]) ?? sessionIn([(value as { file?: unknown }).file]) : undefined);
+/** The session of this engine for the one a page names. The first the page names need not be the one it has: after a save it puts away the
+    session before as well, and that one went with the engine it was of (undefined: there is nothing to put away). */
+export function sessionHere(s: Sessions, named: string, closing: boolean): string | undefined {
+  if (s.own.has(named)) return named;
+  if (!s.stands.has(named)) {
+    if (closing) return undefined;
+    s.stands.set(named, s.now);
+  }
+  return s.stands.get(named);
+}
 let views = 0;
 
 /** A page's save was not taken: what it holds is older than what another page, or Autora, has made since. It has been given that instead. */
@@ -90,9 +108,11 @@ export class Overtaken extends Error {}
 
 export function createOfficeEngines<K extends string>(hooks: Hooks<K>) {
   const engines = new Map<K, Engine>();
+  /** The ones on their way: a page asks several things at once, and one engine answers them all. */
+  const starting = new Map<K, Promise<Engine>>();
   /** The width a deck's page asked its slides to be laid out for: the engine that takes over from a stopped one draws them the same. */
   const fits = new Map<K, number>();
-  /** When a document's engine last fell over, and the pages of a deck that have not been given it again since. */
+  /** When a document's engine last fell over, and the pages of a deck that show changes which went with it, until they are given it again. */
   const falls = new Map<K, { at: number; pages: Set<string> }>();
   const fitOf = (key: K) => fits.get(key) ?? 1200;
   const workFile = (key: K, kind: OfficeKind) => path.join(hooks.dir, `${key}.work.${kind}`);
@@ -185,17 +205,22 @@ export function createOfficeEngines<K extends string>(hooks: Hooks<K>) {
     const have = engines.get(key);
     if (have && have.kind === desk.kind) return have;
     if (have) stop(key);
+    let next = starting.get(key);
+    if (!next) starting.set(key, next = begin(key, desk.kind, desk).finally(() => starting.delete(key)));
+    const engine = await next;
+    // Another kind of document was put in the window meanwhile.
+    return engine.kind === hooks.desk(key)?.kind ? engine : ensure(key);
+  }
+
+  async function begin(key: K, kind: Engine["kind"], desk: EngineDesk): Promise<Engine> {
     if (!hostBuilt(desk.kind === "pptx" ? "slides" : "sheets")) throw new Error(`${hooks.thing[desk.kind]}'s engine is not built on this server.`);
     const file = workFile(key, desk.kind);
     if (!fs.existsSync(file)) fileChanged(key, desk);
     fs.mkdirSync(home(key), { recursive: true, mode: 0o700 });
     const host = await OfficeHost.start(desk.kind === "pptx" ? "slides" : "sheets", null, { AUTORA_OFFICE_HOME: home(key) });
-    // Someone else may have started one while this waited.
-    const raced = engines.get(key);
-    if (raced) { host.stop(); return raced; }
     const st = fs.statSync(file);
     const engine: Engine = {
-      host, kind: desk.kind, file, rev: 0, views: new Map(), mtime: st.mtimeMs, size: st.size, lastIpc: Date.now(), writer: null, lock: Promise.resolve(),
+      host, kind, file, rev: 0, views: new Map(), mtime: st.mtimeMs, size: st.size, lastIpc: Date.now(), writer: null, unsaved: false, lock: Promise.resolve(),
       timer: setInterval(() => {
         checkFile(key);
         if (Date.now() - engine.lastIpc > IDLE_MS) stop(key);
@@ -211,7 +236,7 @@ export function createOfficeEngines<K extends string>(hooks: Hooks<K>) {
       clearInterval(engine.timer);
       engines.delete(key);
       const now = hooks.desk(key), again = Date.now() - (falls.get(key)?.at ?? 0) < 60_000;
-      falls.set(key, { at: Date.now(), pages: new Set(engine.views.keys()) });
+      falls.set(key, { at: Date.now(), pages: new Set(engine.unsaved ? engine.views.keys() : []) });
       console.warn(`[officedesk] ${key}: the ${engine.kind} engine fell over`);
       // The next thing done in the window starts it again (viewFor), as after a long pause. Twice in a minute the person hears of it.
       if (now && again) {
@@ -267,25 +292,40 @@ export function createOfficeEngines<K extends string>(hooks: Hooks<K>) {
   /** The document is opened again in the view of a page that has it on the screen. */
   async function wake(key: K, engine: Engine, page: string, view: View) {
     if (!view.asleep) return;
-    view.asleep = false;
     if (engine.kind === "xlsx") {
       const opened = await engine.host.invoke(view.wc, "workbook:select", []) as { sessionId?: string } | null;
-      if (opened?.sessionId) view.session = { now: opened.sessionId };
-      // A deck lives in its engine: after a fall the page is given it as it was last saved, so the two hold the same one.
+      if (opened?.sessionId) view.session = { now: opened.sessionId, own: new Set([opened.sessionId]), stands: new Map() };
+      // A deck lives in its engine: where changes went with it, the page is given the deck as it was last saved, so the two hold the same one.
+      // Not otherwise: a box of words the person has open on the slide would close under them.
     } else if (falls.get(key)?.pages.delete(page) || view.body < (hooks.desk(key)?.body.rev ?? 0)) await reload(key, engine, page, view);
     else await engine.host.invoke(view.wc, "slides:open-path", [engine.file, fitOf(key)]);
+    // Only now: a page asks several things at once, and what came second found no document open in the engine, and did nothing.
+    view.asleep = false;
+  }
+
+  /** An engine can fall over, or be stopped, as something is asked of it: that is asked again of the one that takes its place, which has the
+      file as it was last saved, so without what was cut off. Once: what fells the next one too is for the person to hear of. */
+  async function reached<T>(key: K, ask: () => Promise<T>): Promise<T> {
+    try { return await ask(); } catch (err) {
+      if (!(err instanceof EngineGone)) throw err;
+      const now = engines.get(key);
+      if (now?.host.lost) await now.host.exited;
+      return ask();
+    }
   }
 
   /** One call of an editor page's, to its view: the answer, and the revision of the document the page has now. */
-  async function invoke(key: K, rev: number, page: string, holds: number, channel: string, args: unknown[], files: string[]): Promise<{ value: unknown; body: number }> {
+  const invoke = (key: K, rev: number, page: string, holds: number, channel: string, args: unknown[], files: string[]) =>
+    reached(key, () => call(key, rev, page, holds, channel, args, files));
+  async function call(key: K, rev: number, page: string, holds: number, channel: string, args: unknown[], files: string[]): Promise<{ value: unknown; body: number }> {
     const { engine, view } = await viewFor(key, rev, page, holds);
     if (view.asleep) await inTurn(engine, () => wake(key, engine, page, view));
     if (channel === "workbook:select") view.session = undefined;
     const named = view.session && sessionIn(args);
     if (view.session && named) {
-      view.session.was ??= named;
-      const now = view.session.now;
-      if (named === view.session.was) args = [typeof args[0] === "string" ? now : { ...(args[0] as object), sessionId: now }, ...args.slice(1)];
+      const here = sessionHere(view.session, named, channel === "workbook:close");
+      if (!here) return { value: null, body: view.body };
+      args = [typeof args[0] === "string" ? here : { ...(args[0] as object), sessionId: here }, ...args.slice(1)];
     }
     if (channel === "slides:open-path" || channel === "slides:consume-pending-open") {
       const fit = Number(args[channel === "slides:open-path" ? 1 : 0]);
@@ -293,6 +333,11 @@ export function createOfficeEngines<K extends string>(hooks: Hooks<K>) {
     }
     const run = async () => {
       const value = await engine.host.invoke(view.wc, channel, args, files);
+      if (channel === "slides:is-dirty") engine.unsaved = value === true;
+      else if (channel === "slides:save") engine.unsaved = false;
+      else if (engine.kind === "pptx" && !READS.test(channel)) engine.unsaved = true;
+      const made = view.session && sessionOut(value);
+      if (view.session && made) { view.session.now = made; view.session.own.add(made); }
       checkFile(key);
       view.at = engine.lastIpc = Date.now();
       return { value, body: view.body };
@@ -312,14 +357,14 @@ export function createOfficeEngines<K extends string>(hooks: Hooks<K>) {
   }
 
   /** A page that is behind is given the document as it is: a workbook another page saved, a deck whose changes it slept through. */
-  async function follow(key: K, rev: number, page: string, holds: number): Promise<void> {
+  const follow = (key: K, rev: number, page: string, holds: number): Promise<void> => reached(key, async () => {
     const { engine, view } = await viewFor(key, rev, page, holds);
     await inTurn(engine, async () => {
-      view.asleep = false;
       const behind = engine.kind === "pptx" || view.body < (hooks.desk(key)?.body.rev ?? 0);
       if (behind && !(await reload(key, engine, page, view))) throw new Error("the document could not be read again");
+      view.asleep = false;
     });
-  }
+  });
 
   /** Wait for what the person has just done in the editor to reach the file, then read it. */
   async function settle(key: K) {
@@ -346,9 +391,9 @@ export function createOfficeEngines<K extends string>(hooks: Hooks<K>) {
     running: (key: K) => engines.has(key),
     /** Whether a page has this document's editor open: a change then goes in where it is. */
     viewed: (key: K) => (engines.get(key)?.views.size ?? 0) > 0,
-    send: async (key: K, rev: number, page: string, holds: number, channel: string, args: unknown[]) => {
+    send: (key: K, rev: number, page: string, holds: number, channel: string, args: unknown[]) => reached(key, async () => {
       const { engine, view } = await viewFor(key, rev, page, holds);
       engine.host.send(view.wc, channel, args);
-    },
+    }),
   };
 }

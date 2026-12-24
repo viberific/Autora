@@ -17,12 +17,15 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
 
 /** The engine this chat's document has now, ended as a crash would. */
-function fell(session: string): boolean {
+const fell = (session: string) => signal(session, "SIGKILL");
+/** ... and one that answers nothing any more. */
+const hangs = (session: string) => signal(session, "SIGSTOP");
+function signal(session: string, how: "SIGKILL" | "SIGSTOP"): boolean {
   for (const pid of fs.readdirSync("/proc").filter((n) => /^\d+$/.test(n))) {
     try {
       const home = fs.readFileSync(`/proc/${pid}/environ`, "utf8").split("\0").find((v) => v.startsWith("AUTORA_OFFICE_HOME="));
       if (!home?.includes(session) || !/host\/(sheets|slides)\.cjs/.test(fs.readFileSync(`/proc/${pid}/cmdline`, "utf8"))) continue;
-      process.kill(Number(pid), "SIGKILL");
+      process.kill(Number(pid), how);
       return true;
     } catch { /* gone, or not ours to read */ }
   }
@@ -86,6 +89,15 @@ async function main() {
       await until("and it goes on", async () => (await held()).includes("fig") && (await said.count()) === 0, 12_000);
       passed++;
       console.log(`  ok  ${name}: an engine that falls over is started again by the next thing done, and nothing is lost`);
+
+      // Stuck as the last words come, and gone with them (a workbook's save, a change of a deck) in its hands: they are kept all the same.
+      hangs(piece.session);
+      await write("grape");
+      await sleep(2_700);
+      assert.ok(fell(piece.session), "it was running");
+      await until("grape, which the engine took with it, in the file", async () => (await held()).includes("grape"), 15_000);
+      passed++;
+      console.log(`  ok  ${name}: what an engine took with it as it fell is asked of the next one, with nothing more typed`);
     }));
   } finally {
     await browser.close();

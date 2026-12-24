@@ -35,12 +35,17 @@ export function hostBuilt(app: HostApp): boolean {
   return Boolean(dir && fs.existsSync(path.join(dir, "host", `${app}.cjs`)));
 }
 
+/** The engine is gone, and what was asked of it with it: it never got there, or was not answered any more. */
+export class EngineGone extends Error {}
+
 export class OfficeHost {
   private child: ChildProcess;
   private nextId = 1;
   private calls = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>();
   private pushes = new Set<Push>();
   private ended = false;
+  /** Nothing gets to it any more; its end (`exited`) may still have to be noticed. */
+  lost = false;
   /** Set once the process is gone. */
   readonly exited: Promise<void>;
   private ready: Promise<void>;
@@ -66,13 +71,15 @@ export class OfficeHost {
     this.exited = new Promise<void>((resolve) => {
       this.child.once("exit", (code) => {
         this.ended = true;
-        const err = new Error(`the ${app} engine stopped${code ? ` (exit ${code})` : ""}${stderr ? `: ${stderr.trim().split("\n").slice(-3).join(" ")}` : ""}`);
+        const err = new EngineGone(`the ${app} engine stopped${code ? ` (exit ${code})` : ""}${stderr ? `: ${stderr.trim().split("\n").slice(-3).join(" ")}` : ""}`);
         onFail(err);
         for (const [, c] of this.calls) { clearTimeout(c.timer); c.reject(err); }
         this.calls.clear();
         resolve();
       });
     });
+    // One that could not be started at all, and so never exits. A write to one that has gone is answered where it is made (post).
+    this.child.on("error", (err) => onFail(new Error(`the ${app} engine did not start: ${err.message}`)));
     this.child.on("message", (m: any) => this.onMessage(m, onReady, onFail));
     const t = setTimeout(() => onFail(new Error(`the ${app} engine did not start`)), READY_MS);
     this.ready.finally(() => clearTimeout(t)).catch(() => undefined);
@@ -92,6 +99,13 @@ export class OfficeHost {
       throw err;
     }
     return host;
+  }
+
+  /** Everything said to the engine goes through here. It can be gone and not yet known to be: the write fails then, and with nobody told
+      Node ends the whole server for it. */
+  private post(message: Record<string, unknown>, lost: () => void = () => undefined): void {
+    if (this.ended) return lost();
+    this.child.send(message, (err) => { if (err) { this.lost = true; lost(); } });
   }
 
   private onMessage(m: any, onReady: () => void, onFail: (e: Error) => void) {
@@ -114,9 +128,9 @@ export class OfficeHost {
         try {
           if (!this.windows) throw new Error("no window to draw in");
           const value = await this.windows.rpc(m.op, m.payload);
-          this.child.send({ t: "rpc-result", id: m.id, ok: true, value: value ?? null });
+          this.post({ t: "rpc-result", id: m.id, ok: true, value: value ?? null });
         } catch (err) {
-          if (!this.ended) this.child.send({ t: "rpc-result", id: m.id, ok: false, error: String(errorMessage(err)) });
+          this.post({ t: "rpc-result", id: m.id, ok: false, error: String(errorMessage(err)) });
         }
       })();
     }
@@ -131,23 +145,26 @@ export class OfficeHost {
 
   /** ipcRenderer.invoke from editor page `wc`. `files` are paths the person chose for it: the engine's file dialog answers with them. */
   invoke(wc: number, channel: string, args: unknown[] = [], files: string[] = []): Promise<any> {
-    if (this.ended) return Promise.reject(new Error(`the ${this.app} engine is not running`));
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => { this.calls.delete(id); reject(new Error(`${channel} took too long`)); }, CALL_MS);
       this.calls.set(id, { resolve, reject, timer });
-      this.child.send({ t: "invoke", id, wc, channel, args, files });
+      this.post({ t: "invoke", id, wc, channel, args, files }, () => {
+        clearTimeout(timer);
+        this.calls.delete(id);
+        reject(new EngineGone(`the ${this.app} engine is not running`));
+      });
     });
   }
 
   /** ipcRenderer.send. */
   send(wc: number, channel: string, args: unknown[] = []) {
-    if (!this.ended) this.child.send({ t: "send", wc, channel, args });
+    this.post({ t: "send", wc, channel, args });
   }
 
   /** The page `wc` went away. */
   closed(wc: number) {
-    if (!this.ended) this.child.send({ t: "closed", wc });
+    this.post({ t: "closed", wc });
   }
 
   onPush(fn: Push): () => void {

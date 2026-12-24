@@ -33,6 +33,7 @@ import { MAX_ARTIFACT_BYTES, cleanName, getArtifact, renameArtifact, saveArtifac
 import { wire } from "./officehost";
 import { createOfficeEngines, Overtaken } from "./officeengine";
 import { pageOf, refused, sign, signedBy, stale, type Signed } from "./frompage";
+import { Once } from "./once";
 import { slideElements } from "./office";
 import { dropPages, latestPages, pageFile, pagesFor, type Locator } from "./officepages";
 import { addCommand, logText, openPersonRun, type OfficeCommand } from "./commandlog";
@@ -1386,6 +1387,7 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
   /* The editor page's ipc, for the engines behind PowerPoint and Excel. `rev` says which load of the window
      the page is, so a page that has been replaced cannot reach the engine's new one. */
   /** Which load of the window is asking, on which page, and the revision of the document it has on the screen. */
+  const once = new Once();
   const asked = (req: Request): [number, string, number] => [Number(req.query.rev) || 0, pageOf(req) ?? "", Number(req.query.body) || 0];
   const channelOk = (c: unknown): c is string => typeof c === "string" && /^[\w:.-]{1,80}$/.test(c) && !c.startsWith("autora:");
   /* A PowerPoint or Excel editor page has loaded: the file its engine has open (a deck's page opens it itself). */
@@ -1432,16 +1434,16 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
     if (!key) return;
     const { channel, args } = req.body ?? {};
     if (!channelOk(channel)) return res.status(400).json({ error: "Not a channel." });
-    const chosen = takeChosen(engines.home(key), req.body.files);
     try {
-      const { value, body } = await engines.invoke(key, ...asked(req), channel, wire.dec(Array.isArray(args) ? args : []), chosen.files);
+      const { value, body } = await once.answer(key, req.get("X-Autora-Call"), async () => {
+        const chosen = takeChosen(engines.home(key), req.body.files);
+        try { return await engines.invoke(key, ...asked(req), channel, wire.dec(Array.isArray(args) ? args : []), chosen.files); } finally { chosen.done(); }
+      });
       res.json({ value: wire.enc(value), body });
     } catch (err) {
       const now = load(key);
       if (err instanceof Overtaken && now) return res.status(409).json(refused(now.body.by === "agent" ? "agent" : "page", `the ${NOUN[now.kind]}`, now.body.rev));
       res.status(500).json({ error: String(errorMessage(err)) });
-    } finally {
-      chosen.done();
     }
   });
 

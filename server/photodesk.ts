@@ -21,7 +21,7 @@
  * The editor is a page of this origin in a frame (served below with a CSP); the window talks to it by postMessage only.
  * The command line gets a folder of its own per chat as its only file access.
  */
-import { execFile } from "node:child_process";
+import { execFile, type ExecFileOptions } from "node:child_process";
 import crypto from "node:crypto";
 import express, { type Express, type Request, type Response } from "express";
 import fs from "node:fs";
@@ -214,33 +214,34 @@ interface Reply {
  * in as lines, and the answers come back by id. The process lives for the call. Resolves with the answers in order;
  * a request that failed has `ok: false`, and later ones still ran.
  */
-function serve(session: string, requests: Array<{ method: string; params?: unknown }>, opts: { timeoutMs?: number } = {}): Promise<Reply[]> {
+async function serve(session: string, requests: Array<{ method: string; params?: unknown }>, opts: { timeoutMs?: number } = {}): Promise<Reply[]> {
   const exe = cliFile();
-  if (!exe) return Promise.reject(new Error("Autora Photo's command line is not built into this server."));
+  if (!exe) throw new Error("Autora Photo's command line is not built into this server.");
   const dir = folder(session);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const input = requests.map((r, i) => JSON.stringify({ id: i + 1, method: r.method, params: r.params ?? {} })).join("\n") + "\n";
-  return new Promise((resolve, reject) => {
-    const child = execFile(
-      exe,
-      ["serve", "--automation-read-root", dir, "--automation-write-root", dir],
-      { cwd: dir, timeout: opts.timeoutMs ?? 180_000, maxBuffer: 256 * 1024 * 1024, env: { ...process.env, HOME: dir } },
-      (err, stdout, stderr) => {
-        const replies: Reply[] = [];
-        for (const line of String(stdout).split("\n")) {
-          const text = line.trim();
-          if (!text.startsWith("{")) continue;
-          try {
-            replies.push(JSON.parse(text) as Reply);
-          } catch {
-            // not a reply
-          }
-        }
-        if (replies.length === 0 && err) return reject(new Error(String(stderr).trim().slice(-600) || err.message));
-        replies.sort((a, b) => a.id - b.id);
-        resolve(replies);
-      },
-    );
+  const { err, stdout, stderr } = await childOf(exe, ["serve", "--automation-read-root", dir, "--automation-write-root", dir],
+    { cwd: dir, timeout: opts.timeoutMs ?? 180_000, maxBuffer: 256 * 1024 * 1024, env: { ...process.env, HOME: dir } }, input);
+  const replies: Reply[] = [];
+  for (const line of stdout.split("\n")) {
+    const text = line.trim();
+    if (!text.startsWith("{")) continue;
+    try {
+      replies.push(JSON.parse(text) as Reply);
+    } catch {
+      // not a reply
+    }
+  }
+  if (replies.length === 0 && err) throw new Error(stderr.trim().slice(-600) || err.message);
+  return replies.sort((a, b) => a.id - b.id);
+}
+
+/** A program run with something to read. It can end before it has read it all, and a write to one that has ended would end the server too
+    if nobody listened for it (tests/engine-falls.test.ts); what it says and how it ended is the answer either way. */
+export function childOf(exe: string, args: string[], opts: ExecFileOptions, input: string): Promise<{ err: Error | null; stdout: string; stderr: string }> {
+  return new Promise((resolve) => {
+    const child = execFile(exe, args, opts, (err, stdout, stderr) => resolve({ err, stdout: String(stdout), stderr: String(stderr) }));
+    child.stdin?.on("error", () => undefined);
     child.stdin?.end(input);
   });
 }

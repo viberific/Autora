@@ -75,6 +75,22 @@
 
   /** Ask the host for something. `bytes` in the payload is an ArrayBuffer; a reply's `bytes` is one too. */
   async function host(op, payload) {
+    if (op !== "save" && !(op === "ipc" && /:save$/.test(payload?.channel ?? ""))) {
+      const from = performance.now(), reply = await ask(op, payload);
+      // A change the engine was slow to make: the pause after it has been and gone, and found nothing to write.
+      if (op === "ipc" && lastAct && performance.now() - from > 1500) { missed = 0; saveAgain(); }
+      return reply;
+    }
+    try {
+      const reply = await ask(op, payload);
+      missed = 0;
+      return reply;
+    } catch (e) {
+      saveAgain();
+      throw e;
+    }
+  }
+  async function ask(op, payload) {
     const body = { ...(payload || {}) };
     if (headless) {
       if (body.bytes instanceof ArrayBuffer) { body.bytes64 = b64(body.bytes); delete body.bytes; }
@@ -366,9 +382,15 @@ body, #root, .app { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', 
     const from = performance.now();
     window.dispatchEvent(new CustomEvent("autora:save", { detail: { now, until: (w) => { work = w; } } }));
     if (work) { await work; took = performance.now() - from; }
+    // Nothing to write, or in the middle of something (a box of words the engine is slow to take): looked at a few times more.
+    else if (!now && missed < 5) saveAgain();
   };
+  /** What could not be written (the engine went with it, the server was away) is written again without the person doing a thing: after two
+      seconds, then later each time up to half a minute, until it is or they go on. */
+  let missed = 0;
+  const saveAgain = () => { clearTimeout(soon); soon = setTimeout(() => void save(false).catch(() => undefined), Math.min(30_000, 2000 * 2 ** missed++)); };
   /** A pause is two seconds, and longer where a save itself takes long (a document of hundreds of pages). */
-  const pause = () => { lastAct = Date.now(); clearTimeout(soon); soon = setTimeout(() => void save(false).catch(() => undefined), Math.max(2000, took * 6)); };
+  const pause = () => { lastAct = Date.now(); missed = 0; clearTimeout(soon); soon = setTimeout(() => void save(false).catch(() => undefined), Math.max(2000, took * 6)); };
   const atWork = (...presence) => {
     if (!framed) return;
     const act = (e) => {

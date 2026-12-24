@@ -12,6 +12,7 @@ import { onPieceAction, pieceAction, setPieceStatus, usePieceStatus, type PieceA
 import { pieceKey, workspaceMode, type WorkspaceMode } from "../lib/workspace";
 import { frameSeed, keepAndShare } from "../lib/frameStore";
 import { askFromDocument, chatFiles } from "../lib/officeAsk";
+import { isSave, useOfficeSaves } from "../lib/officeSaves";
 import { giveFiles, openLink, readClipboard, sendFiles, writeClipboard } from "../lib/officeHands";
 import { errorMessage } from "../lib/errors";
 import { beforeLeaving } from "../lib/leaving";
@@ -123,6 +124,7 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
   }, [api]);
 
   // What the editor asks of its host.
+  const saves = useOfficeSaves(setTrouble);
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       if (!frame.current || e.source !== frame.current.contentWindow) return;
@@ -163,14 +165,16 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
             case "ipc-send": {
               // The editor's ipc, for the engine behind a deck or a workbook. Files the person chose for the command go first.
               const files = await sendFiles(payload.files, (name) => api(`/file?name=${encodeURIComponent(name)}`));
-              const res = await fetch(api(`/${m.op}?rev=${wordRef.current.loadRev ?? 0}&body=${held.current}`), {
-                method: "POST", headers: { "Content-Type": "application/json", ...asPage },
-                body: JSON.stringify({ channel: payload.channel, args: payload.args, ...(files.length ? { files } : {}) }),
+              const said = JSON.stringify({ channel: payload.channel, args: payload.args, ...(files.length ? { files } : {}) });
+              const send = (named: Record<string, string> = {}) => fetch(api(`/${m.op}?rev=${wordRef.current.loadRev ?? 0}&body=${held.current}`), {
+                method: "POST", headers: { "Content-Type": "application/json", ...asPage, ...named }, body: said,
               });
+              const res = await (m.op === "ipc" ? saves.through(send) : send());
               const body = (await res.json().catch(() => ({}))) as { value?: unknown; error?: string; why?: string; body?: number };
               if (res.status === 409) setHow(overtaken(body.why, `The ${THING[kind]}`));
               if (!res.ok) throw new Error(body.error ?? `the server answered ${res.status}`);
               held.current = body.body ?? held.current;
+              if (isSave(m.op, payload.channel)) saves.kept();
               reply(true, body.value ?? null);
               break;
             }
@@ -188,7 +192,7 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
               if (res.status === 409) { setHow(overtaken(answer.why, `The ${THING[kind]}`)); reply(true, { ok: true }); break; }
               if (!res.ok) throw new Error(answer.error ?? `the server answered ${res.status}`);
               held.current = answer.body ?? held.current;
-              setTrouble(null);
+              saves.kept();
               reply(true, { ok: true });
               break;
             }
@@ -264,7 +268,7 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
               reply(true, {});
           }
         } catch (err) {
-          if (m.op === "save") setTrouble(`That change was not saved: ${errorMessage(err)}`);
+          if (isSave(m.op, payload.channel)) saves.failed(err);
           else if (Array.isArray(payload.files)) setHow(String(errorMessage(err)));
           reply(false, undefined, String(errorMessage(err)));
         }
@@ -272,7 +276,7 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [api, fetchDocument, post, kind, sessionId, mode]);
+  }, [api, fetchDocument, post, kind, sessionId, mode, saves]);
 
   // What the engine sends its editor page (webContents.send), passed on to the frame.
   useEffect(() => onOfficePush((msg) => {
