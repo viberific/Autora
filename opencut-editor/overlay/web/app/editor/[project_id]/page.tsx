@@ -127,7 +127,7 @@ function PhoneLayout({ sheet }: { sheet: Sheet }) {
 
 	return (
 		<div
-			className={`flex size-full gap-1 px-2 pb-2 ${share === "beside" ? "flex-row" : "flex-col"}`}
+			className={`flex size-full gap-px ${share === "beside" ? "flex-row" : "flex-col"}`}
 			data-autora-phone=""
 			data-share={share}
 		>
@@ -147,7 +147,7 @@ function PhoneLayout({ sheet }: { sheet: Sheet }) {
 							<Timeline />
 						</div>
 						{sheet && (
-							<div className="bg-background size-full overflow-auto rounded-xl border pb-16" data-phone-panel={sheet}>
+							<div className="bg-background size-full overflow-auto" data-phone-panel={sheet}>
 								{sheet === "media" ? <AssetsPanel /> : <PropertiesPanel />}
 							</div>
 						)}

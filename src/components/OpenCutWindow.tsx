@@ -16,7 +16,7 @@ import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/Boa
 import { MenuControls, menuControls, type MenuControl } from "./panacea/MenuControls";
 import {
   IconCopy, IconCutLeft, IconCutRight, IconDownload, IconFolder, IconImage, IconPause, IconPlay, IconRotateCcw, IconRotateCw,
-  IconScissors, IconTimeline, IconTitle, IconTrash } from "./Icons";
+  IconScissors, IconTimeline, IconTitle, IconPlus, IconTrash } from "./Icons";
 
 /**
  * The video window: OpenCut's editor, beside the conversation.
@@ -46,11 +46,14 @@ import {
 interface FrameEntry { id: string; label: string; group: string; on?: boolean; keys?: string }
 /** The menu's groups, in order (docs/MEDIA-MENUS.md, Video); File is last and adds the window's own entries. */
 const GROUPS: Array<[string, ReactNode]> = [
+  ["Media file", <IconImage key="m" size={15} />],
   ["Add", <IconImage key="a" size={15} />], ["Clip", <IconScissors key="c" size={15} />], ["Timeline", <IconTimeline key="t" size={15} />],
   ["Playback", <IconPlay key="p" size={15} />], ["Projects", <IconFolder key="r" size={15} />],
 ];
 /** The icons along the menu's top, in the order they are wanted, while the work needs them (S-M2). */
 const QUICK: Array<[string, string]> = [
+  // On a file of the Media panel, what is done with it.
+  ["media:add", "A default for a file"], ["media:remove", "A default for a file"],
   ["play", "A default for video"], ["split", "A default for video"], ["delete", "A default for video"], ["duplicate", "A default for video"],
   ["splitleft", "A default for video"], ["splitright", "A default for video"], ["media", "A default for video"], ["text", "A default for video"],
 ];
@@ -60,7 +63,8 @@ const quickIcon = (id: string, on?: boolean): ReactNode => {
     case "split": return <IconScissors size={16} />;
     case "splitleft": return <IconCutLeft size={16} />;
     case "splitright": return <IconCutRight size={16} />;
-    case "delete": return <IconTrash size={16} />;
+    case "delete": case "media:remove": return <IconTrash size={16} />;
+    case "media:add": return <IconPlus size={16} />;
     case "duplicate": return <IconCopy size={16} />;
     case "media": return <IconImage size={16} />;
     case "text": return <IconTitle size={16} />;
@@ -138,6 +142,10 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
   const through = useAway((away) => { setUnsaved(away); setTrouble(away ? AWAY : null); });
   /** What the editor keeps, kept on the server. Media files go as bytes; everything else as JSON. */
   const store = useCallback(async (req: { op: string; ns: string; key?: string; value?: unknown }): Promise<unknown> => {
+    if (req.op === "captions") {
+      const res = await fetch(`/api/opencut/captions${req.key ? `?lang=${encodeURIComponent(req.key)}` : ""}`, req.value ? { method: "POST", headers: { "Content-Type": "audio/wav" }, body: req.value as Blob } : undefined);
+      return (await res.json().catch(() => null)) ?? { error: { message: `Autora answered ${res.status}` } };
+    }
     const isFiles = req.ns.startsWith("files/");
     if (isFiles && req.op === "get") {
       const res = await fetch(`/api/opencut/file?ns=${encodeURIComponent(req.ns)}&key=${encodeURIComponent(req.key ?? "")}`);
@@ -400,7 +408,9 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
     const tool = (id: string) => () => { post({ type: "autora:opencut:tool", id }); };
     const entry = (e: FrameEntry) => ({ label: e.label, ...(SWITCHES.has(e.id) ? { on: !!e.on } : {}), keys: e.keys, act: () => { tool(e.id)(); if (e.id !== "play") close(); } });
     const byId = new Map(entries.map((e) => [e.id, e]));
+    const onFile = byId.has("media:add");
     const icons: BoardMenuIcon[] = QUICK.flatMap(([id, why]): BoardMenuIcon[] => {
+      if (onFile && !/^(media|text)/.test(id)) return []; // The clip's own are for a clip.
       const e = byId.get(id);
       // With a title picked, the T is that title's look; without one it adds a title, as Add's Text always does.
       if (id === "text" && title.length) return [{ label: "Text", icon: quickIcon(id), act: () => undefined, opens: "Text", why }];

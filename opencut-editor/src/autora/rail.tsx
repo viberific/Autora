@@ -21,6 +21,7 @@ import { tabs, TAB_KEYS, useAssetsPanelStore, type Tab } from "@/components/edit
 import { useEditor } from "@/editor/use-editor";
 import { announcePick } from "./bridge";
 import { findElement } from "./helpers";
+import { addBlur, addTitle } from "./title";
 import { OcRippleIcon } from "@/components/icons";
 import { useTimelineStore } from "@/timeline/timeline-store";
 
@@ -59,6 +60,7 @@ export function VideoRail({ phone, sheet, setSheet }: { phone: boolean; sheet: S
  * tool only switches what it shows.
  */
 export function useVideoTools(phone: boolean, sheet: Sheet, setSheet: SetSheet, docked = phone): Tool[] {
+  const editor = useEditor();
   const { activeTab, setActiveTab } = useAssetsPanelStore();
   const snapping = useTimelineStore((s) => s.snappingEnabled);
   const ripple = useTimelineStore((s) => s.rippleEditingEnabled);
@@ -94,16 +96,21 @@ export function useVideoTools(phone: boolean, sheet: Sheet, setSheet: SetSheet, 
 
   // Transitions and Adjustment have nothing in them yet (the editor's own "coming soon"): what does not work is left out (S-M6).
   const panelTools: Tool[] = TAB_KEYS.filter((key) => key !== "transitions" && key !== "adjustment").map((key) => {
+    const label = key === "effects" ? "Blur" : tabs[key].label;
     const Icon = tabs[key].icon;
     const phoneSheet = phone && key === "media";
     return {
-      id: key, label: tabs[key].label, group: "Add to the video", icon: <Icon className="size-5" />, color: PANEL_COLOUR[key],
+      id: key, label, group: "Add to the video", icon: <Icon className="size-5" />, color: PANEL_COLOUR[key],
       phone: phoneSheet, desktop: ["media", "text", "effects", "captions"].includes(key),
       // Effects and captions are put on clips, and captions come from their sound: nothing for them to do on an empty timeline.
       needed: key === "effects" || key === "captions" ? hasClips : true,
       on: phoneSheet ? sheet === "media" : docked ? sheet === "media" && activeTab === key : activeTab === key,
-      about: phone ? "Open the media" : `Show ${tabs[key].label.toLowerCase()} on the left`,
+      about: key === "text" ? "A title at the playhead" : key === "effects" ? "Blur everything for a while, from the playhead" : phone ? "Open the media" : `Show ${label.toLowerCase()} on the left`,
       run: () => {
+        // Its panel held one tile that added a title: the entry adds it (title.ts).
+        if (key === "text") { addTitle(editor); return; }
+        // The one effect there is; how strong it is stands in its properties.
+        if (key === "effects") { addBlur(editor); if (docked) setSheet("edit"); return; }
         if (phone && key === "media") setSheet((now) => (now === "media" ? null : "media"));
         else if (docked) { if (sheet === "media" && activeTab === key) setSheet(null); else { setActiveTab(key); setSheet("media"); } }
         else setActiveTab(key);

@@ -59,6 +59,14 @@ export async function switchProject(editor: Core, id: string | null) {
 	}
 }
 
+/** Delete a project. The open one is left before it is deleted, and for a blank one, not another chat's film: the editor's parts read
+    the open project as they draw, and with it gone from under them the whole piece went blank and stayed so. */
+export async function deleteProject(editor: Core, id: string) {
+	if (editor.project.getActiveOrNull()?.metadata.id === id) await switchProject(editor, "new");
+	await editor.project.deleteProjects({ ids: [id] });
+	if (editor.project.getSavedProjects().some((p) => p.id === id)) throw new Error("The project is still there. Please try again.");
+}
+
 export async function newProject(editor: Core) {
 	if (isBlank(editor)) return; // it is one already
 	try {
@@ -78,7 +86,6 @@ export function ProjectDialogs() {
 	const [openDialog, setOpenDialog] = useState<ProjectDialog | null>(null);
 	const editor = useEditor();
 	const activeProject = useEditor((e) => e.project.getActive());
-	const saved = useEditor((e) => e.project.getSavedProjects());
 	useEffect(() => {
 		askDialog = setOpenDialog;
 		return () => { if (askDialog === setOpenDialog) askDialog = null; };
@@ -100,11 +107,9 @@ export function ProjectDialogs() {
 
 	const remove = async () => {
 		try {
-			const others = saved.filter((p) => p.id !== activeProject.metadata.id);
-			await editor.project.deleteProjects({ ids: [activeProject.metadata.id] });
-			openProject(others[0]?.id ?? null);
+			await deleteProject(editor, activeProject.metadata.id);
 		} catch (error) {
-			toast.error("Failed to delete project", {
+			toast.error("Not deleted", {
 				description: error instanceof Error ? error.message : "Please try again",
 			});
 		} finally {

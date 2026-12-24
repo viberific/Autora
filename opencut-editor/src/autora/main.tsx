@@ -66,7 +66,8 @@ function App() {
   return (
     <ThemeProvider attribute="class" forcedTheme="dark" defaultTheme="dark" disableTransitionOnChange>
       <TooltipProvider>
-        <Toaster />
+        {/* In Autora's own colours (autora.css), not green for done and red for wrong. */}
+        <Toaster richColors={false} />
         {projectId && <Editor key={projectId} />}
       </TooltipProvider>
     </ThemeProvider>

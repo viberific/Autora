@@ -272,7 +272,7 @@ await test("the Video manual says Panacea's Video panels drive the project, with
 
 await test("the Video manual says how a person makes the edits video_edit makes", () => {
   const v = manualText("video");
-  for (const needle of ["How a person makes the edits", "click the ruler at the cut", "drag the clip along the timeline", "Default text", "directly, at speed", "at a plain http address"]) {
+  for (const needle of ["How a person makes the edits", "click the ruler at the cut", "drag the clip along the timeline", "Add, Text: type, then click beside it", "Add to the timeline and Remove from the project", "only with a Deepgram key", "directly, at speed", "at a plain http address"]) {
     assert.ok(v.includes(needle), `the Video manual lacks "${needle}"`);
   }
 });
@@ -674,7 +674,7 @@ await test("the PDF manual says an item over several pages is one item", () => {
 
 await test("the Video manual says the fields a title is typed into, and that the edits are made directly", () => {
   const video = manualText("video");
-  for (const needle of ["Properties panel's own", "With a title picked, Text stands at the top", "Extract audio", "seek (click the ruler)", "directly, at speed"]) {
+  for (const needle of ["a double click on a title on the preview", "With a title picked, Text stands at the top", "Extract audio", "seek (click the ruler)", "directly, at speed"]) {
     assert.ok(video.includes(needle), `the Video manual lacks "${needle}"`);
   }
 });

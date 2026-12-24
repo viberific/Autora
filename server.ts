@@ -172,6 +172,7 @@ import { FlowService, flowFromJob, flowFromTrigger, loadFlows } from "./server/f
 import { catalogueForModel, cleanSteps, cleanWhen } from "./src/lib/flows/blocks";
 import { keyRoutes } from "./server/routes/keys";
 import { fontRoutes } from "./server/fonts";
+import { soundRoutes } from "./server/sounds";
 import { dropOpencut, onOpencutChange, onVideoCommand, opencutRoutes, opencutState, serveOpencut, videoBriefing } from "./server/opencut";
 import { dropSpectra, serveSpectra, spectraDocumentChanged, spectraRoutes, spectraUpgrade } from "./server/spectra";
 import { newFileRoutes } from "./server/newfile";
@@ -5335,6 +5336,7 @@ async function startServer() {
   serveGame(app, path.join(process.cwd(), "dist"));
   // The typefaces both of them offer, before Images' own folder: its list is asked for beside its page.
   fontRoutes(app);
+  soundRoutes(app);
   servePhoto(app, path.join(process.cwd(), "dist"));
   // The Office editors, likewise: built by scripts/build-office.mjs, absent without it.
   const officeWeb = officeWebDir();

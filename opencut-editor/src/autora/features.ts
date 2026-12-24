@@ -7,7 +7,8 @@ import { buildDefaultMaskInstance, masksRegistry } from "@/masks";
 import { graphicsRegistry, registerDefaultGraphics } from "@/graphics";
 import { stickersRegistry } from "@/stickers/registry";
 import { registerDefaultStickerProviders } from "@/stickers/providers";
-import { TAB_KEYS, useAssetsPanelStore } from "@/components/editor/panels/assets/assets-panel-store";
+import { useAssetsPanelStore } from "@/components/editor/panels/assets/assets-panel-store";
+import { deleteProject } from "@/components/editor/editor-header";
 import { getBuiltInElementParams } from "@/params/registry";
 import type { ParamDefinition, ParamValue } from "@/params";
 import { buildConstantRetime } from "@/retime";
@@ -19,6 +20,9 @@ import { buildEffectElement, buildGraphicElement, buildStickerElement } from "@/
 import type { ElementType, MaskableElement, TimelineElement } from "@/timeline";
 import { findElement, need, num, sec, state, str, toSec } from "./helpers";
 import { clipFrames } from "./plain/frames";
+
+/** The panels there are: Text and Blur are put on the video by their entries, and Transitions and Adjustment have nothing in them. */
+const PANELS = ["media", "sounds", "stickers", "captions", "settings"] as const;
 
 /** Said on the window when the agent opens a panel, so a piece that hides its side panels shows it (page.tsx listens). */
 export const OPEN_SHEET = "autora:open-sheet";
@@ -106,7 +110,7 @@ async function catalog(editor: EditorCore, topic: string, query: string): Promis
     case "actions":
       return Object.entries(ACTIONS).map(([name, a]) => ({ name, what: a.description, args: "args" in a ? a.args : undefined }));
     case "panels":
-      return { assetsTabs: [...TAB_KEYS], note: "video_project panel opens one; video_ui reads what is in it." };
+      return { panels: [...PANELS], note: "video_project panel opens one; video_ui reads what is in it." };
     case "keyframes":
       return { properties: ["transform.positionX", "transform.positionY", "transform.scaleX", "transform.scaleY", "transform.rotate", "opacity", "volume", "color", "background.color"], interpolation: ["linear", "hold", "bezier"], note: "video_style keyframe_set: property (or effectId + param for an effect's parameter), at (seconds from the clip's start), value." };
     case "retime":
@@ -407,7 +411,7 @@ export async function feature(name: string, args: Record<string, unknown>): Prom
       await editor.project.loadAllProjects();
       return editor.project.getSavedProjects().map((p) => ({ id: p.id, name: p.name, duration: toSec(p.duration) }));
     case "project_delete":
-      await editor.project.deleteProjects({ ids: [need(str(args, "projectId"), "projectId")] });
+      await deleteProject(editor, need(str(args, "projectId"), "projectId"));
       return { ok: true };
     case "project_duplicate":
       return { projectIds: await editor.project.duplicateProjects({ ids: [need(str(args, "projectId"), "projectId")] }) };
@@ -422,8 +426,9 @@ export async function feature(name: string, args: Record<string, unknown>): Prom
     }
     case "panel": {
       const tab = need(str(args, "tab"), "tab");
-      if (!(TAB_KEYS as readonly string[]).includes(tab)) throw new Error(`tab is one of: ${TAB_KEYS.join(", ")}`);
-      useAssetsPanelStore.getState().setActiveTab(tab as (typeof TAB_KEYS)[number]);
+      const known = PANELS.find((p) => p === tab);
+      if (!known) throw new Error(`tab is one of: ${PANELS.join(", ")}`);
+      useAssetsPanelStore.getState().setActiveTab(known);
       // A piece shows its side panel only when asked for (S-X2): the agent's ask opens it, as the menu's entry would. The
       // window's own switch to Media before an import (components/OpenCutWindow.tsx) is quiet: nothing appears for it.
       if (args.quiet !== true) window.dispatchEvent(new CustomEvent(OPEN_SHEET, { detail: "media" }));

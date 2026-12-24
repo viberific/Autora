@@ -32,6 +32,7 @@ import type { Value } from "../src/lib/panacea/atoms";
 import { addCommand, logText, type OfficeCommand } from "./commandlog";
 import { pickText, rememberPick, type Pick as PickedWords } from "./picked";
 import { describeVideoChange, fingerprint, type LogSnap } from "./videolog";
+import { captionsFrom, dictationStatus } from "./dictation";
 import { stateDir } from "./state";
 import { editorMissing, staticDir } from "./staticfiles";
 import { pageOf, refused, sign, signedBy, stale, type Signed } from "./frompage";
@@ -122,7 +123,7 @@ export function listProjects(): Array<{ id: string; name: string; duration: numb
     .filter((p): p is NonNullable<typeof p> => !!p && typeof p.id === "string")
     .map((p) => ({
       id: String(p.id),
-      name: String(p.metadata?.name ?? "Untitled project"),
+      name: String(p.metadata?.name ?? "Untitled video"),
       duration: Number(p.metadata?.duration ?? 0),
       updatedAt: String(p.metadata?.updatedAt ?? ""),
     }))
@@ -553,7 +554,7 @@ export function opencutRoutes(app: Express, opts: OpencutOptions): void {
       }
     });
     req.on("error", (err) => fail(500, String(err.message)));
-    out.on("error", (err) => fail(500, String(err.message)));
+    out.on("error", (err: NodeJS.ErrnoException) => fail(500, err.code === "ENOSPC" ? "The disk is full." : err.message));
     out.on("finish", () => {
       if (failed) return;
       try {
@@ -700,6 +701,14 @@ export function opencutRoutes(app: Express, opts: OpencutOptions): void {
       mime: String(req.query.mime ?? "video/mp4"), session, note: "Exported from Autora Video", app: "video",
     });
     res.json({ artifact: art.id, name: art.name, size: art.size, mime: art.mime });
+  });
+
+  // Captions from the video's sound: whether they can be had, and the captions of a sound (server/dictation.ts).
+  app.get("/api/opencut/captions", (_req: Request, res: Response) => { res.json({ available: dictationStatus().available }); });
+  app.post("/api/opencut/captions", raw, async (req: Request, res: Response) => {
+    if (!Buffer.isBuffer(req.body) || req.body.byteLength === 0) return res.status(400).json({ error: { message: "empty" } });
+    try { res.json({ captions: await captionsFrom(req.body, typeof req.query.lang === "string" ? req.query.lang : undefined) }); }
+    catch (err) { res.status(502).json({ error: { message: errorMessage(err) } }); }
   });
 
   // A file for the editor to import, fetched by the window with the link `video_import` made.

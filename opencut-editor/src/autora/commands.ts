@@ -337,7 +337,7 @@ async function locate(editor: EditorCore, args: Record<string, unknown>): Promis
     if (trackId) return screen.spot(screen.find({ trackId }));
     const panel = str(args, "panel");
     if (panel) {
-      const label = ({ media: "Media", sounds: "Sounds", text: "Text", stickers: "Stickers", effects: "Effects", transitions: "Transitions", captions: "Captions", adjustment: "Adjustment", settings: "Settings" } as Record<string, string>)[panel];
+      const label = ({ media: "Media", sounds: "Sounds", stickers: "Stickers", captions: "Captions", settings: "Settings" } as Record<string, string>)[panel];
       if (label) return screen.spot(screen.find({ label }));
     }
     const time = num(args, "time");
@@ -507,6 +507,22 @@ async function handTap(args: Record<string, unknown>): Promise<{ hit: string }> 
   window.dispatchEvent(new MouseEvent("mouseup", init("mouseup")));
   await frames();
   return { hit: (hit as HTMLElement).getAttribute?.("aria-label") ?? hit.tagName.toLowerCase() };
+}
+
+/** Files of the project, onto the timeline from the playhead, one after the other. */
+export async function addFiles(ids: readonly string[]): Promise<void> {
+  const editor = EditorCore.getInstance(), files = editor.media.getAssets();
+  let start = toSec(editor.playback.getCurrentTime());
+  for (const mediaId of ids) {
+    await run("add_clip", { mediaId, start });
+    start += files.find((f) => f.id === mediaId)?.duration ?? STILL_SECONDS;
+  }
+}
+
+/** A sound from the library: a file of the project like any other, on the timeline from the playhead. */
+export async function addSound(file: Blob, name: string): Promise<void> {
+  const { id } = (await run("import_media", { file, name: `${name}.mp3`, mime: "audio/mpeg" })) as { id: string };
+  await run("add_clip", { mediaId: id, start: toSec(EditorCore.getInstance().playback.getCurrentTime()) });
 }
 
 export function installCommands(): void {

@@ -114,7 +114,14 @@ async function main() {
       const menu = b.page.locator(".pa-board-menu");
       await (await groupRow(menu, /^Projects$/)).click();
       const names = await menu.locator(OPEN_PANEL).getByRole("menuitem").allInnerTexts();
-      assert.equal(names.filter((n) => /^Open/.test(n.trim())).length, 3, names.join(" | "));
+      const others = names.map((n) => n.trim()).filter((n) => /^Open/.test(n));
+      assert.equal(others.length, 3, names.join(" | "));
+      // All three were never given a name: each still says which one it is.
+      for (const n of others) assert.match(n, /^Open “Untitled video”, .*\d/);
+      assert.equal(new Set(others).size, 3, others.join(" | "));
+      await (await groupRow(menu, /^File$/)).click();
+      const file = (await menu.locator(OPEN_PANEL).getByRole("menuitem").allInnerTexts()).filter((n) => /“/.test(n));
+      assert.deepEqual(file, [], "and none of them is left standing in the next group opened");
     });
   } finally {
     await browser.close();

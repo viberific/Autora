@@ -40,7 +40,7 @@ const until = async (cond: () => boolean, what: string, ms = 3000) => {
 interface Upstream { url: string; headers: http.IncomingHttpHeaders; sock: WebSocket; got: { data: Buffer; binary: boolean }[]; closed: boolean }
 
 async function main() {
-  const { attachDictation, dictationStatus } = await import("../server/dictation");
+  const { attachDictation, captionsFrom, dictationStatus } = await import("../server/dictation");
 
   /* Stand-in for Deepgram. */
   const upstreams: Upstream[] = [];
@@ -198,6 +198,24 @@ async function main() {
       process.env.AUTORA_DEEPGRAM_STT_URL = saved;
     }
   });
+  await test("captions of a whole sound: lines to read, cut where the speaker stops, and only the sound and the key are sent", async () => {
+    const asked: { url: string; init: RequestInit }[] = [];
+    const word = (punctuated_word: string, start: number, end: number) => ({ punctuated_word, start, end });
+    const said = [word("The", 0.1, 0.2), word("harbour", 0.2, 0.6), word("wakes", 0.6, 1), word("slowly.", 1, 1.4), word("Then", 1.5, 1.7), word("boats", 3, 3.4),
+      ...Array.from({ length: 12 }, (_, i) => word("rowing", 3.5 + i * 0.3, 3.7 + i * 0.3))];
+    const fetcher = (answer: () => Response) => (async (url: string, init: RequestInit) => { asked.push({ url, init }); return answer(); }) as unknown as typeof fetch;
+    const lines = await captionsFrom(Buffer.from("RIFF"), undefined, fetcher(() => Response.json({ results: { channels: [{ detected_language: "en", alternatives: [{ words: said }] }] } })));
+    assert.deepEqual(lines.slice(0, 3), [{ text: "The harbour wakes slowly.", start: 0.1, end: 1.4 }, { text: "Then", start: 1.5, end: 1.7 }, { text: "boats rowing rowing rowing rowing rowing", start: 3, end: 4.9 }]);
+    assert.ok(lines.every((l) => l.text.length <= 42), JSON.stringify(lines));
+    const url = new URL(asked[0]!.url);
+    assert.match(url.protocol, /^https?:$/);
+    assert.deepEqual([url.searchParams.get("detect_language"), url.searchParams.get("language")], ["true", null]);
+    assert.deepEqual(asked[0]!.init.headers, { Authorization: "Token dg-test-key", "Content-Type": "audio/wav" });
+    const japanese = await captionsFrom(Buffer.from("RIFF"), "ja", fetcher(() => Response.json({ results: { channels: [{ alternatives: [{ words: [word("港", 0, 0.2), word("です", 0.2, 0.5)] }] }] } })));
+    assert.deepEqual(japanese.map((l) => l.text), ["港です"], "no spaces where a language has none");
+    await assert.rejects(captionsFrom(Buffer.from("RIFF"), undefined, fetcher(() => new Response("no", { status: 401 }))), /did not accept the key/);
+  });
+
   await test("with no key it says so and closes, and never dials", async () => {
     const key = process.env.DEEPGRAM_API_KEY;
     delete process.env.DEEPGRAM_API_KEY;

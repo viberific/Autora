@@ -383,7 +383,7 @@ export function pieceMenu(host: MenuHost) {
         if (already(b, depth, focus)) return;
         const pn = beside(b, depth, g.name, (into) => {
           for (const it of g.items) into.append(...(isGroup(it) ? [groupRow(it, depth + 1)] : entryRow(it, depth + 1)));
-          if (top) into.append(...resetRow());
+          if (top && pins().length) into.append(...resetRow());
         });
         if (focus) stops(pn)[0]?.focus({ preventScroll: true });
       };
@@ -427,11 +427,11 @@ export function pieceMenu(host: MenuHost) {
       edges(pn);
       if (focus) (now || stops(pn)[0])?.focus({ preventScroll: true });
     };
-    /** The person can put the quick icons back as they came (S-M5): at the foot of All commands, where every group is. */
+    /** The person can put the quick icons back as they came (S-M5): at the foot of All commands, where every group is, once something is pinned. */
     const resetRow = () => {
       const sep = make("div", "pm-sep"); sep.setAttribute("role", "separator");
       const { r, b } = rowOf("Reset quick icons", glyph("rotate-ccw"), { pin: false });
-      b.dataset.entry = "reset-pins"; b.disabled = !pins().length;
+      b.dataset.entry = "reset-pins";
       pointed(b, 1, null);
       b.addEventListener("click", () => { store.set("pins", []); redraw(); });
       return [sep, r];

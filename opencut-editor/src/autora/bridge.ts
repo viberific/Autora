@@ -20,7 +20,9 @@ export type StoreOp =
   | { op: "all"; ns: string }
   | { op: "clear"; ns: string }
   /** The project this chat is on (server/opencut.ts, `chatProject`). */
-  | { op: "mine"; ns: string };
+  | { op: "mine"; ns: string }
+  /** Captions of a sound (`value`, a WAV file), in the language named by `key`; without a sound, whether they can be had here. */
+  | { op: "captions"; ns: string; key?: string; value?: Blob };
 
 const inWindow = window.parent !== window;
 let seq = 0;
@@ -62,6 +64,8 @@ function fromMemory(req: StoreOp): unknown {
       return null;
     case "mine":
       return { id: null, wait: false };
+    case "captions":
+      return { available: false };
   }
 }
 

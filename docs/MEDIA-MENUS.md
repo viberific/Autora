@@ -54,7 +54,9 @@ Brian's answer (2026-12-13): the preview and the timeline are one piece. Built 0
 Projects (New project, each other project, Delete project) for what the header's projects menu held.
 
 Since 0.9.513 a picked title has **Text** at the top of All commands, opened by the Text icon: Typeface (the list Images has
-too), Size, Colour, Bold, Italic, Align (`opencut-editor/src/autora/title.ts`).
+too), Size, Colour, Bold, Italic, Align (`opencut-editor/src/autora/title.ts`). **Add** is Media, Sounds, Text, Stickers, Blur, Captions,
+Project settings: Text and Blur put one on the video at once, the others open their panel. A file in the Media panel has **Media file** (Add to
+the timeline, Remove from the project) in its own right-click.
 
 ## Games
 

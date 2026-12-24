@@ -208,7 +208,7 @@ const PDF = [
     "Edit (Edit text, Select, Find, Copy, Select every page), View (Side by side, Dark pages, Present, Panels: Pages with the page thumbnails, Bookmarks, Search, Tags, Articles; Read aloud, Rulers, Gridlines, Guides, Snapping), " +
     "Tools (Make searchable, Clean up a scan, Words and tables, Compare, Measure, Count, Accessibility, Layers, Portfolio, Print shop, Repair, Steps in a row, Preferences) " +
     "and File (Save, Open a file…, Close, Undo, Redo (greyed when there is no step), History (the versions kept of the PDF, each with Download and Restore), Rename, Duplicate (a copy of the PDF as it is now, kept in Artifacts), " +
-    "Maximise, Download, Export (text, spreadsheet, presentation, pictures of the pages), Print, Properties), with Reset quick icons at the end; beside All commands is Autora, whose Ask Autora puts the caret in the menu's own " +
+    "Maximise, Download, Export (text, spreadsheet, presentation, pictures of the pages), Print, Properties), with Reset quick icons at the end once something is pinned; beside All commands is Autora, whose Ask Autora puts the caret in the menu's own " +
     "field (about the words picked, if any), and Take control. Each entry and each group has a pin (a pinned group is an icon that opens the menu at it). An entry that does not apply to the PDF as it is now " +
     "is left out rather than greyed (Undo and Redo in File stay, greyed, with nothing to undo or redo), and a group with nothing in it is left out. A tool with settings of its own (Password, Compress, " +
     "Compare...) opens them in a pane beside the pages, over their lower part on a phone; the same entry, or its ×, puts it away. " +
@@ -271,27 +271,32 @@ const VIDEO = [
     "The project's name is on the piece's handle, shown on hover. Every tool is in its right-click menu, which opens anywhere in the editor (a right-click on a clip picks it first, " +
     "and replaces the editor's own clip menu), with a held finger on a phone, with Shift+F10 or the menu key, and from the handle. The menu: " +
     "quick icons along the top for what the work needs now (Play, Split, Delete, Duplicate, Cut left and right, Media, Text, Undo, Export), " +
-    "then Add (the panels: Media, Sounds, Text, Stickers, Effects, Captions, Settings; Transitions and Adjustment are left out until they have something in them), Clip (Split, Cut left, Cut right, " +
+    "then Add (Text puts a title at the playhead with its words picked, to type over; Blur a blur over everything from the playhead, its strength in Properties; Media, Sounds, Stickers, Captions and Settings open their panel; Transitions and Adjustment are left out until they have something in them), Clip (Split, Cut left, Cut right, " +
     "Duplicate, Copy, Paste, Extract audio, Mute, Show / hide, Delete, Properties), Timeline (Snapping, Ripple, Bookmark, " +
     "Select all; the timeline zooms with Ctrl+wheel, its slider, or two fingers on a phone), Playback (Play or Pause, To the start, To the end), Projects (New project, Open each other project, " +
     "Delete project) File (Save, Open a file…, Close, Undo, Redo, Rename, Maximise, Export…) and Autora (Ask Autora, You write, Take control), " +
     "with Project settings and Keyboard shortcuts under Projects. With a title picked, Text stands at the top of All commands (the Text icon opens it): Typeface (every " +
-    "one of some 1,900, each drawn in itself, with a box to find one), Size, Colour, Bold, Italic and Align, seen on the preview at once. An entry the work does not need is left out (Effects, Captions and Split come once the timeline has clips; " +
+    "one of some 1,900, each drawn in itself, with a box to find one), Size, Colour, Bold, Italic and Align, seen on the preview at once. An entry the work does not need is left out (Blur, Captions and Split come once the timeline has clips; " +
     "Duplicate, Delete, Mute and the like only while clips are picked; Undo once there is something to take back), so pick the clip first " +
     "before pointing at a clip's entry. Point the person at a tool by its path: \"right-click the clip, Clip, Cut left\". On a phone Media and " +
     "Properties come up as a sheet over the timeline; on a desktop beside the preview; either way the same entry puts it away. The keyboard shortcuts work on a desktop as ever.",
   "  How a person makes the edits: split (pick the clip, click the ruler at the cut, then Split in the menu), delete (pick the clips, " +
     "Delete), move (drag the clip along the timeline, or to another track), trim (drag its edges), add a clip (click the ruler at its " +
-    "time, press the media tile's \"+\" in the Media panel), add text (the same with the Text panel's \"Default text\", then the " +
-    "words typed in the Properties panel's own field, the typeface, size, colour, weight and alignment under Text in its right-click menu, and its end dragged to its " +
+    "time, press the media tile's \"+\" in the Media panel), add text (Add, Text: type, then click beside it; a double click on a title on the preview " +
+    "changes its words, the typeface, size, colour, weight and alignment under Text in its right-click menu, and its end dragged to its " +
     "length), duplicate, copy, paste, Extract audio, Mute and Show / hide (right-click the clip, then the entry under Clip), seek " +
     "(click the ruler), and Undo and Redo under File. video_edit does all of these directly, at speed, and each is a step of undo.",
+  "  A right-click (a held finger) on a file in the Media panel has Add to the timeline and Remove from the project. Sounds finds free sound " +
+    "effects from Freesound by a word (through Openverse): play to hear one, + puts it at the playhead, and under each stands whether its maker " +
+    "must be named (\"credit …\"). Captions makes captions from the video's sound (it is sent to Deepgram, so only with a Deepgram key in " +
+    "Settings, Voice) and opens a subtitle file (.srt, .ass); each line is a title on the timeline. Two videos never given a name are told " +
+    "apart under Projects by the day they were made.",
   "  Panacea's Video panels drive this same project: Speed, Audio, Title and Picture act on one clip, chosen in the panel's Clip list " +
     "(else the first clip they suit: a title for Title, the film's picture for Picture), and Project sets the aspect and frame rate, " +
     "all by the editor's own commands. Export, Markers and Scenes hold the person's choices and words for you to act on with " +
     "video_export, bookmark_set and scene_create. Nothing about the project is kept on the canvas, so panel, window and tools always agree: " +
     "panacea_set with {\"video.speed\": 2} changes the clip and opens this window, and panacea_look shows the project's values as of the " +
-    "last time you read it. There are no panels for colour grade, transitions, stabilising, captions, ducking, fades or looks, because " +
+    "last time you read it. There are no panels for colour grade, transitions, stabilising, ducking, fades or looks, because " +
     "the editor has none of them.",
   "  Saving. The project is saved as you go; its menu's File also has Save, which writes the project now. Each chat has a video of its own: its first is a blank one, and the piece put away and opened again is on the same one; New > Video " +
     "starts another. The projects of every chat are in the menu's Projects (video_open with project opens one), so Save keeps nothing in Artifacts; the video file comes from Export (at a plain http address it takes at least as long as the video plays, and only makes an MP4).",
@@ -412,7 +417,7 @@ const OFFICE = [
   "  An entry that cannot be used now is left out rather than greyed (Cut with nothing picked), except Undo and Redo in File. One that takes a value has its control right under it, and a change lands at once with the menu still open: Font size is a stepper " +
     "(- the size +, or type a size and Enter), Text colour, Highlight and Cell colour a row of swatches with no colour and more at its end. One with choices (Font, Line spacing, Margins, Borders, Layout) opens them beside it, the one in use ticked. " +
     "One that needs more (Table's grid of sizes, Link…, Format cells…) opens it where the entry was, and it stays until the person chooses, presses the work or presses Escape. " +
-    "Every entry and group has a pin (or P on the keys) that puts it with the ten icons (a pinned group's icon opens that group), and Reset quick icons at the foot of All commands puts them back as they came. Pins, what is used most and " +
+    "Every entry and group has a pin (or P on the keys) that puts it with the ten icons (a pinned group's icon opens that group), and Reset quick icons, at the foot of All commands once something is pinned, puts them back as they came. Pins, what is used most and " +
     "earlier asks are kept in this browser, so a reload keeps them (another device starts fresh). So to send someone to a command: \"right-click the page, All commands, Text, Highlight\", or shorter: \"right-click and type highlight\".",
   "  Keys. The editors' own shortcuts work as ever (Ctrl+B, Ctrl+Z, Ctrl+F, F5 in a deck), an entry shows its own beside it, and with the menu open and nothing typed they still reach the work. What is typed is kept about two seconds after the person pauses, so nobody has to save; Ctrl+S is the menu's Save, now. " +
     "Zoom is not in the menu: Ctrl+wheel, a trackpad's pinch, Ctrl+= and Ctrl+-, two fingers on a phone; typing zoom in Ask Autora offers none. A pinch follows the fingers to any zoom, not steps of ten. A document's page fits its piece until the person zooms, " +

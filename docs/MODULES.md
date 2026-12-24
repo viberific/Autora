@@ -854,8 +854,8 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   the whole file in RAM and took small servers down); an unanswered
   question about the chat's project is asked again rather than read as "none"; (3) a command can arrive in two tabs: `/api/opencut/claim` makes one of them do it (the one worked on last), and the
   server sends an unclaimed one again every 1.5 s; (4) theme: the window reads Autora's tokens off its own page and
-  posts them (`--a-*`), so a different theme here is a different one there; (5) automatic captions are removed (they
-  download a model from Hugging Face); (6) saved exports are capped at the artifact limit (50 MB), the editor's own
+  posts them (`--a-*`), so a different theme here is a different one there; (5) OpenCut's own automatic captions are replaced
+  (they download a model from Hugging Face; see Captions below); (6) saved exports are capped at the artifact limit (50 MB), the editor's own
   Export button downloads without one.
   **The agent can use every part of the editor, two ways.** Typed commands, against `EditorCore` (`commands.ts` for the
   cut, `features.ts` for the rest: stickers, shapes, effect layers, subtitles, effects, masks, keyframes, speed, tracks,
@@ -878,6 +878,18 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   so Windows checkouts preserve the same exact patch contract): `data-element-id` and `data-track-id` on the timeline so a clip can be found on screen,
   and the wasm renderer's `effect_pass_groups` (an effect layer failed every frame without it). One whole-file overlay
   fixes a bug at the pin: stickers registered with the wrong call and every one failed (`overlay/web/stickers/`).
+  **Text and Blur** (`src/autora/title.ts`) have no panel: `addTitle` and `addBlur` put one at the playhead and pick it, and a title opens
+  its words to be typed over (`Typing`; OpenCut's own inline editing, reached through the `MARKS` on `preview-interaction-controller.ts`); one
+  left without words is taken away. **Anything drawn on the picture must be read back**, and the frame has no origin, so a picture of the
+  editor's own is loaded with `crossOrigin="anonymous"` (`sticker-node.ts` in `MARKS`; the server allows it): without that a flag on the
+  timeline stopped the wasm renderer for good. With no WebGPU everything drawn by that renderer shares one canvas, the video's preview, so
+  nothing else on the page may use it (the background's blur tiles are plain CSS now; OpenCut's drew their stock photo over the video).
+  A file of the project has its own entries (`media:add`, `media:remove` in `piece.tsx`), asked for on its tile (`data-media-id`).
+  Delete project (`deleteProject` in the overlay's `editor-header.tsx`) leaves the open project first: with it gone from under them the parts crashed.
+  **Sounds** (`server/sounds.ts`): searched on Openverse (Freesound's effects, CC0, public domain or credit only), each file fetched from
+  Freesound's own host by the server, checked to be an MP3 and kept (`sounds/` beside the settings, 200 MB, the oldest go).
+  **Captions**: the frame mixes the timeline's sound and hands it to the window, which posts it to `/api/opencut/captions`; `captionsFrom` in
+  `server/dictation.ts` has Deepgram write it down (the microphone's key) and cuts it into lines. Without a key the panel offers only a subtitle file.
   **Typefaces** (`server/fonts.ts`, for Video and Images): the 1,900 names and their pictures are the editor's own (`font-atlas.json` and
   `font-chunk-N.avif`, built into `dist/opencut-editor/fonts`, a name cut out of a sheet as a mask); a face is fetched from Google Fonts by the
   server the first time it is picked, by its name alone, checked to be a font and kept in `settings/fonts` (`/autora-fonts/<family>/<style>.ttf`,

@@ -161,7 +161,7 @@ export const videoSPECS: ToolSpec[] = [
       "- media_remove (mediaId).  project_list, project_delete (projectId), project_duplicate (projectId).\n" +
       "- action: any of the editor's own actions by name, with args if it takes them (video_catalog actions lists them: " +
       "split-left, split-right, toggle-snapping, toggle-ripple-editing, goto-start, frame-step-forward...).\n" +
-      "- panel: show a tab of the assets panel (media, sounds, text, stickers, effects, transitions, captions, adjustment, settings).",
+      "- panel: open a panel for the person (media, sounds, stickers, captions, settings).",
     parameters: {
       type: "object",
       properties: {
@@ -184,7 +184,7 @@ export const videoSPECS: ToolSpec[] = [
         background: { type: "object" },
         mediaId: { type: "string" },
         projectId: { type: "string" },
-        tab: { type: "string", enum: ["media", "sounds", "text", "stickers", "effects", "transitions", "captions", "adjustment", "settings"] },
+        tab: { type: "string", enum: ["media", "sounds", "stickers", "captions", "settings"] },
       },
       required: ["action"],
     },

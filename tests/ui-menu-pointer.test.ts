@@ -121,6 +121,9 @@ async function main() {
     });
 
     await test("on its way to an open group's entries the pointer crosses other rows, and the group stays", async () => {
+      // Wide enough for three lists side by side: the last entry is a group too, and with no room it opens back over the first list.
+      await page.setViewportSize({ width: 1900, height: 900 });
+      await sleep(600);
       await openMenu();
       const all = await middle(root(page).filter({ hasText: "All commands" }));
       await page.mouse.move(all.x, all.y, { steps: 6 });

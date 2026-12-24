@@ -8,7 +8,7 @@
  * picks the clip first, instead of opening the editor's own clip menu), a finger held still, Shift+F10 or the menu key. The
  * window sends back the entry picked, and it runs here, as the bar's tool did (`useVideoTools`, rail.tsx).
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useEditor } from "@/editor/use-editor";
 import { ExportButton } from "@/components/editor/export-button";
 import { isBlankName } from "./blank";
@@ -18,6 +18,7 @@ import { useVideoTools, type Sheet, type Tool } from "./rail";
 import { HOLD_MS, HOLD_SLOP } from "./hold";
 import { setMenuItems, type MenuItem } from "./menu";
 import { setTitle, titleControls } from "./title";
+import { addFiles } from "./commands";
 
 const inWindow = window.parent !== window;
 
@@ -28,6 +29,16 @@ const GROUP: Record<string, string> = { "Add to the video": "Add", "Edit clips":
 export interface MenuEntry { id: string; label: string; group: string; on?: boolean; keys?: string }
 
 type Item = MenuItem;
+
+/** Two videos of one name (most are never given one) are told apart by when each was last worked on; those of one minute by a number. */
+function whichOne(p: Saved, all: readonly Saved[]): string {
+  const same = all.filter((x) => x.name === p.name);
+  if (same.length < 2) return "";
+  const said = (x: Saved) => new Date(x.updatedAt).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const minute = same.filter((x) => said(x) === said(p));
+  return `, ${said(p)}${minute.length > 1 ? ` (${minute.indexOf(p) + 1})` : ""}`;
+}
+interface Saved { id: string; name: string; updatedAt: Date | string }
 
 export function VideoPiece({ phone, sheet, setSheet }: { phone: boolean; sheet: Sheet; setSheet: (next: Sheet | ((now: Sheet) => Sheet)) => void }) {
   const editor = useEditor();
@@ -54,13 +65,20 @@ export function VideoPiece({ phone, sheet, setSheet }: { phone: boolean; sheet: 
   // What the header's projects menu held.
   items.push({ id: "project:new", label: "New project", group: "Projects", run: () => void newProject(editor) });
   // A blank one nobody used is not work to go back to.
-  for (const p of saved.filter((x) => x.id !== active.metadata.id && (x.duration > 0 || !isBlankName(x.name))).slice(0, 8)) {
-    items.push({ id: `project:${p.id}`, label: `Open “${p.name}”`, group: "Projects", run: () => void switchProject(editor, p.id) });
+  const others = saved.filter((x) => x.id !== active.metadata.id && (x.duration > 0 || !isBlankName(x.name))).slice(0, 8);
+  for (const p of others) {
+    items.push({ id: `project:${p.id}`, label: `Open “${p.name}”${whichOne(p, others)}`, group: "Projects", run: () => void switchProject(editor, p.id) });
   }
   items.push({ id: "project:delete", label: "Delete project", group: "Projects", run: () => openProjectDialog("delete") });
-  items.push({ id: "shortcuts", label: "Keyboard shortcuts", group: "File", run: () => openProjectDialog("shortcuts") });
+  items.push({ id: "shortcuts", label: "Keyboard shortcuts", group: "File", needed: !phone, run: () => openProjectDialog("shortcuts") });
   // The person renames from the handle (the window's File); the agent's hand presses this one, the editor's own dialog.
   items.push({ id: "project:rename", label: "Rename", group: "File", run: () => openProjectDialog("rename") });
+
+  // The files of the Media panel the menu was asked for on: what the editor's own menu there held, which this one stands in for.
+  const [files, setFiles] = useState<string[]>([]);
+  const them = files.length > 1 ? `${files.length} files ` : "";
+  items.push({ id: "media:add", label: `Add ${them}to the timeline`, group: "Media file", needed: files.length > 0, run: () => void addFiles(files) });
+  items.push({ id: "media:remove", label: `Remove ${them}from the project`, group: "Media file", needed: files.length > 0, run: () => editor.media.removeMediaAssets({ projectId: active.metadata.id, ids: files }) });
 
   const now = useRef(items);
   now.current = items;
@@ -73,6 +91,9 @@ export function VideoPiece({ phone, sheet, setSheet }: { phone: boolean; sheet: 
     const open = (x: number, y: number) => window.setTimeout(() => window.parent.postMessage({ type: "autora:opencut:menu", x, y, entries: entries(), title: titleControls(editor) }, location.origin), 40);
     /** A right-click or a hold on a clip picks it, as a click would (keeping a picked group picked). */
     const pick = (target: EventTarget | null) => {
+      const file = target instanceof Element ? target.closest<HTMLElement>("[data-media-id]") : null;
+      const picked = [...document.querySelectorAll<HTMLElement>('[data-media-id][aria-selected="true"]')];
+      setFiles((file && picked.includes(file) ? picked : file ? [file] : []).map((f) => f.dataset.mediaId ?? ""));
       const el = target instanceof Element ? target.closest<HTMLElement>("[data-element-id]") : null;
       const id = el?.dataset.elementId, trackId = el?.dataset.inTrack;
       if (!id || !trackId) return;
@@ -116,7 +137,7 @@ export function VideoPiece({ phone, sheet, setSheet }: { phone: boolean; sheet: 
     const onMove = (e: PointerEvent) => { if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > HOLD_SLOP) endHold(); };
     const onKey = (e: KeyboardEvent) => {
       if (typing(e.target)) return;
-      if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) { e.preventDefault(); e.stopPropagation(); open(16, 16); }
+      if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) { e.preventDefault(); e.stopPropagation(); pick(e.target); open(16, 16); }
     };
     const onMessage = (e: MessageEvent) => {
       if (e.source !== window.parent || e.origin !== location.origin) return;
@@ -126,7 +147,7 @@ export function VideoPiece({ phone, sheet, setSheet }: { phone: boolean; sheet: 
         void setTitle(editor, msg.id, msg.value).catch((err: unknown) => toast.error(err instanceof Error ? err.message : String(err)))
           .then(() => window.parent.postMessage({ type: "autora:opencut:menu-title", title: titleControls(editor) }, location.origin));
       }
-      else if (msg?.type === "autora:opencut:menu-at") open(Number(msg.x) || 16, Number(msg.y) || 16);
+      else if (msg?.type === "autora:opencut:menu-at") { pick(null); open(Number(msg.x) || 16, Number(msg.y) || 16); }
     };
     window.addEventListener("contextmenu", onContext, true);
     window.addEventListener("pointerdown", onDown, true);

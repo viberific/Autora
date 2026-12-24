@@ -257,3 +257,39 @@ export function attachDictation(ws: WebSocket, asked: { rate?: string; lang?: st
 
   ws.on("error", () => finish());
 }
+
+/** Words said together, and when (in seconds). */
+interface Caption { text: string; start: number; end: number }
+/** A caption is one line to read: this many letters at most, and it ends where the speaker stops for this long, or ends a sentence. */
+const CAPTION_LETTERS = 42, CAPTION_PAUSE_S = 0.7;
+const HEAR_MS = 10 * 60_000;
+
+/**
+ * The captions of a sound (a WAV file), for Video: the same service as the microphone's, asked once for a whole file. The film's sound
+ * goes to Deepgram, so it is only ever done when the person presses the button that says so. Throws a sentence for them.
+ */
+export async function captionsFrom(wav: Buffer, lang?: string, fetcher: typeof fetch = fetch): Promise<Caption[]> {
+  const key = deepgramKey();
+  if (!key) throw new Error("Captions from the sound need a Deepgram key, set in Settings.");
+  const query = new URLSearchParams({ model: model(), smart_format: "true", ...(lang ? { language: language(lang) } : { detect_language: "true" }) });
+  let res: Awaited<ReturnType<typeof fetch>>;
+  try {
+    res = await fetcher(`${liveBase().replace(/^ws/, "http")}?${query}`, {
+      method: "POST", headers: { Authorization: `Token ${key}`, "Content-Type": "audio/wav" }, body: new Uint8Array(wav), signal: AbortSignal.timeout(HEAR_MS),
+    });
+  } catch (err) {
+    throw new Error("Deepgram could not be reached.", { cause: err });
+  }
+  if (!res.ok) throw new Error(res.status === 401 || res.status === 403 ? "Deepgram did not accept the key in Settings." : res.status === 402 ? "The Deepgram account has no credit left." : `Deepgram could not do it (${res.status}).`);
+  const heard = ((await res.json()) as { results?: { channels?: { detected_language?: string; alternatives?: { words?: { word?: string; punctuated_word?: string; start?: number; end?: number }[] }[] }[] } }).results?.channels?.[0];
+  const gap = /^(ja|zh|th)/.test(lang ?? heard?.detected_language ?? "") ? "" : " ";
+  const out: Caption[] = [];
+  for (const w of heard?.alternatives?.[0]?.words ?? []) {
+    const word = w.punctuated_word ?? w.word ?? "", start = Number(w.start), end = Number(w.end);
+    if (!word || !Number.isFinite(start) || !(end >= start)) continue;
+    const last = out[out.length - 1];
+    if (last && last.text.length + gap.length + word.length <= CAPTION_LETTERS && start - last.end < CAPTION_PAUSE_S && !/[.!?\u3002\uff01\uff1f]$/.test(last.text)) { last.text += gap + word; last.end = end; }
+    else out.push({ text: word, start, end });
+  }
+  return out;
+}

@@ -136,7 +136,7 @@ async function main() {
         { tool: "video_project", args: { action: "scene_list" }, expect: /Outro/ },
         { tool: "video_project", args: { action: "settings", width: 1080, height: 1920, fps: 60 }, expect: /1080/ },
         { tool: "video_project", args: { action: "action", name: "toggle-snapping" }, expect: /Done/ },
-        { tool: "video_project", args: { action: "panel", tab: "effects" }, expect: /effects/ },
+        { tool: "video_project", args: { action: "panel", tab: "stickers" }, expect: /stickers/ },
       ]);
       assert.match(out[4], /"height": 1920/);
       const scene = (await run([{ tool: "video_project", args: { action: "scene_list" } }]))[0];

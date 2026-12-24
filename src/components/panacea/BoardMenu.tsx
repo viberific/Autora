@@ -70,6 +70,27 @@ function noteUse(kind: string | undefined, id: string) {
 }
 /** What typing in Ask Autora can find and run: an entry, an entry in a group, a group, an icon. */
 interface Hit { label: string; group?: string; icon?: ReactNode; keys?: string; run: () => void }
+/** What the typed words found, under the field, and after it the row that sends them to Autora (S-M9). */
+function Found({ hits, typed, picked, point, send }: { hits: Hit[]; typed: string; picked: number; point: (i: number) => void; send: () => void }) {
+  const row = (i: number) => ({
+    id: `pa-board-menu-hit-${i}`, type: "button", role: "option", tabIndex: -1, "aria-selected": picked === i,
+    onPointerMove: () => point(i), onPointerDown: (e: { preventDefault: () => void }) => e.preventDefault(),
+  } as const);
+  return (
+    <div className="pa-board-menu-hits" id="pa-board-menu-hits" role="listbox" aria-label="Tools, or ask Autora">
+      {hits.map((h, i) => (
+        <button key={`${h.group ?? ""}:${h.label}`} {...row(i)} className={picked === i ? "is-picked" : undefined} onClick={() => h.run()}>
+          {h.icon ? sized(h.icon, 15) : <i className="pa-board-menu-hit-dot" aria-hidden="true" />}
+          <span>{h.label}{h.group && <small>{h.group}</small>}</span>
+          {h.keys && <kbd>{keyLabel(h.keys)}</kbd>}
+        </button>
+      ))}
+      <button {...row(hits.length)} className={`is-ask${picked === hits.length ? " is-picked" : ""}`} onClick={send}>
+        <IconSparkle size={15} /><span>Ask Autora: “{typed}”</span>
+      </button>
+    </div>
+  );
+}
 /** Whether a list has more above or below what shows: its edge there fades (S-M11; styles/18-panacea.css). */
 const edges = (el: HTMLElement) => { el.classList.toggle("more-up", el.scrollTop > 2); el.classList.toggle("more-down", el.scrollTop + el.clientHeight < el.scrollHeight - 2); };
 
@@ -224,7 +245,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
   const piece = icons !== undefined;
   const focusAsk = () => { setPath([]); box.current?.querySelector<HTMLElement>(".pa-board-menu-ask input")?.focus(); };
   const askRow: BoardMenuEntry | null = ask && piece ? { label: "Ask Autora about this", icon: <IconSparkle size={15} />, act: focusAsk } : null;
-  const reset: BoardMenuEntry | null = pinKind && (piece || pinned.length) ? { label: RESET, icon: <IconRotateCcw size={15} />, act: () => savePins([]), off: !pinned.length, sep: piece } : null;
+  const reset: BoardMenuEntry | null = pinKind && pinned.length ? { label: RESET, icon: <IconRotateCcw size={15} />, act: () => savePins([]), sep: piece } : null;
   const root = treeOf(items, piece, askRow, reset);
   /** The open path: the row open at each level, from the root. It is found by name on every draw, so a group that comes or
       goes as the piece changes (a part picked adds Shape) leaves the person in the group they opened, not the one now in
@@ -378,7 +399,8 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
     else if (it !== askRow && it !== reset && !it.off) pool.push({ label: it.label, group: parent ?? undefined, icon: it.icon, keys: it.keys, run: () => runCounted(parent ? `${parent} › ${it.label}` : it.label, it.act) });
   });
   gather(root, null, []);
-  for (const it of row) pool.push({ label: it.label, icon: it.icon, keys: it.keys, run: iconAct(it) });
+  // An icon that is also an entry is found once, as the entry, which has the icon's picture if it has none of its own.
+  for (const it of row) { const same = pool.find((h) => h.label === it.label); if (same) same.icon ??= it.icon; else pool.push({ label: it.label, icon: it.icon, keys: it.keys, run: iconAct(it) }); }
   const typed = question.trim();
   const hits = typed ? topMatches(typed, pool) : [];
   // The row picked by the arrows: a tool, or past the last one, Ask Autora itself.
@@ -397,7 +419,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
     if (opens(it)) {
       const gpin = it.label === ALL ? null : `group:${it.label}`;
       return [
-        <button key={it.label} type="button" role="menuitem" aria-haspopup={"controls" in it ? "dialog" : "menu"} aria-expanded={open}
+        <button key={`${i}:${it.label}`} type="button" role="menuitem" aria-haspopup={"controls" in it ? "dialog" : "menu"} aria-expanded={open}
           className={open ? "is-open" : undefined}
           // Pointing opens a group beside the list; on a narrow screen, where it opens over the list, only a press does.
           {...pointed(path.length > d, () => { if (!narrow.current && openNames[d] !== it.label) goto.current((p) => [...p.slice(0, d), i]); })}
@@ -410,7 +432,8 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
     const id = parent ? `${parent} › ${it.label}` : it.label;
     const plain = it === askRow || it === reset;
     return [sep, heading,
-      <button key={it.label} type="button" role={it.on !== undefined ? "menuitemcheckbox" : "menuitem"} aria-checked={it.on} disabled={it.off}
+      // Two entries may have one name (videos never given one): keyed by it alone, one stayed on in the next group opened.
+      <button key={`${i}:${it.label}`} type="button" role={it.on !== undefined ? "menuitemcheckbox" : "menuitem"} aria-checked={it.on} disabled={it.off}
         className={it.off ? "is-off" : undefined}
         {...past(d)} onClick={() => runEntry(id, it)}
         onKeyDown={plain ? undefined : pinKey(id)}>
@@ -460,24 +483,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
               {...past(0)} onChange={(e) => { setQuestion(e.target.value); setHit(0); }}
               onClick={askFocus} onBlur={() => setTyping(false)} />
             {/* What was typed finds the tools whose names fit, each to click; the last row always sends it to Autora (S-M9). */}
-            {typed && (
-              <div className="pa-board-menu-hits" id="pa-board-menu-hits" role="listbox" aria-label="Tools, or ask Autora">
-                {hits.map((h, i) => (
-                  <button key={`${h.group ?? ""}:${h.label}`} id={`pa-board-menu-hit-${i}`} type="button" role="option" tabIndex={-1}
-                    aria-selected={picked === i} className={picked === i ? "is-picked" : undefined}
-                    onPointerMove={() => { if (real()) setHit(i); }} onPointerDown={(e) => e.preventDefault()} onClick={() => h.run()}>
-                    {h.icon ? sized(h.icon, 15) : <i className="pa-board-menu-hit-dot" aria-hidden="true" />}
-                    <span>{h.label}{h.group && <small>{h.group}</small>}</span>
-                    {h.keys && <kbd>{keyLabel(h.keys)}</kbd>}
-                  </button>
-                ))}
-                <button id={`pa-board-menu-hit-${hits.length}`} type="button" role="option" tabIndex={-1} aria-selected={picked === hits.length}
-                  className={`is-ask${picked === hits.length ? " is-picked" : ""}`}
-                  onPointerMove={() => { if (real()) setHit(hits.length); }} onPointerDown={(e) => e.preventDefault()} onClick={send}>
-                  <IconSparkle size={15} /><span>Ask Autora: “{typed}”</span>
-                </button>
-              </div>
-            )}
+            {typed && <Found hits={hits} typed={typed} picked={picked} point={(i) => { if (real()) setHit(i); }} send={send} />}
           </form>
         )}
         {row.length > 0 && (
