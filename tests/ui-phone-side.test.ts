@@ -16,7 +16,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { chromium } from "playwright-core";
 import { sleep, startApp } from "./e2e-harness";
-import { CHROME } from "./chrome";
+import { CHROME, GPU_ARGS } from "./chrome";
 
 const W = 844, H = 390, KEYS = 205;
 const MUSIC = '.pw-engine[data-work="engine:studio"]', VIDEO = ".pw-engine:has(iframe)", TALK = ".conversation-flow", SAY = `${TALK} textarea`;
@@ -31,7 +31,7 @@ async function main() {
   if (!fs.existsSync(CHROME)) { console.log("  skip  no browser here"); return; }
   if (!fs.existsSync("dist/index.html")) { console.log("  skip  the app is not built (npm run build)"); return; }
   const app = await startApp();
-  const browser = await chromium.launch({ executablePath: CHROME });
+  const browser = await chromium.launch({ executablePath: CHROME, args: GPU_ARGS });
   try {
     const ctx = await browser.newContext({ viewport: { width: W, height: H }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
     await ctx.addInitScript("window.__name = (f) => f;");

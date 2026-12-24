@@ -9,6 +9,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { chromium } from "playwright-core";
 
 const PW = "/opt/pw-browsers";
 
@@ -34,6 +35,20 @@ function findChrome(): string {
 }
 
 export const CHROME = findChrome();
+
+/** A Chrome that plays H.264, what a phone or a camera makes, for a test that looks at such a clip's pictures. The open-source
+    build GitHub's machines have as `chromium` was made without it; Google Chrome, beside it there, has it. Each is asked. */
+export async function chromeWithFilm(): Promise<string> {
+  const here = [...new Set([CHROME, "/usr/bin/google-chrome", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"])].filter((p) => p && fs.existsSync(p));
+  for (const executablePath of here) {
+    const browser = await chromium.launch({ executablePath });
+    try {
+      const page = await browser.newPage();
+      if (await page.evaluate(() => document.createElement("video").canPlayType('video/mp4; codecs="avc1.640028"'))) return executablePath;
+    } finally { await browser.close(); }
+  }
+  throw new Error(`none of the browsers here plays H.264 (${here.join(", ")}): install Google Chrome, or name one in AUTORA_BROWSER_PATH`);
+}
 
 /** Software graphics for a test whose page draws with WebGL or the GPU (3D, Video, the PDF's marks): CI's machines have no
     graphics card, and without these Chrome refuses a WebGL context ("Error creating WebGL context.") and OpenCut's

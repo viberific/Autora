@@ -79,4 +79,7 @@ process.on("message", async (m: any) => {
 
 process.on("uncaughtException", (err) => { console.error("uncaught", err); });
 process.on("unhandledRejection", (err) => { console.error("unhandled", err); });
+/* A signal to stop often goes to everything Autora started (Ctrl+C in a terminal). The server still has this one save what it holds
+   (server/officeengine.ts, saveAll), so it goes when the server does, not before. */
+for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(sig, () => undefined);
 process.on("disconnect", () => process.exit(0));

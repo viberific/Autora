@@ -49,6 +49,8 @@ interface View {
   at: number;
   /** Its page has the document on the screen from an engine that has been stopped since: opened again here before its next call. */
   asleep: boolean;
+  /** A deck was changed by someone else since, which its page has been told of only if it was connected. */
+  missed?: boolean;
   /** After that, the page still names workbook sessions of the engine before: what stands for each here, and the last one made here. */
   session?: Sessions;
 }
@@ -72,6 +74,8 @@ interface Engine {
   writer: string | null;
   /** A deck here has changes its file has not: they go with it if it falls over. */
   unsaved: boolean;
+  /** Since when its file has been one no editor opens. */
+  half?: number;
   /** Views are made and brought up to date one at a time. */
   lock: Promise<unknown>;
 }
@@ -80,6 +84,8 @@ interface Engine {
 const IDLE_MS = Number(process.env.AUTORA_OFFICE_IDLE_MS) || 15 * 60_000;
 /** Pages whose views are kept; one more and the page heard from longest ago gives way (a reload is a new page, and the old one never says it went). */
 const MAX_VIEWS = 4;
+/** An editor writes its file in place, and a look in the middle of that finds half of one: only after this long is it a broken one. */
+const HALF_MS = 5_000;
 /** What an editor calls to write its document. */
 const SAVES = new Set(["slides:save", "workbook:save"]);
 /** What leaves a deck as it is. Anything else may have changed it, until it is saved or says itself that it has not. */
@@ -114,7 +120,11 @@ export function createOfficeEngines<K extends string>(hooks: Hooks<K>) {
   const fits = new Map<K, number>();
   /** When a document's engine last fell over, and the pages of a deck that show changes which went with it, until they are given it again. */
   const falls = new Map<K, { at: number; pages: Set<string> }>();
-  const fitOf = (key: K) => fits.get(key) ?? 1200;
+  const fitFile = (key: K) => path.join(home(key), "fit");
+  const fitOf = (key: K): number => {
+    if (!fits.has(key)) try { fits.set(key, Number(fs.readFileSync(fitFile(key), "utf8")) || 1200); } catch { /* No page has said. */ }
+    return fits.get(key) ?? 1200;
+  };
   const workFile = (key: K, kind: OfficeKind) => path.join(hooks.dir, `${key}.work.${kind}`);
   /** The folder an engine keeps its own things in. */
   const home = (key: K) => path.join(hooks.dir, `${key}.engine`);
@@ -139,17 +149,20 @@ export function createOfficeEngines<K extends string>(hooks: Hooks<K>) {
   /**
    * One page's editor takes the file as it is now where it is, so the slide or sheet it was on stays. A deck is read again by the engine
    * and handed to the page as the page expects a changed deck (the editor keeps the slide it was on); a workbook is queued again and the
-   * page nudged to open it.
+   * page nudged to open it. `live`: the deck as the engine has it, which may hold what its file has not yet.
    */
-  async function reload(key: K, engine: Engine, page: string, view: View): Promise<boolean> {
+  async function reload(key: K, engine: Engine, page: string, view: View, live = false): Promise<boolean> {
     try {
       const body = hooks.desk(key)?.body.rev ?? view.body;
       if (engine.kind === "pptx") {
-        const opened = await engine.host.invoke(view.wc, "slides:open-path", [engine.file, fitOf(key)]);
+        // With no file waiting to be opened, this one answers with the deck that is.
+        const has = live ? await engine.host.invoke(view.wc, "slides:consume-pending-open", [fitOf(key)]) : null;
+        const opened = has ?? await engine.host.invoke(view.wc, "slides:open-path", [engine.file, fitOf(key)]);
         if (!opened || !Array.isArray(opened.slides)) return false;
         hooks.pushed(key, engine.rev, "slides:deck-changed", wire.enc([{ slides: opened.slides, size: opened.size }]), page);
       } else if (!(await engine.host.invoke(0, "autora:requeue", [view.wc, engine.file]))) return false;
       view.body = body;
+      view.missed = false;
       return true;
     } catch {
       return false;
@@ -170,7 +183,10 @@ export function createOfficeEngines<K extends string>(hooks: Hooks<K>) {
     return inTurn(engine, async () => {
       if (engine.kind === "pptx") await engine.host.invoke(0, "autora:forget", [[...engine.views.values()].map((v) => v.wc)]).catch(() => undefined);
       let all = engine.views.size > 0;
-      for (const [page, view] of engine.views) all = (await reload(key, engine, page, view)) && all;
+      for (const [page, view] of engine.views) {
+        all = (await reload(key, engine, page, view)) && all;
+        view.missed = true;
+      }
       return all;
     });
   }
@@ -187,11 +203,16 @@ export function createOfficeEngines<K extends string>(hooks: Hooks<K>) {
       const data = fs.readFileSync(engine.file);
       if (!data.equals(desk.data)) {
         const problem = hooks.saved(key, data, engine.writer || null);
+        if (problem && Date.now() - (engine.half ??= Date.now()) < HALF_MS) {
+          engine.mtime = 0; // Looked at again, whatever the clock says of it.
+          return;
+        }
         if (problem) {
           desk.problem = `That change was not kept: ${problem}`;
           hooks.changed(key);
         }
       }
+      engine.half = undefined;
       // What was written is what its page has; a deck's pages have it all, they share it.
       for (const [page, view] of engine.views) if (page === engine.writer || engine.kind === "pptx") view.body = desk.body.rev;
     } catch {
@@ -215,7 +236,9 @@ export function createOfficeEngines<K extends string>(hooks: Hooks<K>) {
   async function begin(key: K, kind: Engine["kind"], desk: EngineDesk): Promise<Engine> {
     if (!hostBuilt(desk.kind === "pptx" ? "slides" : "sheets")) throw new Error(`${hooks.thing[desk.kind]}'s engine is not built on this server.`);
     const file = workFile(key, desk.kind);
-    if (!fs.existsSync(file)) fileChanged(key, desk);
+    // What an engine wrote last may not have been read before Autora was stopped, or be half of a file: the first is taken, the other replaced.
+    const left = fs.existsSync(file) ? fs.readFileSync(file) : null;
+    if (!left || (!left.equals(desk.data) && hooks.saved(key, left, null))) fileChanged(key, desk);
     fs.mkdirSync(home(key), { recursive: true, mode: 0o700 });
     const host = await OfficeHost.start(desk.kind === "pptx" ? "slides" : "sheets", null, { AUTORA_OFFICE_HOME: home(key) });
     const st = fs.statSync(file);
@@ -297,7 +320,7 @@ export function createOfficeEngines<K extends string>(hooks: Hooks<K>) {
       if (opened?.sessionId) view.session = { now: opened.sessionId, own: new Set([opened.sessionId]), stands: new Map() };
       // A deck lives in its engine: where changes went with it, the page is given the deck as it was last saved, so the two hold the same one.
       // Not otherwise: a box of words the person has open on the slide would close under them.
-    } else if (falls.get(key)?.pages.delete(page) || view.body < (hooks.desk(key)?.body.rev ?? 0)) await reload(key, engine, page, view);
+    } else if (falls.get(key)?.pages.delete(page) || view.body !== hooks.desk(key)?.body.rev || (engine.unsaved && engine.views.size > 1)) await reload(key, engine, page, view);
     else await engine.host.invoke(view.wc, "slides:open-path", [engine.file, fitOf(key)]);
     // Only now: a page asks several things at once, and what came second found no document open in the engine, and did nothing.
     view.asleep = false;
@@ -329,13 +352,19 @@ export function createOfficeEngines<K extends string>(hooks: Hooks<K>) {
     }
     if (channel === "slides:open-path" || channel === "slides:consume-pending-open") {
       const fit = Number(args[channel === "slides:open-path" ? 1 : 0]);
-      if (Number.isFinite(fit) && fit > 100) fits.set(key, fit);
+      if (Number.isFinite(fit) && fit > 100 && fit !== fits.get(key)) {
+        fits.set(key, fit);
+        try { fs.writeFileSync(fitFile(key), String(fit)); } catch { /* Drawn at the usual width after a restart. */ }
+      }
     }
     const run = async () => {
       const value = await engine.host.invoke(view.wc, channel, args, files);
       if (channel === "slides:is-dirty") engine.unsaved = value === true;
       else if (channel === "slides:save") engine.unsaved = false;
-      else if (engine.kind === "pptx" && !READS.test(channel)) engine.unsaved = true;
+      else if (engine.kind === "pptx" && !READS.test(channel)) {
+        engine.unsaved = true;
+        for (const other of engine.views.values()) if (other !== view) other.missed = true;
+      }
       const made = view.session && sessionOut(value);
       if (view.session && made) { view.session.now = made; view.session.own.add(made); }
       checkFile(key);
@@ -356,12 +385,14 @@ export function createOfficeEngines<K extends string>(hooks: Hooks<K>) {
     });
   }
 
-  /** A page that is behind is given the document as it is: a workbook another page saved, a deck whose changes it slept through. */
+  /** A page that is behind is given the document as it is: a workbook another page saved, a deck changed while its connection was away. The
+      deck in the engine, not in its file: that one is without what this page did in the last seconds, and reading it again undid them. */
   const follow = (key: K, rev: number, page: string, holds: number): Promise<void> => reached(key, async () => {
     const { engine, view } = await viewFor(key, rev, page, holds);
     await inTurn(engine, async () => {
-      const behind = engine.kind === "pptx" || view.body < (hooks.desk(key)?.body.rev ?? 0);
-      if (behind && !(await reload(key, engine, page, view))) throw new Error("the document could not be read again");
+      const behind = view.body < (hooks.desk(key)?.body.rev ?? 0);
+      if (view.asleep && (engine.kind === "pptx" || !behind)) await wake(key, engine, page, view);
+      else if ((behind || view.missed) && !(await reload(key, engine, page, view, !behind))) throw new Error("the document could not be read again");
       view.asleep = false;
     });
   });
@@ -384,10 +415,24 @@ export function createOfficeEngines<K extends string>(hooks: Hooks<K>) {
     checkFile(key);
   }
 
+  /** Autora is stopping. A page saves its deck a pause after the last change, and the engine goes before that: a deck with changes its file
+      has not is saved now. */
+  async function saveAll(): Promise<void> {
+    await Promise.allSettled([...engines].map(([key, engine]) => inTurn(engine, async () => {
+      for (const [page, view] of engine.kind === "pptx" ? engine.views : []) {
+        const desk = hooks.desk(key);
+        if (view.asleep || (desk && stale(desk.body, view.body, page)) || !(await engine.host.invoke(view.wc, "slides:is-dirty", []))) continue;
+        engine.writer = page;
+        await engine.host.invoke(view.wc, "slides:save", []);
+      }
+      checkFile(key);
+    })));
+  }
+
   return {
     /** The document's chat is gone. */
     forget: (key: K) => { stop(key); fits.delete(key); falls.delete(key); },
-    fileChanged, reloadLive, stop, settle, viewFor, invoke, follow, home,
+    fileChanged, reloadLive, stop, settle, saveAll, viewFor, invoke, follow, home,
     running: (key: K) => engines.has(key),
     /** Whether a page has this document's editor open: a change then goes in where it is. */
     viewed: (key: K) => (engines.get(key)?.views.size ?? 0) > 0,

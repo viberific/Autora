@@ -1,0 +1,113 @@
+diff --git a/apps/docs/src/renderer/doc-dirty.ts b/apps/docs/src/renderer/doc-dirty.ts
+--- a/apps/docs/src/renderer/doc-dirty.ts
++++ b/apps/docs/src/renderer/doc-dirty.ts
+@@ -70,7 +70,35 @@
+   removePersonalInfoDirty: boolean
+ }
+ 
++/* Autora: while there is something to undo, a save leaves the document on the screen as it is (file-actions.ts, saveOnce). What was changed
++   since the file was read then stays marked as changed, for the next save to write again; it is unsaved only when it is not as it was
++   written last. The state behind the marks is never changed in place, so the same value is the same work. */
++const WORK = [
++  'section', 'sectionDirty', 'sections', 'sectionsDirty', 'trailingStartType', 'pageColor', 'pageColorDirty',
++  'header', 'headerDirty', 'footer', 'footerDirty', 'hfVariants', 'hfVariantsDirty', 'sectionHfEdits', 'hfLinks',
++  'pgNumEdit', 'pgNumDirtySections', 'pendingNumbering', 'numberingDirty', 'defaultFonts', 'styleUpserts',
++  'titlePg', 'titlePgDirty', 'evenOddHf', 'evenOddHfDirty', 'mirrorMargins', 'mirrorMarginsDirty',
++  'watermark', 'watermarkStyle', 'watermarkPicture', 'watermarkDirty', 'inkAnnotations', 'inksDirty',
++  'footnotes', 'endnotes', 'notesDirty', 'sources', 'sourcesDirty', 'zoteroDocumentData', 'zoteroDocumentDataDirty',
++  'themeFonts', 'themeFontsDirty', 'themeColors', 'themeColorsDirty', 'comments', 'commentsDirty',
++  'protection', 'protectionDirty', 'writeProtection', 'writeProtectionDirty', 'removePersonalInfo', 'removePersonalInfoDirty',
++] as const
++const workOf = (s: object): unknown[] => {
++  const state = s as Record<string, unknown> & { doc?: { parsed?: unknown } | null }
++  return [state.doc?.parsed, ...WORK.map((key) => state[key])]
++}
++let written: unknown[] | null = null
++/** `s` was built into the file just now, and the document stays on the screen as it is. */
++export function keptAsWritten(s: object): void {
++  written = workOf(s)
++}
++const asWritten = (s: object): boolean => {
++  const now = written && workOf(s)
++  return !!now && !!now[0] && now.every((value, i) => Object.is(value, written![i]))
++}
++
+ export function isDocDirty(s: DocDirtyState): boolean {
++  if (!s.dirtyRef.current && asWritten(s)) return false
+   return (
+     s.dirtyRef.current ||
+     s.sectionDirty ||
+diff --git a/apps/docs/src/renderer/file-actions.ts b/apps/docs/src/renderer/file-actions.ts
+--- a/apps/docs/src/renderer/file-actions.ts
++++ b/apps/docs/src/renderer/file-actions.ts
+@@ -6,7 +6,7 @@
+  * so state never goes stale.
+  */
+ import type { Editor } from '@tiptap/core'
+-import { history } from '@tiptap/pm/history'
++import { history, redoDepth, undoDepth } from '@tiptap/pm/history'
+ import {
+   applyPageNumType,
+   applySectionSettings,
+@@ -81,7 +81,7 @@
+ import { t, getLang } from './i18n/locale'
+ import { isBlankDocument, parseHtmlFragment, replaceBlockRange } from './ai/protocol'
+ import { carryDocSeen } from './ai/tools'
+-import { isDocDirty, resetCrossDocEditState } from './doc-dirty'
++import { isDocDirty, keptAsWritten, resetCrossDocEditState } from './doc-dirty'
+ import { pruneUnreferencedNumbering } from './numbering-actions'
+ import { applySectPrRewrites, type SectPrRewrite } from './sectpr-rewrite'
+ import { createSaveSerializer } from './save-until-persisted'
+@@ -969,6 +969,15 @@
+   await save(ctx, false, true, `${content.title}.docx`)
+ }
+ 
++/** Autora: sections are known from the file only, so one put in since it was read (a break that carries its section) needs it read again. */
++function hasNewSection(editor: Editor): boolean {
++  let found = false
++  editor.state.doc.forEach((node) => {
++    if (typeof node.attrs.genXml === 'string' && node.attrs.genXml.includes('<w:sectPr')) found = true
++  })
++  return found
++}
++
+ async function saveOnce(
+   ctx: FileActionContext,
+   saveAs: boolean,
+@@ -1055,6 +1064,36 @@
+       passwordIntentPending = result.passwordIntentPending === true
+       if (result.dataUrl) fullBytes = await fetchDocBytes(result.dataUrl)
+     }
++    // Autora: it saves at every pause. Reading the file back put it in place of the document and took the undo history with it, or left
++    // that pointing into the file before. While there is something to undo or redo, the document stays as it is, and the next save is built
++    // from the same file as this one was. What a page gets its look from is read again when that is what was changed.
++    if (
++      editor.state.doc === docSnapshot &&
++      !passwordIntentPending &&
++      ctx.fontSettingsVersionRef?.current === fontSettingsVersion &&
++      doc.filePath !== null &&
++      savedPath === doc.filePath &&
++      undoDepth(editor.state) + redoDepth(editor.state) > 0 &&
++      !hasNewSection(editor)
++    ) {
++      keptAsWritten(ctx)
++      ctx.dirtyRef.current = false
++      if (Object.keys(ctx.styleUpserts).length > 0 || ctx.defaultFonts || ctx.themeFontsDirty || ctx.themeColorsDirty) {
++        const look = await parseDocxOffThread(fullBytes ?? bytes)
++        if (docGeneration === generation) {
++          editor.storage.listNumbering.styles = look.styles
++          editor.storage.listNumbering.docDefaults = look.docDefaults
++          ctx.setDocCss(docStyleCss(look))
++        }
++      }
++      // Drawn again, so that everything that shows whether it is saved does.
++      ctx.setDoc((prev) => (prev ? { ...prev } : prev))
++      ctx.setStatus(
++        auto ? t('appAutoSavedAt', { time: new Date().toLocaleTimeString() }) : t('appSaved'),
++      )
++      if (!auto) showToast(t('appSaved'))
++      return true
++    }
+     // parse before the identity check: a document opened during this await must not be rewritten
+     const reparsed = await parseDocxOffThread(fullBytes ?? bytes)
+     if (

@@ -33,6 +33,7 @@ import { stateDir } from "./state";
 import { isSessionId } from "./session-types";
 import { errorMessage } from "../src/lib/errors";
 import { writeAtomic } from "./fsx";
+import { Later } from "./later";
 
 type Desk = DeskSnapshot & {
   /** Shown beside the conversation; the person can put it away. */
@@ -136,32 +137,29 @@ function load(session: string): Desk | null {
   }
 }
 
-const writing = new Map<string, NodeJS.Timeout>();
 const lastBase = new Map<string, number>();
 
-function persist(session: string) {
-  if (writing.has(session)) return;
-  writing.set(session, setTimeout(() => {
-    writing.delete(session);
-    const desk = desks.get(session);
-    if (!desk) return;
-    try {
-      if (lastBase.get(session) !== desk.baseRev) {
-        writeAtomic(path.join(DIR, `${session}.pdf`), desk.base);
-        lastBase.set(session, desk.baseRev);
-      }
-      const { base: _base, problem: _problem, pick: _pick, ...meta } = desk;
-      writeAtomic(path.join(DIR, `${session}.json`), JSON.stringify(meta));
-    } catch (err) {
-      console.warn(`[pdfdesk] ${session}: could not save the window: ${errorMessage(err)}`);
+const writing = new Later<string>(300, (session) => {
+  const desk = desks.get(session);
+  if (!desk) return;
+  try {
+    if (lastBase.get(session) !== desk.baseRev) {
+      writeAtomic(path.join(DIR, `${session}.pdf`), desk.base);
+      lastBase.set(session, desk.baseRev);
     }
-  }, 300));
-}
+    const { base: _base, problem: _problem, pick: _pick, ...meta } = desk;
+    writeAtomic(path.join(DIR, `${session}.json`), JSON.stringify(meta));
+  } catch (err) {
+    console.warn(`[pdfdesk] ${session}: could not save the window: ${errorMessage(err)}`);
+  }
+});
+const persist = (session: string) => writing.soon(session);
 
 /** A session that is deleted takes its window with it. */
 export function dropDesk(session: string) {
   desks.delete(session);
   lastBase.delete(session);
+  folders.delete(session);
   try {
     for (const f of fs.readdirSync(DIR)) if (f === `${session}.json` || f === `${session}.pdf` || f.startsWith(`${session}.b`)) fs.rmSync(path.join(DIR, f), { force: true });
   } catch {}
@@ -233,16 +231,12 @@ function versionBase(session: string, v: Version): Buffer | null {
 
 // ------------------------------------------------- the flattened file --
 
-const rewriting = new Map<string, NodeJS.Timeout>();
-
-/** Write the window's file again, soon: a drag sends a few changes in a row. */
+/** Write the window's file again, soon: a drag sends a few changes in a row. The folder is the one last given. */
+const folders = new Map<string, string>();
+const rewriting = new Later<string>(600, (session) => rewriteNow(session, folders.get(session)!), true);
 function rewrite(session: string, cwd: string) {
-  const pending = rewriting.get(session);
-  if (pending) clearTimeout(pending);
-  rewriting.set(session, setTimeout(() => {
-    rewriting.delete(session);
-    void rewriteNow(session, cwd);
-  }, 600));
+  folders.set(session, cwd);
+  rewriting.soon(session);
 }
 
 async function rewriteNow(session: string, cwd: string) {

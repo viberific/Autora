@@ -13,7 +13,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { chromium, type Page } from "playwright-core";
-import { CHROME, GPU_ARGS } from "./chrome";
+import { CHROME, chromeWithFilm, GPU_ARGS } from "./chrome";
 import { sleep, startApp } from "./e2e-harness";
 import { placed } from "../opencut-editor/src/autora/plain/placed";
 
@@ -44,7 +44,7 @@ async function main() {
   if (!fs.existsSync(CHROME)) { console.log("  skip  no browser here"); return; }
   if (!fs.existsSync("dist/opencut-editor/index.html")) { console.log("  skip  the editor is not built (npm run build)"); return; }
   const app = await startApp();
-  const browser = await chromium.launch({ executablePath: CHROME, args: [...GPU_ARGS, `--host-resolver-rules=MAP ${HOST} 127.0.0.1`, "--no-proxy-server"] });
+  const browser = await chromium.launch({ executablePath: await chromeWithFilm(), args: [...GPU_ARGS, `--host-resolver-rules=MAP ${HOST} 127.0.0.1`, "--no-proxy-server"] });
   try {
     const s = await app.newSession("Home", "build");
     await app.api("POST", `/api/panacea/${s}/open`);

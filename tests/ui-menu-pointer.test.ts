@@ -144,6 +144,23 @@ async function main() {
       if (await page.locator(".pa-board-menu").count()) await page.keyboard.press("Escape");
     });
 
+    await test("a press is the last word: what the mouse was about to open before it does not open after it", async () => {
+      await openMenu();
+      await root(page).filter({ hasText: "All commands" }).click();
+      await panel(page, 1).waitFor({ timeout: 3_000 });
+      const autora = root(page).filter({ hasText: "Autora" });
+      const at = await middle(autora);
+      await page.mouse.move(at.x, at.y, { steps: 3 });
+      await autora.click();
+      // A press with no mouse behind it, as a screen reader or a switch makes one, straight after.
+      await root(page).filter({ hasText: "All commands" }).dispatchEvent("click");
+      assert.equal(await panel(page, 1).getAttribute("aria-label"), "All commands");
+      await sleep(600);
+      assert.equal(await panel(page, 1).getAttribute("aria-label"), "All commands", "it is still the one open");
+      await page.keyboard.press("Escape"); await page.keyboard.press("Escape");
+      if (await page.locator(".pa-board-menu").count()) await page.keyboard.press("Escape");
+    });
+
     await test("a group longer than the screen draws no scroll bar; the edge with more beyond it fades", async () => {
       await page.setViewportSize({ width: 1440, height: 420 });
       await sleep(600);

@@ -127,6 +127,7 @@ const pdf = async () => {
   await page.context().close();
 };
 
-try { await Promise.all([said(), canvas(), pdf()]); } finally { await browser.close(); await app.stop(); }
+// One after the other: they copy and paste, and this machine has one clipboard.
+try { await said(); await canvas(); await pdf(); } finally { await browser.close(); await app.stop(); }
 console.log(`\n${passed} passed${failed.length ? `, ${failed.length} FAILED: ${failed.join("; ")}` : ""}`);
 process.exit(failed.length ? 1 : 0);

@@ -596,6 +596,8 @@ export function pieceMenu(host: MenuHost) {
       if (plain && !depth && e.key.length === 1 && e.key !== " ") { mine(); field.focus({ preventScroll: true }); field.value += e.key; search(); }
     }
 
+    // A press or a key is the last word: what the mouse was about to open before it does not open after it.
+    for (const type of ["click", "keydown"]) el.addEventListener(type, () => clearTimeout(hover), true);
     document.body.append(el);
     place();
     const vv = window.visualViewport;

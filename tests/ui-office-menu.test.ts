@@ -97,6 +97,21 @@ await officeTests(async ({ app, browser, test }) => {
         await doc.page.keyboard.type("Good");
         await until("the word typed over", async () => (await doc.frame.evaluate(() => document.querySelector(".ProseMirror p")!.textContent!)).includes("Good"), 3_000);
       });
+      await test("Documents: a press is the last word: what the mouse was about to open before it does not open after it", async () => {
+        await doc.menu(second);
+        const row = (name: string) => doc.frame.locator(`#autora-pmenu .pm-panel[data-depth="0"] [data-group="${name}"]`);
+        const open = () => doc.frame.evaluate(() => [...document.querySelectorAll('#autora-pmenu .pm-panel[data-depth="0"] [aria-expanded="true"]')].map((b) => (b as HTMLElement).dataset.group));
+        await row("All commands").click();
+        await row("Autora").click();
+        // A press with no mouse behind it, as a screen reader or a switch makes one, straight after.
+        await row("All commands").dispatchEvent("click");
+        assert.deepEqual(await open(), ["All commands"]);
+        await sleep(600);
+        assert.deepEqual(await open(), ["All commands"], "it is still the one open");
+        await doc.page.keyboard.press("Escape"); await doc.page.keyboard.press("Escape");
+        if (await doc.menuUp()) await doc.page.keyboard.press("Escape");
+        await gone(doc);
+      });
     })(),
     (async () => {
       const b2 = await sheet.cell("B2");

@@ -470,7 +470,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
 
   return (
     <div ref={box} className="pa-board-menu pa-chrome" style={{ left: from.x + where.x, top: from.y + where.y }} onKeyDown={key} onContextMenu={(e) => e.preventDefault()}
-      onPointerMoveCapture={() => { if (real()) box.current?.removeAttribute("data-keys"); }}>
+      onClickCapture={stop} onPointerMoveCapture={() => { if (real()) box.current?.removeAttribute("data-keys"); }}>
       {/* Where it is about: a dot at the point a right-click fell on, moved back inside the board from an edge. */}
       {at && <i className="pa-board-menu-at" style={{ left: Math.max(8, Math.min(at.x, x)) - where.x, top: Math.max(8, Math.min(at.y, y)) - where.y }} aria-hidden="true" />}
       <div className="pa-board-menu-list" role="menu" aria-label={label} onScroll={(e) => edges(e.currentTarget)}>

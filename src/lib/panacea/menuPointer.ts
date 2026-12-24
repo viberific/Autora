@@ -30,7 +30,7 @@ export function usePointing() {
     },
     onPointerLeave: () => { over.current = null; window.clearTimeout(timer.current); },
   });
-  /** The keys have taken over: what the mouse was about to do is not done. */
+  /** The keys have taken over, or something was pressed: what the mouse was about to do is not done after it. */
   const stop = () => window.clearTimeout(timer.current);
   return { pointed, real, stop };
 }

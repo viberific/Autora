@@ -110,6 +110,10 @@ jobs:
       - id: plan
         run: echo "photo=$(npm test --silent -- --shard ${{ matrix.shard }} --needs photo | tail -1)" >> "$GITHUB_OUTPUT"
 
+      # What the PDF engine calls out to, as in the image (Dockerfile): without it the editor does not offer PowerPoint or pictures of pages.
+      - name: Ghostscript
+        run: command -v gs || (sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ghostscript)
+
       # Built before the tests: the PDF window's test drives the built editor.
       - name: Build
         run: npm run build

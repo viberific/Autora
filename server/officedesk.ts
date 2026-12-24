@@ -33,7 +33,8 @@ import { shownBy } from "./cellformat";
 import { MAX_ARTIFACT_BYTES, cleanName, deleteArtifact, getArtifact, readArtifact, renameArtifact, saveArtifact } from "./artifacts";
 import { wire } from "./officehost";
 import { createOfficeEngines, Overtaken } from "./officeengine";
-import { pageOf, refused, sign, signedBy, stale, type Signed } from "./frompage";
+import { keptRev, moveOn, pageOf, refused, sign, signedBy, stale, type Signed } from "./frompage";
+import { Later } from "./later";
 import { Once } from "./once";
 import { slideElements } from "./office";
 import { dropPages, latestPages, pageFile, pagesFor, type Locator } from "./officepages";
@@ -546,7 +547,7 @@ function load(session: DeskKey): Desk | null {
       working: typeof meta.working === "string" ? meta.working : null,
       source: typeof meta.source === "string" ? meta.source : null,
       outName: String(meta.outName || meta.name || "document.docx"),
-      rev: Number(meta.rev) || 1, loadRev: Number(meta.loadRev) || 1, body: { rev: Date.now(), by: "person" }, since: Number(meta.since) || Date.now(),
+      rev: Number(meta.rev) || 1, loadRev: Number(meta.loadRev) || 1, body: keptRev(meta.body), since: Number(meta.since) || Date.now(),
       news: Array.isArray(meta.news) ? meta.news.map(String) : [], problem: null,
       versions: Array.isArray(meta.versions) ? meta.versions : [], vseq: Number(meta.vseq) || 0, dirty: meta.dirty === true,
       log: Array.isArray(meta.log) ? meta.log : undefined, lseq: Number(meta.lseq) || undefined,
@@ -559,32 +560,30 @@ function load(session: DeskKey): Desk | null {
   }
 }
 
-const writing = new Map<string, NodeJS.Timeout>();
-
-function persist(session: DeskKey) {
-  if (writing.has(session)) return;
-  writing.set(session, setTimeout(() => {
-    writing.delete(session);
-    const desk = desks.get(session);
-    if (!desk) return;
-    try {
-      writeAtomic(path.join(DIR, `${session}.${extOf(desk.kind)}`), desk.data);
-      const { data: _data, problem: _problem, pick: _pick, untold: _untold, ...meta } = desk;
-      writeAtomic(path.join(DIR, `${session}.json`), JSON.stringify(meta));
-    } catch (err) {
-      console.warn(`[worddesk] ${session}: could not save the window: ${errorMessage(err)}`);
-    }
-  }, 300));
-}
+const writing = new Later<DeskKey>(300, (session) => {
+  const desk = desks.get(session);
+  if (!desk) return;
+  try {
+    writeAtomic(path.join(DIR, `${session}.${extOf(desk.kind)}`), desk.data);
+    const { data: _data, problem: _problem, pick: _pick, untold: _untold, ...meta } = desk;
+    writeAtomic(path.join(DIR, `${session}.json`), JSON.stringify(meta));
+  } catch (err) {
+    console.warn(`[worddesk] ${session}: could not save the window: ${errorMessage(err)}`);
+  }
+});
+const persist = (session: DeskKey) => writing.soon(session);
 
 function forget(key: DeskKey) {
   engines.forget(key);
   dropPages(key);
   desks.delete(key);
   personSaveAt.delete(key);
-  writing.delete(key);
-  rewriting.delete(key);
+  writing.drop(key);
+  rewriting.drop(key);
 }
+
+/** Autora is stopping: what the editors' engines hold and their files have not yet. */
+export const saveOfficeEngines = () => engines.saveAll();
 
 /** A session that is deleted takes its windows with it. */
 export function dropOfficeDesk(session: string) {
@@ -678,20 +677,12 @@ function officeLogText(session: string, sinceRev = 0, kind: OfficeKind = "xlsx",
 
 // ----------------------------------------- the file everyone else sees --
 
-const rewriting = new Map<string, NodeJS.Timeout>();
-
 /** The file it was opened from, as it still is in Artifacts: opened and not changed, it needs no second file. */
 const untouched = (desk: Desk) => Boolean(!desk.working && desk.source && readArtifact(desk.source)?.equals(desk.data));
 
 /** Write the artifact again, soon: typing sends a few saves in a row. */
-function rewrite(session: DeskKey) {
-  const pending = rewriting.get(session);
-  if (pending) clearTimeout(pending);
-  rewriting.set(session, setTimeout(() => {
-    rewriting.delete(session);
-    writeArtifact(session);
-  }, 600));
-}
+const rewriting = new Later<DeskKey>(600, writeArtifact, true);
+const rewrite = (session: DeskKey) => rewriting.soon(session);
 
 function writeArtifact(session: DeskKey) {
   const desk = desks.get(session);
@@ -715,7 +706,7 @@ function writeArtifact(session: DeskKey) {
 /** The document's bytes are new: by the person's hand on `page`, or in a way every open page takes up as it does the agent's change. */
 function made(desk: Desk, page?: string | null) {
   sign(desk.body, page ?? null);
-  desk.body.rev += 1;
+  moveOn(desk.body);
   desk.body.by = page === undefined ? "agent" : "person";
 }
 
@@ -1305,9 +1296,7 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
     }
     const desk = load(key);
     if (!desk) return res.status(404).json({ error: "There is no document open." });
-    const pending = rewriting.get(key);
-    if (pending) clearTimeout(pending);
-    rewriting.delete(key);
+    rewriting.drop(key);
     const as = untouched(desk) ? desk.source : null;
     if (!as) { snapshot(key, desk, "Saved by you", "person"); writeArtifact(key); }
     const art = getArtifact(as ?? desk.working ?? "");

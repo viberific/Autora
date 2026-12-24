@@ -97,6 +97,14 @@ async function main() {
       await until("it on the server, with nothing more done", kept, 25_000);
       await until("nothing more to be said", async () => !/not saved|not kept|changed/i.test(await saying(page)), 4_000);
     });
+    await check("what was made just before Autora is stopped is kept", async () => {
+      const { change, kept } = await open();
+      assert.equal(await kept(), false);
+      await change();
+      // At once: before the piece's own pause is over and it saves, which is when an update or a restart takes it.
+      await app.restart();
+      await until("it on the server, with nothing more done", kept, 25_000);
+    });
   };
   const chat = async (kind: string) => { const s = await app.newSession(`Away ${kind}`, "build"); await app.api("POST", `/api/panacea/${s}/open`); return s; };
 

@@ -41,6 +41,8 @@ import { WebPush } from "./server/webpush";
 import { allowSocket, refuseHost, refuseRequest, useAllowedHosts } from "./server/crosssite";
 import { allowedHostsSetting, keepOnUse } from "./server/addresses";
 import { closeAll } from "./server/shutdown";
+import { Stopping } from "./server/stopping";
+import { writeWaiting } from "./server/later";
 import { sessionRoutes } from "./server/routes/sessions";
 import { HeldText } from "./server/heldtext";
 import { gateConnections, peerGate } from "./server/peers";
@@ -192,7 +194,7 @@ import { dropPanacea, noteFlow, onPanaceaChange, panaceaJoins, onPanaceaTouch, p
 import { installedWindows, windowOff } from "./server/tools";
 import { forgetJoins, joinsTouched, startOfficeJoins } from "./server/officejoin";
 import { forgetLinks, linksPdfChanged, linksTouched, startLinkedWork } from "./server/linkedwork";
-import { dropOfficeDesk, onOfficeChange, onOfficePush, onOfficeTouch, officeBriefing, officeData, officeRoutes, onOfficeCommand, officeState, officeHooks, serveOfficeEditors } from "./server/officedesk";
+import { dropOfficeDesk, onOfficeChange, onOfficePush, onOfficeTouch, officeBriefing, officeData, officeRoutes, onOfficeCommand, officeState, officeHooks, saveOfficeEngines, serveOfficeEditors } from "./server/officedesk";
 import { historyRoutes } from "./server/piecehistory";
 import { renderToPdf, webDir as officeWebDir } from "./server/officerender";
 import {
@@ -4807,6 +4809,9 @@ async function startServer() {
     next();
   });
 
+  const stopping = new Stopping();
+  app.use(stopping.guard);
+
   // Five megabytes, not the 100 KB default: a long document pasted into a
   // message is well past 100 KB, and it failed with a bare 413 that the
   // page could only report as the server being unreachable.
@@ -5413,12 +5418,14 @@ async function startServer() {
        250 ms). Then every running turn is stopped, so each ends with turn.agent.done {stopped} rather than mid-sentence,
        and everything else closes at once, with a deadline inside Docker's 10 s (server/shutdown.ts). Then the log again,
        for what the stopped turns said. */
+    const taken = stopping.begin();
     heldText.releaseAll();
     flushState();
     flushStore();
     for (const id of [...running.keys()]) stopTurn(id);
     stopMcpSweep();
-    const closers: (() => unknown)[] = [];
+    // What the person last made in a document, and every write that waits a moment (server/later.ts).
+    const closers: (() => unknown)[] = [async () => { await taken; await saveOfficeEngines(); await writeWaiting(); }];
     for (const [id, live] of browsers) closers.push(async () => { await live.close(); dropSession(id); });
     for (const [, run] of previews) {
       closers.push(async () => {

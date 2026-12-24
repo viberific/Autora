@@ -11,7 +11,7 @@ import fs from "node:fs";
 import { strToU8, zipSync } from "fflate";
 import { chromium } from "playwright-core";
 import { sleep, startApp } from "./e2e-harness";
-import { CHROME } from "./chrome";
+import { CHROME, chromeWithFilm } from "./chrome";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -26,7 +26,7 @@ async function main() {
   if (!fs.existsSync(CHROME)) { console.log("  skip  no browser here"); return; }
   if (!fs.existsSync("dist/index.html")) { console.log("  skip  Autora is not built (npm run build)"); return; }
   const app = await startApp();
-  const browser = await chromium.launch({ executablePath: CHROME });
+  const browser = await chromium.launch({ executablePath: await chromeWithFilm() });
   try {
     for (const [name, body] of [["steps.mp4", fs.readFileSync("tests/fixtures/steps.mp4")], ["broken.mp4", Buffer.from("this is not a video")]] as const) {
       const up = await fetch(`${app.base}/api/artifacts`, { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-File-Name": name, "X-File-Type": "video/mp4" }, body });
