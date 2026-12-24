@@ -1,0 +1,114 @@
+diff --git a/apps/sheets/native/xlsx-engine/src/visuals/charts.rs b/apps/sheets/native/xlsx-engine/src/visuals/charts.rs
+--- a/apps/sheets/native/xlsx-engine/src/visuals/charts.rs
++++ b/apps/sheets/native/xlsx-engine/src/visuals/charts.rs
+@@ -346,6 +346,45 @@
+     }
+ }
+ 
++/// Autora: the side an axis is drawn on. A file made by openpyxl says "left"
++/// of every axis, which Excel, that goes by how the axes cross, draws as it
++/// was meant; read as written, the title along the foot stood at the side
++/// and the other was lost. An axis and the one it crosses cannot lie the
++/// same way: there the categories go along the foot (a horizontal bar's up
++/// the side), of two value axes the first, and a second scale that crosses
++/// at the far end is on the right.
++fn axis_side<'a>(document: &'a Document<'a>, axis: Node<'a, 'a>) -> Option<&'a str> {
++    let said = |node: Node<'a, 'a>, name: &str| {
++        direct_child(node, name).and_then(|child| child.attribute("val"))
++    };
++    let side = said(axis, "axPos")?;
++    let of_categories = |node: Node<'_, '_>| node.has_tag_name("catAx") || node.has_tag_name("dateAx");
++    let lies = |side: &str| matches!(side, "b" | "t");
++    let crossed = said(axis, "crossAx").and_then(|id| {
++        document.descendants().find(|node| {
++            (of_categories(*node) || node.has_tag_name("valAx")) && said(*node, "axId") == Some(id)
++        })
++    });
++    let Some(other) = crossed else { return Some(side) };
++    if said(other, "axPos").is_none_or(|across| lies(across) != lies(side)) {
++        return Some(side);
++    }
++    let sideways = document
++        .descendants()
++        .any(|node| node.has_tag_name("barDir") && node.attribute("val") == Some("bar"));
++    let along_the_foot = if of_categories(axis) == of_categories(other) {
++        axis.range().start < other.range().start
++    } else {
++        of_categories(axis) != sideways
++    };
++    Some(match (along_the_foot, lies(side)) {
++        (true, false) => "b",
++        (false, true) => "l",
++        (false, false) if side == "l" && said(axis, "crosses") == Some("max") => "r",
++        _ => side,
++    })
++}
++
+ /// All plot axes keyed by side: axPos b/t → X, l/r → Y. Falls back to the
+ /// element kind (catAx → X, valAx → Y) when axPos is missing.
+ pub(crate) fn axis_infos<'a>(
+@@ -369,7 +408,7 @@
+             .iter()
+             .any(|name| node.has_tag_name(*name))
+     }) {
+-        let position = direct_child(axis, "axPos").and_then(|node| node.attribute("val"));
++        let position = axis_side(document, axis);
+         let is_x = match position {
+             Some("b") | Some("t") => true,
+             Some("l") | Some("r") => false,
+@@ -540,9 +579,7 @@
+         .filter(|node| node.has_tag_name("valAx"))
+         .collect();
+     axes.iter()
+-        .find(|axis| {
+-            direct_child(**axis, "axPos").and_then(|node| node.attribute("val")) == Some("l")
+-        })
++        .find(|axis| axis_side(document, **axis) == Some("l"))
+         .or_else(|| axes.first())
+         .copied()
+ }
+diff --git a/apps/sheets/native/xlsx-engine/src/visuals/tests.rs b/apps/sheets/native/xlsx-engine/src/visuals/tests.rs
+--- a/apps/sheets/native/xlsx-engine/src/visuals/tests.rs
++++ b/apps/sheets/native/xlsx-engine/src/visuals/tests.rs
+@@ -1404,6 +1404,41 @@
+ 
+ /// Issue #180: a scatter chart's first valAx in document order is the X
+ /// axis; gridlines/bounds must come from the left (Y) one.
++/// Autora: openpyxl writes `axPos="l"` on every axis (charts.rs, `axis_side`).
++#[test]
++fn axes_that_all_say_left_are_told_apart_by_how_they_cross() {
++    let title = |words: &str| format!("<c:title><c:tx><c:rich><a:p><a:r><a:t>{words}</a:t></a:r></a:p></c:rich></c:tx></c:title>");
++    let axis = |kind: &str, id: u8, crosses: u8, words: &str, more: &str| {
++        format!(
++            r#"<c:{kind}><c:axId val="{id}"/><c:axPos val="l"/>{}<c:crossAx val="{crosses}"/>{more}</c:{kind}>"#,
++            title(words)
++        )
++    };
++    let read = |plot: &str, axes: &str| {
++        let xml = format!(
++            r#"<c:chartSpace {CHART_NS}><c:chart><c:plotArea>{plot}{axes}</c:plotArea></c:chart></c:chartSpace>"#
++        );
++        let document = Document::parse(&xml).unwrap();
++        let chart = chart_metadata(&document, &ColorContext::default(), &mut |_| None);
++        let title = |axis: Option<AxisInfo>| axis.and_then(|axis| axis.title);
++        (title(chart.x_axis), title(chart.y_axis), title(chart.secondary_y_axis))
++    };
++    let some = |words: &str| Some(words.to_owned());
++    let pair = axis("catAx", 10, 100, "Month", "") + &axis("valAx", 100, 10, "Units", "");
++    assert_eq!(read("<c:lineChart/>", &pair), (some("Month"), some("Units"), None));
++    assert_eq!(
++        read(r#"<c:barChart><c:barDir val="bar"/></c:barChart>"#, &pair),
++        (some("Units"), some("Month"), None)
++    );
++    let scatter = axis("valAx", 10, 100, "Width", "") + &axis("valAx", 100, 10, "Height", "");
++    assert_eq!(read("<c:scatterChart/>", &scatter), (some("Width"), some("Height"), None));
++    let combo = pair + &axis("valAx", 200, 10, "Rain", r#"<c:crosses val="max"/>"#);
++    assert_eq!(
++        read("<c:barChart/><c:lineChart/>", &combo),
++        (some("Month"), some("Units"), some("Rain"))
++    );
++}
++
+ #[test]
+ fn value_axis_prefers_the_left_axis() {
+     let scatter = r#"<c:plotArea><c:scatterChart/>

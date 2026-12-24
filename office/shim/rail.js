@@ -42,6 +42,9 @@
       position: fixed !important; z-index: 60; box-sizing: border-box; border: 1px solid rgba(var(--autora-line-rgb, 255, 255, 255), .14) !important; border-radius: 12px; box-shadow: var(--autora-shadow-lg, 0 24px 60px -16px #000); overflow: hidden; }
     html.autora-desktop :is(aside.styles-pane, aside.comments-pane, aside.format-pane) { right: 12px; top: 12px; bottom: 12px; width: 300px !important; max-width: calc(100vw - 24px); }
     html.autora-desktop aside.nav-pane { left: 12px; top: 12px; bottom: 12px; }
+    /* Comments are read against the words they are about, so with room for both the page stands beside them instead of under them. */
+    @media (min-width: 800px) { html.autora-docs.autora-desktop body:has(aside.comments-pane) .editor-scroll { margin-right: 324px; } }
+    html.autora-rail-ui :is(.comment-compose, .comment-edit-compose, .comment-reply-compose) textarea:focus { outline: none; border-color: var(--autora-accent, #6e5bff); box-shadow: 0 0 0 3px rgba(var(--autora-accent-rgb, 110, 91, 255), .2); }
     html.autora-phone :is(aside.styles-pane, aside.comments-pane, aside.format-pane, aside.nav-pane) { left: 8px; right: 8px; bottom: 8px; top: auto; width: auto !important; max-height: 55vh; }
     /* No status bar (S-K2, S-K3): its zoom is the wheel's, its word count and its notes are in the menu. */
     html.autora-rail-ui footer.status-bar { display: none !important; }
@@ -96,8 +99,18 @@
   const typed = () => { const el = document.activeElement; return DECK && el instanceof HTMLElement && el.isContentEditable && !mine(el) ? el : null; };
   /** What the editor shows a tab of its own for, in the words the agent is told. */
   const ON_SLIDE = [["table design", "a table on the slide"], ["picture tools", "a picture on the slide"], ["chart design", "a chart on the slide"], ["shape tools", "a box or shape on the slide"]];
+  /** Sheets: what stands on the sheet and is picked now. The editor has a tab for a chart and none for the other two, nor an entry to
+      delete them but its own × in the grid, which is out of sight (the entries below press it). */
+  const thing = () => { const el = SHEET && document.querySelector(".shape-editable.selected"); return el ? (el.querySelector(".xlsx-chart") ? "a chart" : el.querySelector(".xlsx-image") ? "a picture" : "a shape") : ""; };
+  const tabsNow = () => { const on = thing(); return on ? [...rb.tabs(), "on a thing", `on ${on}`] : rb.tabs(); };
+  /** The quick icons it starts with: those of what is picked, then Save, Undo and Redo, then the rest of its own (menu-map.js, `first`). */
+  const iconsNow = () => {
+    const tabs = tabsNow(), tab = Object.keys(MAP.first).find((t) => tabs.includes(t)), ends = ["@save", "undo", "redo"];
+    return tab ? [...new Set([...MAP.first[tab], ...ends, ...MAP.defaults])] : MAP.defaults;
+  };
   /** What the person has picked, in a few words: some of the document, cells ("B2:D9"), what is picked on a slide. "" for nothing. */
   function picked() {
+    if (SHEET && thing()) return `${thing()} on the sheet`;
     if (SHEET) return String(document.querySelector("[data-u-comp='defined-name'] input")?.value || "").slice(0, 40);
     const el = DOC ? surface() : typed(), sel = window.getSelection();
     if (el && sel && !sel.isCollapsed && sel.anchorNode && el.contains(sel.anchorNode)) return String(sel).replace(/\s+/g, " ").trim().slice(0, 120);
@@ -189,6 +202,13 @@
     "cols:hide": [(s) => some("Hide column", "column", inPick(s, "column")), "eye-off", (s) => s.cols.length > 0 && ["sheet.command.set-col-hidden", { ranges: s.cols }]],
     "cols:show": [() => "Show the hidden columns", "eye", (s) => s.hiddenCols.length > 0 && ["sheet.command.set-col-visible-on-cols", { ranges: s.hiddenCols }]],
   };
+  /** A picture or a shape on a sheet: what can be done to it is done by the editor's own gesture. */
+  function thingEntry(id) {
+    const on = thing(), box = document.querySelector(".shape-editable.selected");
+    if (!on) return null;
+    if (id === "thing:delete") return { id, label: on.replace(/^a /, "Delete the "), icon: glyph("trash-2"), act: () => document.querySelector(".shape-delete-button")?.click() };
+    return on === "a shape" ? { id, label: "Type in it", icon: glyph("square-pen"), says: "edit text", act: () => box.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })) } : null;
+  }
   function sheetEntry(id) {
     const s = sheet(), it = SHEETS[id], does = s && it && it[2](s);
     if (!does) return null;
@@ -227,7 +247,7 @@
   function entryOf(tool) {
     if (typeof tool === "string") {
       if (tool === "ask") return { id: "ask", label: picked() ? "Ask Autora about this" : "Ask Autora", icon: glyph("sparkles"), act: (at) => ask.open(at) };
-      return tool[0] === "@" ? pieceEntry(tool) : sheetEntry(tool);
+      return tool[0] === "@" ? pieceEntry(tool) : tool.startsWith("thing:") ? thingEntry(tool) : sheetEntry(tool);
     }
     if (tool.with && (rb.seen({ at: tool.with }) || { off: true }).off) return null;
     if (tool.needs && sheet() && !sheet().has[tool.needs]) return null;
@@ -286,7 +306,7 @@
 
   /** The groups as they are now, each with its entries and the groups inside it; one with nothing in it is not there. */
   function groupsNow() {
-    const tabs = rb.tabs();
+    const tabs = tabsNow();
     const build = (g, path) => {
       const items = g.styles ? rb.cards().filter((c) => !c.off).map(cardEntry) : [];
       for (const it of g.items) {
@@ -399,7 +419,7 @@
   /** The menu itself is the same for every framed editor: how it looks, moves and is found in is src/frames/menu.ts, made into `menu.js`
       beside this by office/shims.mjs. This says what is in it and what runs. */
   const { show, now: menu, close, setZoom, noteUse, stepper, choice, swatches } = window.__autoraPieceMenu.pieceMenu({
-    what: WHAT, phone, defaults: MAP.defaults, was: WAS, store, groups: () => groupsNow(), picked, words: keepWords,
+    what: WHAT, phone, defaults: iconsNow, was: WAS, store, groups: () => groupsNow(), picked, words: keepWords,
     ask: (said, pick, range) => ask.send(said, pick, range),
     closed: (was, back) => {
       // A command still at work on the text has the caret and the words in it already: the ones kept are from before it, and would be gone.

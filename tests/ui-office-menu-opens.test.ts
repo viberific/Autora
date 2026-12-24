@@ -117,7 +117,8 @@ await officeTests(async ({ app, browser, test }) => {
 
     await test("Slides: after a table went in, the menu still has the tools for words and for placing things", async () => {
       const { icons, root, has } = await offered(deck, await deck.slide(380, 140), ["Text", "Arrange"]);
-      assert.deepEqual(icons.slice(0, 7), ["bold", "italic", "underline", "color", "newslide", "layoutpick", "present"]);
+      // A shape is picked: its own icons after the ones for its words, in the place of the slide's (S-M2a; menu-map.js, `first`).
+      assert.deepEqual(icons.slice(0, 7), ["bold", "italic", "underline", "color", "r:shape tools:fill", "r:shape tools:outline", "r:shape tools:change shape"]);
       assert.equal(root[0], "Shape", `the shape under the pointer is what the menu is about: ${root.join(", ")}`);
       for (const id of ["bold", "color"]) assert.ok(has.Text!.includes(id), `Text has ${id}: ${has.Text!.join(", ")}`);
       assert.ok(has.Arrange!.includes("arrange"), `Arrange has Align & distribute: ${has.Arrange!.join(", ")}`);

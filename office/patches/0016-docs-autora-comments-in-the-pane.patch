@@ -1,0 +1,38 @@
+diff --git a/apps/docs/src/renderer/App.tsx b/apps/docs/src/renderer/App.tsx
+--- a/apps/docs/src/renderer/App.tsx
++++ b/apps/docs/src/renderer/App.tsx
+@@ -2866,12 +2866,14 @@
+   // open comment threads add the markup column right of the paper: width-fit
+   // zoom must count it or the canvas overflows the pane
+   // (Simple Markup collapses threads to glyphs inside the page margin: no column)
++  // Autora: the comments pane lists every one of them, so the balloons beside the paper are for when it is shut
++  const balloonComments = useMemo(() => (showComments ? [] : comments), [showComments, comments])
+   const markupExtra = useMemo(
+     () =>
+-      revisionDisplay !== 'simple' && comments.some((c) => !c.parentId && !c.done)
++      revisionDisplay !== 'simple' && balloonComments.some((c) => !c.parentId && !c.done)
+         ? MARKUP_AREA_W
+         : 0,
+-    [comments, revisionDisplay],
++    [balloonComments, revisionDisplay],
+   )
+ 
+   // Autora: the widest page there is, so a landscape page among upright ones is seen whole too
+@@ -4747,7 +4749,7 @@
+         syncMarginAnnotations(
+           (pm.closest('.page-wrap') as HTMLElement) ?? pm,
+           pm,
+-          comments,
++          balloonComments,
+           factor,
+           doc.parsed.blocks,
+           editor.view,
+@@ -5008,7 +5010,7 @@
+     hfState,
+     hfSections,
+     hfResolveAt,
+-    comments,
++    balloonComments,
+     // display-mode toggles reflow the text (No Markup hides deletions) and gate
+     // the change bars, but dispatch no doc change: remeasure must follow them
+     revisionDisplay,

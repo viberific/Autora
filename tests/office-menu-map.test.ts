@@ -71,6 +71,18 @@ for (const [app, map] of Object.entries(MENU_MAP) as [keyof typeof MENU_MAP, (ty
     for (const id of ["@save", "undo", "redo"]) assert.ok(map.defaults.slice(0, 10).includes(id), `${id} is one of the ten`);
   });
 
+  test(`${app}: what is picked has quick icons of its own, each an entry of its group or of the text in it, seven at most (S-M2a)`, () => {
+    for (const [tab, icons] of Object.entries(map.first)) {
+      const own = map.groups.filter((g) => g.tab === tab || (!g.tab && !(g as { hush?: string }).hush)).flatMap((g) => entriesIn(g)).map((e) => e.id);
+      assert.ok(map.groups.some((g) => g.tab === tab), `no group for ${tab}`);
+      assert.deepEqual(icons.filter((id) => !own.includes(id)), [], tab);
+      assert.ok(icons.length > 0 && icons.length <= 7 && new Set(icons).size === icons.length, tab);
+    }
+    // Every group about something picked has them, but for the ones that are words still, or are not drawn on the work.
+    const without = map.groups.filter((g) => g.tab && !map.first[g.tab]).map((g) => g.name).join();
+    assert.equal(without, { docs: "Table,Shape,Header & footer", sheets: "", slides: "" }[app]);
+  });
+
   test(`${app}: zoom is not in the menu (S-M10)`, () => {
     // A slide's own zooms are something else: a picture of another slide that opens it, a way to come and go.
     const looks = all.filter((e) => !/^(Insert|Motion)/.test(e.path));

@@ -92,6 +92,8 @@ export function createOfficeEngines<K extends string>(hooks: Hooks<K>) {
   const engines = new Map<K, Engine>();
   /** The width a deck's page asked its slides to be laid out for: the engine that takes over from a stopped one draws them the same. */
   const fits = new Map<K, number>();
+  /** When a document's engine last fell over, and the pages of a deck that have not been given it again since. */
+  const falls = new Map<K, { at: number; pages: Set<string> }>();
   const fitOf = (key: K) => fits.get(key) ?? 1200;
   const workFile = (key: K, kind: OfficeKind) => path.join(hooks.dir, `${key}.work.${kind}`);
   /** The folder an engine keeps its own things in. */
@@ -208,9 +210,12 @@ export function createOfficeEngines<K extends string>(hooks: Hooks<K>) {
       if (engines.get(key) !== engine) return;
       clearInterval(engine.timer);
       engines.delete(key);
-      const now = hooks.desk(key);
-      if (now) {
-        now.problem = `${hooks.thing[now.kind]}'s engine stopped. Close the window and open the document again.`;
+      const now = hooks.desk(key), again = Date.now() - (falls.get(key)?.at ?? 0) < 60_000;
+      falls.set(key, { at: Date.now(), pages: new Set(engine.views.keys()) });
+      console.warn(`[officedesk] ${key}: the ${engine.kind} engine fell over`);
+      // The next thing done in the window starts it again (viewFor), as after a long pause. Twice in a minute the person hears of it.
+      if (now && again) {
+        now.problem = `${hooks.thing[now.kind]} stopped twice just now. It starts again with your next change; if that does not hold, download the file to be safe.`;
         hooks.changed(key);
       }
     });
@@ -266,7 +271,8 @@ export function createOfficeEngines<K extends string>(hooks: Hooks<K>) {
     if (engine.kind === "xlsx") {
       const opened = await engine.host.invoke(view.wc, "workbook:select", []) as { sessionId?: string } | null;
       if (opened?.sessionId) view.session = { now: opened.sessionId };
-    } else if (view.body < (hooks.desk(key)?.body.rev ?? 0)) await reload(key, engine, page, view);
+      // A deck lives in its engine: after a fall the page is given it as it was last saved, so the two hold the same one.
+    } else if (falls.get(key)?.pages.delete(page) || view.body < (hooks.desk(key)?.body.rev ?? 0)) await reload(key, engine, page, view);
     else await engine.host.invoke(view.wc, "slides:open-path", [engine.file, fitOf(key)]);
   }
 
@@ -335,7 +341,7 @@ export function createOfficeEngines<K extends string>(hooks: Hooks<K>) {
 
   return {
     /** The document's chat is gone. */
-    forget: (key: K) => { stop(key); fits.delete(key); },
+    forget: (key: K) => { stop(key); fits.delete(key); falls.delete(key); },
     fileChanged, reloadLive, stop, settle, viewFor, invoke, follow, home,
     running: (key: K) => engines.has(key),
     /** Whether a page has this document's editor open: a change then goes in where it is. */

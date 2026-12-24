@@ -126,7 +126,7 @@ async function main() {
       assert.equal(await page.locator(".is-takeover").count(), 0, "in the room, not on the whole screen");
       await dock("Show all work");
       await until("and again", async () => ((await box(MUSIC)).right < W && (await page.locator(BAR).count()) === 0 ? "" : "not yet"));
-      await dock(/Pasted table|Table/);
+      await dock("Region, Revenue");
       await fills(TABLE);
     });
 

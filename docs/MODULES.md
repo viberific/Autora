@@ -735,7 +735,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   rulebook `checkTree`, `fingerprint`, `generalize`), `kinds.ts` (the registry of surface kinds: each kind's parameters,
   actions, size, shape (`box`) and words; **a new kind is a new entry there**, and `Record<SurfaceKind, ...>` in the window
   and server names what else must learn of it; plan: `docs/PANACEA-ENGINE.md`), `surfaces.ts` (what the image and data each
-  publish, tables: `tableFrom`, `filteredRows`, `aggregate`), `canvas.ts` (the document, `normalizeCanvas`, placement `placeFor` / `nearestFree`, `refocus` /
+  publish, tables: `tableFrom`, `filteredRows`, `aggregate`; a cell keeps what was written, `cellWriter`: 007, 12%, $900, a word among numbers; `tableName` calls a pasted one by its columns), `canvas.ts` (the document, `normalizeCanvas`, placement `placeFor` / `nearestFree`, `refocus` /
   `fade` / `restore`, values), `library.ts` (180 built-in recipes, `instantiate`, `searchLibrary`), `oldDoc.ts` (reads a native document left on an older canvas, to turn it into Markdown for Pages; the document engine was removed on 2026-12-12), `board.ts` (the board: cards, links, Autora's questions, who writes, tidy and the Markdown outline; pure; drawn by `components/panacea/BoardView.tsx`; `tests/panacea-board.test.ts`), `rules.ts` (
   `addSurfaceTo` (a surface arrives alone, S-A1), `placeRecipe` / `placeComposed`), `profile.ts` (what is learned; the project strip and its phases were removed on 2026-12-12, S-X5: plans live in the chat's to-do list). One canvas
   per chat lives in `panacea.ts` (`panacea-<session>.json`, removed with the chat; `forgetSession` calls `dropPanacea`); the library
@@ -1012,7 +1012,9 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   - `menu-map.js` is the data: which group each of GenOffice's commands is in, under plain words, with the default icons. `at` is a command's
     ribbon tab and its name there, `own` an entry of the editor's own right-click menu. A command the map does not know lands in a last group,
     More, and `tests/ui-office-menu-map.test.ts` opens the real editors and fails while anything is in it. After the pin or a patch changes the
-    ribbon, that test says what to add.
+    ribbon, that test says what to add. `tab` and `hush` say what a group is there for: something picked, or anything but it. A sheet has a tab
+    for a chart only, so `rail.js` answers `on a picture`, `on a shape` and `on a thing` for what stands on it. `first` is the quick icons of
+    what is picked, before Save, Undo and Redo. The editor's own pencil and × on a sheet's things are hidden (`sheets.js`); Delete presses the ×.
   - `ribbon.js` works the editor unseen. Each time the menu opens it opens every ribbon tab once and reads its controls (`read`), and asks the
     editor for its own right-click menu at the spot (`readOwn`), so an entry is there when the editor offers it and not otherwise. A command
     presses the editor's own button (`press`: some act on the mousedown). What it opens (a grid of sizes, a dialog) is shown where the entry
@@ -1033,7 +1035,12 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
     `window.__autoraSheet`), 0007 (a page fits its piece), 0008 (a deck prints in a browser), 0009 (Paste in the menu goes the way of Ctrl+V), 0010 (a row or
     column command acts on every one picked), 0011 (colours the person chose stay theirs in the dark), 0012 (decimals step from what is shown, a column widens
     for a number, the pressed state of buttons), 0013 (a list's bullets where the Symbol font is missing), 0014 (a dark page is the one dark paper),
-    0015 (an editor saves when `autora:save` asks it to: GenOffice's own clock is half a minute).
+    0015 (an editor saves when `autora:save` asks it to: GenOffice's own clock is half a minute),
+    0016 (no balloons beside the page while the comments pane, which stands there, is open), 0017 (a chart drawn on white goes dark with
+    the sheet, on the screen only: each colour is written `light-dark(the file's, the dark one)`, so what is printed keeps the file's; and
+    no tip on a picked chart), 0018 (the engine tells a chart's axes apart by how they cross, since openpyxl says "left" of both; its test
+    runs with `cargo test --release visuals` in the crate, not with ours). A CSS rule that reaches a chart must not hold a comma inside
+    `:is()`: the print page takes rules apart at their commas (tests/ui-office-chart.test.ts).
   - Saving as you go (S-W5): `common.js` `atWork` asks for a save when the work has rested about two seconds (longer where a save takes
     long), when the page is hidden and for the window's Save. What takes the work out of the window (Download, Save as PDF, another chat) waits for the
     last of it: `written()` in `OfficeWindow.tsx`, and `src/lib/leaving.ts`, which every window that holds work uses
@@ -1043,7 +1050,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   - A document has one zoom, GenOffice's own, worked through its slider by `docs.js`: the page fits its piece until the person zooms.
   - An editor that breaks (a throw while drawing empties the page) tells the page (`broke`), which starts it again on the file as last saved, once a minute at most.
   - The engines behind Slides and Sheets are `server/officeengine.ts`: one process per open file, a view in it for each page of Autora that has it on screen, and a file of its own that is watched
-    and becomes the window's document. An engine nobody asks anything of for 15 minutes is stopped (`AUTORA_OFFICE_IDLE_MS` in a test) while its pages stay open; every call says which revision the page
+    and becomes the window's document. One that falls over is started again by the next thing done, the file as last kept; twice within a minute it says so (`falls`). An engine nobody asks anything of for 15 minutes is stopped (`AUTORA_OFFICE_IDLE_MS` in a test) while its pages stay open; every call says which revision the page
     holds (`body`), and a page that comes back has the file opened again in the new engine before its call is done (`wake`; a workbook's calls still name the session of the old one, and are given the
     new). Before, everything typed after such a pause was lost without a word: `tests/ui-office-idle.test.ts`. The engine tells a workbook's page to open it again through the editor's own menu channel,
     so `sheets.js` must pass `onMenuAction` on as well as answer it, or a change Autora makes is in the file and not on the screen (`tests/ui-office-engines.test.ts` reads the grid).

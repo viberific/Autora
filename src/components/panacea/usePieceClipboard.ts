@@ -2,7 +2,7 @@ import { useCallback, useRef, type MutableRefObject } from "react";
 import { copyText } from "../../lib/clipboard";
 import { removeSurface, type Canvas, type Surface } from "../../lib/panacea/canvas";
 import { copySurfaceTo, type SurfaceInput } from "../../lib/panacea/rules";
-import { looksTabular, splitDelimited, tableFrom } from "../../lib/panacea/surfaces";
+import { looksTabular, splitDelimited, tableFrom, tableName } from "../../lib/panacea/surfaces";
 import type { Editor } from "./useCanvas";
 
 type Point = { x: number; y: number };
@@ -74,7 +74,7 @@ export function usePieceClipboard({ live, edit, tell, say, onProblem, addSurface
     // Rows (most lines split the same way by tabs, commas or semicolons) are a table; anything else is words, and
     // lands as a page that is the person's to write on.
     const table = looksTabular(text) ? tableFrom(splitDelimited(text)) : null;
-    if (table) { addSurface({ kind: "data", name: "Pasted table", title: "Pasted table", table, at }); return; }
+    if (table) { const name = tableName(table); addSurface({ kind: "data", name, title: name, table, at }); return; }
     /* Plain words keep their lines: a document reads its text as Markdown, where a single line break is only a space, so
        pasted notes ran together as one paragraph. Text that is Markdown already (headings, lists, code) is left as it is.
        The page is called by its first line, as a person would call it. */

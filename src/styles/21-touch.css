@@ -19,6 +19,8 @@
 @media (pointer: coarse) {
   /* A fingertip's height on screen, whatever the board's zoom makes of it (--pa-z is set on .pa-world). */
   .pa-world { --tap: calc(44px / var(--pa-z, 1)); }
+  /* In a tool the bars keep their height, so from far out a button would swell past its own. There one is gone to, not pressed. */
+  .pw-engine-body { --tap: min(calc(44px / var(--pa-z, 1)), 56px); }
   :is(.pa-surface-max, .pa-surface-x, .pa-head-acts button, .pa-list-acts button, .pa-tick, .pa-more, .pa-doc-mode,
     .pa-brd-acts button, .pa-selbar button, .pa-doc-bar button, .st-icon, .st-link, .st-ms, .nb-entry-acts button) { position: relative; }
   :is(.pa-surface-max, .pa-surface-x, .pa-head-acts button, .pa-list-acts button, .pa-tick, .pa-more, .pa-doc-mode,

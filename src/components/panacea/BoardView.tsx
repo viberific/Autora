@@ -8,6 +8,7 @@ import { CARD_COLOURS } from "../../lib/panacea/pieceControls";
 import { useHoldToSelect } from "../../lib/touchSelect";
 import { usePanacea } from "./context";
 import { toMarkdown } from "../../lib/panacea/oldDoc";
+import { cellWriter } from "../../lib/panacea/surfaces";
 import "./BoardView.css";
 
 /** A card's middle, for drawing a link to it; its height as last measured. */
@@ -38,8 +39,8 @@ function LiveBody({ live }: { live: string }) {
   let shown: LiveShown | null | undefined = fetched;
   if (surface?.kind === "image" && surface.artifact) shown = { picture: `/api/artifacts/${encodeURIComponent(surface.artifact)}` };
   else if (surface?.kind === "data" && surface.table) {
-    const t = surface.table;
-    shown = { rows: [t.columns.slice(0, 5).map((c) => c.name), ...t.rows.slice(0, 5).map((r) => r.slice(0, 5).map((v) => (v === null ? "" : String(v))))] };
+    const t = surface.table, write = t.columns.slice(0, 5).map((_, i) => cellWriter(t, i));
+    shown = { rows: [t.columns.slice(0, 5).map((c) => c.name), ...t.rows.slice(0, 5).map((r) => r.slice(0, 5).map((v, i) => write[i]!(v)))] };
   } else if (surface?.kind === "doc" && surface.doc) {
     shown = { lines: toMarkdown(surface.doc.json).split("\n").map((l) => l.replace(/^[#>*\-\s]+/, "").trim()).filter(Boolean).slice(0, 5) };
   }

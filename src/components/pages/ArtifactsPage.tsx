@@ -618,29 +618,26 @@ export function ArtifactsPage({
 
             <div className="art-sorts">
               <label className="art-select">
-                <span>Who</span>
-                <select value={who} onChange={(e) => setWho(e.target.value as Who)}>
-                  <option value="all">Everyone</option>
-                  <option value="agent">By Autora</option>
-                  <option value="user">Yours</option>
+                <select aria-label="Whose files" value={who} onChange={(e) => setWho(e.target.value as Who)}>
+                  <option value="all">Everyone's</option>
+                  <option value="agent">Made by Autora</option>
+                  <option value="user">Given by you</option>
                 </select>
               </label>
               <label className="art-select">
-                <span>Grouped by</span>
-                <select value={grouping} onChange={(e) => setGrouping(e.target.value as Grouping)}>
-                  <option value="session">Project</option>
-                  <option value="date">Date</option>
-                  <option value="kind">Kind</option>
-                  <option value="none">Nothing</option>
+                <select aria-label="How they are grouped" value={grouping} onChange={(e) => setGrouping(e.target.value as Grouping)}>
+                  <option value="session">By chat</option>
+                  <option value="date">By date</option>
+                  <option value="kind">By kind</option>
+                  <option value="none">Not grouped</option>
                 </select>
               </label>
               <label className="art-select">
-                <span>Order</span>
-                <select value={sort} onChange={(e) => setSort(e.target.value as Order)}>
-                  <option value="new">Newest</option>
-                  <option value="old">Oldest</option>
-                  <option value="big">Largest</option>
-                  <option value="name">By name</option>
+                <select aria-label="Order" value={sort} onChange={(e) => setSort(e.target.value as Order)}>
+                  <option value="new">Newest first</option>
+                  <option value="old">Oldest first</option>
+                  <option value="big">Largest first</option>
+                  <option value="name">A to Z</option>
                 </select>
               </label>
               {filtersOn && (

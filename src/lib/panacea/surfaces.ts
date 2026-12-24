@@ -43,6 +43,8 @@ export interface ActionSpec {
 export interface Column {
   name: string;
   type: "number" | "text" | "date";
+  /** What every number of it was written with: 12%, $900. */
+  unit?: string;
 }
 
 /** A table, as a data surface holds it: typed columns and rows of cells. */
@@ -182,10 +184,12 @@ export function filteredRows(table: Table, params: Record<string, Value>): Table
   let rows = tests.length ? table.rows.filter((r) => tests.every((t) => t(r))) : table.rows.slice();
   const sort = typeof params.sort === "string" ? table.columns.findIndex((c) => c.name === params.sort) : -1;
   if (sort >= 0) {
-    const down = params.descending !== false;
+    const down = params.descending !== false, counted = table.columns[sort]!.type === "number";
     rows = rows.sort((a, b) => {
       const x = a[sort];
       const y = b[sort];
+      // A word or a gap among numbers comes after them, whichever way they are sorted.
+      if (counted && (typeof x === "number") !== (typeof y === "number")) return typeof x === "number" ? -1 : 1;
       const cmp = typeof x === "number" && typeof y === "number" ? x - y : String(x ?? "").localeCompare(String(y ?? ""));
       return down ? -cmp : cmp;
     });
@@ -226,14 +230,19 @@ export function aggregate(table: Table, rows: Table["rows"], x: string, ys: stri
 
 // ---------------------------------------------------------------- reading --
 
-/** A cell as typed: a number when it reads as one (1,234.5 and 12% included), else trimmed text, or null when empty. */
+const MONEY = "$€£¥";
+/** Digits that name something instead of counting it (007, a postcode, a phone's or a card's number): as a number they lose their zeros or their end. */
+const CODE = /^[-+]?(0\d|\d{16})|^\+\d{7}/;
+/** A cell as typed: a number when it reads as one (1,234.5, $900 and 12% included), else trimmed text, or null when empty. */
 function cell(raw: string): string | number | null {
   const t = raw.trim();
   if (t === "") return null;
-  const n = t.replace(/,(?=\d{3}\b)/g, "").replace(/^\$|%$/g, "");
-  if (/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(n)) return Number(n);
+  const n = t.replace(/,(?=\d{3}\b)/g, "").replace(/^([-+]?)[$€£¥]\s?/, "$1").replace(/\s?%$/, "");
+  if (/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(n) && !CODE.test(n)) return Number(n);
   return t.slice(0, 400);
 }
+/** What a number was written with, or nothing. */
+const unitOf = (raw: string): string => /^\s*[-+]?([$€£¥])/.exec(raw)?.[1] ?? (/%\s*$/.test(raw) ? "%" : "");
 
 /** Split CSV or TSV text (quoted fields, doubled quotes, CRLF) into rows of strings. Tabs win when the first line has more of them. */
 export function splitDelimited(text: string): string[][] {
@@ -275,29 +284,51 @@ export function tableFrom(grid: string[][]): Table | null {
     used.add(n);
     return n;
   });
-  const body = grid.slice(1, MAX_ROWS + 1).map((r) => Array.from({ length: width }, (_, i) => cell(r[i] ?? "")));
+  const typed = grid.slice(1, MAX_ROWS + 1), body = typed.map((r) => Array.from({ length: width }, (_, i) => cell(r[i] ?? "")));
   const columns: Column[] = names.map((name, i) => {
     const vals = body.map((r) => r[i]).filter((v) => v !== null);
     const nums = vals.filter((v) => typeof v === "number").length;
     const dates = vals.filter((v) => typeof v === "string" && /^\d{4}-\d{2}(-\d{2})?/.test(v)).length;
-    const type: Column["type"] = vals.length && nums / vals.length >= 0.9 ? "number" : vals.length && dates / vals.length >= 0.9 ? "date" : "text";
-    return { name, type };
+    const coded = typed.some((r) => CODE.test((r[i] ?? "").trim()));
+    const type: Column["type"] = vals.length && !coded && nums / vals.length >= 0.9 ? "number" : vals.length && dates / vals.length >= 0.9 ? "date" : "text";
+    const units = type === "number" ? new Set(typed.filter((_, ri) => typeof body[ri]![i] === "number").map((r) => unitOf(r[i]!))) : null, unit = units?.size === 1 ? [...units][0] : "";
+    return { name, type, ...(unit ? { unit } : {}) };
   });
-  // A column read as text keeps every cell as text, so "007" and "7" stay apart.
-  const rows = body.map((r) => r.map((v, i) => (columns[i]!.type !== "number" && typeof v === "number" ? String(v) : columns[i]!.type === "number" && typeof v !== "number" ? null : v)));
+  // A column read as text keeps every cell as it was written, so "007" and "7" stay apart; a word among numbers stays a word.
+  const rows = body.map((r, ri) => r.map((v, i) => (columns[i]!.type !== "number" && typeof v === "number" ? typed[ri]![i]!.trim() : v)));
   return { columns, rows };
+}
+
+/** What a pasted table is called: its first columns, as two pasted tables called the same cannot be told apart in the toolbar or the header. */
+export function tableName(table: Table): string {
+  const words = table.columns.map((c) => c.name.replace(/[\\/:*?"<>|\s]+/g, " ").trim()).filter((n) => /\p{L}/u.test(n) && !/^Column \d+$/.test(n));
+  let name = words[0] ?? "";
+  for (const w of words.slice(1, 3)) if (`${name}, ${w}`.length <= 32) name = `${name}, ${w}`; else break;
+  return name.length > 32 ? `${name.slice(0, 31).trimEnd()}…` : name || "Pasted table";
 }
 
 /** A table from anywhere (a saved canvas, the page), checked and repaired; null when it is not one. */
 export function normalizeTable(raw: unknown): Table | null {
   const t = raw as Table | undefined;
   if (!t || !Array.isArray(t.columns) || !Array.isArray(t.rows)) return null;
-  const columns = t.columns.filter((c) => c && typeof c.name === "string").map((c) => ({ name: c.name.slice(0, 60), type: c.type === "number" || c.type === "date" ? c.type : "text" as const }));
+  const columns = t.columns.filter((c) => c && typeof c.name === "string").map((c) => ({ name: c.name.slice(0, 60), type: c.type === "number" || c.type === "date" ? c.type : "text" as const, ...(c.unit === "%" || (typeof c.unit === "string" && c.unit.length === 1 && MONEY.includes(c.unit)) ? { unit: c.unit } : {}) }));
   const rows = t.rows.filter(Array.isArray).slice(0, MAX_ROWS).map((row) => columns.map((_, i) => {
     const v = row[i];
     return typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" ? v.slice(0, 400) : null;
   }));
   return { columns, rows };
+}
+
+/** How a column's cells are written: with their own sign, thousands apart, and years without a comma (1998, not 1,998). */
+export function cellWriter(table: Table, i: number): (v: string | number | null) => string {
+  const unit = table.columns[i]?.unit ?? "", nums = table.rows.map((r) => r[i]).filter((v): v is number => typeof v === "number"), whole = nums.every(Number.isInteger);
+  const years = !unit && whole && nums.every((n) => n >= 1000 && n < 3000), cents = !!unit && MONEY.includes(unit) && !whole ? 2 : undefined;
+  return (v) => {
+    if (typeof v !== "number") return v ?? "";
+    if (years) return String(v);
+    const n = Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: cents, maximumFractionDigits: cents ?? 3 });
+    return `${v < 0 ? "-" : ""}${unit === "%" ? `${n}%` : unit + n}`;
+  };
 }
 
 /** A table as CSV text. */
@@ -306,7 +337,8 @@ export function tableCsv(columns: Column[], rows: Table["rows"]): string {
     const s = v === null || v === undefined ? "" : String(v);
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, "\"\"")}"` : s;
   };
-  return [columns.map((c) => q(c.name)).join(","), ...rows.map((r) => r.map(q).join(","))].join("\n");
+  const sign = (v: unknown, unit = "") => (typeof v !== "number" || !unit ? v : unit === "%" ? `${v}%` : `${v < 0 ? "-" : ""}${unit}${Math.abs(v)}`);
+  return [columns.map((c) => q(c.name)).join(","), ...rows.map((r) => r.map((v, i) => q(sign(v, columns[i]?.unit))).join(","))].join("\n");
 }
 
 /** Whether pasted text is rows of a table: at least two lines, most of them split the same way by a tab, a comma or a
@@ -315,7 +347,8 @@ export function looksTabular(text: string): boolean {
   const lines = text.split(/\r?\n/).filter((l) => l.trim());
   if (lines.length < 2) return false;
   for (const mark of ["\t", ";", ","]) {
-    const counts = lines.map((l) => l.split(mark).length - 1);
+    // What is inside quotes is one cell: "$1,200".
+    const counts = lines.map((l) => l.replace(/"[^"]*"/g, "").split(mark).length - 1);
     const most = Math.max(...counts);
     if (most < 1) continue;
     // A tab is never prose, so a tab on most lines is enough; commas and semicolons must agree with the header's count.

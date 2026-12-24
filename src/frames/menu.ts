@@ -54,8 +54,8 @@ export interface MenuHost {
   /** What the piece is: "document", "PDF". */
   what: string;
   phone: boolean;
-  /** Ids of the quick icons it starts with, in order. */
-  defaults: readonly string[];
+  /** Ids of the quick icons it starts with, in order, or what says them as the menu opens (what is picked has its own). */
+  defaults: readonly string[] | (() => readonly string[]);
   /** What an entry was called before, so what a person pinned stays where they put it. */
   was?: Readonly<Record<string, string>>;
   store: { get(name: string, otherwise: unknown): unknown; set(name: string, value: unknown): void };
@@ -499,7 +499,7 @@ export function pieceMenu(host: MenuHost) {
       void it.act?.({ left: x, top: y, right: x, bottom: y, width: 0, height: 0 });
     };
 
-    const row = quickRow(all, pins(), host.defaults, uses());
+    const row = quickRow(all, pins(), typeof host.defaults === "function" ? host.defaults() : host.defaults, uses());
     if (row.length) {
       const icons = make("div", "pm-icons");
       icons.setAttribute("role", "group"); icons.setAttribute("aria-label", "Quick icons");

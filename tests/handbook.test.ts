@@ -342,7 +342,7 @@ await test("the Office manual teaches who writes a Pages document: You write, wr
 await test("the Office manual says where a sheet's and a deck's own things are", () => {
   const text = manualText("office");
   for (const needle of ["a click on a cell shows nothing over the grid", "The defaults are, in a document, Bold", "in a sheet, Bold, Italic, Underline, Cell colour, AutoSum", "in a deck, Bold, Italic, Underline, Text colour, New slide, Layout, Present",
-    "Every entry and group has a pin", "a right-click on a sheet's tab is about that sheet", "a right-click on a slide of the strip is about that slide, and one in words being typed is about those words",
+    "With a picture, a chart or a shape picked they are that thing's own", "Chart, Picture or Shape in a sheet", "Every entry and group has a pin", "a right-click on a sheet's tab is about that sheet", "a right-click on a slide of the strip is about that slide, and one in words being typed is about those words",
     "Export as images… in a deck and Download this sheet as .csv in a sheet"]) {
     assert.ok(text.includes(needle), needle);
   }
@@ -868,7 +868,7 @@ await test("the Panacea manual carries the canvas's details the overview leaves 
 await test("the Office manual says Font, Font size, colours and Line spacing are controls inside the menu (MN-3, S-M3)", () => {
   const office = manualText("office");
   assert.ok(manualText("pdf").includes("Picking any of them arms the tool with it at once and the menu stays open"), "the PDF manual");
-  for (const needle of ["has its control right under it", "Font size is a stepper", "Text colour, Highlight and Cell colour a row of swatches", "One with choices (Font, Line spacing, Margins, Borders, Layout) opens them beside it"]) assert.ok(office.includes(needle), needle);
+  for (const needle of ["its comments open in a pane beside the page", "has its control right under it", "Font size is a stepper", "Text colour, Highlight and Cell colour a row of swatches", "One with choices (Font, Line spacing, Margins, Borders, Layout) opens them beside it"]) assert.ok(office.includes(needle), needle);
   // The other live links (LK-3): a photo into Documents or Presentations, a document's words onto a slide.
   for (const needle of ["Autora Photo linked into Documents", "puts the document's first paragraphs on a slide of their own", "is put back from the source a moment later", "becomes a live card on it", "a double-click on it goes to the piece", "also offers Link B2:D9 to…", "follows its cells when rows or columns go in above them", "keeps its last table if the cells are deleted"]) assert.ok(windowsOverview().includes(needle), needle);
   assert.ok(office.includes("File also has Link B2:D9 to…"), "a part of a sheet links on its own");

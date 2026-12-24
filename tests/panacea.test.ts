@@ -25,7 +25,7 @@ const { contextOf, newCanvas, normalizeCanvas, placeFor, refocus, setValue, surf
 const { addSurfaceTo, placeRecipe } = await import("../src/lib/panacea/rules");
 const { createBoard } = await import("../src/lib/panacea/board");
 const { KINDS } = await import("../src/lib/panacea/kinds");
-const { filteredRows, aggregate, splitDelimited, tableFrom, tableCsv } = await import("../src/lib/panacea/surfaces");
+const { filteredRows, aggregate, splitDelimited, tableFrom, tableCsv, tableName, cellWriter, normalizeTable, looksTabular } = await import("../src/lib/panacea/surfaces");
 const profileLib = await import("../src/lib/panacea/profile");
 const panacea = await import("../server/panacea");
 const { panaceaSPECS } = await import("../server/specs/panacea");
@@ -60,6 +60,34 @@ await test("tables read as typed columns: dates, words, numbers with thousands s
   assert.equal(table.rows[3]![2], 1180);
   assert.equal(tableFrom(splitDelimited("a\tb\n1\t2\n"))!.columns.length, 2, "tabs too");
   assert.equal(tableFrom([["only a header"]]), null);
+});
+
+await test("a pasted table keeps what was written: years, codes, percentages, money, and the odd word among numbers", () => {
+  const t = tableFrom(splitDelimited("Boat,Built,Berth,Share,Fee,Crew\nTern,1998,007,12%,\"$1,200\",4\nGannet,2004,012,8.5%,$900,6\nFulmar,2011,101,30%,$75.50,n/a\n".concat(...Array.from({ length: 9 }, (_, i) => `B${i},2012,2${i}0,1%,$1,${i}\n`))))!;
+  const shown = (row: number) => t.columns.map((_, i) => cellWriter(t, i)(t.rows[row]![i]!));
+  assert.deepEqual(t.columns.map((c) => c.type), ["text", "number", "text", "number", "number", "number"]);
+  assert.deepEqual(shown(0), ["Tern", "1998", "007", "12%", "$1,200.00", "4"], "a year has no comma, a berth keeps its zeros");
+  assert.deepEqual(shown(2), ["Fulmar", "2011", "101", "30%", "$75.50", "n/a"], "a word among numbers is not dropped");
+  assert.equal(filteredRows(t, { sort: "Crew", descending: true }).at(-1)![5], "n/a", "and sorts after them");
+  assert.equal(tableCsv(t.columns, t.rows).split("\n")[1], "Tern,1998,007,12%,$1200,4");
+  assert.deepEqual(normalizeTable(JSON.parse(JSON.stringify(t))), t, "kept with the canvas");
+  // A phone number or a card's is not a quantity.
+  assert.deepEqual(tableFrom([["Phone", "Card"], ["+447911123456", "4929123412341234"]])!.rows[0], ["+447911123456", "4929123412341234"]);
+  const sizes = tableFrom([["Weight"], ["1500"], ["12000"]])!;
+  assert.equal(cellWriter(sizes, 0)(12000), (12000).toLocaleString(), "a quantity is still grouped");
+});
+
+await test("a comma inside quotes does not hide that pasted text is a table", () => {
+  assert.equal(looksTabular("Boat,Fee\nTern,\"$1,200\"\nGannet,\"$1,900\"\nFulmar,$75"), true);
+  assert.equal(looksTabular("She said, \"no, not now\", and left.\nThen, nothing.\nIt was over"), false, "prose is not");
+});
+
+await test("a pasted table is called by its first columns, so two can be told apart", () => {
+  const named = (head: string) => tableName(tableFrom([head.split(","), head.split(",").map((_, i) => String(i))])!);
+  assert.equal(named("Region,Revenue"), "Region, Revenue");
+  assert.equal(named("Boat,Crew,Built,Berth"), "Boat, Crew, Built");
+  assert.equal(named("What the person said about it at the time,Date"), "What the person said about it a…");
+  assert.equal(named("1,2,3"), "Pasted table");
 });
 
 await test("filters, search and sort decide the rows; charts aggregate them", () => {

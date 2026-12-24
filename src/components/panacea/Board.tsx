@@ -354,7 +354,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   const pendingJump = useRef<string | null>(null);
   const previousFollow = useRef<WorkspaceMode | null>(null);
   const hostedKey = hosted.map((work) => work.id).join("|");
-  useEffect(() => { engineBoxesRef.current = engineBoxes; hostedRef.current = hosted; }, [engineBoxes, hosted]);
+  // Before the layout effects below, which ask what is there now: one of them gives a closed piece's room to the next.
+  useLayoutEffect(() => { engineBoxesRef.current = engineBoxes; hostedRef.current = hosted; }, [engineBoxes, hosted]);
   /* A phone draws an app's piece, and a table or a page (all of which scroll what is in them), no larger than the room its screen
      has: the box kept with the canvas is shared with larger screens, and is left as it is. Everything that frames, joins or finds
      a piece on screen goes by the box as drawn. With several on its canvas and nothing to use beside them, it shows where they stand. */
@@ -489,7 +490,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     window.addEventListener(SHEET_MOVED, later);
     return () => { window.clearTimeout(rest); watch.disconnect(); window.removeEventListener(SHEET_MOVED, later); };
   }, [quiet, loaded]);
-  useEffect(() => { canvasRef.current = canvas; }, [canvas]);
+  useLayoutEffect(() => { canvasRef.current = canvas; }, [canvas]);
   const boxesOf = useCallback((): WorkBox[] => {
     const current = canvasRef.current;
     const surfaces = current.surfaces.map(drawnRef.current.drawnSurface);
@@ -529,11 +530,13 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     const together = group.length > 1 ? viewOf(group) : null;
     return together && together.zoom >= (phone ? PHONE_FLOOR : READABLE) ? together : viewOn(group[0]!, id);
   }, [groupOf, viewOf, viewOn, phone]);
+  /** Whether a piece is there: its box can outlast it for a moment, as an app's window closes. */
+  const isHere = useCallback((id: string | null | undefined) => [...canvasRef.current.surfaces, ...hostedRef.current].some((x) => x.id === id), []);
   const autoFit = useCallback(() => {
     // Not while a piece fills the room: there is no canvas to see, and it is framed when the room is given back.
     if (filling.current) return;
     const boxes = boxesOf(), current = canvasRef.current;
-    const id = [latest.current, current.focus, current.surfaces.at(-1)?.id, hostedRef.current.at(-1)?.id].find((x) => boxOf(x));
+    const id = [latest.current, current.focus, current.surfaces.at(-1)?.id, hostedRef.current.at(-1)?.id].find((x) => isHere(x) && boxOf(x));
     if (id && alone()) { filling.current = id; theirs.current = false; setFilledHere(id); return; }
     const all = viewOf(boxes);
     if (!all) return;
@@ -543,7 +546,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     }
     fitted.current = boxes.length > 0;
     setView(next);
-  }, [boxesOf, boxOf, viewOf, viewAround, setView, phone, alone]);
+  }, [boxesOf, boxOf, viewOf, viewAround, setView, phone, alone, isHere]);
   const handsBusy = useCallback(() => {
     const el = root.current;
     const active = document.activeElement;
@@ -669,8 +672,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     if (then) { then(); return; }
     const box = boxOf(was), room = roomNow();
     // A phone's canvas is where all the work is seen; closed, the piece leaves its room to the one before it.
-    if (phone) { if (box) fitAll(true); else autoFit(); return; }
-    if (![...canvas.surfaces, ...hosted].some((x) => x.id === was)) {
+    if (phone) { if (isHere(was) && box) fitAll(true); else autoFit(); return; }
+    if (!isHere(was)) {
       // Closed while it filled the room: opened again, it is a piece like the others.
       if (canvas.full === was) quiet?.((d) => fillRoom(d, null));
     } else if (!fitted.current) {
@@ -678,7 +681,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       latest.current = was;
       autoFit();
     } else if (box && room && overlapOf(box, room.seen) < 0.5 * box.w * box.h) bringIn([was]);
-  }, [full, canvas.full, canvas.surfaces, hosted, quiet, boxOf, roomNow, autoFit, bringIn, phone, fitAll]);
+  }, [full, canvas.full, canvas.surfaces, hosted, quiet, boxOf, roomNow, autoFit, bringIn, phone, fitAll, isHere]);
 
   // A new surface the agent added off screen comes into view.
   const surfaceCount = useRef(canvas.surfaces.length);

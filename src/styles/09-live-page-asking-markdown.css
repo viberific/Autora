@@ -465,13 +465,15 @@ input.shot-where[readonly] { cursor: default; }
   font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-3);
   transition: color var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
 }
-.md-detail > summary::-webkit-details-marker { display: none; }
-.md-detail > summary::before {
+/* The other folds (Settings, Usage, an automation's runs, a change in Code): a line of words with the same caret before it. */
+:is(.set-more, .bill-recent, .relay-trouble, .job-runs, .cp-guide-change details) > summary { display: flex; align-items: center; gap: 7px; width: fit-content; list-style: none; }
+:is(.md-detail, .set-more, .bill-recent, .relay-trouble, .job-runs, .cp-guide-change details) > summary::-webkit-details-marker { display: none; }
+:is(.md-detail, .set-more, .bill-recent, .relay-trouble, .job-runs, .cp-guide-change details) > summary::before {
   content: ""; width: 5px; height: 5px; flex: 0 0 auto;
   border-right: 1.4px solid currentColor; border-bottom: 1.4px solid currentColor;
   transform: rotate(-45deg); transition: transform var(--dur-2) var(--ease);
 }
-.md-detail[open] > summary::before { transform: rotate(45deg); }
+:is(.md-detail, .set-more, .bill-recent, .relay-trouble, .job-runs, .cp-guide-change details)[open] > summary::before { transform: rotate(45deg); }
 .md-detail > summary:hover { color: var(--text); background: var(--s3); }
 .md-detail > summary:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -3px; }
 .md-detail[open] > summary {

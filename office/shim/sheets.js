@@ -167,6 +167,10 @@
   --sheets-shadow-toast: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7)) !important;
   --sheets-shadow-composer: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7)) !important;
 }
+/* The pencil on every chart and the × under what is picked: both are in the menu (menu-map.js, Chart, Picture and Shape), whose Delete
+   presses this ×, so it is out of sight and still there. A double click opens the chart's editor as before. */
+.chart-edit-button { display: none !important; }
+.shape-delete-button { visibility: hidden !important; }
 `);
 
   window.__autora.atWork("input", "keydown", "pointerdown");

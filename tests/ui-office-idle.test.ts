@@ -1,10 +1,12 @@
 /**
  * A workbook or a deck left open and alone: its engine is stopped after a while (server/officeengine.ts, IDLE_MS), and the page does
- * not know. Coming back and typing used to look right and keep nothing, until the page was loaded again.
+ * not know. Coming back and typing used to look right and keep nothing, until the page was loaded again. An engine that falls over is the
+ * same to the page: the next thing done starts it again, where the person used to be told to close the window and open the document again.
  *
  *     npm run build && npx tsx tests/ui-office-idle.test.ts [xlsx|pptx]
  */
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { chromium } from "playwright-core";
 import { strFromU8, unzipSync } from "fflate";
 import { CHROME } from "./chrome";
@@ -13,6 +15,19 @@ import { openOffice, until, type OfficePiece } from "./office-piece";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let passed = 0;
+
+/** The engine this chat's document has now, ended as a crash would. */
+function fell(session: string): boolean {
+  for (const pid of fs.readdirSync("/proc").filter((n) => /^\d+$/.test(n))) {
+    try {
+      const home = fs.readFileSync(`/proc/${pid}/environ`, "utf8").split("\0").find((v) => v.startsWith("AUTORA_OFFICE_HOME="));
+      if (!home?.includes(session) || !/host\/(sheets|slides)\.cjs/.test(fs.readFileSync(`/proc/${pid}/cmdline`, "utf8"))) continue;
+      process.kill(Number(pid), "SIGKILL");
+      return true;
+    } catch { /* gone, or not ours to read */ }
+  }
+  return false;
+}
 
 async function main() {
   const app = await startApp({ env: { AUTORA_OFFICE_IDLE_MS: "4000" } });
@@ -53,6 +68,24 @@ async function main() {
       assert.equal(await paper(), wide, "and the slide is as large as it was");
       passed++;
       console.log(`  ok  ${name}: what is typed after a long pause is kept`);
+
+      const said = piece.page.locator(".pdf-problem");
+      await write("damson");
+      await until("damson in the file", async () => (await held()).includes("damson"), 12_000);
+      assert.ok(fell(piece.session), "its engine was running");
+      await sleep(600);
+      assert.equal(await said.count(), 0, `nothing for the person to do: ${await said.allInnerTexts()}`);
+      await write("elder");
+      await until("elder, typed after the engine fell over, in the file", async () => (await held()).includes("elder"), 12_000);
+      const all = await held();
+      assert.ok(["apple", "berry", "cherry", "damson", "elder"].every((w) => all.includes(w)), `all of it is there: ${all.slice(0, 300)}`);
+      assert.equal(await said.count(), 0);
+      assert.ok(fell(piece.session), "and running again");
+      await until("a second time in a minute said", async () => /stopped twice/.test(await said.innerText()), 5_000);
+      await write("fig");
+      await until("and it goes on", async () => (await held()).includes("fig") && (await said.count()) === 0, 12_000);
+      passed++;
+      console.log(`  ok  ${name}: an engine that falls over is started again by the next thing done, and nothing is lost`);
     }));
   } finally {
     await browser.close();

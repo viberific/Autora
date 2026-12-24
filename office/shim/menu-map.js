@@ -16,7 +16,10 @@
      does next (a pen, the format painter), which the person then turns to. A change to the look of the words keeps it, for the next. */
   const SHUTS = /^(view|draw|review|formulas|data|slide show|transitions|animations):|painter|pane$|format background$|^(notes|formatpane)$/;
   /* A group's `tab`: it is there while the editor shows that tab, and only then. `hush`: it is not there while the editor shows that one:
-     the editor still offers its text commands with a picture picked, and none of them does anything to it. */
+     the editor still offers its text commands with a picture picked, and none of them does anything to it. A sheet has no tab for a picture
+     or a shape: rail.js answers "on a picture", "on a shape", and "on a thing" for any of the three. */
+  /* `first`: the quick icons of what is picked, by its tab, in the place of the ones for words and cells (S-M2a: what cannot be used now
+     is passed over); Save, Undo and Redo keep the end of the row (S-M2b). */
   const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || "");
   /* `key`: the keys the editor itself hears, where the button does not say them. "Control+" is that key on a Mac too, "Ctrl+" is Cmd there.
      `with`: offered only while that other command is, for a button the editor never greys. `needs`: the same for what the open sheet has
@@ -57,6 +60,7 @@
   const docs = {
     shuts: SHUTS,
     defaults: ["bold", "italic", "underline", "bullets", "numbering", "r:home:heading 1", "centre", "@save", "undo", "redo"],
+    first: { "picture format": ["r:picture format:crop the picture", "r:picture format:replace picture", "r:picture format:remove background", "r:picture format:wrap text", "r:picture format:align left", "r:picture format:center", "r:picture format:align right"] },
     // Its own lists that hold something the ribbon does not: these are opened to be read.
     lists: ["c:arrange", "c:change list level", "c:show heading levels"],
     groups: [
@@ -209,6 +213,10 @@
   const sheets = {
     shuts: SHUTS,
     defaults: ["bold", "italic", "underline", "fill", "autosum", "sort", "insrow", "@save", "undo", "redo"],
+    first: {
+      "chart design": ["r:chart design:select data", "r:chart design:switch row/column", "r:chart design:chart element", "r:chart design:quick layout", "r:chart design:change colors", "r:chart design:format pane", "r:chart design:delete chart"],
+      "on a picture": ["thing:delete"], "on a shape": ["thing:type", "thing:delete"],
+    },
     lists: [],
     groups: [
       { name: "Chart", icon: "chart-column", tab: "chart design", items: [
@@ -216,23 +224,25 @@
         sub("Kind of chart", "chart-pie", [...kinds.map(([id, label, icon]) => r(`chart design:${id}`, label, icon, T)), r("chart design:stacked", "Side by side or stacked", "chart-column-stacked", L)]),
         r("chart design:format pane", "All its settings", "panel-right", T), r("chart design:delete chart", "Delete the chart", "trash-2"),
       ] },
-      { name: "Text", icon: "type", items: [
+      { name: "Picture", icon: "image", tab: "on a picture", items: ["thing:delete"] },
+      { name: "Shape", icon: "shapes", tab: "on a shape", items: ["thing:type", "thing:delete"] },
+      { name: "Text", icon: "type", hush: "on a thing", items: [
         k("bold", "home:bold", "Bold", "bold", { ...T, says: "b strong", key: "Ctrl+B" }), k("italic", "home:italic", "Italic", "italic", { ...T, says: "i ital emph", key: "Ctrl+I" }), k("underline", "home:underline", "Underline", "underline", { ...T, says: "u", key: "Ctrl+U" }), r("home:double underline", "Double underline", "underline", T), k("strike", "home:strikethrough", "Strikethrough", "strikethrough", { ...T, says: "strikeout s", key: "Ctrl+5" }),
         k("fontfamily", "home:font family ▾", "Font", "type", { value: 1, says: "typeface" }), k("fontsize", "home:font size ▾", "Font size", "a-large-small", { value: 1, says: "text size" }), k("larger", "home:increase font size", "Bigger text", "a-arrow-up", { says: "larger increase" }), k("smaller", "home:decrease font size", "Smaller text", "a-arrow-down", { says: "decrease" }),
         k("color", "home:font color", "Text colour", "baseline", { value: 1, says: "color fontcolor" }), k("painter", "home:format painter", "Copy the formatting", "paintbrush", { ...T, says: "format painter" }),
       ] },
-      { name: "Cell", icon: "paint-bucket", items: [
+      { name: "Cell", icon: "paint-bucket", hush: "on a thing", items: [
         k("fill", "home:fill color", "Cell colour", "paint-bucket", { value: 1, says: "fill fillcolour fillcolor background shade" }), k("borders", "home:borders", "Borders", "grid-3x3", { ...L, says: "border lines" }), r("home:border color", "Border colour", "pen"),
         k("left", "home:align left", "Align left", "align-left", { ...T, says: "alignleft l" }), k("centre", "home:align center", "Centre", "align-center", { ...T, says: "center aligncenter c" }), k("right", "home:align right", "Align right", "align-right", { ...T, says: "alignright r" }),
         r("home:top align", "Align to the top", "align-vertical-justify-start", T), r("home:middle align", "Align to the middle", "align-vertical-justify-center", T), r("home:bottom align", "Align to the bottom", "align-vertical-justify-end", T),
         k("wrap", "home:wrap text", "Wrap text", "wrap-text", T), k("merge", "home:merge cells", "Merge cells", "table-cells-merge", { ...L, says: "join unmerge" }), r("home:orientation", "Text direction", "rotate-cw", { ...L, says: "rotate angle vertical" }),
         k("styles", "home:cell styles", "Cell styles", "swatch-book", L), k("fmtcells", "home:format cells", "Format cells…", "settings-2", { key: "Ctrl+1" }),
       ] },
-      { name: "Numbers", icon: "hash", items: [
+      { name: "Numbers", icon: "hash", hush: "on a thing", items: [
         r("home:number format", "Number format", "hash", { ...L, says: "date time text accounting fraction" }), k("currency", "home:currency", "Currency", "dollar-sign", { ...T, says: "money dollar" }), k("percent", "home:percent", "Percent", "percent", { ...T, says: "percentage" }), k("thousands", "home:thousands", "Thousands separator", "hash", T),
         k("moredec", "home:increase decimal", "More decimals", "decimals-arrow-right"), k("lessdec", "home:decrease decimal", "Fewer decimals", "decimals-arrow-left"),
       ] },
-      { name: "Rows & columns", icon: "rows-3", items: [
+      { name: "Rows & columns", icon: "rows-3", hush: "on a thing", items: [
         k("insrow", "home:row", "Insert row", "between-horizontal-end", { picks: "row", says: "addrow" }), k("inscol", "home:column", "Insert column", "between-vertical-end", { picks: "column", says: "addcolumn col" }), k("delrow", "home:delete row", "Delete row", "trash-2", { picks: "row", says: "removerow" }), k("delcol", "home:delete column", "Delete column", "trash-2", { picks: "column", says: "removecolumn" }),
         "rows:hide", "rows:show", "cols:hide", "cols:show",
         r("home:format", "Height and width", "ruler", { ...L, says: "autofit" }), r("view:freeze panes", "Freeze", "snowflake", { ...L, says: "panes" }),
@@ -240,7 +250,7 @@
       ] },
       // The sheets of the workbook: first when the right-click was on a sheet's tab, which has nothing else to it.
       { name: "Sheet", icon: "file-spreadsheet", at: "[data-u-comp='slide-tab-bar'], [data-u-comp='slide-tab-item']", items: ["sheet:rename", "sheet:new", "sheet:copy", "sheet:left", "sheet:right", "sheet:hide", "sheet:show", "sheet:delete"] },
-      { name: "Data", icon: "funnel", items: [
+      { name: "Data", icon: "funnel", hush: "on a thing", items: [
         k("sort", "home:sort & filter", "Sort & filter", "arrow-down-a-z", { ...L, says: "order" }), k("cond", "home:conditional formatting", "Conditional formatting", "palette"), k("astable", "home:format as table", "Format as a table", "table", L), r("data:data validation", "Rules for a cell…", "list-checks", { says: "validation dropdown" }),
         r("home:fill", "Fill down or across", "arrow-down-to-line", L), r("data:flash fill", "Fill by example", "zap", { says: "flash fill", key: "Ctrl+E" }), r("data:text to columns", "Split text into columns", "split", L), r("data:remove duplicates", "Remove duplicates…", "copy-x"), r("home:clear", "Clear", "eraser", L),
         sub("Filter", "funnel", [r("data:filter", "Filter", "funnel", T), r("data:advanced", "Filter by conditions…", "list-filter"), r("data:reapply", "Filter again", "refresh-cw", { needs: "filtered" }), r("data:clear", "Clear the filter", "funnel-x", { needs: "filtered" })]),
@@ -250,7 +260,7 @@
         ]),
         sub("Bring in", "file-input", [r("data:from text/csv", "From a text or CSV file…", "file-input", { says: "import" }), r("data:merge workbooks", "Merge workbooks…", "combine")]),
       ] },
-      { name: "Formula", icon: "sigma", items: [
+      { name: "Formula", icon: "sigma", hush: "on a thing", items: [
         k("autosum", "home:autosum", "AutoSum", "sigma", { ...L, says: "sum total average count max min" }), k("fn", "formulas:function", "Insert a function…", "square-function", { says: "fn formula", key: "Shift+F3" }),
         sub("Functions", "square-function", [
           r("formulas:recently used", "Used lately…", "history"), r("formulas:financial", "Financial…", "landmark"), r("formulas:logical", "Logical…", "git-branch"), r("formulas:text", "Text…", "type"), r("formulas:date & time", "Date and time…", "calendar"),
@@ -301,6 +311,12 @@
        those slots then, so the row is still ten real commands. */
     shuts: SHUTS,
     defaults: ["bold", "italic", "underline", "color", "newslide", "layoutpick", "present", "@save", "undo", "redo", "section", "notes", "formatpane", "@pdf", "@download", "@versions"],
+    first: {
+      "table design": ["bold", "italic", "underline", "color", "c:insert row below", "c:insert column to the right", "c:delete row"],
+      "picture tools": ["r:picture tools:crop the picture", "r:picture tools:replace picture", "r:picture tools:remove background", "r:picture tools:transparency", "r:picture tools:outline", "c:save as picture…", "formatpane"],
+      "shape tools": ["bold", "italic", "underline", "color", "r:shape tools:fill", "r:shape tools:outline", "r:shape tools:change shape"],
+      "chart design": ["r:chart design:edit chart data", "r:chart design:change chart type", "r:chart design:add chart element", "r:chart design:change colors", "r:chart design:switch row/column", "formatpane"],
+    },
     lists: ["c:group", "c:bring to front", "c:send to back"],
     groups: [
       { name: "Table", icon: "table", tab: "table design", items: [

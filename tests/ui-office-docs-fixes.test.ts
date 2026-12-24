@@ -72,6 +72,32 @@ await officeTests(async ({ app, browser, test }) => {
       await until("the ruler to change back", async () => (await rulers()) === before, 5_000);
       await doc.closeMenu();
     });
+    await test("the comments pane stands beside the page: nothing of it is covered, and adding a comment moves nothing", async () => {
+      await page.locator('.pw-handle button[aria-label^="Maximise"], .pw-jump-dock button[aria-label^="Maximise"]').first().click();
+      await until("a window wide enough for both", async () => (await frame.evaluate(() => window.innerWidth)) >= 800);
+      await sleep(500);
+      const words = await frame.evaluate(() => { const r = document.createRange(), p = [...document.querySelectorAll(".ProseMirror p")].find((n) => /coat/.test(n.textContent!))!; r.selectNodeContents(p); const b = r.getBoundingClientRect(); return { x: b.right - 12, y: b.y + b.height / 2 }; });
+      const on = await doc.point(words);
+      await page.mouse.dblclick(on.x, on.y);
+      await doc.choose(words, "Review", "comment");
+      const places = () => frame.evaluate(() => {
+        const side = document.querySelector("aside.comments-pane")!.getBoundingClientRect(), paper = document.querySelector(".doc-page")!.getBoundingClientRect();
+        return { pane: Math.round(side.left), right: Math.round(paper.right), width: Math.round(paper.width), balloons: document.querySelectorAll(".page-margin-annotations .comment-bubble, .has-markup-area").length };
+      });
+      await until("the page beside the pane", async () => { const p = await places(); return p.right <= p.pane && p.width > 300; });
+      await sleep(600);
+      const before = await places();
+      await page.keyboard.type("Which coat?");
+      await page.keyboard.press("Control+Enter");
+      await until("the comment", async () => frame.evaluate(() => /Which coat\?/.test(document.querySelector("aside.comments-pane")!.textContent!) && !document.querySelector(".comment-compose")));
+      await sleep(1200);
+      assert.deepEqual(await places(), before, "the page is where it was, and the comment is said once");
+      await frame.locator(".comments-pane-close").click();
+      await until("the page has the room again", async () => frame.evaluate(() => document.querySelectorAll(".has-markup-area").length === 1));
+      await page.locator('.pw-handle button[aria-label^="Restore"]').first().click();
+      await sleep(500);
+    });
+
     await test("a Word document's bullets are drawn, whatever font stands in for Word's Symbol", async () => {
       const session = await app.newSession("Bullets", "build");
       const res = await fetch(`${app.base}/api/panacea/${session}/import?name=bring.docx`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: new Uint8Array(wordsBullets()) });
