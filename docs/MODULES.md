@@ -969,6 +969,9 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   `tsconfig.json` (the preparation copies it and fails without it: the scene in 3D and its debugger make their elements with `h`, not
   React); the theme's colours are written for a dark ground, so `DeepBlueTheme` turns every near-white one into Autora's text colour in
   the light theme. Preferences shows only the settings in `WORKS_HERE` (`patches.mjs`), and saving says nothing (S-W5).
+  **Words:** the engine's events are *rules* to the person, external events and layouts *Shared rules* and *Shared layouts*, resources
+  *Pictures & sounds*. `overlay/.../Autora/words.js` puts every English message of the editor and of the engine's core through that on its way in
+  (`GDI18nProvider`, wired by `patches.mjs`), so a sentence is never edited where it stands; `tests/game-words.test.ts` reads all of them.
   GDevelop's tab strip, toolbar and project button are hidden
   by `autora.css` under `html.autora-rail-ui`. Play runs in the window: the overlay `BrowserPreviewWindow.js`
   returns an iframe's window as the preview window. The Asset Store is gone from the Add object dialog, the effects

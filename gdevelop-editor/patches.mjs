@@ -854,6 +854,23 @@ import { useResponsiveWindowSize } from '../../UI/Responsive/ResponsiveWindowMea
     find: `<Trans>Download the exported game</Trans>`,
     replace: `<Trans>Download the .zip</Trans>`,
   },
+  // ---- What the engine calls events are the game's rules everywhere: one place says so for every line (Autora/words.js). ----
+  {
+    file: SRC + "Utils/i18n/GDI18nProvider.js",
+    find: `import { getTranslationFunction } from './getTranslationFunction';`,
+    replace: `import { getTranslationFunction } from './getTranslationFunction';
+import { coreInAutorasWords, inAutorasWords } from '../../Autora/words';`,
+  },
+  {
+    file: SRC + "Utils/i18n/GDI18nProvider.js",
+    find: `          ...editorCatalog.messages,`,
+    replace: `          ...inAutorasWords(editorCatalog.messages),`,
+  },
+  {
+    file: SRC + "Utils/i18n/GDI18nProvider.js",
+    find: `gd.getTranslation = getTranslationFunction(i18n);`,
+    replace: `gd.getTranslation = coreInAutorasWords(getTranslationFunction(i18n));`,
+  },
   // ---- Search: it looks through the rules (GDevelop's event sheets), so it says so, and its page starts as its field alone. ----
   {
     file: SRC + "MainFrame/EditorContainers/GlobalSearch/GlobalEventsSearchEditor.js",

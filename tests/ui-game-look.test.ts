@@ -89,7 +89,7 @@ async function main() {
         const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
         for (let n = walk.nextNode(); n; n = walk.nextNode()) {
           const el = n.parentElement!;
-          if (!/key is pressed|Change the X position|Add condition|Add action|Add a new event/.test(el.textContent ?? "") || !el.getClientRects().length || !n.textContent!.trim()) continue;
+          if (!/key is pressed|Change the X position|Add condition|Add action|Add a new rule/.test(el.textContent ?? "") || !el.getClientRects().length || !n.textContent!.trim()) continue;
           const ink = nums(getComputedStyle(el).color);
           let ground = [255, 255, 255];
           for (let e: Element | null = el; e; e = e.parentElement) { const b = nums(getComputedStyle(e).backgroundColor); if (b.length === 3 || b[3] > 0.9) { ground = b; break; } }
@@ -100,6 +100,7 @@ async function main() {
         return out;
       });
       assert.deepEqual(low, []);
+      assert.doesNotMatch(await words(), /\bevents?\b/i, "a page of rules speaks of rules");
     });
 
     await test("a tool asked for from the rules opens on the scene", async () => {
@@ -129,7 +130,8 @@ async function main() {
       assert.doesNotMatch(await words(), /Updates|UI Theme|GDevelop language|Help translate|crash reports/, "only what does something here");
       await frame.getByRole("button", { name: "Close" }).last().click();
       await ask(page, "project");
-      await waitFor("the game's parts", async () => /External events/.test(await words()));
+      await waitFor("the game's parts", async () => /Shared rules/.test(await words()));
+      assert.doesNotMatch(await words(), /\bevents?\b|Resources|External/i, "the engine's names for the game's parts are not the person's");
       assert.equal(await frame.locator("#main-menu-button, [id^=main-menu]").count(), 0);
       assert.doesNotMatch(await words(), /\bFile\b[\s\S]{0,40}\bView\b[\s\S]{0,40}\bHelp\b/, "no File, View and Help of its own");
       await ask(page, "project");
@@ -144,7 +146,7 @@ async function main() {
     await test("on a phone too: the whole of the game's screen, and a tool asked for from the rules", async () => {
       const phone = await open(true);
       await waitFor("the scene to fit", async () => { const v = await inView(phone.frame); return v.across <= 0.96 && v.across > 0.9; });
-      assert.doesNotMatch(await phone.words(), /External events/, "S-A1: a game of two scenes opens as its first scene, not with its drawer over it");
+      assert.doesNotMatch(await phone.words(), /Shared rules/, "S-A1: a game of two scenes opens as its first scene, not with its drawer over it");
       await ask(phone.page, "rules");
       await waitFor("the rule", async () => /key is pressed/.test(await phone.words()));
       await ask(phone.page, "objects");
