@@ -4,6 +4,7 @@
  * which has a page hold what was made and send it again to the Autora that comes up (src/lib/away.ts).
  */
 import type { NextFunction, Request, Response } from "express";
+import { errorMessage } from "../src/lib/errors";
 
 /** How long what had already arrived is waited for. */
 const ARRIVED_MS = 1500;
@@ -12,6 +13,10 @@ export class Stopping {
   private on = false;
   private open = 0;
   private quiet: () => void = () => undefined;
+  private readonly last: (() => unknown)[];
+
+  /** `last`: what is to be written down before Autora goes, one after another, once nothing more comes in. */
+  constructor(...last: (() => unknown)[]) { this.last = last; }
 
   /** Express middleware, before anything reads a body. */
   readonly guard = (req: Request, res: Response, next: NextFunction) => {
@@ -23,12 +28,14 @@ export class Stopping {
     next();
   };
 
-  /** Nothing more is taken, from now on. Done when what had arrived before is answered. */
+  /** Nothing more is taken, from now on. Done when what had arrived before is answered, and the last of it written. */
   async begin(): Promise<void> {
     this.on = true;
-    if (!this.open) return;
-    let timer: NodeJS.Timeout | undefined;
-    await new Promise<void>((done) => { this.quiet = done; timer = setTimeout(done, ARRIVED_MS); });
-    clearTimeout(timer);
+    if (this.open) {
+      let timer: NodeJS.Timeout | undefined;
+      await new Promise<void>((done) => { this.quiet = done; timer = setTimeout(done, ARRIVED_MS); });
+      clearTimeout(timer);
+    }
+    for (const write of this.last) await Promise.resolve().then(write).catch((err: unknown) => console.warn(`[shutdown] something was not written: ${errorMessage(err)}`));
   }
 }

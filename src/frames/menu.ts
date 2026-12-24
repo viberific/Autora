@@ -185,6 +185,8 @@ function holdCaret(field: HTMLElement, menu: HTMLElement, up: () => boolean): ()
 }
 
 /** The words stay picked while the menu is pressed: a press on it takes no focus from the work. */
+/** A press or a key is the last word: what the mouse was about to open before it does not open after it. */
+const lastWord = (menu: HTMLElement, forget: () => void) => { for (const type of ["click", "keydown"]) menu.addEventListener(type, forget, true); };
 const hold = (el: HTMLElement) => { el.addEventListener("pointerdown", (e) => e.preventDefault()); el.addEventListener("mousedown", (e) => e.preventDefault()); };
 const button = (text: string, name = "") => { const b = make("button", "", text); b.type = "button"; if (name) { b.setAttribute("aria-label", name); b.title = name; } hold(b); return b; };
 
@@ -595,9 +597,7 @@ export function pieceMenu(host: MenuHost) {
       // Any other letter goes into the field, so the menu can be typed into from anywhere in its first panel.
       if (plain && !depth && e.key.length === 1 && e.key !== " ") { mine(); field.focus({ preventScroll: true }); field.value += e.key; search(); }
     }
-
-    // A press or a key is the last word: what the mouse was about to open before it does not open after it.
-    for (const type of ["click", "keydown"]) el.addEventListener(type, () => clearTimeout(hover), true);
+    lastWord(el, () => clearTimeout(hover));
     document.body.append(el);
     place();
     const vv = window.visualViewport;

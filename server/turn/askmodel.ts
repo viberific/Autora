@@ -60,9 +60,42 @@ export async function askModel(run: TurnRun): Promise<ChatTurn | null> {
       const cliTurn = providerSpec(answering.provider)?.kind === "cli";
       const cliSpan = `chat-${session.id}-${run.rounds}`;
       let cliWrites: Promise<void> = Promise.resolve();
-      const cliWrote = () => { cliWrites = cliWrites.then(() => run.code.announceCode(cliSpan)).catch(() => undefined); };
-      /* Whatever the sieve still holds, said now. */
+      /* A large folder takes a moment to look through. What is said meanwhile waits for the card, which would else land in the
+         middle of a sentence and cut it in two. */
+      let looks = 0, waiting = "";
+      const cliWrote = () => {
+        looks += 1;
+        cliWrites = cliWrites.then(() => run.code.announceCode(cliSpan)).catch(() => undefined).then(() => { looks -= 1; if (!looks) sayWaiting(); });
+      };
+      const sayWaiting = () => { const words = waiting; waiting = ""; if (words) say(words); };
+      const say = (piece: string) => {
+        // Nothing more is said into a turn that has been stopped.
+        if (run.stopped()) return;
+        const { text: clean, images } = sieve.feed(piece);
+        if (clean) {
+          /* While the reasoning model has the work, what it writes is
+             material for the voice, not words for the person: it is
+             kept, and said in the voice's own words a moment later.
+             Nothing reaches the thread except through the one model
+             whose job is to speak -- the writing itself is shown folded
+             under what the voice says (turn.agent.detail). A spoken turn
+             with no fast model keeps its model's words the same way, until
+             the step is done and it is known whether they are short enough
+             to say as they are. */
+          if (run.handedOver || run.writesForVoice) {
+            run.workerSaid += clean;
+          } else {
+            host.sayText(session, "turn.agent.text", { text: clean });
+            result.reply += clean;
+          }
+          delivered += clean.length;
+          run.streamed += clean.length;
+        }
+        run.show(images);
+      };
+      /* Whatever waits or the sieve still holds, said now. */
       const sayHeld = () => {
+        sayWaiting();
         const tail = sieve.flush();
         if (tail.text) {
           if (run.handedOver || run.writesForVoice) {
@@ -167,37 +200,14 @@ export async function askModel(run: TurnRun): Promise<ChatTurn | null> {
         // The client coalesces these deltas into one reply (see
         // derive.ts), so a chunk per emit is a sentence appearing,
         // not forty cards.
-        // Nothing more is said into a turn that has been stopped.
-        if (run.stopped()) return;
-        const { text: clean, images } = sieve.feed(piece);
-        if (clean) {
-          /* While the reasoning model has the work, what it writes is
-             material for the voice, not words for the person: it is
-             kept, and said in the voice's own words a moment later.
-             Nothing reaches the thread except through the one model
-             whose job is to speak -- the writing itself is shown folded
-             under what the voice says (turn.agent.detail). A spoken turn
-             with no fast model keeps its model's words the same way, until
-             the step is done and it is known whether they are short enough
-             to say as they are. */
-          if (run.handedOver || run.writesForVoice) {
-            run.workerSaid += clean;
-          } else {
-            host.sayText(session, "turn.agent.text", { text: clean });
-            result.reply += clean;
-          }
-          delivered += clean.length;
-          run.streamed += clean.length;
-        }
-        run.show(images);
+        if (looks) waiting += piece;
+        else say(piece);
       }).finally(() => bridge?.close());
 
+      await cliWrites;
       sayHeld();
-      /* What a subscription CLI wrote, as code cards, once its last write has been looked at. */
-      if (cliTurn) {
-        await cliWrites;
-        await run.code.announceCode(cliSpan);
-      }
+      // What a subscription CLI wrote since its last write was looked at.
+      if (cliTurn) await run.code.announceCode(cliSpan);
       noteAnswered(run, answering, turn, sentEstimate);
       return turn;
     } catch (err) {

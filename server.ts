@@ -625,6 +625,8 @@ const redactDeep = (value: unknown): unknown => redactDeepWith(value, redactForP
 /* A reply's words, joined for a moment before they become one event (server/heldtext.ts); every other event of the chat
    sends them first, so nothing is reordered. */
 const heldText = new HeldText();
+/** Told to stop, it first writes down what the person last made in a document, and every write that waits a moment. */
+const stopping = new Stopping(saveOfficeEngines, writeWaiting);
 function sayText(session: Session, kind: "turn.agent.text" | "vendor.delta", payload: { text: string; id?: string }) {
   heldText.hold(session.id, kind, "agent", payload, (k, actor, p) => emitEvent(session, k, actor, p));
 }
@@ -4809,7 +4811,6 @@ async function startServer() {
     next();
   });
 
-  const stopping = new Stopping();
   app.use(stopping.guard);
 
   // Five megabytes, not the 100 KB default: a long document pasted into a
@@ -5418,14 +5419,13 @@ async function startServer() {
        250 ms). Then every running turn is stopped, so each ends with turn.agent.done {stopped} rather than mid-sentence,
        and everything else closes at once, with a deadline inside Docker's 10 s (server/shutdown.ts). Then the log again,
        for what the stopped turns said. */
-    const taken = stopping.begin();
+    const kept = stopping.begin();
     heldText.releaseAll();
     flushState();
     flushStore();
     for (const id of [...running.keys()]) stopTurn(id);
     stopMcpSweep();
-    // What the person last made in a document, and every write that waits a moment (server/later.ts).
-    const closers: (() => unknown)[] = [async () => { await taken; await saveOfficeEngines(); await writeWaiting(); }];
+    const closers: (() => unknown)[] = [() => kept];
     for (const [id, live] of browsers) closers.push(async () => { await live.close(); dropSession(id); });
     for (const [, run] of previews) {
       closers.push(async () => {

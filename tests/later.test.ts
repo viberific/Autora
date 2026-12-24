@@ -49,7 +49,8 @@ async function main() {
   });
 
   await test("while Autora stops, what had arrived is answered, a new change is refused as by a server that is away, and pages can still be read", async () => {
-    const stopping = new Stopping(), app = express();
+    const written: string[] = [];
+    const stopping = new Stopping(() => { written.push("deck"); throw new Error("the disk is full"); }, async () => { await sleep(10); written.push("the rest"); }), app = express();
     app.use(stopping.guard);
     let finish: () => void = () => undefined;
     app.post("/slow", (_req, res) => { finish = () => res.json({ kept: true }); });
@@ -67,9 +68,11 @@ async function main() {
       assert.doesNotMatch(late.headers.get("content-type") ?? "", /json/, "what a page takes for nobody there, and sends again (src/lib/away.ts)");
       assert.equal((await fetch(`${at}/quick`)).status, 200);
       assert.equal(quiet, false, "one is still being answered");
+      assert.deepEqual(written, [], "nothing is written down before the last of it is in");
       finish();
       assert.deepEqual(await (await slow).json(), { kept: true });
       await begun;
+      assert.deepEqual(written, ["deck", "the rest"], "one that cannot be written does not keep the others");
     } finally { server.close(); server.closeAllConnections(); }
   });
 
