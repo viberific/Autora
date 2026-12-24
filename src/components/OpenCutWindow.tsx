@@ -7,6 +7,7 @@ import { useWindowFull } from "../lib/fullscreen";
 import { onVideoCommand, onVideoState, useVideoState, videoStateNow, type VideoCommand } from "../lib/opencut";
 import { PROJECTS, workOf } from "../lib/opencutWork";
 import { asPage, madeElsewhere, pageId } from "../lib/page";
+import { AWAY, useAway } from "../lib/away";
 import { onPieceAction, setPieceStatus } from "../lib/pieceBus";
 import { autoraGroup, fileGroup, lastIcons } from "./panacea/pieceMenu";
 import { useWrites } from "../lib/useWrites";
@@ -134,6 +135,7 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
   const here = useRef<string | null>(null);
   const followRef = useRef<(project: string) => Promise<void>>(async () => undefined);
 
+  const through = useAway((away) => { setUnsaved(away); setTrouble(away ? AWAY : null); });
   /** What the editor keeps, kept on the server. Media files go as bytes; everything else as JSON. */
   const store = useCallback(async (req: { op: string; ns: string; key?: string; value?: unknown }): Promise<unknown> => {
     const isFiles = req.ns.startsWith("files/");
@@ -147,7 +149,7 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
     if (isFiles && req.op === "set") {
       const kept = req.value as { name: string; type: string; lastModified: number; blob: Blob };
       const q = new URLSearchParams({ ns: req.ns, key: req.key ?? "", name: kept.name, type: kept.type, modified: String(kept.lastModified) });
-      const res = await fetch(`/api/opencut/file?${q}`, { method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: kept.blob });
+      const res = await through(() => fetch(`/api/opencut/file?${q}`, { method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: kept.blob }));
       if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: { message?: string } } | null)?.error?.message ?? `Autora answered ${res.status}`);
       return null;
     }
@@ -155,9 +157,9 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
     // A project goes with the revision this page has of it, so an old copy is never written over another page's work.
     const project = req.ns === PROJECTS && (req.op === "get" || req.op === "set") ? req.key : undefined;
     const has = project ? held.current.get(project) : undefined;
-    const res = await fetch(`/api/opencut/kv?${query}`, {
+    const res = await through(() => fetch(`/api/opencut/kv?${query}`, {
       method: "POST", headers: { "Content-Type": "text/plain", ...asPage }, body: JSON.stringify(project && req.op === "set" && has ? { ...req, rev: has.rev } : req),
-    });
+    }));
     const body = (await res.json().catch(() => null)) as { value?: unknown; rev?: number; error?: { message?: string } } | null;
     if (res.status === 409 && project) {
       // Someone's newer work is there: it is taken. Said only when there was a change here that goes with it.
@@ -168,7 +170,7 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
     if (!res.ok) throw new Error(body?.error?.message ?? `Autora answered ${res.status}`);
     if (project && typeof body?.rev === "number") held.current.set(project, { rev: body.rev, work: workOf(req.op === "set" ? req.value : body.value) });
     return body?.value ?? null;
-  }, [query]);
+  }, [query, through]);
 
   const send = useCallback((path: string, body: unknown) => {
     void fetch(`/api/opencut/${path}?${query}`, { method: "POST", headers: { "Content-Type": "application/json", ...asPage }, body: JSON.stringify(body) }).catch(() => undefined);

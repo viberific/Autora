@@ -3,6 +3,8 @@ import { fitBars, newProject, normalizeProject, type Project } from "../../lib/s
 import { onStudioState, studioStateNow } from "../../lib/studio";
 import { beforeLeaving } from "../../lib/leaving";
 import { asPage, madeElsewhere, overtaken } from "../../lib/page";
+import { AWAY, useAway } from "../../lib/away";
+import { together } from "../../lib/together";
 
 type SaveState = "saved" | "saving" | "error";
 export type Edit = (draft: Project) => void;
@@ -30,7 +32,8 @@ const HISTORY = 100;
  *   - `edit` changes a copy, remembers the old one for undo, and saves after a pause in the person's edits;
  *   - when the agent changes the song the server says so and the new one is loaded; the old one goes on the undo
  *     stack, so the person can take any of the agent's changes back with Ctrl+Z;
- *   - while a note is being dragged (`hold`), an agent's change waits for the pointer to come up.
+ *   - while a note is being dragged (`hold`), an agent's change waits for the pointer to come up;
+ *   - a change made here while the agent made another is put together with it, and both are kept (`flush`, `catchUp`).
  */
 export function useSong(sessionId: string) {
   const [project, setProject] = useState<Project>(() => newProject("My song"));
@@ -45,7 +48,10 @@ export function useSong(sessionId: string) {
   /** The newest server revision this window has: loaded, or made by saving. */
   const known = useRef(-1);
   const holding = useRef(0);
-  const waiting = useRef(false);
+  /** The song has moved on elsewhere, to be taken in as soon as it can be (`catchUp`): whether to light what changed, or null. */
+  const waiting = useRef<{ mark: boolean } | null>(null);
+  /** The song as it was at `known`: what a change made here and one made elsewhere are put together from (lib/together.ts). */
+  const agreed = useRef(project);
   const lastKey = useRef<{ key: string; at: number } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saving = useRef(false);
@@ -61,42 +67,85 @@ export function useSong(sessionId: string) {
 
   const counts = () => setDepth({ undo: past.current.length, redo: future.current.length });
 
+  /** What Autora changed, lit for a moment. */
+  const light = useCallback((before: Project, doc: Project) => {
+    const hit = touched(before, doc);
+    if (hit.size) {
+      setFlash(hit);
+      if (flashTimer.current) clearTimeout(flashTimer.current);
+      flashTimer.current = setTimeout(() => setFlash(new Set()), 2200);
+    }
+  }, []);
+
+  /** The song as the server has it, taken in. `mark` says the agent made the change, so what it touched is shown. */
+  const load = useCallback(async (mark: boolean) => {
+    try {
+      const before = live.current;
+      const res = await fetch(`${base}/doc`);
+      const body = (await res.json().catch(() => null)) as { doc?: unknown; rev?: number; error?: string } | null;
+      const doc = normalizeProject(body?.doc);
+      if (!res.ok || !doc) throw new Error(body?.error ?? `Autora answered ${res.status}`);
+      // Changed here while this was on its way: that is sent, and the two are put together (`flush`).
+      if (live.current !== before) return;
+      known.current = Number(body?.rev ?? 0);
+      agreed.current = doc;
+      if (mark && JSON.stringify(before) !== JSON.stringify(doc)) {
+        past.current.push(before);
+        if (past.current.length > HISTORY) past.current.shift();
+        future.current = [];
+        counts();
+        light(before, doc);
+      }
+      put(doc);
+      setReady(true);
+    } catch (err) {
+      setNotice(`The song could not be loaded: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }, [base, light, put]);
+
+  const through = useAway((away) => { setSave(away ? "error" : "saving"); setNotice(away ? AWAY : null); });
   const flush = useCallback(async () => {
     if (saving.current) return;
     saving.current = true;
+    let sent = live.current;
     try {
       while (dirty.current) {
         dirty.current = false;
         setSave("saving");
-        const body = JSON.stringify({ doc: live.current, rev: known.current });
-        const res = await fetch(`${base}/doc`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json", ...asPage },
-          body,
-          // A page being closed takes its requests with it, but for a small one marked so (64 KB at most, and a letter can be three bytes).
-          keepalive: document.hidden && body.length < 20_000,
+        const res = await through(() => {
+          sent = live.current;
+          const body = JSON.stringify({ doc: sent, rev: known.current });
+          return fetch(`${base}/doc`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json", ...asPage },
+            body,
+            // A page being closed takes its requests with it, but for a small one marked so (64 KB at most, and a letter can be three bytes).
+            keepalive: document.hidden && body.length < 20_000,
+          });
         });
         const said = (await res.json().catch(() => null)) as { rev?: number; error?: string; why?: string } | null;
         if (res.status === 409) {
-          // The agent, or the person on another page, changed the song since this window last loaded it: take theirs rather than undo it unseen.
-          known.current = Number(said?.rev ?? known.current);
-          waiting.current = false;
-          dirty.current = false;
-          const fresh = await fetch(`${base}/doc`).then((r) => r.json()).catch(() => null) as { doc?: unknown; rev?: number } | null;
+          // Autora, or the person on another page, changed the song since this page last had it: both changes are kept, and saved as one.
+          const fresh = (await (await through(() => fetch(`${base}/doc`))).json().catch(() => null)) as { doc?: unknown; rev?: number } | null;
           const doc = normalizeProject(fresh?.doc);
-          if (doc) {
-            past.current.push(live.current);
-            future.current = [];
-            known.current = Number(fresh?.rev ?? known.current);
-            put(doc);
-            counts();
-          }
-          setNotice(`${overtaken(said?.why, "The song")} while you were editing, so your last change was not kept. Undo (Ctrl+Z) brings it back.`);
-          setSave("saved");
-          return;
+          if (!doc) throw new Error("the song could not be read");
+          const before = live.current, both = together(agreed.current, before, doc), next = normalizeProject(both.doc) ?? doc;
+          past.current.push(before);
+          future.current = [];
+          counts();
+          if (said?.why !== "page") light(before, next);
+          if (both.lost.length) setNotice(`${overtaken(said?.why, "The same thing")} while you were editing, so your last change to it was not kept. Undo (Ctrl+Z) brings it back.`);
+          known.current = Number(fresh?.rev ?? known.current);
+          agreed.current = doc;
+          waiting.current = null;
+          put(next);
+          dirty.current = JSON.stringify(next) !== JSON.stringify(doc);
+          if (!dirty.current) setSave("saved");
+          continue;
         }
         if (!res.ok) throw new Error(said?.error ?? `Autora answered ${res.status}`);
         known.current = Math.max(known.current, Number(said?.rev ?? 0));
+        agreed.current = sent;
         setSave(dirty.current ? "saving" : "saved");
       }
     } catch (err) {
@@ -106,7 +155,22 @@ export function useSong(sessionId: string) {
     } finally {
       saving.current = false;
     }
-  }, [base, put]);
+    if (waiting.current && !dirty.current && !holding.current) {
+      const { mark } = waiting.current;
+      waiting.current = null;
+      void load(mark);
+    }
+  }, [base, light, load, put, through]);
+
+  /** The song has moved on elsewhere: taken in now, or when what is being dragged is down. What was changed here and is not sent yet is
+      sent first, and the two are put together. */
+  const catchUp = useCallback((mark: boolean) => {
+    waiting.current = { mark };
+    if (holding.current > 0 || saving.current) return;
+    waiting.current = null;
+    if (dirty.current) void flush();
+    else void load(mark);
+  }, [flush, load]);
 
   const schedule = useCallback(() => {
     dirty.current = true;
@@ -114,34 +178,6 @@ export function useSong(sessionId: string) {
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => void flush(), 300);
   }, [flush]);
-
-  /** The song as the server has it, taken in. `mark` says the agent made the change, so what it touched is shown. */
-  const load = useCallback(async (mark: boolean) => {
-    try {
-      const res = await fetch(`${base}/doc`);
-      const body = (await res.json().catch(() => null)) as { doc?: unknown; rev?: number; error?: string } | null;
-      const doc = normalizeProject(body?.doc);
-      if (!res.ok || !doc) throw new Error(body?.error ?? `Autora answered ${res.status}`);
-      const before = live.current;
-      known.current = Number(body?.rev ?? 0);
-      if (mark && JSON.stringify(before) !== JSON.stringify(doc)) {
-        past.current.push(before);
-        if (past.current.length > HISTORY) past.current.shift();
-        future.current = [];
-        counts();
-        const hit = touched(before, doc);
-        if (hit.size) {
-          setFlash(hit);
-          if (flashTimer.current) clearTimeout(flashTimer.current);
-          flashTimer.current = setTimeout(() => setFlash(new Set()), 2200);
-        }
-      }
-      put(doc);
-      setReady(true);
-    } catch (err) {
-      setNotice(`The song could not be loaded: ${err instanceof Error ? err.message : String(err)}`);
-    }
-  }, [base, put]);
 
   useEffect(() => {
     void load(false);
@@ -154,11 +190,10 @@ export function useSong(sessionId: string) {
         const now = studioStateNow();
         if (!now.open || now.rev === undefined) return;
         if (madeElsewhere(now) && now.rev > known.current) {
-          if (holding.current > 0) waiting.current = true;
-          else void load(now.quiet !== now.rev);
+          catchUp(now.quiet !== now.rev);
         } else known.current = Math.max(known.current, now.rev);
       }),
-    [load],
+    [catchUp],
   );
 
   useEffect(() => () => {
@@ -210,11 +245,8 @@ export function useSong(sessionId: string) {
   /** Called with true when the pointer goes down on something being dragged, false when it comes up. */
   const hold = useCallback((on: boolean) => {
     holding.current = Math.max(0, holding.current + (on ? 1 : -1));
-    if (holding.current === 0 && waiting.current) {
-      waiting.current = false;
-      void load(true);
-    }
-  }, [load]);
+    if (holding.current === 0 && waiting.current) catchUp(waiting.current.mark);
+  }, [catchUp]);
 
   const dismiss = useCallback(() => setNotice(null), []);
 

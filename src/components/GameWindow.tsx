@@ -5,6 +5,7 @@ import { LoadButton } from "./LoadButton";
 import { useWindowFull } from "../lib/fullscreen";
 import { beforeLeaving } from "../lib/leaving";
 import { madeElsewhere, pageId } from "../lib/page";
+import { AWAY } from "../lib/away";
 import { gameStateNow, onGamePlay, onGameState, useGameState } from "../lib/gamedesk";
 import { onPieceAction, pieceAction, pieceStatusOf, setPieceStatus } from "../lib/pieceBus";
 import { usePieceName } from "../lib/pieceName";
@@ -111,7 +112,7 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       if (!frame.current || e.source !== frame.current.contentWindow || e.origin !== window.location.origin) return;
-      const msg = e.data as { autoraGame?: boolean; ready?: boolean; problem?: string; saved?: boolean; rail?: GameRailState; playing?: boolean; menu?: { x?: unknown; y?: unknown } } | null;
+      const msg = e.data as { autoraGame?: boolean; ready?: boolean; problem?: string; away?: boolean; kept?: boolean; overtaken?: boolean; saved?: boolean; rail?: GameRailState; playing?: boolean; menu?: { x?: unknown; y?: unknown } } | null;
       if (!msg || typeof msg !== "object" || !msg.autoraGame) return;
       if (msg.rail && typeof msg.rail === "object") {
         setRail(msg.rail);
@@ -130,6 +131,14 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
         known.current = Math.max(known.current, gameStateNow().rev ?? 0);
         setUp(true);
         setTrouble(null);
+      } else if (msg.kept) {
+        setTrouble(null);
+      } else if (msg.overtaken) {
+        setTrouble("The same thing was changed elsewhere while you were working, so your last change to it was not kept.");
+      } else if (typeof msg.away === "boolean") {
+        // It keeps sending what was made until Autora can be reached (gdevelop-editor/overlay, AutoraStorageProvider).
+        setPieceStatus("game", { unsaved: msg.away });
+        setTrouble(msg.away ? AWAY : null);
       } else if (typeof msg.problem === "string") {
         setTrouble(`Your last change was not saved: ${msg.problem}`);
       }

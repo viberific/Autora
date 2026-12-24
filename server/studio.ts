@@ -12,7 +12,7 @@
  * Who made a change travels with it (`by`): the window reloads the song for the agent's changes and never for its
  * own person's, so a note being dragged is not interrupted by an echo of itself. A person's save that was based on
  * an older song than the agent has since changed is refused (409) rather than allowed to undo the agent's work
- * unseen; the window loads the newer one and says so.
+ * unseen; the window then puts the two together (src/lib/together.ts).
  *
  * The three things only a browser can do -- make sound, stop it, bounce the song to a file -- are commands to the open
  * window (`command`), which does them and answers. The agent cannot hear; playing is for the person.
@@ -36,7 +36,7 @@ import { stateDir } from "./state";
 import { addCommand, logText, openPersonRun, type OfficeCommand } from "./commandlog";
 import { describeSongChange } from "./songlog";
 import { readDoc, saveDoc } from "./store";
-import { pageOf, refused, sign, signedBy, stale } from "./frompage";
+import { keptRev, moveOn, nextRev, pageOf, refused, revToKeep, sign, signedBy, stale, type KeptRev, type Signed } from "./frompage";
 import { createHandshake } from "./handshake";
 import { sleep } from "./timing";
 import { isSessionId } from "./session-types";
@@ -66,18 +66,15 @@ interface Focus {
   clipId: string | null;
 }
 
-interface Entry {
+interface Entry extends Signed {
   project: Project;
   open: boolean;
   since: number;
-  rev: number;
-  by: "agent" | "person";
   focus: Focus;
   /** The window has said its page is up and can take commands. */
   ready: boolean;
   /** The revision the window already has (its own change), so it loads it without a flash. */
   quiet?: number;
-  signed?: { page: string; rev: number };
   /** Every change to the song as a command (who, what), oldest first. See commandlog.ts. */
   log: OfficeCommand[];
   lseq: number;
@@ -85,7 +82,7 @@ interface Entry {
   before: Map<number, Project>;
 }
 
-interface Saved {
+interface Saved extends Partial<KeptRev> {
   project: Project;
   open: boolean;
   since: number;
@@ -104,9 +101,7 @@ function entryFor(session: string): Entry {
       project: (saved && normalizeProject(saved.project)) || newProject("My song"),
       open: Boolean(saved?.open),
       since: saved?.since ?? 0,
-      // From the clock, not from 0: a window left open across a restart remembers a revision, and must find a newer one.
-      rev: Date.now(),
-      by: "agent",
+      ...keptRev(saved),
       focus: { trackId: null, clipId: null },
       ready: false,
       ...restoredLog(session),
@@ -119,7 +114,7 @@ function entryFor(session: string): Entry {
 
 function persist(session: string, entry: Entry) {
   if (!isSessionId(session)) return;
-  saveDoc(savedName(session), () => ({ project: entry.project, open: entry.open, since: entry.since }) satisfies Saved);
+  saveDoc(savedName(session), () => ({ project: entry.project, open: entry.open, since: entry.since, ...revToKeep(entry) }) satisfies Saved);
   saveDoc(logName(session), () => ({ log: entry.log, lseq: entry.lseq }) satisfies SavedLog);
 }
 
@@ -189,7 +184,7 @@ function commit(session: string, e: Entry, next: Project, who: "agent" | "person
   fitBars(next);
   logCommand(session, e, e.project, next, said.by ?? who, said.name, said.line);
   e.project = next;
-  e.rev++;
+  moveOn(e);
   e.by = who;
   persist(session, e);
   changed(session);
@@ -206,11 +201,11 @@ function logCommand(session: string, e: Entry, prior: Project, next: Project, wh
     const lines = start ? describeSongChange(start, next) : [];
     run.summary = (lines.length ? lines.join("; ") : line).slice(0, 400);
     run.at = Date.now();
-    run.rev = e.rev + 1;
+    run.rev = nextRev(e);
     for (const fn of commandListeners) fn(session, run);
     return;
   }
-  const entry = addCommand(e.log, ++e.lseq, { who, name, at: Date.now(), rev: e.rev + 1, before: e.lseq, summary: line });
+  const entry = addCommand(e.log, ++e.lseq, { who, name, at: Date.now(), rev: nextRev(e), before: e.lseq, summary: line });
   e.before.set(entry.n, prior);
   while (e.before.size > KEPT_BEFORE) e.before.delete(e.before.keys().next().value as number);
   for (const fn of commandListeners) fn(session, entry);
@@ -260,7 +255,7 @@ export function studioPanel(session: string, bind: string, value: unknown, track
   const done = writeMusic(next, bind, value as Value, track, e.focus.trackId);
   if ("error" in done) return { ok: false, error: done.error };
   setOpen(session, true);
-  if (who === "person") e.quiet = e.rev + 1;
+  if (who === "person") e.quiet = nextRev(e);
   commit(session, e, next, "agent", { by: who, name: who === "person" ? "person_edit" : "agent_edit", line: done.did });
   return { ok: true, did: done.did };
 }

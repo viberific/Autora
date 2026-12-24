@@ -20,7 +20,7 @@ import express, { type Express, type Request, type Response } from "express";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { pageOf, refused, sign, signedBy, stale } from "./frompage";
+import { keptRev, moveOn, nextRev, pageOf, refused, revToKeep, sign, signedBy, stale, type KeptRev, type Signed } from "./frompage";
 import { saveArtifact, type Artifact } from "./artifacts";
 import { keepBefore, pieceName, savePiece, startOver } from "./piecefile";
 import { FileRefError, readFileRef } from "./fileref";
@@ -104,16 +104,13 @@ interface CadState {
   name?: string;
 }
 
-interface Entry {
+interface Entry extends Signed {
   engine: CadEngine | null;
   open: boolean;
   since: number;
-  rev: number;
-  by: "agent" | "person";
   shapes: number;
   /** The revision a Panacea panel made: the window takes it without lighting it up or moving the camera. */
   quiet?: number;
-  signed?: { page: string; rev: number };
   /** The surface pictures this chat's model has had, by key (src/lib/cadPictures.ts): the window sends one it has seen by its key. */
   pictures?: Map<string, string>;
 }
@@ -181,7 +178,7 @@ function loadCore(): Promise<CadCore> {
 }
 
 /** What is kept on disk for a chat: its model, and whether its window was open. */
-interface Saved {
+interface Saved extends Partial<KeptRev> {
   doc: CadDoc;
   open: boolean;
   since: number;
@@ -199,9 +196,7 @@ function entryFor(session: string): Entry {
       engine: null,
       open: Boolean(saved?.open),
       since: saved?.since ?? 0,
-      // Not from 0: a page that was open before a restart would take every change after it for an old one.
-      rev: Date.now(),
-      by: "agent",
+      ...keptRev(saved),
       shapes: countShapes(saved?.doc),
     };
     entries.set(session, entry);
@@ -229,9 +224,9 @@ async function engineOf(session: string): Promise<CadEngine> {
     for (const fn of commandListeners) fn(session, cmd);
   });
   engine.subscribe((next) => {
-    entry.rev++;
+    moveOn(entry);
     entry.shapes = countShapes(next);
-    saveDoc(savedName(session), () => ({ doc: engine.toJSON(), open: entry.open, since: entry.since }) satisfies Saved);
+    saveDoc(savedName(session), () => ({ doc: engine.toJSON(), open: entry.open, since: entry.since, ...revToKeep(entry) }) satisfies Saved);
     changed(session);
   });
   return engine;
@@ -244,7 +239,7 @@ function setOpen(session: string, open: boolean) {
   entry.open = open;
   entry.since = open ? Date.now() : entry.since;
   const engine = entry.engine;
-  if (engine) saveDoc(savedName(session), () => ({ doc: engine.toJSON(), open: entry.open, since: entry.since }) satisfies Saved);
+  if (engine) saveDoc(savedName(session), () => ({ doc: engine.toJSON(), open: entry.open, since: entry.since, ...revToKeep(entry) }) satisfies Saved);
   else {
     const saved = readDoc<Saved>(savedName(session));
     if (saved) saveDoc(savedName(session), () => ({ ...saved, open: entry.open, since: entry.since }));
@@ -488,7 +483,7 @@ export async function cadPanel(session: string, bind: string, value: unknown, pa
     for (const c of plan.commands) {
       // Each call is one change (one revision); the last is the one the window takes quietly.
       entry.by = "agent";
-      if (who === "person") entry.quiet = entry.rev + 1;
+      if (who === "person") entry.quiet = nextRev(entry);
       const res = await engine.execute(c.tool, c.args);
       if (!res.ok) return { ok: false, error: asAgentSees(res.error ?? "that did not work") };
     }

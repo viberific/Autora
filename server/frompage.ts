@@ -14,6 +14,29 @@ export interface Signed {
   by: "agent" | "person";
   /** The page that made a revision by hand. Of the latest change only while `rev` is still that one. */
   signed?: { page: string; rev: number };
+  /** Read back at this start, and not changed since (`nextRev`). */
+  resumed?: boolean;
+}
+
+/** What is kept on disk of it, with the document: a page open across a restart (every update is one) goes on from where it was. It used to
+    find a number from the clock and Autora's name on it, and its next change was refused as made from an old copy. */
+export type KeptRev = Pick<Signed, "rev" | "by" | "signed">;
+export const revToKeep = (e: Signed): KeptRev => ({ rev: e.rev, by: e.by, ...(e.signed ? { signed: e.signed } : {}) });
+
+/** The same, read back. A document kept before its revision was gets one from the clock, newer than any a page has; one that is not there
+    yet is nobody's, so the first page to make something makes it. */
+export function keptRev(saved: Partial<KeptRev> | null | undefined): Pick<Signed, "rev" | "by" | "signed" | "resumed"> {
+  if (!saved) return { rev: Date.now(), by: "person" };
+  if (typeof saved.rev !== "number") return { rev: Date.now(), by: "agent" };
+  return { rev: saved.rev, by: saved.by === "person" ? "person" : "agent", ...(saved.signed ? { signed: saved.signed } : {}), resumed: true };
+}
+
+/** The number the next change makes. The first after a start skips some: the last moment before a crash may not have been written, and a
+    page that has it must not take the next change for one it knows. */
+export const nextRev = (e: Signed): number => e.rev + (e.resumed ? 1000 : 1);
+export function moveOn(e: Signed): void {
+  e.rev = nextRev(e);
+  e.resumed = false;
 }
 
 /** The id of the page a request came from, or null (a script, a page from before this was sent). */
@@ -24,7 +47,7 @@ export function pageOf(req: Request): string | null {
 
 /** The change about to be put down (it makes the next revision) is this page's. Called just before it is. */
 export function sign(e: Signed, page: string | null): void {
-  e.signed = page ? { page, rev: e.rev + 1 } : undefined;
+  e.signed = page ? { page, rev: nextRev(e) } : undefined;
 }
 
 /** For the window's state: the page that made the latest change, when a page did. */

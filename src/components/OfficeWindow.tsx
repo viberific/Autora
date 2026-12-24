@@ -186,7 +186,7 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
             }
             case "save": {
               // Saved as they type: the server keeps the artifact current and tells the agent what changed.
-              const res = await fetch(api(`/save?body=${held.current}`), { method: "POST", headers: { "Content-Type": "application/octet-stream", ...asPage }, body: payload.bytes as ArrayBuffer });
+              const res = await saves.through(() => fetch(api(`/save?body=${held.current}`), { method: "POST", headers: { "Content-Type": "application/octet-stream", ...asPage }, body: payload.bytes as ArrayBuffer }));
               const answer = (await res.json().catch(() => ({}))) as { error?: string; why?: string; body?: number };
               // Made from an older copy than what another page, or Autora, has put there: the newer one is on its way to the editor.
               if (res.status === 409) { setHow(overtaken(answer.why, `The ${THING[kind]}`)); reply(true, { ok: true }); break; }

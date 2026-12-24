@@ -4,6 +4,8 @@ import { createPortal } from "react-dom";
 import { useWindowFull } from "../lib/fullscreen";
 import { beforeLeaving } from "../lib/leaving";
 import { asPage, madeElsewhere, overtaken } from "../lib/page";
+import { AWAY, useAway } from "../lib/away";
+import { together } from "../lib/together";
 import { useFrameFlush } from "../lib/frameFlush";
 import { keptAs, settle } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
@@ -27,6 +29,8 @@ interface FramePanel { id: string; label: string; controls: MenuControl[] }
 /** An icon of the menu's top row: an entry's id, or `panel:<id>`, with why it is there now (S-M2b). */
 interface FrameIcon { id: string; why: string }
 interface FrameMenu { entries: FrameEntry[]; panels: FramePanel[]; icons: FrameIcon[] }
+/** The model, as the frame and the server send it. */
+type Model = Parameters<typeof byReference>[0];
 
 /** What a frame's message holds, kept only where it has the right shape. */
 function menuOf(msg: Record<string, unknown>): FrameMenu {
@@ -98,7 +102,6 @@ const quickIcon = (id: string): ReactNode => {
     default: return <IconCube size={16} />;
   }
 };
-/** Where a chat's 3D piece keeps the name the person gave it on its handle (the model itself has none). */
 
 /** The colours Autora sends the frame: the custom properties its own pages are drawn from (autora-3d/src/embed.ts maps them),
  *  and whether they are light or dark. */
@@ -169,39 +172,53 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
     frame.current?.contentWindow?.postMessage(msg, window.location.origin);
   }, []);
   const { flush, flushed } = useFrameFlush(useCallback(() => { if (ready.current) post({ autora3d: "flush" }); return ready.current; }, [post]));
-  /** The model as the server has it, sent to the frame. */
+  /** The model as it was at `known`: what a change made here and one made elsewhere are put together from (lib/together.ts). */
+  const agreed = useRef<Model | null>(null);
+  /** The model has moved on elsewhere while a change made here was on its way: taken in after it, if that did not. */
+  const behind = useRef(false);
+  /** The model as the server has it. */
+  const read = useCallback(async (by: (send: () => Promise<Response>) => Promise<Response> = (send) => send()): Promise<Model> => {
+    const res = await by(() => fetch(`/api/cad/${encodeURIComponent(sessionId)}/doc`));
+    const body = (await res.json().catch(() => null)) as { doc?: Model; rev?: number; error?: string } | null;
+    if (!res.ok || !body?.doc) throw new Error(body?.error ?? `Autora answered ${res.status}`);
+    known.current = Number(body.rev ?? 0);
+    agreed.current = body.doc;
+    for (const k of picturesOf(body.doc).keys()) serverHas.current.add(k);
+    return body.doc;
+  }, [sessionId]);
+  /** The same, sent to the frame. */
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/cad/${encodeURIComponent(sessionId)}/doc`);
-      const body = (await res.json().catch(() => null)) as { doc?: unknown; rev?: number; error?: string } | null;
-      if (!res.ok || !body?.doc) throw new Error(body?.error ?? `Autora answered ${res.status}`);
-      known.current = Number(body.rev ?? 0);
-      for (const k of picturesOf(body.doc as Parameters<typeof picturesOf>[0]).keys()) serverHas.current.add(k);
-      post({ autora3d: "load", doc: body.doc });
+      post({ autora3d: "load", doc: await read() });
       setTrouble(null);
     } catch (err) {
       setTrouble(`The model could not be loaded: ${err instanceof Error ? err.message : String(err)}`);
     }
-  }, [post, sessionId]);
+  }, [post, read]);
 
   /* What the person changed, saved. One request at a time, always the newest: a quick run of edits is one save. */
   const saving = useRef(false);
   const waiting = useRef<unknown>(null);
   /** The surface pictures the server holds: a save sends those by key, not again in full (lib/cadPictures.ts). */
   const serverHas = useRef(new Set<string>());
+  const through = useAway((away) => { setUnsaved(away); setTrouble(away ? AWAY : null); });
   const save = useCallback(async (doc: unknown) => {
     waiting.current = doc;
     if (saving.current) return;
     saving.current = true;
+    let told = false;
     try {
       while (waiting.current) {
-        const next = waiting.current;
-        waiting.current = null;
-        const slim = byReference(next as Parameters<typeof byReference>[0], serverHas.current);
-        const res = await fetch(`/api/cad/${encodeURIComponent(sessionId)}/doc`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json", ...asPage },
-          body: JSON.stringify({ doc: slim.doc, rev: known.current }),
+        let next = waiting.current, slim = byReference(next as Model, serverHas.current);
+        const res = await through(() => {
+          // What is newest by now, when it is sent again.
+          if (waiting.current) { next = waiting.current; slim = byReference(next as Model, serverHas.current); }
+          waiting.current = null;
+          return fetch(`/api/cad/${encodeURIComponent(sessionId)}/doc`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json", ...asPage },
+            body: JSON.stringify({ doc: slim.doc, rev: known.current }),
+          });
         });
         const body = (await res.json().catch(() => null)) as { rev?: number; error?: string; missing?: string[]; why?: string } | null;
         if (res.status === 409 && Array.isArray(body?.missing)) {
@@ -211,23 +228,30 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
           continue;
         }
         if (res.status === 409) {
-          // What is there now was made since this window last read it: that is taken, rather than undone unseen.
-          waiting.current = null;
-          await load();
-          setTrouble(`${overtaken(body?.why, "The model")}, so your last change here was not kept.`);
-          break;
+          // Autora, or the person on another page, changed the model since this page last had it: both changes are kept, and saved as one.
+          const began = agreed.current, theirs = await read(through);
+          await flush();
+          const both = together(began ?? theirs, (waiting.current ?? next) as Model, theirs);
+          waiting.current = JSON.stringify(both.doc) === JSON.stringify(theirs) ? null : both.doc;
+          behind.current = false;
+          post({ autora3d: "load", doc: both.doc });
+          if (both.lost.length) setTrouble(`${overtaken(body?.why, "The same thing")}, so your last change to it here was not kept.`);
+          told = both.lost.length > 0;
+          continue;
         }
         if (!res.ok) throw new Error(body?.error ?? `Autora answered ${res.status}`);
         for (const k of slim.sent) serverHas.current.add(k);
         known.current = Math.max(known.current, Number(body?.rev ?? 0));
-        setTrouble(null);
+        agreed.current = next as Model;
+        if (!told) setTrouble(null);
       }
     } catch (err) {
       setTrouble(`Your last change was not saved: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       saving.current = false;
     }
-  }, [load, sessionId]);
+    if (behind.current) { behind.current = false; void load(); }
+  }, [flush, load, post, read, sessionId, through]);
 
   // What the frame says.
   useEffect(() => {
@@ -285,10 +309,12 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
       onCadState(() => {
         const now = cadStateNow();
         if (!now.open || now.rev === undefined || !ready.current) return;
-        if (madeElsewhere(now) && now.rev > known.current) void load();
-        else known.current = Math.max(known.current, now.rev);
+        if (madeElsewhere(now) && now.rev > known.current) {
+          // What the frame still holds is sent first: that is refused as made from an older model, and the two are put together.
+          void flush().then(() => { if (saving.current) behind.current = true; else void load(); });
+        } else known.current = Math.max(known.current, now.rev);
       }),
-    [load],
+    [flush, load],
   );
 
   // Autora's theme, followed as it is changed in Settings.

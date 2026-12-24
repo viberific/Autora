@@ -10,8 +10,8 @@
  *     (`PUT /api/game/:session/project`), so the agent's next call sees it.
  *
  * Who made a change travels with it (`by`), and a save made from an older version than the one kept here is refused (409):
- * the editor then takes the newer one. The agent's change wins over the last second of the person's, never the other way
- * round, because the person is watching and can redo theirs; the agent is not watching.
+ * the editor then puts its change and the newer game together (src/lib/together.ts). Where both changed the same value the
+ * agent's stands, because the person is watching and can redo theirs; the agent is not watching.
  *
  * The agent works on the JSON, not on the editor: GDevelop's engine is C++ compiled to WebAssembly and lives in the page, so
  * the server cannot ask it anything. What it would say is written down instead, once, by scripts/make-game-catalog.mjs from
@@ -27,7 +27,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import zlib from "node:zlib";
 import path from "node:path";
-import { pageOf, sign, signedBy } from "./frompage";
+import { keptRev, moveOn, nextRev, pageOf, revToKeep, sign, signedBy, type KeptRev, type Signed } from "./frompage";
 import catalogJson from "./game-catalog.json";
 import starterJson from "./game-starter.json";
 import { artifactPath, getArtifact, type Artifact } from "./artifacts";
@@ -110,15 +110,12 @@ interface GameState {
   from?: string;
 }
 
-interface Entry {
+interface Entry extends Signed {
   project: Json | null;
   open: boolean;
   since: number;
-  rev: number;
-  by: "agent" | "person";
   /** The revision a Panacea panel made: the window takes it without moving the camera. */
   quiet?: number;
-  signed?: { page: string; rev: number };
   /** When the game last changed, by anyone: a preview older than this is of an earlier game. Not kept on disk. */
   changedAt: number;
   /** Objects made from the 3D model that follow it (object name: what it was made of). */
@@ -141,11 +138,10 @@ interface ModelLink {
 }
 
 /** What is kept on disk for a chat: its game, and whether its window was open. */
-interface Saved {
+interface Saved extends KeptRev {
   project: Json;
   open: boolean;
   since: number;
-  rev: number;
   models?: Record<string, ModelLink>;
 }
 
@@ -260,8 +256,7 @@ function entryFor(session: string): Entry {
       project: saved?.project ?? null,
       open: Boolean(saved?.open),
       since: saved?.since ?? 0,
-      rev: saved?.rev ?? 0,
-      by: "agent",
+      ...(saved ? keptRev(saved) : { rev: 0, by: "agent" as const }),
       changedAt: 0,
       models: saved?.models ?? {},
     };
@@ -283,7 +278,7 @@ function projectOf(session: string): Json {
 
 function persist(session: string) {
   const entry = entryFor(session);
-  saveDoc(savedName(session), () => ({ project: entry.project, open: entry.open, since: entry.since, rev: entry.rev, models: entry.models }) satisfies Saved);
+  saveDoc(savedName(session), () => ({ project: entry.project, open: entry.open, since: entry.since, ...revToKeep(entry), models: entry.models }) satisfies Saved);
 }
 
 function changed(session: string) {
@@ -295,7 +290,7 @@ function commit(session: string, project: Json, by: "agent" | "person") {
   const entry = entryFor(session);
   normalize(project);
   entry.project = project;
-  entry.rev++;
+  moveOn(entry);
   entry.by = by;
   entry.changedAt = Date.now();
   persist(session);
@@ -341,7 +336,7 @@ export function gamePanel(session: string, bind: string, value: unknown, object:
   if ("error" in done) return { ok: false, error: done.error };
   const entry = entryFor(session);
   setOpen(session, true);
-  if (who === "person") entry.quiet = entry.rev + 1;
+  if (who === "person") entry.quiet = nextRev(entry);
   commit(session, next, "agent");
   return { ok: true, did: done.did };
 }

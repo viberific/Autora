@@ -77,7 +77,7 @@ export async function settled(page: { evaluate: (fn: any, arg?: any) => Promise<
  * not open, walks into All commands and `group` (File by default) until the entry is there, and clicks it. On a phone the window has no bar (DO-7),
  * so Page view, Maximise and Close are reached this way.
  */
-export async function officeMenuPick(frame: { evaluate: (fn: any, arg?: any) => Promise<any> }, entry: string, group = "File"): Promise<void> {
+export async function officeMenuPick(frame: { evaluate: (fn: any, arg?: any) => Promise<any> }, entry: string, group = "File", again = 2): Promise<void> {
   const has = (q: string) => frame.evaluate((sel: string) => !!document.querySelector(sel), q);
   if (!(await has("#autora-pmenu .pm-panel"))) {
     // The keys first (Shift+F10, S-M1), then a right-click in the middle of the work.
@@ -98,7 +98,10 @@ export async function officeMenuPick(frame: { evaluate: (fn: any, arg?: any) => 
     for (let i = 0; i < 15 && !(await has(`#autora-pmenu .pm-group[data-group="${step}"].open, #autora-pmenu [data-entry="${entry}"]`)); i++) await sleep(200);
   }
   const ok = await frame.evaluate((e: string) => { const b = document.querySelector(`#autora-pmenu [data-entry="${e}"]`) as HTMLElement | null; b?.click(); return !!b; }, entry);
-  if (!ok) throw new Error(`the menu has no ${entry}`);
+  if (ok) return;
+  // A resize closes a menu, and under load the one of a Maximise can come a second after it: opened again then.
+  if (again > 0 && !(await has("#autora-pmenu .pm-panel"))) return officeMenuPick(frame, entry, group, again - 1);
+  throw new Error(`the menu has no ${entry}`);
 }
 
 export const turnStart = (req: Seen): boolean => req.messages[req.messages.length - 1]?.role !== "tool";

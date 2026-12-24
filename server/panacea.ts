@@ -39,7 +39,7 @@ import { gamePanel, gameProject } from "./gamedesk";
 import { videoPanel, videoSnapshot } from "./opencut";
 import { studioPanel, studioSong } from "./studio";
 import { addCard, applyBoardParam, boardListing, boardMarkdown, boardSvg, createBoard, editCard, editLink, linkCards, moveCard, removeCard, tidy, unlink, type BoardMode, type BoardState } from "../src/lib/panacea/board";
-import { pageOf, refused, sign, signedBy, stale } from "./frompage";
+import { keptRev, moveOn, nextRev, pageOf, refused, revToKeep, sign, signedBy, stale, type KeptRev, type Signed } from "./frompage";
 import { createHandshake } from "./handshake";
 import type { AskAnswer, AskRequest } from "./tools";
 import { toMarkdown } from "../src/lib/panacea/oldDoc";
@@ -82,19 +82,16 @@ interface Act {
   text: string;
 }
 
-interface Entry {
+interface Entry extends Signed {
   canvas: Canvas;
   open: boolean;
   since: number;
-  rev: number;
-  by: "agent" | "person";
   ready: boolean;
   quiet?: number;
-  signed?: { page: string; rev: number };
   acts: Act[];
 }
 
-interface Saved {
+interface Saved extends Partial<KeptRev> {
   canvas: Canvas;
   open: boolean;
   since: number;
@@ -114,8 +111,7 @@ function entryFor(session: string): Entry {
       canvas: (saved && normalizeCanvas(saved.canvas)) || newCanvas(chatTitle(session) ?? "Canvas"),
       open: Boolean(saved?.open),
       since: saved?.since ?? 0,
-      rev: Date.now(),
-      by: "agent",
+      ...keptRev(saved),
       ready: false,
       acts: [],
     };
@@ -126,7 +122,7 @@ function entryFor(session: string): Entry {
 
 function persist(session: string, e: Entry) {
   if (!isSessionId(session)) return;
-  saveDoc(savedName(session), () => ({ canvas: e.canvas, open: e.open, since: e.since }) satisfies Saved);
+  saveDoc(savedName(session), () => ({ canvas: e.canvas, open: e.open, since: e.since, ...revToKeep(e) }) satisfies Saved);
 }
 
 function changed(session: string) {
@@ -168,7 +164,7 @@ function setOpen(session: string, open: boolean) {
 
 function commit(session: string, e: Entry, next: Canvas, who: "agent" | "person", _note = "") {
   e.canvas = next;
-  e.rev++;
+  moveOn(e);
   e.by = who;
   persist(session, e);
   changed(session);
@@ -345,7 +341,7 @@ export function noteFlow(session: string, flow: Omit<Flow, "at">): void {
   const e = entryFor(session);
   const next = structuredClone(e.canvas);
   next.flows = addFlow(next.flows ?? [], { ...flow, at: Date.now() });
-  e.quiet = e.rev + 1;
+  e.quiet = nextRev(e);
   commit(session, e, next, "agent");
 }
 

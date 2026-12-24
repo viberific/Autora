@@ -385,7 +385,7 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
   }), [saveSong]);
   // The handle shows the song's name, and "Saving…" or "Not saved" from the song's own saving.
   useEffect(() => { if (windowless) setPieceStatus("studio", { name: project.name }); }, [windowless, project.name]);
-  useEffect(() => { if (windowless && song.save === "error") setPieceStatus("studio", { unsaved: true }); }, [windowless, song.save]);
+  useEffect(() => { if (windowless && song.save !== "saving") setPieceStatus("studio", { unsaved: song.save === "error" }); }, [windowless, song.save]);
 
   const muteSolo = (key: "mute" | "solo") => track && song.edit((d) => { const t = d.tracks.find((x) => x.id === track.id); if (t) t[key] = !t[key]; });
   /* The track or clip whose name is being typed (the menu's Rename, or a double-click on the name). */

@@ -31,6 +31,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { transformSync } from "esbuild";
 import { checkout, pin, root, src } from "./gdevelop-checkout.mjs";
 import { PATCHES } from "../gdevelop-editor/patches.mjs";
 
@@ -41,12 +42,14 @@ const overlay = path.join(editor, "overlay");
 const stamp = path.join(editor, ".prepared");
 /** The editor takes the caret only when the person gives it: the same script the PDF and Images have. Autora/bridge.js imports it. */
 const caret = path.join(root, "src/frames/caret.js");
+/** Two changes made to the game at once, both kept: what the canvas, songs and 3D models use too. */
+const together = path.join(root, "src/lib/together.ts");
 const log = (m) => console.log(`[gdevelop-editor] ${m}`);
 
 /** What the prepared tree is made of: the pin, every byte of the overlay and the patches, and this script. */
 function fingerprint() {
   const h = createHash("sha256").update(JSON.stringify(pin)).update(fs.readFileSync(new URL(import.meta.url)));
-  h.update(fs.readFileSync(path.join(editor, "patches.mjs"))).update(fs.readFileSync(caret));
+  h.update(fs.readFileSync(path.join(editor, "patches.mjs"))).update(fs.readFileSync(caret)).update(fs.readFileSync(together));
   const walk = (dir) => {
     for (const name of fs.readdirSync(dir).sort()) {
       const full = path.join(dir, name);
@@ -113,6 +116,7 @@ fs.symlinkSync(path.join(editor, "node_modules"), path.join(app, "node_modules")
 
 fs.cpSync(overlay, work, { recursive: true });
 fs.copyFileSync(caret, path.join(app, "src/Autora/caret.js"));
+fs.writeFileSync(path.join(app, "src/Autora/together.js"), transformSync(fs.readFileSync(together, "utf8"), { loader: "ts", format: "esm", target: "es2020" }).code);
 
 // English only: the other 118 languages are a hundred megabytes of the editor's build, and Autora's own pages are English.
 const locales = path.join(app, "src/locales");

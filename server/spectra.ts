@@ -26,6 +26,7 @@ import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
 import { SpectraEngine, spectraAvailable } from "./spectra/engine";
 import { NotHere, runCommand, type SpectraContext } from "./spectra/commands";
+import { Once } from "./once";
 import { isSessionId } from "./session-types";
 import { letGo, takeIn } from "./spectra/handover";
 import { getArtifact, readArtifact } from "./artifacts";
@@ -277,6 +278,7 @@ export function spectraRoutes(app: Express, opts: SpectraOptions): void {
     next();
   });
 
+  const once = new Once();
   app.post("/api/spectra/invoke", body, (req: Request, res: Response) => {
     const session = String(req.query.session ?? "");
     if (!session || !opts.exists(session)) return res.status(404).json({ error: "No such session." });
@@ -305,7 +307,7 @@ export function spectraRoutes(app: Express, opts: SpectraOptions): void {
         // The document first: a command that names a file would otherwise run
         // before that file exists.
         await sessionReady(session).catch(() => null);
-        const result = await runCommand(context(session, pageOf(req) ?? ""), command, payload?.args ?? {});
+        const result = await once.answer(session, req.get("X-Autora-Call"), () => runCommand(context(session, pageOf(req) ?? ""), command, payload?.args ?? {}));
         // An engine operation answers later, as an event; undefined is a
         // complete answer for it (Tauri's own commands returned void).
         res.json({ result: result === undefined ? null : result });

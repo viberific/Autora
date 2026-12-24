@@ -5,6 +5,7 @@ import { usePdfPicks } from "./usePdfPicks";
 import { holdSurface, useCollab } from "../lib/collab";
 import { useDeskState } from "../lib/pdfdesk";
 import { asPage, overtaken, pageId } from "../lib/page";
+import { AWAY, useAway } from "../lib/away";
 import { pauseThen } from "../lib/pause";
 import { useBootWatch } from "../lib/bootWatch";
 import { onSpectraEvent } from "../lib/spectra";
@@ -138,6 +139,7 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
   useFrameTheme(frame);
 
   /** One command from the editor, answered by Autora's server. */
+  const through = useAway((away) => { setUnsaved(away); setTrouble(away ? AWAY : null); });
   const invoke = useCallback(
     async (msg: { id?: unknown; command?: unknown; args?: unknown }) => {
       const { id, command } = msg;
@@ -145,14 +147,14 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
       try {
         const picked = pickFor(command, msg.args);
         if (picked) { post({ type: "autora:spectra:result", id, ok: true, value: await picked }); return; }
-        const res = await fetch(`/api/spectra/invoke?session=${encodeURIComponent(sessionId)}`, {
+        const res = await through((named) => fetch(`/api/spectra/invoke?session=${encodeURIComponent(sessionId)}`, {
           method: "POST",
           /* Not application/json: the app's own JSON parser stops at 5 MB, and a
              command carrying a document's bytes is bigger than that. text/plain
              is read by the route's own parser, which has room for it. */
-          headers: { "Content-Type": "text/plain", ...asPage },
+          headers: { "Content-Type": "text/plain", ...asPage, ...named },
           body: JSON.stringify({ command, args: msg.args ?? {} }),
-        });
+        }));
         const body = (await res.json().catch(() => null)) as { result?: unknown; error?: { message?: string } } | null;
         const failure = body?.error ?? (res.ok ? null : { message: `Autora answered ${res.status}` });
         post({ type: "autora:spectra:result", id, ok: !failure, value: failure ?? body?.result });
@@ -161,7 +163,7 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
         post({ type: "autora:spectra:result", id, ok: false, value: { message: String(errorMessage(err)) } });
       }
     },
-    [post, sessionId, pickFor],
+    [post, sessionId, pickFor, through],
   );
 
   /** Save: the editor's own Save, pressed now; the file in Artifacts follows it a moment later (server/pdfdesk.ts). */

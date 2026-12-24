@@ -26,7 +26,7 @@ import crypto from "node:crypto";
 import express, { type Express, type Request, type Response } from "express";
 import fs from "node:fs";
 import path from "node:path";
-import { pageOf, refused, sign, signedBy, stale } from "./frompage";
+import { keptRev, moveOn, pageOf, refused, revToKeep, sign, signedBy, stale, type KeptRev, type Signed } from "./frompage";
 import { saveArtifact, type Artifact } from "./artifacts";
 import { keepBefore, pieceName, savePiece, startOver } from "./piecefile";
 import { addCommand, logText, openPersonRun, type OfficeCommand } from "./commandlog";
@@ -94,14 +94,11 @@ interface PhotoState {
   name?: string;
 }
 
-interface Entry {
+interface Entry extends Signed {
   open: boolean;
   since: number;
-  rev: number;
-  by: "agent" | "person";
   size?: { w: number; h: number };
   layers?: number;
-  signed?: { page: string; rev: number };
   /** Calls to the command line for this chat, one at a time. */
   line: Promise<unknown>;
   /** The layer the person is on, and when it was said; not kept on disk. */
@@ -122,7 +119,7 @@ const stateFile = (session: string) => path.join(folder(session), "state.json");
 function entryFor(session: string): Entry {
   let entry = entries.get(session);
   if (!entry) {
-    let saved: { open?: boolean; since?: number; size?: { w: number; h: number }; layers?: number; log?: OfficeCommand[]; lseq?: number } = {};
+    let saved: Partial<KeptRev> & { open?: boolean; since?: number; size?: { w: number; h: number }; layers?: number; log?: OfficeCommand[]; lseq?: number } | null = null;
     if (isSessionId(session)) {
       try {
         saved = JSON.parse(fs.readFileSync(stateFile(session), "utf8"));
@@ -130,7 +127,7 @@ function entryFor(session: string): Entry {
         // no state yet
       }
     }
-    entry = { open: Boolean(saved.open), since: saved.since ?? 0, rev: Date.now(), by: "agent", size: saved.size, layers: saved.layers, line: Promise.resolve(), log: Array.isArray(saved.log) ? saved.log : [], lseq: Number(saved.lseq) || 0, readings: new Map() };
+    entry = { open: Boolean(saved?.open), since: saved?.since ?? 0, ...keptRev(saved), size: saved?.size, layers: saved?.layers, line: Promise.resolve(), log: Array.isArray(saved?.log) ? saved.log : [], lseq: Number(saved?.lseq) || 0, readings: new Map() };
     entries.set(session, entry);
   }
   return entry;
@@ -139,7 +136,7 @@ function entryFor(session: string): Entry {
 function remember(session: string) {
   const e = entryFor(session);
   try {
-    writeAtomic(stateFile(session), JSON.stringify({ open: e.open, since: e.since, size: e.size, layers: e.layers, log: e.log, lseq: e.lseq }));
+    writeAtomic(stateFile(session), JSON.stringify({ open: e.open, since: e.since, size: e.size, layers: e.layers, log: e.log, lseq: e.lseq, ...revToKeep(e) }));
   } catch {
     // The window works without it; it only forgets that it was open.
   }
@@ -297,7 +294,7 @@ interface Said {
 /** Note a new state of the picture: from the agent's tools, or from the person's window. `said` makes it a command in the log. */
 function noteChange(session: string, by: "agent" | "person", doc?: Inspected, said?: Said) {
   const e = entryFor(session);
-  e.rev += 1;
+  moveOn(e);
   e.by = by;
   if (doc) {
     e.size = sizeOf(doc) ?? e.size;

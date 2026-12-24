@@ -1,5 +1,5 @@
 /**
- * A change sent to the server and sent again, because the connection went before the answer was back (src/lib/officeSaves.ts, `through`):
+ * A change sent to the server and sent again, because the connection went before the answer was back (src/lib/away.ts):
  * the second gets the answer of the first, and nothing is done twice.
  *
  * A page counts its calls and says with each, in `X-Autora-Call`, `<itself>.<this call>.<the first it still waits for>`: answers before

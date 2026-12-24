@@ -3,7 +3,9 @@
  * The editor's wire to Autora's window around it (src/components/GameWindow.tsx), by postMessage:
  *
  *   editor -> window   {ready}            a game is open in the editor
- *   window -> editor   {reload}           the agent changed the game on the server: take it
+ *   window -> editor   {reload}           the agent changed the game on the server: take it, with what was done here meanwhile
+ *   editor -> window   {overtaken}        both changed the same thing, and the other's stands
+ *   editor -> window   {kept}             a change was saved
  *   window -> editor   {theme}            Autora's colours changed: start again with them
  *   window -> editor   {save}             the person pressed Save: save now, then {saved}
  *   window -> editor   {run}               an entry of the piece's menu was picked, and the editor says what its entries say (rail.js)
@@ -15,14 +17,20 @@
  * save it, and whether there are changes not saved yet.
  */
 import './caret'; // src/frames/caret.js, copied here by scripts/prepare-gdevelop-editor.mjs.
-import { AUTORA_STORAGE_NAME } from '../ProjectsStorage/AutoraStorageProvider';
-import { serializeToJSObject } from '../Utils/Serializer';
+import { together } from './together'; // src/lib/together.ts, made JavaScript there.
+import { AUTORA_STORAGE_NAME, readGame, writeGame } from '../ProjectsStorage/AutoraStorageProvider';
+import { serializeToJSObject, unserializeFromJSObject } from '../Utils/Serializer';
 import { getAutoraSession, tellAutora, isInAutora } from './session';
 import { startAutoraRail } from './rail';
 
 /** How long the person must have been still before what they did is saved. */
 const QUIET_MS = 1200;
 const CHECK_EVERY_MS = 400;
+/** The hands: when they last did something, and whether they are holding something now. A game is not opened again under them. */
+let lastTouch = 0;
+let holding = false;
+const HANDS_MS = 700;
+const LONGEST_WAIT_MS = 6000;
 
 type Editor = {
   open: (any, any) => Promise<void>,
@@ -43,20 +51,63 @@ let reloading = false;
 /** The game as it was last opened or saved. */
 let baseline: ?string = null;
 
+const wait = (ms: number) => new Promise(done => setTimeout(done, ms));
+
+/** A game as Autora keeps it, written as this editor writes one: it fills in what is left out, and only then can two be compared. */
+const asWrittenHere = (game: any): any => {
+  const gd: libGDevelop = global.gd;
+  const project = gd.ProjectHelper.createNewGDJSProject();
+  try {
+    unserializeFromJSObject(project, game);
+    return serializeToJSObject(project);
+  } finally {
+    project.delete();
+  }
+};
+
+/** What was done here and is not saved yet, put together with the game as it is there now, and saved. */
+const saveBoth = async (began: string, mine: string): Promise<void> => {
+  const theirs = await readGame();
+  const both = together(JSON.parse(began), JSON.parse(mine), asWrittenHere(theirs.project));
+  if ((await writeGame(both.doc, theirs.rev)) === null) return saveBoth(began, mine);
+  // Where the view stood, and in which folder an object is listed (the editor lists one it finds nowhere), are nobody's work to have lost.
+  if (both.lost.some(at => !/uiSettings|FolderStructure/.test(at))) tellAutora({ overtaken: true });
+};
+
+let askedAgain = false;
+/** The game has moved on elsewhere: opened again as it is there, once the hands are still, and with what was done here meanwhile. */
 const reload = async () => {
-  const e = editor();
-  if (!e || reloading) return;
+  if (reloading) {
+    askedAgain = true;
+    return;
+  }
+  if (!editor()) return;
   reloading = true;
   try {
-    await e.open(
-      {
-        fileMetadata: { fileIdentifier: getAutoraSession() },
-        storageProviderName: AUTORA_STORAGE_NAME,
-      },
-      { ignoreUnsavedChanges: true, ignoreAutoSave: true }
-    );
-    const now = editor();
-    baseline = now && now.project ? snapshot(now.project) : null;
+    do {
+      askedAgain = false;
+      for (const from = Date.now(); (holding || Date.now() - lastTouch < HANDS_MS) && Date.now() - from < LONGEST_WAIT_MS; ) await wait(100);
+      for (;;) {
+        const e = editor();
+        const mine = e && e.project && baseline ? snapshot(e.project) : null;
+        if (!mine || !baseline || mine === baseline) break;
+        await saveBoth(baseline, mine);
+        baseline = mine;
+      }
+      const e = editor();
+      if (!e) return;
+      await e.open(
+        {
+          fileMetadata: { fileIdentifier: getAutoraSession() },
+          storageProviderName: AUTORA_STORAGE_NAME,
+        },
+        { ignoreUnsavedChanges: true, ignoreAutoSave: true }
+      );
+      // The editor hands over the game it opened with its next drawing.
+      await wait(0);
+      const now = editor();
+      baseline = now && now.project ? snapshot(now.project) : null;
+    } while (askedAgain);
   } finally {
     reloading = false;
   }
@@ -76,7 +127,6 @@ export const startAutoraBridge = () => {
    */
   let announced = false;
   let touched = false;
-  let lastTouch = 0;
   let busy = false;
   const touch = () => {
     touched = true;
@@ -85,6 +135,8 @@ export const startAutoraBridge = () => {
   for (const type of ['pointerup', 'keyup', 'input', 'change', 'paste', 'cut', 'drop']) {
     window.addEventListener(type, touch, true);
   }
+  window.addEventListener('pointerdown', () => { holding = true; }, true);
+  for (const type of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(type, () => { holding = false; }, true);
 
   setInterval(async () => {
     const e = editor();
@@ -103,7 +155,10 @@ export const startAutoraBridge = () => {
       const now = snapshot(e.project);
       if (now === baseline && !e.hasUnsavedChanges) return;
       const saved = await e.save();
-      if (saved) baseline = now;
+      if (saved) {
+        baseline = now;
+        tellAutora({ kept: true });
+      }
     } catch (err) {
       tellAutora({ problem: String((err && err.message) || err) });
     } finally {
@@ -111,15 +166,16 @@ export const startAutoraBridge = () => {
     }
   }, CHECK_EVERY_MS);
 
-  window.addEventListener('autora-game-conflict', () => {
-    reload();
-  });
+  const takeIn = () => {
+    reload().catch(err => tellAutora({ problem: String((err && err.message) || err) }));
+  };
+  window.addEventListener('autora-game-conflict', takeIn);
 
   window.addEventListener('message', event => {
     if (event.source !== window.parent || event.origin !== window.location.origin) return;
     const msg = event.data;
     if (!msg || typeof msg !== 'object' || !msg.autoraGameCmd) return;
-    if (msg.autoraGameCmd === 'reload') reload();
+    if (msg.autoraGameCmd === 'reload') takeIn();
     else if (msg.autoraGameCmd === 'save') {
       // The window's Save: what is here now, saved now, then said so.
       const e = editor();

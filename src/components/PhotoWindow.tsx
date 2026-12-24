@@ -15,6 +15,7 @@ import { MenuControls } from "./panacea/MenuControls";
 import { IconDownload, IconEye, IconImage, IconMousePointer, IconShapes, IconSliders, IconSparkle, IconTitle, IconZap, IconBrush, IconCrop, IconEraser, IconLayers, IconSelect } from "./Icons";
 import { beforeLeaving } from "../lib/leaving";
 import { asPage, madeElsewhere, overtaken } from "../lib/page";
+import { AWAY, useAway } from "../lib/away";
 import { useFrameFlush } from "../lib/frameFlush";
 import { keptAs, settle } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
@@ -140,18 +141,22 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
   /* What the person changed, saved. One request at a time, always the newest: a quick run of edits is one save. */
   const saving = useRef(false);
   const waiting = useRef<ArrayBuffer | null>(null);
+  const through = useAway((away) => { setPieceStatus("photo", { unsaved: away }); setTrouble(away ? AWAY : null); });
   const save = useCallback(async (bytes: ArrayBuffer) => {
     waiting.current = bytes;
     if (saving.current) return;
     saving.current = true;
     try {
       while (waiting.current) {
-        const next = waiting.current;
-        waiting.current = null;
-        const res = await fetch(`/api/photo/${encodeURIComponent(sessionId)}/doc`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/octet-stream", "X-Photo-Rev": String(known.current), ...asPage },
-          body: next,
+        let next = waiting.current;
+        const res = await through(() => {
+          next = waiting.current ?? next; // What is newest by now, when it is sent again.
+          waiting.current = null;
+          return fetch(`/api/photo/${encodeURIComponent(sessionId)}/doc`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/octet-stream", "X-Photo-Rev": String(known.current), ...asPage },
+            body: next,
+          });
         });
         const body = (await res.json().catch(() => null)) as { rev?: number; error?: string; why?: string } | null;
         if (res.status === 409) {
@@ -170,7 +175,7 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
     } finally {
       saving.current = false;
     }
-  }, [load, sessionId]);
+  }, [load, sessionId, through]);
 
   /** A file the person saved or exported in the editor, as a download. */
   const offer = useCallback((name: string, bytes: ArrayBuffer) => {
