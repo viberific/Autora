@@ -98,16 +98,30 @@ async function main() {
 
     await test("it plays: the pictures go on as the time does", async () => {
       await agent([{ name: "video_edit", args: { action: "seek", time: 0 } }]);
+      await sleep(400);
+      const box = (await picture.boundingBox())!, room = page.viewportSize()!;
+      /* What the screen shows, as it is shown, from before it plays: the clip is three seconds, and a slow machine takes most of them to say
+         the agent is done and to make a picture when it is asked for one. */
+      const cdp = await page.context().newCDPSession(page), shots: { data: string; at: number }[] = [];
+      cdp.on("Page.screencastFrame", (f) => { shots.push({ data: f.data, at: f.metadata.timestamp ?? 0 }); void cdp.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => undefined); });
+      await cdp.send("Page.startScreencast", { format: "png" });
       await agent([{ name: "video_edit", args: { action: "play" } }]);
+      await sleep(3500);
+      await cdp.send("Page.stopScreencast");
       const seen: number[] = [];
-      for (let i = 0; i < 8; i++) {
-        seen.push((await onScreen())[0]);
-        await sleep(150);
+      for (const shot of shots.sort((a, b) => a.at - b.at)) { // they are made side by side, and can come out of order
+        seen.push(await eye.evaluate(async ([data, x, y]) => {
+          const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+          const g = new OffscreenCanvas(img.width, img.height).getContext("2d")!;
+          g.drawImage(img, 0, 0);
+          return g.getImageData(Math.round(img.width * x), Math.round(img.height * y), 1, 1).data[1]!;
+        }, [shot.data, (box.x + box.width / 4) / room.width, (box.y + box.height / 2) / room.height] as const));
       }
-      assert.ok(seen.every((l, i) => i === 0 || l >= seen[i - 1]! - 3), `lighter all the way: ${seen.join(" ")}`);
-      // One on the way is what tells playing from a jump to the end. How many are seen is the machine's speed: a look takes it a second, or none.
-      const on = seen.filter((l) => l > seen[0]! + 3 && l < seen.at(-1)! - 3);
-      assert.ok(seen.at(-1)! - seen[0]! > 25 && on.length >= 1, `it moved: ${seen.join(" ")}`);
+      const first = seen[0]!, last = seen.at(-1)!, on = new Set(seen.filter((l) => l > first + 3 && l < last - 3));
+      // A slow machine's last picture is one of the last ten: it leaves out what it has no time for.
+      assert.ok(near(first, shown(40), 6) && last > shown(190), `from the first picture to the last: ${seen.join(" ")}`);
+      assert.ok(seen.every((l, k) => k === 0 || l >= seen[k - 1]! - 3), `lighter all the way: ${seen.join(" ")}`);
+      assert.ok(on.size >= 3, `picture by picture, not in one jump: ${seen.join(" ")}`);
       await agent([{ name: "video_edit", args: { action: "pause" } }]);
       assert.deepEqual(wrong, []);
     });
