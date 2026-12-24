@@ -170,10 +170,11 @@ await test("the 3D manual teaches the piece's menu and not the bars, rail, pane 
   const cad = manualText("cad");
   for (const needle of ["Panacea piece with no window bar", "right-click menu", "A right-click picks what is under the pointer first", "finger held",
     "Shift+F10", "Ask Autora", "up to ten icons", "Add", "Edit", "Combine", "Shape (Size & position", "Push & pull", "Edges", "Surface (Material", "Model (Parts", "Library", "View",
-    "Send to", "File", "left out, not dimmed", "Pick several", "independent copy", "Edit inside", "its entries can be ringed"]) {
+    "Send to", "File", "left out, not dimmed", "Pick several", "independent copy", "Edit inside", "its entries can be ringed",
+    "on a handle too", "happen at once, with no question: Undo brings it back"]) {
     assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
   }
-  for (const gone of ["open All tools", "parts pane runs down", "Search by name", "round, coloured tool bar", "the Rig card", "Hair card", "Light card", "Export & file", "window's top bar"]) {
+  for (const gone of ["open All tools", "parts pane runs down", "Search by name", "round, coloured tool bar", "Clear the model…", "the Rig card", "Hair card", "Light card", "Export & file", "window's top bar"]) {
     assert.ok(!cad.includes(gone), `the 3D manual still teaches "${gone}"`);
   }
 });
@@ -906,7 +907,7 @@ await test("Video's side panels show only when asked for, and Transitions and Ad
 
 await test("Music's tracks and clips are renamed from the right-click menu, with no ⋯ menu or name bar of their own (S-M1, S-X2)", () => {
   const o = manualText("studio");
-  for (const n of ["Rename, Duplicate track, Clear clips, Delete track)", "Instrument (the picked track's instrument as chips", "Clip (Split at the playhead, Rename, Duplicate", "no ⋯ beside a track, no bar over the piano roll", "the menu's File also has Save (and Ctrl+S)"]) assert.ok(o.includes(n), n);
+  for (const n of ["Rename, Duplicate track, Clear clips, Delete track)", "Instrument (the picked track's instrument as chips", "Clip (Split at the playhead, or Split in half when the playhead is not in the clip, Rename, Duplicate", "a drum part with hits has no Instrument", "for drums it is Step length", "no ⋯ beside a track, no bar over the piano roll", "the menu's File also has Save (and Ctrl+S)"]) assert.ok(o.includes(n), n);
   for (const stale of ["named in the piano roll's name field", "a track's menu (Duplicate", "the window's top bar (beside the song's name"]) assert.ok(!o.includes(stale), stale);
 });
 

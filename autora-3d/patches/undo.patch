@@ -1,0 +1,366 @@
+diff --git a/autora-3d/src/App.tsx b/autora-3d/src/App.tsx
+index d30503d..69378fc 100644
+--- a/autora-3d/src/App.tsx
++++ b/autora-3d/src/App.tsx
+@@ -32,7 +32,6 @@ import LeftPane, { type PaneTab } from './components/LeftPane';
+ import TopBar, { sculptable } from './components/TopBar';
+ import { DEFAULT_BRUSH, type Brush } from './utils/sculpt';
+ import { DEFAULT_GROOM, type GroomBrush } from './utils/hair';
+-import ConfirmDeleteModal from './components/ConfirmDeleteModal';
+ import { useHistory } from './hooks/useHistory';
+ import * as rigOps from './core/rigOps';
+ import { moveBoneHead } from './utils/rig';
+@@ -213,7 +212,6 @@ export default function App() {
+   const [moveOn, setMoveOn] = useState(false);
+ 
+   /** Shapes waiting on the "Delete?" confirmation. */
+-  const [confirmDeleteIds, setConfirmDeleteIds] = useState<string[] | null>(null);
+   /** The open Repeat: ghost copies stay editable on the shape until it is finished or cancelled. */
+   const [repeat, setRepeat] = useState<RepeatSession | null>(null);
+ 
+@@ -405,7 +403,7 @@ export default function App() {
+       setSelectedBodyIds(grown);
+       setSelectedBodyId(id);
+       // The second shape is the moment grouping becomes possible: say how, once.
+-      if (selectedBodyIds.length === 1 && grown.length > 1) notify('Two shapes selected. Press G (or Group) to make them one object.');
++      if (selectedBodyIds.length === 1 && grown.length > 1) notify('Two shapes picked. Group makes them one object.');
+     }
+   };
+ 
+@@ -426,10 +424,6 @@ export default function App() {
+     [setDocRaw]
+   );
+ 
+-  const requestDelete = (targets: string[] = selectedBodyIds) => {
+-    if (targets.length) setConfirmDeleteIds(targets);
+-  };
+-
+   const moveSelection = (dx: number, dy: number, dz: number, angle = 0) => {
+     const b = selectionBounds(selectedBodies);
+     if (b) transformBodies(selectedBodyIds, { dx, dy, dz, angle, cx: b.centerX, cy: b.centerY });
+@@ -469,12 +463,12 @@ export default function App() {
+     if (updates) setBodies((prev) => prev.map((b) => (b.id === face.bodyId ? { ...b, ...updates } : b)));
+   };
+ 
++  /* Not asked about first: it is one step to undo, and the notice says so. */
+   const handleDeleteSelected = (targets: string[] = selectedBodyIds) => {
+     if (!targets.length) return;
+     const label = targets.length === 1 ? bodies.find((b) => b.id === targets[0])?.name ?? 'shape' : `${new Set(targets).size} shapes`;
+     // A shape takes the copies of its live repeat with it.
+-    if (runOp((d) => ops.deleteShapes(d, { ids: targets }))) notify(`Deleted ${label}. Press ⌘Z to undo.`);
+-    setConfirmDeleteIds(null);
++    if (runOp((d) => ops.deleteShapes(d, { ids: targets }))) notify(`Deleted ${label}. Undo brings ${targets.length === 1 ? 'it' : 'them'} back.`);
+   };
+ 
+   const handleCloneBody = (id: string) => {
+@@ -498,6 +492,8 @@ export default function App() {
+    * Subtract: the shape you picked last is cut out of the others. Only the part that overlaps in height is cut,
+    * so a short cutter leaves slabs above and below it (kept as one group).
+    */
++  /** How another shape joins the picked ones, in the words of what the person has in hand. */
++  const ADDING = piece ? (phone ? 'Pick several, under Edit' : 'Shift-click, or Pick several') : 'press and hold a shape to add it';
+   const WALL_NOTE = 'Shapes drawn on a wall can be moved, resized, pulled out and repeated, but not joined or cut yet.';
+   const hasWallShape = (ids: string[]) => bodies.some((b) => ids.includes(b.id) && b.frame);
+ 
+@@ -508,7 +504,7 @@ export default function App() {
+     }
+     const last = bodies.find((b) => b.id === selectedBodyId);
+     if (selectedBodyIds.length < 2 || !last) {
+-      notify(`Select 2+ shapes first: ${piece ? 'Shift-click a shape (or Pick several) to add it' : 'press and hold a shape to add it'}. The last one you pick is cut out of the others.`);
++      notify(`Pick two shapes or more first (${ADDING}). The one picked last is cut out of the others.`);
+       return;
+     }
+     // The shape picked last (and anything grouped with it) is the cutter.
+@@ -527,7 +523,7 @@ export default function App() {
+     setIsolatedIds((prev) => (prev ? prev.filter((id) => !cutterIds.includes(id)) : prev));
+     if (out.created.length) selectMany(out.created);
+     else selectOnly(null);
+-    notify(`Subtracted ${cutterIds.length === 1 ? `“${last.name}”` : 'the last pick'} from ${targets.length === 1 ? `“${targets[0].name}”` : `${targets.length} shapes`}. ⌘Z undoes.`);
++    notify(`Subtracted ${cutterIds.length === 1 ? `“${last.name}”` : 'the last pick'} from ${targets.length === 1 ? `“${targets[0].name}”` : `${targets.length} shapes`}. Undo brings it back.`);
+   };
+ 
+   /** Rounds every vertical corner of a body to the same radius. */
+@@ -571,7 +567,7 @@ export default function App() {
+ 
+   const handleGroupSelected = () => {
+     if (selectedBodyIds.length < 2) {
+-      notify('Select at least two shapes to group (Shift-click to add).');
++      notify(`Pick two shapes or more to group (${ADDING}).`);
+       return;
+     }
+     if (runOp((d, ids) => ops.groupShapes(d, ids, { ids: selectedBodyIds }))) notify(`Grouped ${selectedBodyIds.length} shapes. They now select and move together.`);
+@@ -689,7 +685,7 @@ export default function App() {
+       return;
+     }
+     if (selectedBodyIds.length < 2) {
+-      notify(`Select at least two shapes to join (${piece ? 'Shift-click a shape, or Pick several, to add it' : 'press and hold a shape to add it'}).`);
++      notify(`Pick two shapes or more to join (${ADDING}).`);
+       return;
+     }
+     const gone = new Set(selectedBodyIds);
+@@ -743,7 +739,7 @@ export default function App() {
+         return;
+       }
+       selectMany(out.created);
+-      notify('Cut. ⌘Z undoes it.');
++      notify('Cut. Undo brings it back.');
+       return;
+     }
+     bodyCounter.current += 1;
+@@ -799,13 +795,11 @@ export default function App() {
+   };
+ 
+   const handleClearWorkspace = () => {
+-    if (window.confirm('Remove every shape and start from an empty workspace?')) {
+-      setDoc({ bodies: [], groups: [], repeats: [], rig: undefined });
+-      setBoneId(null);
+-      selectOnly(null);
+-      setIsolatedIds(null);
+-      notify('Workspace cleared. Press ⌘Z to bring it back.');
+-    }
++    setDoc({ bodies: [], groups: [], repeats: [], rig: undefined });
++    setBoneId(null);
++    selectOnly(null);
++    setIsolatedIds(null);
++    notify('The model is cleared. Undo brings it back.');
+   };
+ 
+   const handleLoadDemo = () => {
+@@ -832,7 +826,7 @@ export default function App() {
+       notify('Showing everything.');
+     } else if (selectedBodyIds.length) {
+       isolate(selectedBodyIds);
+-      notify('Isolated. Press I again to show everything.');
++      notify('The others are out of sight. Show everything brings them back.');
+     } else {
+       notify('Select a shape to isolate it.');
+     }
+@@ -884,7 +878,6 @@ export default function App() {
+     if (key === 'escape') {
+       // One step back each time: close dialogs, drop edge picks, deselect, show everything.
+       if (openMenu) setOpenMenu(null);
+-      else if (confirmDeleteIds) setConfirmDeleteIds(null);
+       else if (draw) setDraw(null);
+       else if (repeat) setRepeat(null);
+       else if (selectedEdges.length) setSelectedEdges([]);
+@@ -894,7 +887,6 @@ export default function App() {
+       else if (isolatedIds) isolate(null);
+       return;
+     }
+-    if (confirmDeleteIds) return;
+     if (draw) {
+       if (key === 'enter') {
+         e.preventDefault();
+@@ -947,7 +939,7 @@ export default function App() {
+       case 'backspace':
+         e.preventDefault();
+         if (selectedEdges.length) handleEdgeChange(selectedEdges, { size: 0 });
+-        else requestDelete();
++        else handleDeleteSelected();
+         break;
+     }
+   };
+@@ -984,7 +976,7 @@ export default function App() {
+     selectedBodyIds,
+     onSelectBody: handleSelectBody,
+     onUpdateBody: handleUpdateBody,
+-    onDeleteBody: (id: string) => requestDelete([id]),
++    onDeleteBody: (id: string) => handleDeleteSelected([id]),
+     onCloneBody: handleCloneBody,
+     onClearWorkspace: handleClearWorkspace,
+     onLoadDemo: handleLoadDemo,
+@@ -1062,7 +1054,7 @@ export default function App() {
+     onLook: (patch) => void runOp((d) => ops.setLook(d, patch)),
+     onFiner: () => {
+       const only = selectedBodies.length === 1 ? selectedBodies[0] : null;
+-      if (only && runOp((d) => ops.smoothShape(d, { id: only.id, subdivide: 1, passes: 0 }))) notify('Surface made finer. Press ⌘Z to undo.');
++      if (only && runOp((d) => ops.smoothShape(d, { id: only.id, subdivide: 1, passes: 0 }))) notify('Surface made finer.');
+     },
+     canUndo: history.canUndo,
+     canRedo: history.canRedo,
+@@ -1123,7 +1115,7 @@ export default function App() {
+     repeated: selectedBodyIds.some((id) => repeats.some((l) => l.bodyId === id)),
+     onBreakRepeat: handleBreakRepeat,
+     onPattern: handleOpenRepeat,
+-    onDelete: () => requestDelete(),
++    onDelete: () => handleDeleteSelected(),
+   };
+ 
+   // ---- Autora's piece: the menu the window draws (autora/piece.ts) --------------------------------------------------------
+@@ -1360,7 +1352,7 @@ export default function App() {
+                   className="px-3.5 py-2 rounded-xl bg-slate-950/95 backdrop-blur border border-white/10 shadow-xl text-[13px] text-slate-100 flex items-center gap-2 max-w-full"
+                 >
+                   <Info size={14} className="text-accent-400 shrink-0" />
+-                  <span className="truncate">{toast}</span>
++                  <span className="min-w-0 text-balance">{toast}</span>
+                 </motion.div>
+               )}
+             </AnimatePresence>
+@@ -1373,22 +1365,6 @@ export default function App() {
+       </div>
+ 
+       {!piece && <Rail {...railProps} />}
+-
+-      <AnimatePresence>
+-        {confirmDeleteIds && (
+-          <ConfirmDeleteModal
+-            key="delete"
+-            names={(() => {
+-              const picked = confirmDeleteIds.map((id) => bodies.find((b) => b.id === id)).filter((b): b is Body3D => !!b);
+-              const gid = picked[0]?.groupId;
+-              const oneJoined = !!gid && picked.every((b) => b.groupId === gid) && !!groups.find((g) => g.id === gid)?.joined;
+-              return oneJoined ? [picked[0].name] : picked.map((b) => b.name);
+-            })()}
+-            onConfirm={() => handleDeleteSelected(confirmDeleteIds)}
+-            onCancel={() => setConfirmDeleteIds(null)}
+-          />
+-        )}
+-      </AnimatePresence>
+     </div>
+   );
+ }
+diff --git a/autora-3d/src/autora/piece.ts b/autora-3d/src/autora/piece.ts
+index 4bb18da..31f6682 100644
+--- a/autora-3d/src/autora/piece.ts
++++ b/autora-3d/src/autora/piece.ts
+@@ -488,7 +488,7 @@ export function describePiece(p: PieceState): PieceModel {
+     entry('File', 'export:glb', p.rig ? 'Export GLB (with the skeleton)' : 'Export GLB (games, the web)', () => p.onExport('glb'));
+     entry('File', 'export:obj', 'Export OBJ', () => p.onExport('obj'));
+     entry('File', 'export:json', 'Export the model (JSON)', () => p.onExport('json'));
+-    entry('File', 'clear', 'Clear the model…', p.onClearAll);
++    entry('File', 'clear', 'Clear the model', p.onClearAll);
+   }
+ 
+   // ---- The row of icons: what the moment needs (S-M2a) ------------------------------------------------------------------
+diff --git a/autora-3d/src/components/ConfirmDeleteModal.tsx b/autora-3d/src/components/ConfirmDeleteModal.tsx
+deleted file mode 100644
+index bccc112..0000000
+--- a/autora-3d/src/components/ConfirmDeleteModal.tsx
++++ /dev/null
+@@ -1,61 +0,0 @@
+-/**
+- * @license
+- * SPDX-License-Identifier: Apache-2.0
+- */
+-
+-import React from 'react';
+-import { motion } from 'motion/react';
+-import { Trash2 } from 'lucide-react';
+-import { spring } from './controls';
+-
+-export default function ConfirmDeleteModal({
+-  names,
+-  onConfirm,
+-  onCancel,
+-}: {
+-  names: string[];
+-  onConfirm: () => void;
+-  onCancel: () => void;
+-}) {
+-  const what = names.length === 1 ? names[0] : `${names.length} shapes`;
+-  return (
+-    <motion.div
+-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md"
+-      initial={{ opacity: 0 }}
+-      animate={{ opacity: 1 }}
+-      exit={{ opacity: 0 }}
+-      onPointerDown={(e) => e.target === e.currentTarget && onCancel()}
+-    >
+-      <motion.div
+-        role="alertdialog"
+-        aria-label={`Delete ${what}?`}
+-        initial={{ opacity: 0, scale: 0.85, y: 16 }}
+-        animate={{ opacity: 1, scale: 1, y: 0 }}
+-        exit={{ opacity: 0, scale: 0.92, y: 8 }}
+-        transition={{ ...spring, stiffness: 420, damping: 28 }}
+-        className="w-full max-w-sm rounded-[2rem] bg-slate-800 border border-white/10 shadow-2xl shadow-black/60 p-6 flex flex-col items-center text-center gap-4"
+-      >
+-        <div className="w-14 h-14 rounded-full bg-rose-500/20 border border-rose-500/30 text-rose-400 flex items-center justify-center">
+-          <Trash2 size={24} strokeWidth={1.75} />
+-        </div>
+-        <div>
+-          <h2 className="text-base font-semibold text-white">Delete {what}?</h2>
+-          <p className="mt-1 text-sm text-slate-400">You can undo this with ⌘Z.</p>
+-        </div>
+-        <div className="flex gap-2 w-full">
+-          <button type="button" onClick={onCancel} className="flex-1 h-11 rounded-full bg-white/8 hover:bg-white/12 text-sm font-medium text-slate-100 transition-colors">
+-            Cancel
+-          </button>
+-          <button
+-            type="button"
+-            autoFocus
+-            onClick={onConfirm}
+-            className="flex-1 h-11 rounded-full bg-rose-500 hover:bg-rose-400 text-sm font-semibold text-white shadow-lg shadow-rose-500/25 transition-colors"
+-          >
+-            Delete
+-          </button>
+-        </div>
+-      </motion.div>
+-    </motion.div>
+-  );
+-}
+diff --git a/autora-3d/src/components/ModelViewer3D.tsx b/autora-3d/src/components/ModelViewer3D.tsx
+index 07c781a..40e7e19 100644
+--- a/autora-3d/src/components/ModelViewer3D.tsx
++++ b/autora-3d/src/components/ModelViewer3D.tsx
+@@ -194,8 +194,10 @@ export interface ModelViewer3DProps {
+ }
+ 
+ /** How long a finger held still opens the piece's menu (as Video's and Music's do), and how far it may wander. */
+-const MENU_HOLD_MS = 500;
++const MENU_HOLD_MS = 450;
+ const MENU_HOLD_SLOP_PX = 10;
++/** On an arrow, a dot or the ring the finger may already be pulling: much less counts as still. */
++const GIZMO_HOLD_SLOP_PX = 3;
+ 
+ /** The scene wears the interface's own colours (index.css; Autora sends its theme's, embed.ts), read as each thing is drawn,
+  *  so an outline or a handle is the same accent as the menu beside it, in a light window and a dark one. */
+@@ -1771,11 +1773,13 @@ export default function ModelViewer3D({
+       candidate = { x: e.clientX, y: e.clientY, hit, pointerId: e.pointerId };
+       // A piece's finger held still opens its menu, on a shape or on empty space (S-M1, S-X7); it no longer adds to the pick.
+       dropMenuHold();
+-      if (live.current.piece && e.pointerType === 'touch' && !live.current.repeat && (!hit || hit.type !== 'gizmo')) {
+-        const pressed = candidate;
+-        menuHeldAt = { x: e.clientX, y: e.clientY };
++      if (live.current.piece && e.pointerType === 'touch' && !live.current.repeat) {
++        const onGizmo = hit?.type === 'gizmo';
++        const pressed = onGizmo ? null : candidate;
++        menuHeldAt = { x: e.clientX, y: e.clientY, slop: onGizmo ? GIZMO_HOLD_SLOP_PX : MENU_HOLD_SLOP_PX };
+         menuHold = window.setTimeout(() => {
+           if (candidate !== pressed || !menuHeldAt) return;
++          cancelDrag();
+           longFired = true;
+           candidate = null;
+           controls.enabled = true;
+@@ -1827,7 +1831,7 @@ export default function ModelViewer3D({
+ 
+     const onPointerMove = (e: PointerEvent) => {
+       if (live.current.draw) return;
+-      if (menuHeldAt && Math.hypot(e.clientX - menuHeldAt.x, e.clientY - menuHeldAt.y) > MENU_HOLD_SLOP_PX) dropMenuHold();
++      if (menuHeldAt && Math.hypot(e.clientX - menuHeldAt.x, e.clientY - menuHeldAt.y) > menuHeldAt.slop) dropMenuHold();
+       if (boning) {
+         if (e.pointerId === boning.pointerId) moveBone(e);
+         return;
+@@ -1955,7 +1959,7 @@ export default function ModelViewer3D({
+       live.current.onMenu?.(clientX, clientY);
+     };
+     let menuHold = 0;
+-    let menuHeldAt: { x: number; y: number } | null = null;
++    let menuHeldAt: { x: number; y: number; slop: number } | null = null;
+     const dropMenuHold = () => { window.clearTimeout(menuHold); menuHeldAt = null; };
+     const onPointerUp = (e: PointerEvent) => {
+       if (boning) {
+diff --git a/autora-3d/src/index.css b/autora-3d/src/index.css
+index a68050e..bd88a75 100644
+--- a/autora-3d/src/index.css
++++ b/autora-3d/src/index.css
+@@ -62,7 +62,8 @@ html[data-scheme="light"] {
+   --color-white: var(--color-slate-100);
+ }
+ html[data-scheme="light"] :is(.bg-accent-500, .bg-accent-600, .bg-rose-500):is(.text-white, .hover\:text-white:hover),
+-html[data-scheme="light"] :is(.bg-accent-500, .bg-accent-600, .bg-rose-500) .text-white {
++html[data-scheme="light"] :is(.bg-accent-500, .bg-accent-600, .bg-rose-500) .text-white,
++html[data-scheme="light"] .text-white:has(> .bg-accent-500) {
+   color: #fff;
+ }
+ 

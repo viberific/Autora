@@ -572,8 +572,9 @@ body.is-resizing .rail .rail-nav-item, body.is-resizing .rail .rail-nav-item > s
 .st-roll-playhead { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1.5px solid var(--accent-light); pointer-events: none; z-index: 2; }
 
 /* drum grid */
-.st-drum-body { display: flex; flex-direction: column; min-width: max-content; padding-bottom: 6px; }
-.st-drum-row { display: flex; align-items: stretch; border-bottom: 1px solid var(--border); }
+/* The rows share the height there is, up to a comfortable one: no empty strip under the last. */
+.st-drum-body { display: flex; flex-direction: column; min-width: max-content; min-height: 100%; }
+.st-drum-row { flex: 1 0 auto; max-height: 48px; display: flex; align-items: stretch; border-bottom: 1px solid var(--border); }
 .st-drum-name {
   position: sticky; left: 0; z-index: 2; flex: 0 0 92px; text-align: left; padding: 0 10px; background: var(--s2); border: 0;
   border-right: 1px solid var(--border-strong); color: var(--text-2); font: 600 var(--fs-sm) var(--sans); cursor: pointer;

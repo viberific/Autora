@@ -101,7 +101,7 @@ the model live (S-M3). A right-click, a finger held still, Shift+F10 or the menu
   Remove; Light; Rig). An icon for one setting opens its group at that setting.
 - **View**: Fit everything, Corner, Front, Back, Left, Right, Top, Bottom, See through (the view cube's).
 - **Send to**: Games, falling, fixed in place or with no physics.
-- **File**: Save, Undo, Redo, Rename, Link to…, Open a file…, Export STL, GLB, OBJ or the model as JSON, Clear the model…,
+- **File**: Save, Undo, Redo, Rename, Link to…, Open a file…, Export STL, GLB, OBJ or the model as JSON, Clear the model,
   Maximise, Close.
 - Not in it: Copy and Paste of shapes (the modeller has Duplicate only) and Take control (3D has no hand-over yet).
 

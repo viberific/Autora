@@ -62,7 +62,8 @@ html[data-scheme="light"] {
   --color-white: var(--color-slate-100);
 }
 html[data-scheme="light"] :is(.bg-accent-500, .bg-accent-600, .bg-rose-500):is(.text-white, .hover\:text-white:hover),
-html[data-scheme="light"] :is(.bg-accent-500, .bg-accent-600, .bg-rose-500) .text-white {
+html[data-scheme="light"] :is(.bg-accent-500, .bg-accent-600, .bg-rose-500) .text-white,
+html[data-scheme="light"] .text-white:has(> .bg-accent-500) {
   color: #fff;
 }
 

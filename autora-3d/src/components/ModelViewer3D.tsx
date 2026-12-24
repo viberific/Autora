@@ -194,8 +194,10 @@ export interface ModelViewer3DProps {
 }
 
 /** How long a finger held still opens the piece's menu (as Video's and Music's do), and how far it may wander. */
-const MENU_HOLD_MS = 500;
+const MENU_HOLD_MS = 450;
 const MENU_HOLD_SLOP_PX = 10;
+/** On an arrow, a dot or the ring the finger may already be pulling: much less counts as still. */
+const GIZMO_HOLD_SLOP_PX = 3;
 
 /** The scene wears the interface's own colours (index.css; Autora sends its theme's, embed.ts), read as each thing is drawn,
  *  so an outline or a handle is the same accent as the menu beside it, in a light window and a dark one. */
@@ -1771,11 +1773,13 @@ export default function ModelViewer3D({
       candidate = { x: e.clientX, y: e.clientY, hit, pointerId: e.pointerId };
       // A piece's finger held still opens its menu, on a shape or on empty space (S-M1, S-X7); it no longer adds to the pick.
       dropMenuHold();
-      if (live.current.piece && e.pointerType === 'touch' && !live.current.repeat && (!hit || hit.type !== 'gizmo')) {
-        const pressed = candidate;
-        menuHeldAt = { x: e.clientX, y: e.clientY };
+      if (live.current.piece && e.pointerType === 'touch' && !live.current.repeat) {
+        const onGizmo = hit?.type === 'gizmo';
+        const pressed = onGizmo ? null : candidate;
+        menuHeldAt = { x: e.clientX, y: e.clientY, slop: onGizmo ? GIZMO_HOLD_SLOP_PX : MENU_HOLD_SLOP_PX };
         menuHold = window.setTimeout(() => {
           if (candidate !== pressed || !menuHeldAt) return;
+          cancelDrag();
           longFired = true;
           candidate = null;
           controls.enabled = true;
@@ -1827,7 +1831,7 @@ export default function ModelViewer3D({
 
     const onPointerMove = (e: PointerEvent) => {
       if (live.current.draw) return;
-      if (menuHeldAt && Math.hypot(e.clientX - menuHeldAt.x, e.clientY - menuHeldAt.y) > MENU_HOLD_SLOP_PX) dropMenuHold();
+      if (menuHeldAt && Math.hypot(e.clientX - menuHeldAt.x, e.clientY - menuHeldAt.y) > menuHeldAt.slop) dropMenuHold();
       if (boning) {
         if (e.pointerId === boning.pointerId) moveBone(e);
         return;
@@ -1955,7 +1959,7 @@ export default function ModelViewer3D({
       live.current.onMenu?.(clientX, clientY);
     };
     let menuHold = 0;
-    let menuHeldAt: { x: number; y: number } | null = null;
+    let menuHeldAt: { x: number; y: number; slop: number } | null = null;
     const dropMenuHold = () => { window.clearTimeout(menuHold); menuHeldAt = null; };
     const onPointerUp = (e: PointerEvent) => {
       if (boning) {

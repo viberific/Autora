@@ -22,8 +22,8 @@ import { useTimeZoom } from "./studio/useTimeZoom";
 import { keptAs } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
 import {
-  IconCopy, IconDownload, IconEdit, IconMetronome, IconMinus, IconMusic, IconPause, IconPlay, IconPlus, IconRepeat,
-    IconScissors, IconSearch, IconSkipBack, IconSliders, IconTable, IconTrash, IconX } from "./Icons";
+  IconCopy, IconCopyPlus, IconDownload, IconEdit, IconEraser, IconHeadphones, IconMetronome, IconMinus, IconMusic, IconPause, IconPlay, IconPlus,
+    IconRepeat, IconScissors, IconSearch, IconSkipBack, IconSliders, IconSpeaker, IconSpeakerOff, IconTable, IconTrash, IconX } from "./Icons";
 
 const timeText = (project: Project, beat: number): string => {
   const bar = Math.floor(beat / project.beatsPerBar + 1e-9);
@@ -421,7 +421,7 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
       { label: playing ? "Pause" : "Play", icon: playing ? <IconPause size={16} /> : <IconPlay size={16} />, act: () => void play(), why },
       ...(hasClip ? [
         { label: "Split", icon: <IconScissors size={16} />, act: split, why },
-        { label: "Duplicate", icon: <IconCopy size={16} />, act: duplicate, why },
+        { label: "Duplicate", icon: <IconCopyPlus size={16} />, act: duplicate, why },
         { label: "Delete clip", icon: <IconTrash size={16} />, act: removeClip, why },
       ] : []),
       ...(hasTracks ? [
@@ -434,6 +434,9 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
 
     const api = notesApi.current;
     const notesOn = hasClip && shownDock === "editor" && api;
+    // Drums and pitched instruments read notes differently: a track with notes keeps its kind (S-M6: the rest are left out).
+    const kinds = INSTRUMENTS.filter((i) => track && (i.drums === isDrumTrack(track) || !track.clips.some((c) => c.notes.length > 0)));
+    const here = tp.position(), roll = track && isDrumTrack(track) ? "drum steps" : "piano roll";
     const items: BoardMenuItem[] = [
       { label: "Add track", icon: <IconPlus size={15} />, controls: () => (
         <div className="st-menu-chips">
@@ -441,29 +444,29 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
         </div>
       ) },
       ...(track ? [{ label: "Track", icon: <IconMusic size={15} />, items: [
-        { label: track.mute ? "Unmute" : "Mute", act: run(() => muteSolo("mute")) },
-        { label: track.solo ? "Stop solo" : "Solo", act: run(() => muteSolo("solo")) },
+        { label: track.mute ? "Unmute" : "Mute", icon: track.mute ? <IconSpeaker size={15} /> : <IconSpeakerOff size={15} />, act: run(() => muteSolo("mute")) },
+        { label: track.solo ? "Stop solo" : "Solo", icon: <IconHeadphones size={15} />, act: run(() => muteSolo("solo")) },
         { label: "Rename", icon: <IconEdit size={15} />, act: run(() => setRenaming(track.id)) },
-        ...(!full_ ? [{ label: "Duplicate track", icon: <IconCopy size={15} />, act: run(duplicateTrack) }] : []),
-        ...(track.clips.length ? [{ label: "Clear clips", act: run(clearClips) }] : []),
+        ...(!full_ ? [{ label: "Duplicate track", icon: <IconCopyPlus size={15} />, act: run(duplicateTrack) }] : []),
+        ...(track.clips.length ? [{ label: "Clear clips", icon: <IconEraser size={15} />, act: run(clearClips) }] : []),
         { label: "Delete track", icon: <IconTrash size={15} />, act: run(removeTrack) },
-      ] }, { label: "Instrument", icon: <IconSliders size={15} />, controls: () => (
+      ] }] : []),
+      ...(track && kinds.length > 1 ? [{ label: "Instrument", icon: <IconSliders size={15} />, controls: () => (
         <div className="st-menu-chips" role="group" aria-label={`Instrument for ${track.name}`}>
-          {/* Drums and pitched instruments read notes differently: a track with notes keeps its kind (S-M6: the rest are left out). */}
-          {INSTRUMENTS.filter((i) => i.drums === isDrumTrack(track) || !track.clips.some((c) => c.notes.length > 0)).map((i) => (
+          {kinds.map((i) => (
             <button key={i.id} type="button" className={`st-add-chip${track.instrument === i.id ? " is-on" : ""}`} aria-pressed={track.instrument === i.id} title={i.about}
               onClick={() => { setInstrument(i.id); close(); }}>{i.name}</button>
           ))}
         </div>
       ) }] : []),
       ...(hasClip ? [{ label: "Clip", icon: <IconScissors size={15} />, items: [
-        { label: "Split at the playhead", icon: <IconScissors size={15} />, act: run(split) },
+        { label: clip && here > clip.start && here < clip.start + clip.length ? "Split at the playhead" : "Split in half", icon: <IconScissors size={15} />, act: run(split) },
         { label: "Rename", icon: <IconEdit size={15} />, act: run(() => { if (clip) setRenaming(clip.id); }) },
-        { label: "Duplicate", icon: <IconCopy size={15} />, act: run(duplicate), keys: shortcut("duplicate") },
-        { label: "Copy", act: run(() => { if (clip) copiedClip = structuredClone(clip); }), keys: shortcut("copy") },
+        { label: "Duplicate", icon: <IconCopyPlus size={15} />, act: run(duplicate), keys: shortcut("duplicate") },
+        { label: "Copy", icon: <IconCopy size={15} />, act: run(() => { if (clip) copiedClip = structuredClone(clip); }), keys: shortcut("copy") },
         { label: "Cut", act: run(() => { if (clip) { copiedClip = structuredClone(clip); removeClip(); } }), keys: shortcut("cut") },
         { label: "Delete", icon: <IconTrash size={15} />, act: run(removeClip), keys: shortcut("remove") },
-        ...(shownDock !== "editor" ? [{ label: "Open in the piano roll", icon: <IconTable size={15} />, act: run(() => setDock("editor")) }] : []),
+        ...(shownDock !== "editor" ? [{ label: `Open in the ${roll}`, icon: <IconTable size={15} />, act: run(() => setDock("editor")) }] : []),
       ] }] : []),
       ...(copiedClip && track ? [{ label: "Paste", icon: <IconCopy size={15} />, act: run(paste), keys: shortcut("paste") }] : []),
       ...(notesOn ? [{ label: "Notes", icon: <IconTable size={15} />, items: [
@@ -477,9 +480,9 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
         ...(api.selectAll && api.total ? [{ label: "Select all", act: run(api.selectAll), keys: "Ctrl+A" }] : []),
         ...(api.remove && api.picked ? [{ label: "Delete the picked notes", icon: <IconTrash size={15} />, act: run(api.remove), keys: shortcut("remove") }] : []),
         ...(api.total ? [{ label: "Clear every note", act: run(api.clear) }] : []),
-      ] }, { label: api.drums ? "Steps" : api.force !== undefined ? "Grid and force" : "Grid", icon: <IconSliders size={15} />, controls: () => (
+      ] }, { label: api.drums ? "Step length" : api.force !== undefined ? "Grid and force" : "Grid", icon: <IconSliders size={15} />, controls: () => (
         <div className="st-menu-controls">
-          <label className="st-field">{api.drums ? "Steps" : "Snap"}
+          <label className="st-field">{api.drums ? "Each step" : "Snap"}
             <select defaultValue={api.snap} onChange={(e) => api.setSnap(Number(e.target.value))}>
               {GRIDS.map(([name, v]) => <option key={name} value={v}>{name}</option>)}
             </select>
@@ -501,7 +504,7 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
         ] : []),
       ] },
       ...(hasTracks ? [{ label: "View", icon: <IconSearch size={15} />, items: [
-        { label: shownDock === "editor" ? "Hide the piano roll" : "Piano roll", icon: <IconTable size={15} />, act: run(() => setDock(dock === "editor" ? "closed" : "editor")) },
+        { label: shownDock === "editor" ? `Hide the ${roll}` : roll === "piano roll" ? "Piano roll" : "Drum steps", icon: <IconTable size={15} />, act: run(() => setDock(dock === "editor" ? "closed" : "editor")) },
         { label: dock === "mixer" ? "Hide the mixer" : "Mixer", icon: <IconSliders size={15} />, act: run(() => setDock(dock === "mixer" ? "editor" : "mixer")) },
       ] }] : []),
       // The one File group (S-W3): the board does Rename, Link to…, Maximise and Close.

@@ -328,9 +328,9 @@ const STUDIO = [
     "Every other tool is in its right-click menu, which shows only what the song needs: a right-click anywhere in it, on its handle, in the piano roll " +
     "(on a note, which picks it first) or a finger held still, or the menu key or Shift+F10. On top are the most used as icons: Play, and while a clip is picked " +
     "Split, Duplicate and Delete clip (with no clip, Loop and Metronome), and Mixer once there is a track. Below: Add track (the Instrument chips), Track (Mute, Solo, " +
-    "Rename, Duplicate track, Clear clips, Delete track), Instrument (the picked track's instrument as chips; a track with notes keeps its kind, drums or pitched), Clip (Split at the playhead, Rename, Duplicate, Copy, Cut, Delete, Open in the piano roll), Paste, Notes while a clip is open in the piano roll " +
-    "(Tidy timing, Humanize, Transpose, Repeat, Select all, Delete the picked notes, Clear every note, and Grid and force: the Snap or Steps and the Force slider " +
-    "for the picked notes), Song (tempo, key and bars), Playback, View (piano roll, mixer; the song zooms in time with Ctrl+wheel, a pinch, Ctrl+= and Ctrl+-), File (Save, Open a file…, Close, Undo, Redo, Rename, Maximise, Export audio (.wav)…) " +
+    "Rename, Duplicate track, Clear clips, Delete track), Instrument (the picked track's instrument as chips; a track with notes keeps its kind, drums or pitched, so a drum part with hits has no Instrument), Clip (Split at the playhead, or Split in half when the playhead is not in the clip, Rename, Duplicate, Copy, Cut, Delete, Open in the piano roll or, for drums, the drum steps), Paste, Notes while a clip is open in the piano roll " +
+    "(Tidy timing, Humanize, Transpose, Repeat, Select all, Delete the picked notes, Clear every note, and Grid and force: the Snap and the Force slider " +
+    "for the picked notes; for drums it is Step length), Song (tempo, key and bars), Playback, View (piano roll or drum steps, mixer; the song zooms in time with Ctrl+wheel, a pinch, Ctrl+= and Ctrl+-), File (Save, Open a file…, Close, Undo, Redo, Rename, Maximise, Export audio (.wav)…) " +
     "and Autora (Ask Autora, You write). So an empty song has Add track and Song: point the person at a tool by its group, \"right-click the song, Clip, Split\". " +
     "On a phone Music has no bar either: its handle shows when the song is tapped, and the same menu opens on a press and hold. Split, " +
     "Duplicate and Delete work on the open clip. A track or clip has no menu or name field of its own (no ⋯ beside a track, no bar over the piano roll): Rename in the menu, or a double-click on the name, types the new name in place. On the keys, Ctrl+C and Ctrl+X copy or cut the picked clip and Ctrl+V puts it into the picked track at the playhead (notes in the piano roll keep its own keys). Everything the menu does you can do with the studio_* tools, whatever is shown. " +
@@ -477,7 +477,7 @@ const CAD = [
     "theirs; the geometry is yours. What the person sees: the 3D window is a Panacea piece with no window bar, top bar, tool " +
     "bar, All tools grid, parts pane, settings cards, view cube or starting text. The model floats on the board with nothing drawn round it; its " +
     "name is on the handle that shows on hover. Every tool and setting is in its right-click menu, the same menu as every piece (a finger held " +
-    "still on a phone, Shift+F10 or the menu key, or a right-click on the handle). A right-click picks what is under the pointer first (a shape, " +
+    "still on a phone, on a handle too, Shift+F10 or the menu key, or a right-click on the handle). A right-click picks what is under the pointer first (a shape, " +
     "its face or an edge; on one of several picked shapes it keeps them all), so the menu is about that. At its top is Ask Autora, then a row " +
     "of up to ten icons for what is picked (nothing: Box, Draw, Library, Fit, Undo; one shape: Move, Size & position, Material, Repeat, Delete, " +
     "Sculpt for a mesh, Hair when it has hair; several: Group, Join, Subtract, Move, Delete; a picked face: Push & pull; picked edges: Edges; then " +
@@ -489,8 +489,8 @@ const CAD = [
     "name, a click picks, Shift adds, Edit inside and Save to library beside each, the object's name; Library: Save the pick to the library, " +
     "Edit the object, Separate, and the kept objects, a click adds an independent copy, Keep in every project, Remove; Light; Rig). An icon " +
     "for a setting (Material, Size & position) opens its group at that setting; then View (Fit everything, Corner, Front, Back, Left, Right, Top, Bottom, See through), Send to " +
-    "(Games: falling, fixed in place or no physics), and File (Save, Open a file…, Close, Undo, Redo, Rename, Maximise, Clear the model…, Export STL, GLB, OBJ or the model as " +
-    "JSON). What does not apply is left out, not dimmed (Join with one shape picked, Push & pull with no " +
+    "(Games: falling, fixed in place or no physics), and File (Save, Open a file…, Close, Undo, Redo, Rename, Maximise, Clear the model, Export STL, GLB, OBJ or the model as " +
+    "JSON). Delete, Cut and Clear the model happen at once, with no question: Undo brings it back. What does not apply is left out, not dimmed (Join with one shape picked, Push & pull with no " +
     "face picked, Sculpt for a shape that is not a mesh). Library copies are ordinary shapes and a plain group that nothing follows " +
     "(linked:true on cad_library_place and cad_library_save is the older linked kind). Edit inside opens a group so that only its shapes show " +
     "and each is picked on its own (Esc leaves). Name a tool by its group and setting (\"right-click the shape, Surface, Material, Roughness\"). " +

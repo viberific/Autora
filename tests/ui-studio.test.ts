@@ -95,8 +95,12 @@ async function main() {
     await test("a clip is renamed in place from the menu, and no track or clip carries a ⋯ menu or name bar of its own (S-M1, S-X2)", async () => {
       assert.equal(await page.locator(".st-more, .st-menu-wrap, .st-dock-bar, .st-clip-name-input").count(), 0, "no per-track menu or clip bar");
       await openMenu();
-      assert.ok((await rows()).includes("Instrument"), "the picked track's instrument is in the menu");
-      await (await into("Clip")).getByRole("menuitem", { name: "Rename", exact: true }).click();
+      const labels = await rows();
+      assert.ok(!labels.includes("Instrument"), "drums with notes can only be drums: no panel with one choice in it (S-M6)");
+      assert.ok(labels.includes("Step length"), `a drum clip's steps are named for what they set: ${labels}`);
+      const clip = await into("Clip");
+      assert.equal(await clip.getByRole("menuitem", { name: "Split in half", exact: true }).count(), 1, "the playhead is not in the clip, so the entry says where it splits");
+      await clip.getByRole("menuitem", { name: "Rename", exact: true }).click();
       const field = page.getByRole("textbox", { name: "Clip name" });
       await field.waitFor({ timeout: 5000 });
       await field.fill("Verse beat");
@@ -114,6 +118,7 @@ async function main() {
       await openMenu();
       assert.ok(!(await icons()).includes("Split"), "the clip tools are gone");
       assert.ok(!(await rows()).includes("Clip"));
+      assert.ok((await rows()).includes("Instrument"), "a track that can change has its instruments in the menu");
       assert.ok((await icons()).includes("Mixer"), "the song's own tools stay");
       await closeMenu();
       // Make a clip on the new track by dragging across its lane.

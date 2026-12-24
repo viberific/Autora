@@ -31,6 +31,9 @@ const MAX_KEPT_TOTAL = 16 * 1024 * 1024;
 const MAX_LINES_PER_FILE = 150;
 const MAX_LINES_TOTAL = 400;
 const CONTEXT = 2;
+/** A file written this shortly before it was looked at may be written again with the same time on it: the file clock moves
+    in ticks of up to 10 ms. Its text is compared then, as git does for its index. */
+const SAME_TICK_MS = 50;
 
 export interface DiffLine {
   /** "+" added, "-" removed, " " unchanged context, "~" lines left out. */
@@ -57,6 +60,8 @@ interface Entry {
   size: number;
   /** The text, for a small source file. */
   text: string | null;
+  /** When the scan that last looked at it began. */
+  seen: number;
 }
 
 /** The lines of a text, without the newline that ends the last one. */
@@ -253,6 +258,7 @@ export class Workspace {
   /** What changed since the last scan (or prime). The first scan is a baseline
       and says nothing. */
   async scan(): Promise<FileChange[]> {
+    const seen = Date.now();
     const now = await this.walk();
     if (now === null) {
       this.tooMany = true;
@@ -267,11 +273,16 @@ export class Workspace {
 
     for (const [rel, info] of now) {
       const was = this.files.get(rel);
-      if (was && was.mtime === info.mtime && was.size === info.size) continue;
+      const alike = was !== undefined && was.mtime === info.mtime && was.size === info.size;
+      if (alike && (was.text === null || was.mtime < was.seen - SAME_TICK_MS)) continue;
       const text = await this.read(info.full, info.size);
+      if (alike && (text === null || text === was.text)) {
+        was.seen = seen;
+        continue;
+      }
       const quiet = QUIET.test(rel) ? "generated or lock file" : text === null ? (info.size > MAX_READ_BYTES ? "large file" : "not text") : undefined;
       if (was?.text) this.kept -= was.size;
-      this.files.set(rel, { mtime: info.mtime, size: info.size, text: quiet ? null : this.keep(text, info.size) });
+      this.files.set(rel, { mtime: info.mtime, size: info.size, text: quiet ? null : this.keep(text, info.size), seen });
       if (baseline) continue;
       if (quiet) {
         out.push({ path: rel, kind: was ? "changed" : "added", added: 0, removed: 0, lines: [], truncated: false, quiet });

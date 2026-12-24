@@ -488,7 +488,7 @@ export function describePiece(p: PieceState): PieceModel {
     entry('File', 'export:glb', p.rig ? 'Export GLB (with the skeleton)' : 'Export GLB (games, the web)', () => p.onExport('glb'));
     entry('File', 'export:obj', 'Export OBJ', () => p.onExport('obj'));
     entry('File', 'export:json', 'Export the model (JSON)', () => p.onExport('json'));
-    entry('File', 'clear', 'Clear the model…', p.onClearAll);
+    entry('File', 'clear', 'Clear the model', p.onClearAll);
   }
 
   // ---- The row of icons: what the moment needs (S-M2a) ------------------------------------------------------------------
