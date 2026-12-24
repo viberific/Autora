@@ -6,10 +6,11 @@
 # where <hash> is whatever scripts/base-hash.sh prints. A release build
 # (Dockerfile.fast) starts from it, so it only compiles this app.
 #
-# Nothing in here depends on Autora's own source: the two Rust programs are
-# pinned commits (office/PIN.json, photo/PIN.json) and the five npm installs are
-# lockfiles. That is why the hash covers only those, and why a change to src/ or
-# server/ never costs a base rebuild.
+# Next to nothing in here depends on Autora's own source: the two Rust programs
+# are pinned commits (office/PIN.json, photo/PIN.json), the picture editor with
+# Autora's overlay on it, and the five npm installs are lockfiles. The hash covers
+# every file this copies (tests/dockerfiles.test.ts), so a change to the rest of
+# src/ or to server/ never costs a base rebuild.
 #
 # If a base for a commit does not exist, the release builds Dockerfile instead,
 # in full. A missing or stale base can therefore make a release slower; it
@@ -48,6 +49,7 @@ RUN (apt-get update \
  && cargo install trunk --locked --version "$TRUNK_VERSION") \
  || echo "Autora Photo's toolchain could not be set up; the image will build without it"
 COPY photo/ photo/
+COPY src/frames/caret.js src/frames/caret.js
 COPY scripts/build-photo.mjs scripts/build-photo.mjs
 # The folder is made first so the copy out of this stage has something to copy
 # even when the build failed.
