@@ -24,6 +24,12 @@
   };
   const consumeHeadlessExport = api.consumeHeadlessExport;
 
+  // What is typed into a cell goes through a hidden, empty field. A browser that lays the page out while it is out of sight (the workbook
+  // is off to the side of the canvas) gives that field no height, and a field with no height gets no caret: every key was lost.
+  const field = document.createElement("style");
+  field.textContent = '[data-u-comp="editor"] { min-height: 1.25em; }';
+  document.head.append(field);
+
   const over = {
     consumeHeadlessExport: async () => {
       const out = await consumeHeadlessExport();

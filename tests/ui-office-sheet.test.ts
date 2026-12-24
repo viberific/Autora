@@ -11,7 +11,7 @@
  */
 import assert from "node:assert/strict";
 import { sleep } from "./e2e-harness";
-import { officeTests, openOffice, until, type OfficePiece } from "./office-piece";
+import { OfficePiece, officeTests, openOffice, until } from "./office-piece";
 
 const ROWS = [["Town", "Boats", "Crew"], ["Amble", 12, 31], ["Craster", 4, 9], ["Seahouses", 9, 22], ["Beadnell", 3, 7]];
 const shows = (sheet: OfficePiece, ...cells: string[]) => sheet.sheet<string[]>(`return ${JSON.stringify(cells)}.map((c) => s.getRange(c).getDisplayValue() ?? "");`);
@@ -89,7 +89,7 @@ await officeTests(async ({ app, browser, test }) => {
       assert.ok((await words(one)).includes("Cells it reads"), (await words(one)).join(", "));
       await one.closeMenu();
     });
-    await one.page.close();
+
   };
 
   const numbers = async () => {
@@ -156,4 +156,29 @@ await officeTests(async ({ app, browser, test }) => {
     await three.page.close();
   };
   await Promise.all([rows(), numbers(), editing()]);
+
+  // The browser lays out a frame that is out of sight without its hidden typing field, and a field with no height gets no caret.
+  await test("a sheet that opened out of view, beside other pieces, takes what is typed into it", async () => {
+    const id = one.session, page = one.page;
+    const steps = [{ tools: [{ name: "office_create", args: { type: "docx", name: "notes", markdown: "# Notes\n\nOne." } }, { name: "office_create", args: { type: "pptx", name: "talk", spec: { pages: [{ elements: [{ type: "text", x: 80, y: 80, w: 600, h: 160, paragraphs: [{ runs: [{ text: "Talk" }] }] }] }] } } }] }];
+    app.decide = (req) => /You check one action/.test(req.system) ? { text: '{"destructive": false, "requested": true}' } : req.tools.length === 0 ? { text: "SKIP" } : steps.shift() ?? { text: "Done." };
+    await app.turn(id, "a document and a deck beside it", 120_000);
+    app.decide = null;
+    await page.locator('.pw-jump-dock button[data-jump="engine:slides"]').click();
+    await sleep(1500);
+    await page.reload();
+    const piece = page.locator('.pw-engine[data-engine="sheets"]');
+    await piece.waitFor({ timeout: 30_000 });
+    let frame = page.mainFrame();
+    await until("the workbook's frame", async () => { frame = (await (await piece.locator("iframe").first().elementHandle())!.contentFrame())!; return frame.evaluate(() => !!document.querySelector("html[data-rail-scanned] canvas[id^='univer-sheet-main-canvas']")); }, 60_000);
+    await sleep(1500);
+    assert.ok((await piece.boundingBox())!.x < 400, "it opened partly or wholly out of view");
+    await page.locator('.pw-jump-dock button[data-jump="engine:sheets"]').click();
+    await sleep(1500);
+    const again = new OfficePiece(id, page, frame, false, '.pw-engine[data-engine="sheets"] iframe');
+    await again.press(await again.cell("E6"));
+    await page.keyboard.type("Written");
+    await page.keyboard.press("Enter");
+    await until("the words in the cell", async () => (await shows(again, "E6")).join() === "Written", 5_000);
+  });
 });

@@ -17,13 +17,18 @@ export function markedTable(xml: string, mark: string): [number, number] | null 
   const opening = /<w:tbl>/g;
   let start = -1;
   for (let m = opening.exec(xml); m && m.index < hit.index; m = opening.exec(xml)) start = m.index;
-  if (start < 0) return null;
+  const end = start < 0 ? null : tableEnd(xml, start);
+  return end === null ? null : [start, end];
+}
+
+/** Where the table that begins at `start` ends, tables inside it and all; null when it does not. */
+export function tableEnd(xml: string, start: number): number | null {
   const tag = /<w:tbl>|<\/w:tbl>/g;
   tag.lastIndex = start;
   let depth = 0;
   for (let m = tag.exec(xml); m; m = tag.exec(xml)) {
     depth += m[0] === "<w:tbl>" ? 1 : -1;
-    if (depth === 0) return [start, m.index + m[0].length];
+    if (depth === 0) return m.index + m[0].length;
   }
   return null;
 }

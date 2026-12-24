@@ -730,6 +730,12 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   `phoneRoom` (`lib/frameCoordinates.ts`) measures the room with the sheet folded and the keyboard down and keeps it, so a conversation opened over the work or a keyboard up for the message box resizes no editor. A live or pinned panel needs the canvas beside its piece, so `alone()` is false until it is put away. On the canvas several pieces are drawn at the size kept with them, one alone at the phone's. Tests: `tests/ui-maximise.test.ts` (the header at every width too), `tests/ui-chat-column.test.ts`.
   **Where a piece goes and how large.** `openingSize.ts` is the size an app's piece opens at (whole, with its handle, in the room there is; a page no wider than it grows, a deck in its slide's shape); `placeFor`, `nearestFree` (`canvas.ts`), `freePlace`, `tidy` (`windows.ts`) and `dropBox` (`drop.ts`) keep `HANDLE_ROOM` (`grid.ts`) free over a piece for its
   handle, so nothing lands on its neighbour's. Zoomed far out (`.pa-board.is-far`) a piece at rest is just its name, and the one pointed at or worked on comes over the one above it (`tests/ui-panacea-far.test.ts`).
+  **Live links.** `src/lib/panacea/joins.ts` names a link and `accepts.ts` says which pairs there are; the server writes the receiver's file:
+  `server/officejoin.ts` (a sheet's table into a document or deck), `joinedslide.ts`, `linkedwork.ts` (a photo, a document's words), `linkedpdf.ts`. The
+  words are the source's and are put back when changed; how they look, their size and their place are the person's, so a new version is written into
+  the table, box or picture that is there (`keeplook.ts`), and afresh only when that cannot be done. Values read as the sheet shows them
+  (`cellformat.ts`). A file is rewritten only when the words differ, or an editor's own save would start the next one. The line between two pieces is
+  drawn by `src/lib/panacea/linkLine.ts`, sized to the gap it is in.
   `src/lib/steps.ts` contracts all tool/output/file activity in chat and lifts nested browser questions/permissions out of folds;
   there is no Activity work card. The native canvas model is pure and shared
   (`src/lib/panacea/`: no DOM or Node types, imported by the server and the page): `atoms.ts` (the pieces), `recipe.ts` (the

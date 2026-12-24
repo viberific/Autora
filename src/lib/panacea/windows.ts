@@ -173,7 +173,7 @@ export function freePlace(taken: readonly Box[], size: { w: number; h: number },
 
 /** The four sides of a piece, each with a link dot at its middle (docs/PANACEA-SPEC.md S-L1). */
 export const SIDES = ["top", "right", "bottom", "left"] as const;
-type Side = (typeof SIDES)[number];
+export type Side = (typeof SIDES)[number];
 
 /** The middle of one side of a box. */
 export function sideMiddle(box: { x: number; y: number; w: number; h: number }, side: Side): { x: number; y: number } {

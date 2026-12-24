@@ -309,8 +309,8 @@
 /* Joined windows (lib/panacea/joins.ts): the person's own link, thick and solid with a round end at each window and an
    Unjoin button halfway; a sent copy leaves no line. Under the windows, so it takes none of their clicks. */
 .pa-joins { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 0; }
-.pa-join line { stroke: var(--live); stroke-width: 2.5; stroke-linecap: round; opacity: 0.45; transition: opacity var(--dur-1) var(--ease), stroke-width var(--dur-1) var(--ease); }
-.pa-join.is-lit line { stroke-width: 5; opacity: 0.9; }
+.pa-join path { fill: none; stroke: var(--live); stroke-width: 2.5; stroke-linecap: round; opacity: 0.45; transition: opacity var(--dur-1) var(--ease), stroke-width var(--dur-1) var(--ease); }
+.pa-join.is-lit path { stroke-width: 5; opacity: 0.9; }
 .pa-join circle, .pa-join polygon { opacity: 0.6; transition: opacity var(--dur-1) var(--ease); }
 .pa-join.is-lit circle, .pa-join.is-lit polygon { opacity: 1; }
 .pa-join circle, .pa-join polygon { fill: var(--live); stroke: var(--bg); stroke-width: 2px; vector-effect: non-scaling-stroke; }

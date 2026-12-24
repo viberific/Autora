@@ -15,3 +15,6 @@ export const cleanText = (value: unknown, max: number): string => String(value ?
 
 /** `text` cut to at most `max` characters, the last of them an ellipsis when anything was cut. */
 export const ellipsize = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+
+/** A file's name as it is said to a person: without the ending of an Office file or a picture. */
+export const plainName = (name: string): string => name.replace(/\.(docx|xlsx|pptx|png|jpe?g|webp|gif|svg)$/i, "").trim() || name;

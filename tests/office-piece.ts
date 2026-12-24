@@ -37,11 +37,11 @@ export async function officeTests(body: (t: { app: App; browser: Browser; test: 
 }
 
 export class OfficePiece {
-  constructor(readonly session: string, readonly page: Page, readonly frame: Frame, readonly phone = false) {}
+  constructor(readonly session: string, readonly page: Page, readonly frame: Frame, readonly phone = false, readonly at = ".office-window iframe") {}
 
   /** Where a spot of the editor's page is on the screen. */
   async onScreen(at: Spot): Promise<Spot> {
-    const f = (await this.page.locator(".office-window iframe").first().boundingBox())!;
+    const f = (await this.page.locator(this.at).first().boundingBox())!;
     const k = f.width / (await this.frame.evaluate(() => window.innerWidth));
     return { x: f.x + at.x * k, y: f.y + at.y * k };
   }

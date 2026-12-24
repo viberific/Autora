@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { fillRoom, GRID, holdsWords, PANEL_MAX_W, PANEL_MIN_W, snap, surfaceBox, type Canvas, type Panel, type Surface } from "../../lib/panacea/canvas";
 import { dropBox } from "../../lib/panacea/drop";
-import { SIDES, freePlace, placeWindow, raise as raiseWindow, sideLink, tidy as tidyBoxes } from "../../lib/panacea/windows";
+import { SIDES, freePlace, placeWindow, raise as raiseWindow, tidy as tidyBoxes } from "../../lib/panacea/windows";
 
 import { KINDS } from "../../lib/panacea/kinds";
 import type { Recipe } from "../../lib/panacea/library";
@@ -38,6 +38,7 @@ import { closeAsking, closeManyAsking } from "../../lib/panacea/closeWork";
 import { accepts, isSurfaceKind, type PieceKind } from "../../lib/panacea/accepts";
 import { addLiveCard } from "../../lib/panacea/board";
 import { arrivalNews, linkNews } from "../../lib/panacea/announce";
+import { linkLine } from "../../lib/panacea/linkLine";
 import { arranged, type Arrange } from "../../lib/panacea/several";
 import { followPointer } from "../../lib/panacea/followPointer";
 import { shortcut } from "../../lib/panacea/keys";
@@ -1674,9 +1675,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
 
   // ------------------------------------------------------ windows joined --
   /* A join (joins.ts) is the person's own: one window dragged onto another and let go. It is drawn as a thick solid
-     arrow from the window whose work goes in to the one it goes into (S-L5), with a round end at the source, unlike a
-     sent copy, which leaves no line, and has an Unjoin button halfway. Drawn under the windows, so it never takes a click meant
-     for one. */
+     arrow from the window whose work goes in to the one it goes into (S-L5; linkLine.ts), unlike a sent copy, which leaves
+     no line. Drawn under the windows, so it never takes a click meant for one. */
   const drawnBox = (id: string): WorkBox | undefined => (id === full && filled ? filled.box : engineBoxes[id] && drawn(engineBoxes[id]));
   // One end at least is out of sight while a piece fills the room (S-W7), and the line with it.
   const joinLines = (full ? [] : canvas.joins ?? []).flatMap((j, i, all) => {
@@ -1684,13 +1684,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     /* Several parts of one sheet in one window (LK-5) share the line: each has its own chip, one step along it from the last. */
     const nth = all.slice(0, i).filter((o) => o.from === j.from && o.to === j.to).length;
     if (!a || !b) return [];
-    // From a side's middle to a side's middle: where the dots are (S-L1).
-    const { p, q } = sideLink(a, b);
-    // The arrowhead at the receiver: a point at its edge, along the line from the source.
-    const len = Math.hypot(q.x - p.x, q.y - p.y) || 1, ux = (q.x - p.x) / len, uy = (q.y - p.y) / len;
-    const head = (side: number) => `${q.x - ux * 14 / z + side * uy * 7 / z},${q.y - uy * 14 / z - side * ux * 7 / z}`;
-    const step = nth * 26 / z;
-    return [{ key: joinKeyOf(j), from: j.from, to: j.to, part: j.part, p, q, mid: { x: (p.x + q.x) / 2 + ux * step, y: (p.y + q.y) / 2 + uy * step }, arrow: `${q.x},${q.y} ${head(1)} ${head(-1)}` }];
+    return [{ key: joinKeyOf(j), from: j.from, to: j.to, part: j.part, line: linkLine(a, b, z, nth) }];
   });
   /* A join whose source window is closed (S-L9, LK-10): the receiver keeps the table as it was last, and says so on its top
      edge, "Sheets closed"; opening Sheets again draws the line and the table follows it again. */
@@ -1827,15 +1821,15 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           <svg className="pa-joins" width="1" height="1" aria-hidden="true">
             {joinLines.map((l) => (
               <g key={l.key} className={`pa-join${litEnd(l.from) || litEnd(l.to) ? " is-lit" : ""}`} data-join={l.key}>
-                <line x1={l.p.x} y1={l.p.y} x2={l.q.x} y2={l.q.y} vectorEffect="non-scaling-stroke" />
-                <circle cx={l.p.x} cy={l.p.y} r={6 / z} />
-                <polygon points={l.arrow} />
+                <path d={l.line.d} vectorEffect="non-scaling-stroke" />
+                <circle cx={l.line.from.x} cy={l.line.from.y} r={l.line.end} />
+                <polygon points={l.line.arrow} />
               </g>
             ))}
           </svg>
           {joinLines.map((l) => (
             <button type="button" key={l.key} className={`pa-join-chip${litEnd(l.from) || litEnd(l.to) ? " is-lit" : ""}`} data-join={l.key}
-              style={{ left: l.mid.x, top: l.mid.y, transform: `translate(-50%, -50%) scale(${1 / z})` }}
+              style={{ left: l.line.at.x, top: l.line.at.y, transform: `translate(-50%, -50%) scale(${l.line.icon / z})` }}
               title={`${l.part ? `The cells ${partName(l.part)} of ` : ""}${windowName(l.from)} ${l.part ? "are" : "is"} linked into ${windowName(l.to)}. Click for Go to source, Make a copy or Unlink.`}
               aria-label={`Join of ${l.part ? `${partName(l.part)} of ` : ""}${windowName(l.from)} into ${windowName(l.to)}`} aria-haspopup="menu"
               onPointerDown={(e) => e.stopPropagation()} onClick={(e) => openJoinMenu(e, l.from, l.to, l.part)} onContextMenu={(e) => openJoinMenu(e, l.from, l.to, l.part)}>

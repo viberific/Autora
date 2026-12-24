@@ -8,6 +8,7 @@
  */
 import assert from "node:assert/strict";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { deck, doc, png } from "./linkfiles";
 import { withLinkSlide, withoutJoinedSlide, hasJoinedSlide } from "../server/joinedslide";
 import { hasLinkedPicture, linkedWords, pictureLinkSlide, pngSize, withLinkedPicture, withoutLinkedPicture, wordsLinkSlide, wordsOf } from "../server/linkedwork";
 
@@ -16,39 +17,8 @@ function test(name: string, fn: () => void) {
   try { fn(); passed += 1; console.log(`  ok  ${name}`); } catch (err) { console.error(`  FAIL ${name}`); throw err; }
 }
 
-/** A PNG's signature and header, `w` by `h`, then a byte that tells two pictures apart. */
-function png(w: number, h: number, tag: number): Uint8Array {
-  const b = new Uint8Array(40);
-  b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
-  const v = new DataView(b.buffer);
-  v.setUint32(16, w); v.setUint32(20, h);
-  b[39] = tag;
-  return b;
-}
 const parts = (b: Buffer) => unzipSync(new Uint8Array(b));
 const text = (b: Buffer, part: string) => strFromU8(parts(b)[part]!);
-const x = (s: string) => strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n${s}`);
-
-const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
-function doc(words: string[]): Buffer {
-  return Buffer.from(zipSync({
-    "[Content_Types].xml": x('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/></Types>'),
-    "word/document.xml": x(`<w:document ${W}><w:body>${words.map((t) => `<w:p><w:r><w:t>${t}</w:t></w:r></w:p>`).join("")}<w:sectPr/></w:body></w:document>`),
-    "word/_rels/document.xml.rels": x('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>'),
-  }));
-}
-
-const NS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"';
-function deck(): Buffer {
-  return Buffer.from(zipSync({
-    "[Content_Types].xml": x('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/></Types>'),
-    "ppt/presentation.xml": x(`<p:presentation ${NS}><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst><p:sldId id="256" r:id="rId2"/></p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/></p:presentation>`),
-    "ppt/_rels/presentation.xml.rels": x('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="slideMasters/slideMaster1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide1.xml"/></Relationships>'),
-    "ppt/slides/slide1.xml": x(`<p:sld ${NS}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld></p:sld>`),
-    "ppt/slides/_rels/slide1.xml.rels": x('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/></Relationships>'),
-    "ppt/slideLayouts/slideLayout1.xml": x(`<p:sldLayout ${NS}/>`),
-  }));
-}
 const PHOTO = "autora-join:engine:photo";
 const PAGES = "autora-join:engine:pages";
 
@@ -110,6 +80,7 @@ const pictureSlide = (data: Uint8Array) => ({
   shapes: () => `<p:pic><p:nvPicPr><p:cNvPr id="3" name="Linked picture" descr="${PHOTO}"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/></p:blipFill><p:spPr/></p:pic>`,
   same: (slide: string, picture: (rid: string) => Uint8Array | null) => slide.includes(`descr="${PHOTO}"`) && Buffer.from(picture("rId2") ?? []).equals(Buffer.from(data)),
   media: { name: "autora-link-test.png", data },
+  refresh: (slide: string) => ({ slide, rid: "rId2" }),
 });
 
 test("a photo into a deck: a slide of its own at the end with the picture, rewritten only when the picture changes", () => {
@@ -131,13 +102,14 @@ test("a photo into a deck: a slide of its own at the end with the picture, rewri
 
 test("a document's words onto a slide: its first paragraphs, the rest said to be there, rewritten only when they change", () => {
   const words = wordsOf(doc(["Plan", "", "We ship on Friday.", ...Array.from({ length: 14 }, (_, i) => `Point ${i + 1}`)]))!;
-  assert.equal(words.lines[0], "Plan", "the empty paragraph is left out");
+  assert.equal(words.lines[0]!.text, "Plan", "the empty paragraph is left out");
   assert.equal(words.lines.length, 12);
   assert.equal(words.clipped, true);
   const slide = (lines: string[]) => ({
     caption: "From plan",
     shapes: () => `<p:sp><p:nvSpPr><p:cNvPr id="3" name="Linked words" descr="${PAGES}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/>${lines.map((t) => `<a:p><a:r><a:t>${t}</a:t></a:r></a:p>`).join("")}</p:txBody></p:sp>`,
     same: (xml: string) => JSON.stringify(linkedWords(xml, PAGES)) === JSON.stringify(lines),
+    refresh: () => null,
   });
   const out = withLinkSlide(deck(), PAGES, slide(["Plan", "We ship on Friday."]))!;
   assert.deepEqual(linkedWords(text(out, "ppt/slides/slide2.xml"), PAGES), ["Plan", "We ship on Friday."]);
@@ -151,11 +123,11 @@ test("a document's words onto a slide: its first paragraphs, the rest said to be
 });
 
 test("the slides the links really make: the picture fitted under the caption, the words with a line for the rest", () => {
-  const pic = withLinkSlide(deck(), PHOTO, pictureLinkSlide(PHOTO, png(800, 400, 1)))!;
+  const pic = withLinkSlide(deck(), PHOTO, pictureLinkSlide(PHOTO, "Harbour.png", png(800, 400, 1)))!;
   const slide = text(pic, "ppt/slides/slide2.xml");
   assert.match(slide, /<p:pic>[\s\S]*descr="autora-join:engine:photo"[\s\S]*r:embed="rId2"/);
-  assert.match(slide, /<a:t>From Autora Photo<\/a:t>/);
-  assert.equal(withLinkSlide(pic, PHOTO, pictureLinkSlide(PHOTO, png(800, 400, 1))), null, "its own picture is recognised as the same");
+  assert.match(slide, /<a:t>Harbour<\/a:t>/, "under the photo's name");
+  assert.equal(withLinkSlide(pic, PHOTO, pictureLinkSlide(PHOTO, "Harbour.png", png(800, 400, 1))), null, "its own picture is recognised as the same");
   const words = wordsOf(doc(["Plan", ...Array.from({ length: 14 }, (_, i) => `Point ${i + 1}`)]))!;
   const out = withLinkSlide(deck(), PAGES, wordsLinkSlide(PAGES, "plan", words))!;
   const said = linkedWords(text(out, "ppt/slides/slide2.xml"), PAGES)!;

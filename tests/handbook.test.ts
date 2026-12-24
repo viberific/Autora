@@ -389,7 +389,7 @@ await test("the windows overview says the dock is always there and every piece h
     assert.ok(panacea.includes(needle), needle);
   }
   const text = windowsOverview();
-  for (const needle of ["The dock is always there (Zoom out, Show all work and Follow)", "Open a file… and Save for work kept as a file", "× on every piece", "one right-click menu shape, as the Panacea manual says", "A blank canvas shows no instructions", "the canvas name arrives in the app's one top header", "The canvas has no Undo; each photo, table and board has its own", "The joined table is the sheet's and read-only in the document"]) {
+  for (const needle of ["The dock is always there (Zoom out, Show all work and Follow)", "Open a file… and Save for work kept as a file", "× on every piece", "one right-click menu shape, as the Panacea manual says", "A blank canvas shows no instructions", "the canvas name arrives in the app's one top header", "The canvas has no Undo; each photo, table and board has its own", "The joined table's words are the sheet's: office_edit refuses an edit to them"]) {
     assert.ok(text.includes(needle), needle);
   }
 });
@@ -873,7 +873,7 @@ await test("the Office manual says Font, Font size, colours and Line spacing are
   assert.ok(manualText("pdf").includes("Picking any of them arms the tool with it at once and the menu stays open"), "the PDF manual");
   for (const needle of ["its comments open in a pane beside the page", "has its control right under it", "Font size is a stepper", "Text colour, Highlight and Cell colour a row of swatches", "One with choices (Font, Line spacing, Margins, Borders, Layout) opens them beside it"]) assert.ok(office.includes(needle), needle);
   // The other live links (LK-3): a photo into Documents or Presentations, a document's words onto a slide.
-  for (const needle of ["Autora Photo linked into Documents", "puts the document's first paragraphs on a slide of their own", "is put back from the source a moment later", "becomes a live card on it", "a double-click on it goes to the piece", "also offers Link B2:D9 to…", "follows its cells when rows or columns go in above them", "keeps its last table if the cells are deleted"]) assert.ok(windowsOverview().includes(needle), needle);
+  for (const needle of ["Autora Photo linked into Documents", "puts the document's first paragraphs on a slide of their own", "are the source's too", "becomes a live card on it", "a double-click on it goes to the piece", "also offers Link B2:D9 to…", "follows its cells when rows or columns go in above them", "keeps its last table if the cells are deleted"]) assert.ok(windowsOverview().includes(needle), needle);
   assert.ok(office.includes("File also has Link B2:D9 to…"), "a part of a sheet links on its own");
 });
 

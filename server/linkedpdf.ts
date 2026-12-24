@@ -57,7 +57,8 @@ export async function withLinkedPage(pdf: Uint8Array, mark: string, png: Uint8Ar
   const { width, height } = page.getSize();
   const margin = 48, top = 40;
   const font = await doc.embedFont(StandardFonts.Helvetica);
-  page.drawText(caption, { x: margin, y: height - margin - 12, size: 12, font, color: rgb(0.35, 0.35, 0.38) });
+  // The PDF's own typeface has the western letters only: a name in others goes without a caption rather than without its picture.
+  try { if (caption) page.drawText(caption, { x: margin, y: height - margin - 12, size: 12, font, color: rgb(0.35, 0.35, 0.38) }); } catch { /* no caption */ }
   let image;
   try { image = await doc.embedPng(png); } catch { return null; }
   const roomW = width - margin * 2, roomH = height - margin * 2 - top;

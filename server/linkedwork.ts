@@ -10,7 +10,8 @@
  * Each is found again by the join's mark, carried in the picture's or the slide's description, so the editor's own way of
  * saving (renamed parts, new ids) never loses it. It is written again when the source changes and only when what it shows
  * differs, so a save that changes nothing starts no loop; and a change the person makes to it in the receiver is put back
- * from the source once they stop typing (S-L3: the linked content is the source's, read-only where it is shown).
+ * from the source once they stop typing (S-L3: the linked content is the source's, read-only where it is shown). Its place, its size
+ * and its look there are the person's, and stay (server/keeplook.ts).
  *
  * A join keeps to the file it was made with (S-L10, joins.ts joinMayWrite), and only the first window of each app is
  * joined, as for the sheet's table.
@@ -18,13 +19,15 @@
 import crypto from "node:crypto";
 import { unzipSync, zipSync, strFromU8, strToU8 } from "fflate";
 import { joinMark, joinMayWrite, type Join } from "../src/lib/panacea/joins";
-import { hasJoinedSlide, withLinkSlide, withoutJoinedSlide, type LinkSlide } from "./joinedslide";
-import { docxParagraphs, joinedChange, officeData, officeFile, pptxParagraphs, sincePersonSave, watchOfficeChange, type OfficeKind } from "./officedesk";
+import { hasJoinedSlide, markedShape, withLinkSlide, withoutJoinedSlide, type LinkSlide } from "./joinedslide";
+import { tableEnd, tableWords } from "./joinedtable";
+import { joinedChange, officeData, officeFile, paragraphWords, pptxParagraphs, sincePersonSave, watchOfficeChange, type OfficeKind } from "./officedesk";
 import { sheetTable } from "./officejoin";
 import { onPhotoChange, photoPicture, photoState } from "./photodesk";
 import { deskBase, deskState, linkedPages } from "./pdfdesk";
 import { hasLinkedPage, withLinkedPage, withoutLinkedPage } from "./linkedpdf";
-import { escapeHtml, escapeRegExp } from "./text";
+import { refillLines, sameShape } from "./keeplook";
+import { ellipsize, escapeHtml, escapeRegExp, plainName } from "./text";
 
 const KIND_OF: Record<string, OfficeKind> = { "engine:pages": "docx", "engine:slides": "pptx" };
 const PHOTO = "engine:photo";
@@ -128,10 +131,17 @@ export function withLinkedPicture(docx: Buffer, mark: string, png: Uint8Array): 
   if (had?.rid) {
     const target = docTarget(files, had.rid);
     if (target && files[target] && Buffer.from(files[target]!).equals(Buffer.from(png))) return null;
-    if (target) {
-      // The same picture part, new bytes: whatever the editor named it, the drawing keeps pointing at it.
+    if (target?.endsWith(".png")) {
+      /* The same picture part, new bytes: whatever the editor named it, the drawing keeps pointing at it, where it stands and as large as
+         the person made it. A picture of another shape keeps that width (unless it would be taller than a page). */
+      const drawing = xml.slice(had.at[0], had.at[1]), was = files[target] ? pngSize(files[target]!) : null, now = pngSize(png);
+      if (!sameShape(was, now)) {
+        const wide = Number(/<wp:extent\b[^>]*\bcx="(\d+)"/.exec(drawing)?.[1]) || DOC_W, box = fitted(now, wide, DOC_H);
+        const fit = (tag: string) => tag.replace(/\bcx="\d+"/, `cx="${box.cx}"`).replace(/\bcy="\d+"/, `cy="${box.cy}"`);
+        const next = drawing.replace(/<wp:extent\b[^>]*>/, fit).replace(/<pic:spPr\b[\s\S]*?<a:ext\b[^>]*>/, (part) => part.replace(/<a:ext\b[^>]*>$/, fit)).replace(/<a:srcRect\b[^>]*\/>/g, "");
+        files["word/document.xml"] = strToU8(xml.slice(0, had.at[0]) + next + xml.slice(had.at[1]));
+      }
       files[target] = png;
-      files["word/document.xml"] = strToU8(xml.slice(0, had.at[0]) + drawingXml(mark, had.rid, size, 7001) + xml.slice(had.at[1]));
       return Buffer.from(zipSync(files));
     }
   }
@@ -141,7 +151,10 @@ export function withLinkedPicture(docx: Buffer, mark: string, png: Uint8Array): 
   if (!rels.includes("</Relationships>")) return null;
   let n = 1;
   while (new RegExp(`\\bId="rIdAutoraLink${n}"`).test(rels)) n += 1;
-  const rid = `rIdAutoraLink${n}`, name = mediaName(mark);
+  const rid = `rIdAutoraLink${n}`;
+  // A picture of its own: one an earlier link left as the document's own (Make a copy) stays as it is.
+  let name = mediaName(mark);
+  for (let k = 2; files[`word/media/${name}`]; k += 1) name = mediaName(mark).replace(/\.png$/, `-${k}.png`);
   files[`word/media/${name}`] = png;
   files[relsPart] = strToU8(rels.replace("</Relationships>", `<Relationship Id="${rid}" Type="${REL_IMAGE}" Target="media/${name}"/></Relationships>`));
   const types = files["[Content_Types].xml"];
@@ -215,23 +228,55 @@ function samePicture(mark: string, png: Uint8Array) {
   };
 }
 
-/** A document's words as a slide shows them: its first paragraphs that have any, each a line or two. */
-export function wordsOf(docx: Buffer): { lines: string[]; clipped: boolean } | null {
-  const paras = docxParagraphs(docx);
-  if (!paras) return null;
-  const said = paras.map((p) => p.replace(/\s+/g, " ").trim()).filter(Boolean);
-  const lines = said.slice(0, MAX_LINES).map((p) => (p.length > MAX_CHARS ? `${p.slice(0, MAX_CHARS - 1).trimEnd()}…` : p));
-  return { lines, clipped: said.length > MAX_LINES };
+/** What a line of a document is there, which its place on a slide keeps. */
+type LineKind = "title" | "heading" | "item" | "text";
+interface Line { text: string; as: LineKind }
+
+/** What a paragraph is, by its style or its place in a list. A style is known by its name ("heading 1" in every language), its id if it has none. */
+function kindOfPara(para: string, names: ReadonlyMap<string, string>): LineKind {
+  const id = /<w:pStyle\b[^>]*\bw:val="([^"]+)"/.exec(para)?.[1] ?? "", style = (names.get(id) ?? id).replace(/[\s_-]/g, "");
+  if (/^(title|heading1)$/i.test(style)) return "title";
+  if (/^(subtitle|heading\d)$/i.test(style)) return "heading";
+  return /<w:numPr>(?![\s\S]*?<w:numId\b[^>]*\bw:val="0")/.test(para) || /^list(bullet|number|paragraph)/i.test(style) ? "item" : "text";
 }
 
-function wordsShapes(mark: string, lines: string[], more: string | null) {
+/** A document's words as a slide shows them: its first lines that have any, each no more than a line or two, a table's rows as lines. */
+export function wordsOf(docx: Buffer): { lines: Line[]; clipped: boolean } | null {
+  let xml: string, styles: string;
+  try {
+    const files = unzipSync(new Uint8Array(docx), { filter: (f) => f.name === "word/document.xml" || f.name === "word/styles.xml" });
+    xml = strFromU8(files["word/document.xml"]!);
+    styles = files["word/styles.xml"] ? strFromU8(files["word/styles.xml"]) : "";
+  } catch { return null; }
+  const names = new Map([...styles.matchAll(/<w:style\b[^>]*\bw:styleId="([^"]+)"[^>]*>\s*<w:name\b[^>]*\bw:val="([^"]+)"/g)].map((m) => [m[1]!, m[2]!] as const));
+  const said: Line[] = [];
+  const add = (text: string, as: LineKind) => { const t = text.replace(/\s+/g, " ").trim(); if (t) said.push({ text: ellipsize(t, MAX_CHARS), as }); };
+  const next = /<w:tbl>|<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g;
+  for (let m = next.exec(xml); m && said.length <= MAX_LINES; m = next.exec(xml)) {
+    if (m[0] !== "<w:tbl>") { add(paragraphWords(m[0]), kindOfPara(m[0], names)); continue; }
+    const end = tableEnd(xml, m.index) ?? xml.length;
+    for (const row of tableWords(xml.slice(m.index, end))) add(row.map((c) => c.trim()).filter(Boolean).join(" · "), "text");
+    next.lastIndex = end;
+  }
+  // A document's first heading is its title only when it opens with it; one of two headings of the first level is not.
+  said.forEach((l, i) => { if (i && l.as === "title") l.as = "heading"; });
+  return { lines: said.slice(0, MAX_LINES), clipped: said.length > MAX_LINES };
+}
+
+/** A line as a paragraph on a slide: a title larger, a heading bold with room above it, a list's line with its mark. */
+function lineXml(l: Line, first: boolean): string {
+  const look = l.as === "title" || (first && l.as === "heading") ? 'sz="2000" b="1"' : l.as === "heading" ? 'sz="1600" b="1"' : 'sz="1600"';
+  const para = l.as === "item" ? '<a:pPr marL="285750" indent="-285750"><a:buFont typeface="Arial"/><a:buChar char="•"/></a:pPr>'
+    : l.as === "heading" && !first ? '<a:pPr><a:spcBef><a:spcPts val="600"/></a:spcBef></a:pPr>' : "";
+  return `<a:p>${para}<a:r><a:rPr lang="en-US" ${look} dirty="0"/><a:t>${escapeHtml(l.text)}</a:t></a:r></a:p>`;
+}
+
+function wordsShapes(mark: string, lines: readonly Line[], top: number) {
   return (w: number, h: number): string => {
-    const top = 1143000, margin = 457200;
-    const paras = [...lines, ...(more ? [more] : [])].map((t, i) =>
-      `<a:p><a:r><a:rPr lang="en-US" sz="${i === 0 ? 2000 : 1600}"${i === 0 ? ' b="1"' : ""} dirty="0"/><a:t>${escapeHtml(t)}</a:t></a:r></a:p>`).join("") || "<a:p/>";
+    const margin = 457200;
     return `<p:sp><p:nvSpPr><p:cNvPr id="3" name="Linked words" descr="${escapeHtml(mark)}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>` +
       `<p:spPr><a:xfrm><a:off x="${margin}" y="${top}"/><a:ext cx="${w - margin * 2}" cy="${h - top - margin}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>` +
-      `<p:txBody><a:bodyPr wrap="square"><a:normAutofit/></a:bodyPr><a:lstStyle/>${paras}</p:txBody></p:sp>`;
+      `<p:txBody><a:bodyPr wrap="square"><a:normAutofit/></a:bodyPr><a:lstStyle/>${lines.map((l, i) => lineXml(l, i === 0)).join("") || "<a:p/>"}</p:txBody></p:sp>`;
   };
 }
 
@@ -244,18 +289,42 @@ export function linkedWords(slide: string, mark: string): string[] | null {
   return [...box.matchAll(/<a:p\b[^>]*>([\s\S]*?)<\/a:p>|<a:p\/>/g)].map((p) => [...(p[1] ?? "").matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((t) => unesc(t[1]!)).join(""));
 }
 
-/** A photo's picture on a link's slide. */
-export const pictureLinkSlide = (mark: string, png: Uint8Array): LinkSlide =>
-  ({ caption: "From Autora Photo", shapes: pictureShapes(mark, png), same: samePicture(mark, png), media: { name: mediaName(mark), data: png } });
+/** The slide with a change made to the marked element on it; null when it is not there. */
+function onShape(slide: string, mark: string, tag: "p:pic" | "p:sp", change: (shape: string) => string | null): string | null {
+  const at = markedShape(slide, mark, tag), next = at && change(slide.slice(at[0], at[1]));
+  return at && next ? slide.slice(0, at[0]) + next + slide.slice(at[1]) : null;
+}
 
-/** A document's words on a link's slide: its first paragraphs, and a line saying there is more. */
-export function wordsLinkSlide(mark: string, name: string, words: { lines: string[]; clipped: boolean }): LinkSlide {
-  const more = words.clipped ? `… more in ${name}` : null;
-  const want = [...words.lines, ...(more ? [more] : [])];
+/** A photo's picture on a link's slide. Where it stands, a picture of another shape goes in the middle of the room the last one had. */
+export const pictureLinkSlide = (mark: string, name: string, png: Uint8Array): LinkSlide => ({
+  caption: plainName(name), shapes: pictureShapes(mark, png), same: samePicture(mark, png), media: { name: mediaName(mark), data: png },
+  refresh(slide, picture) {
+    const at = markedShape(slide, mark, "p:pic"), rid = at && /\br:embed="([^"]+)"/.exec(slide.slice(at[0], at[1]))?.[1];
+    const was = rid ? picture(rid) : null;
+    if (!rid || !was) return null;
+    if (sameShape(pngSize(was), pngSize(png))) return { slide, rid };
+    const next = onShape(slide, mark, "p:pic", (pic) => pic.replace(/<a:srcRect\b[^>]*\/>/, "")
+      .replace(/<a:off\b[^>]*\bx="(-?\d+)"[^>]*\by="(-?\d+)"[^>]*\/>\s*<a:ext\b[^>]*\bcx="(\d+)"[^>]*\bcy="(\d+)"[^>]*\/>/, (_, ...n: string[]) => {
+        const [x, y, cx, cy] = n.slice(0, 4).map(Number) as [number, number, number, number], box = fitted(pngSize(png), cx, cy);
+        return `<a:off x="${Math.round(x + (cx - box.cx) / 2)}" y="${Math.round(y + (cy - box.cy) / 2)}"/><a:ext cx="${box.cx}" cy="${box.cy}"/>`;
+      }));
+    return next ? { slide: next, rid } : null;
+  },
+});
+
+/** A document's words on a link's slide: its first lines, and one saying there is more. */
+export function wordsLinkSlide(mark: string, name: string, words: { lines: Line[]; clipped: boolean }): LinkSlide {
+  const lines: Line[] = [...words.lines, ...(words.clipped ? [{ text: `… more in ${plainName(name)}`, as: "text" as const }] : [])];
+  // A document that opens with its title gives the slide its own; another is named.
+  const titled = lines[0]?.as === "title" || lines[0]?.as === "heading";
   return {
-    caption: `From ${name}`,
-    shapes: wordsShapes(mark, words.lines, more),
-    same: (slide) => JSON.stringify(linkedWords(slide, mark)) === JSON.stringify(want.length ? want : [""]),
+    caption: titled ? "" : plainName(name),
+    shapes: wordsShapes(mark, lines, titled ? 381000 : 1143000),
+    same: (slide) => JSON.stringify(linkedWords(slide, mark)) === JSON.stringify(lines.length ? lines.map((l) => l.text) : [""]),
+    refresh(slide) {
+      const next = onShape(slide, mark, "p:sp", (box) => refillLines(box, lines.map((l, i) => ({ text: l.text, as: l.as, xml: lineXml(l, i === 0) }))));
+      return next ? { slide: next } : null;
+    },
   };
 }
 
@@ -276,6 +345,9 @@ const state = new Map<string, { timer?: NodeJS.Timeout; docs: Map<string, string
 const drawn = new Map<string, { rev: number; png: Buffer }>();
 /** Links ended from a line's menu whose canvas has not yet dropped them: not written again in the meantime. */
 const ended = new Map<string, Set<string>>();
+
+/** What a linked photo is called where it is shown: its name, or nothing until it has one. */
+const photoName = (session: string) => plainName(photoState(session).name ?? "");
 
 async function pictureOf(session: string): Promise<Buffer | null> {
   const had = drawn.get(session);
@@ -309,7 +381,7 @@ async function syncLinks(session: string): Promise<string[]> {
       s.docs.set(key, file);
       if (picture === undefined) picture = await pictureOf(session);
       if (!picture) continue;
-      const next = await withLinkedPage(base, mark, picture, "From Autora Photo");
+      const next = await withLinkedPage(base, mark, picture, photoName(session));
       const label = "the picture from Autora Photo was brought up to date on its page";
       if (next && linkedPages(session, next, label, hooks.cwd())) { said.push(label); s.paged.add(key); }
       continue;
@@ -324,7 +396,7 @@ async function syncLinks(session: string): Promise<string[]> {
     if (join.from === PHOTO) {
       if (picture === undefined) picture = await pictureOf(session);
       if (!picture) continue;
-      next = toKind === "docx" ? withLinkedPicture(doc, mark, picture) : withLinkSlide(doc, mark, pictureLinkSlide(mark, picture));
+      next = toKind === "docx" ? withLinkedPicture(doc, mark, picture) : withLinkSlide(doc, mark, pictureLinkSlide(mark, photoName(session), picture));
       label = `the picture from Autora Photo was brought up to date${toKind === "pptx" ? " on its slide" : ""}`;
     } else {
       const source = officeData(session, "docx");
@@ -403,7 +475,7 @@ export async function linkCard(session: string, from: string): Promise<LiveCard 
   if (mode === "pages") {
     const data = officeData(session, "docx");
     const words = data ? wordsOf(data) : null;
-    return words ? { lines: words.lines.slice(0, 5) } : null;
+    return words ? { lines: words.lines.slice(0, 5).map((l) => l.text) } : null;
   }
   if (mode === "slides") {
     const data = officeData(session, "pptx");

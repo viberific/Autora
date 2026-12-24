@@ -13,6 +13,7 @@ import path from "node:path";
 process.env.AUTORA_STATE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "autora-panacea-windows-"));
 
 const win = await import("../src/lib/panacea/windows");
+const { linkLine } = await import("../src/lib/panacea/linkLine");
 const { newCanvas, normalizeCanvas, describeCanvas, fillRoom } = await import("../src/lib/panacea/canvas");
 const panacea = await import("../server/panacea");
 
@@ -252,6 +253,25 @@ await test("a link's line runs between the middles of the two sides that face ea
   const left = win.sideLink({ x: 900, y: 0, w: 200, h: 200 }, a);
   assert.deepEqual([left.from, left.to], ["left", "right"]);
   assert.deepEqual(win.SIDES.map((side) => win.sideMiddle(a, side)), [{ x: 200, y: 0 }, { x: 400, y: 150 }, { x: 200, y: 300 }, { x: 0, y: 150 }]);
+});
+
+await test("a link's line, its arrow and its icon stay in the gap between the two pieces, at any zoom", () => {
+  const a = { x: 0, y: 0, w: 900, h: 830 }, b = { x: 950, y: 0, w: 900, h: 460 };
+  for (const z of [0.3, 0.5, 1, 2]) {
+    const l = linkLine(a, b, z), gap = 50 * z;
+    const xs = [...l.d.matchAll(/-?[\d.]+/g)].map(Number).filter((_, i) => i % 2 === 0);
+    assert.ok(xs.every((x) => x >= 900 && x <= 950), `the curve is between them at ${z}: ${l.d}`);
+    const arrow = l.arrow.split(" ").map((c) => c.split(",").map(Number) as [number, number]);
+    assert.deepEqual(arrow[0], [950, 230], "it points at the middle of the receiver's side");
+    assert.ok(arrow.every(([x]) => x >= 900 && x <= 950), `the arrow is not under a piece at ${z}`);
+    assert.equal(arrow[1]![0], arrow[2]![0], "and is square to the side it arrives at");
+    assert.ok(24 * l.icon <= Math.max(gap, 12.01), `the icon fits the gap at ${z}: ${24 * l.icon} in ${gap}`);
+  }
+  const wide = linkLine(a, { ...b, x: 1200 }, 1);
+  assert.deepEqual([wide.icon, wide.end], [1, 6], "with room, the usual sizes");
+  assert.deepEqual(wide.at, { x: 1050, y: 322.5 }, "the icon is halfway");
+  const second = linkLine(a, { ...b, x: 1200 }, 1, 1);
+  assert.ok(Math.hypot(second.at.x - wide.at.x, second.at.y - wide.at.y) >= 20, "a second part's icon stands beside the first");
 });
 
 server.close();

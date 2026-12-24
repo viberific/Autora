@@ -5,22 +5,22 @@
  *
  * How: the table in the document is an ordinary Word table that carries a mark in its alt text (`w:tblDescription`,
  * which GenOffice's editor keeps when it saves). When the sheet changes, its first sheet's used cells are read, and the
- * marked table is written again from them (or added at the end of the document the first time). It is rewritten only
- * when its words differ from the sheet's, so the editor's own way of saving a table never starts a loop, and an edit
- * the person makes elsewhere in the document is never touched.
+ * marked table is given their words again, in the look the person gave it there (server/keeplook.ts), or added at the end of the
+ * document the first time. It is rewritten only when its words differ from the sheet's, so the editor's own way of saving a
+ * table never starts a loop, and an edit the person makes elsewhere in the document is never touched.
  *
  * The table is the sheet's and read-only in the document (S-L3; answer 15): a change made to it there is put back from
- * the sheet once the person stops typing, and office_edit refuses one (server/joinedtable.ts). What it is not: only the first sheet is shown, as plain values (a number format such as a date or a
- * currency is not applied); and an exported .docx holds the table as a copy, not a link.
+ * the sheet once the person stops typing, and office_edit refuses one (server/joinedtable.ts). What it is not: only the first sheet is shown; and an exported .docx holds the table as a copy, not a link.
  */
 import crypto from "node:crypto";
 import { unzipSync, zipSync, strFromU8, strToU8 } from "fflate";
 import { joinKeyOf, joinMark, joinMayWrite, partName, type Join } from "../src/lib/panacea/joins";
 import { partNow, partTable, withPartName, withoutPartName } from "./sheetpart";
 import { markedTable, tableWords, withoutJoinedTable } from "./joinedtable";
-import { hasJoinedSlide, withJoinedSlide, withoutJoinedSlide } from "./joinedslide";
+import { hasJoinedSlide, numberColumns, shownRows, withJoinedSlide, withoutJoinedSlide } from "./joinedslide";
+import { refillDocTable } from "./keeplook";
 import { officeData, officeFile, joinedChange, sincePersonSave, watchOfficeChange, xlsxCells, type OfficeKind } from "./officedesk";
-import { escapeHtml } from "./text";
+import { escapeHtml, plainName } from "./text";
 
 /** The most of a sheet a document's table shows; the rest is said to be there. */
 const MAX_ROWS = 60;
@@ -68,15 +68,16 @@ export function sheetTable(xlsx: Buffer): SheetTable | null {
 
 /** The table, as Word writes one: bordered, the first row bold, the page's width shared between the columns. */
 function tableXml(table: SheetTable, mark: string, caption: string): string {
-  const cols = Math.max(1, ...table.rows.map((r) => r.length));
+  const rows = shownRows(table), cols = Math.max(1, ...rows.map((r) => r.length));
   const w = Math.floor(TEXT_WIDTH / cols);
+  const right = numberColumns(table.rows);
   const border = (side: string) => `<w:${side} w:val="single" w:sz="4" w:space="0" w:color="auto"/>`;
-  const rows = [...table.rows, ...(table.clipped ? [[`… more in ${table.sheet}`, ...Array<string>(cols - 1).fill("")]] : [])];
   const tr = rows.map((row, i) => {
     const bold = i === 0 ? "<w:rPr><w:b/></w:rPr>" : "";
     const tcs = Array.from({ length: cols }, (_, c) => {
       const text = row[c] ?? "";
-      const p = text ? `<w:p><w:r>${bold}<w:t xml:space="preserve">${escapeHtml(text)}</w:t></w:r></w:p>` : "<w:p/>";
+      // A row's own height, not a paragraph's room after it as well.
+      const p = `<w:p><w:pPr><w:spacing w:before="40" w:after="40" w:line="240" w:lineRule="auto"/>${right[c] ? '<w:jc w:val="right"/>' : ""}</w:pPr>${text ? `<w:r>${bold}<w:t xml:space="preserve">${escapeHtml(text)}</w:t></w:r>` : ""}</w:p>`;
       return `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/></w:tcPr>${p}</w:tc>`;
     }).join("");
     return `<w:tr>${tcs}</w:tr>`;
@@ -102,7 +103,7 @@ function hasJoinedTable(docx: Buffer, mark: string): boolean {
  * The document with the joined table in it, as the sheet has it now: the marked table rewritten in place, or added at
  * the end the first time. Null when the document already shows exactly this, or cannot be read.
  */
-function withJoinedTable(docx: Buffer, table: SheetTable, mark: string, caption: string): Buffer | null {
+export function withJoinedTable(docx: Buffer, table: SheetTable, mark: string, caption: string): Buffer | null {
   let files: Record<string, Uint8Array>;
   try {
     files = unzipSync(new Uint8Array(docx));
@@ -118,7 +119,8 @@ function withJoinedTable(docx: Buffer, table: SheetTable, mark: string, caption:
   if (had) {
     const now = xml.slice(had[0], had[1]);
     if (JSON.stringify(tableWords(now)) === JSON.stringify(tableWords(fresh))) return null;
-    next = xml.slice(0, had[0]) + fresh + xml.slice(had[1]);
+    // Its words are the sheet's; its widths, borders and colours are the person's (server/keeplook.ts).
+    next = xml.slice(0, had[0]) + (refillDocTable(now, shownRows(table)) ?? fresh) + xml.slice(had[1]);
   } else {
     // Before the body's own section properties (its last child), with the empty paragraph Word wants after a table.
     const end = xml.lastIndexOf("</w:body>");
@@ -217,7 +219,7 @@ function syncJoins(session: string): string[] {
     }
     if (!table) continue;
     const next = toKind === "docx" ? withJoinedTable(doc, table, mark, `Linked from Autora Sheets: ${caption}`)
-      : withJoinedSlide(doc, table, mark, `From ${caption}`);
+      : withJoinedSlide(doc, table, mark, plainName(name));
     if (!next) continue;
     const label = `${what} (joined from Autora Sheets) ${what.startsWith("the cells") ? "were" : "was"} brought up to date${toKind === "pptx" ? " on its slide" : ""}`;
     if (joinedChange(session, toKind, next, label)) said.push(label);

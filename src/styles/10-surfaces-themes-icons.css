@@ -284,7 +284,8 @@ html[data-theme="sandstone"] {
 }
 @media (forced-colors: active) {
   .is-picked, .is-selected, .pa-panel.is-selected, .pa-surface.is-selected { outline: 2px solid Highlight; outline-offset: 2px; }
-  .pa-join line, .pa-join circle, .pa-join polygon { stroke: CanvasText; fill: CanvasText; opacity: 1; }
+  .pa-join path, .pa-join circle, .pa-join polygon { stroke: CanvasText; opacity: 1; }
+  .pa-join circle, .pa-join polygon { fill: CanvasText; }
 }
 
 /* ============================================================================

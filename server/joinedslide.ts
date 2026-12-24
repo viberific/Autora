@@ -1,4 +1,5 @@
 import { unzipSync, zipSync, strFromU8, strToU8 } from "fflate";
+import { refillSlideTable } from "./keeplook";
 import { escapeHtml, escapeRegExp } from "./text";
 
 /**
@@ -42,41 +43,53 @@ export function slideTableWords(xml: string): string[][] {
     [...tr[1]!.matchAll(/<a:tc\b[^>]*>([\s\S]*?)<\/a:tc>/g)].map((tc) => [...tc[1]!.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((t) => unesc(t[1]!)).join("")));
 }
 
+/** The rows as they are shown: the sheet's, and one that says so when there are more. */
+export function shownRows(table: SlideTable): string[][] {
+  const cols = Math.max(1, ...table.rows.map((r) => r.length));
+  return [...table.rows, ...(table.clipped ? [[`… more in ${table.sheet}`, ...Array<string>(cols - 1).fill("")]] : [])];
+}
+
+/** Which columns hold numbers under their heading (money and percentages too): they are set to the right, as a sheet sets them. */
+export function numberColumns(rows: readonly string[][]): boolean[] {
+  return (rows[0] ?? []).map((_, c) => {
+    const under = rows.slice(1).map((r) => (r[c] ?? "").trim()).filter(Boolean);
+    return under.length > 0 && under.every((v) => /^[(+-]?\s?[$£€¥]?\s?-?\d[\d.,\s]*\s?[%$£€¥]?\)?$/.test(v));
+  });
+}
+
 /** The table as a frame on a slide `w` by `h` EMU: the width of the slide less its margins, a row of a third of an inch each. */
 function tableFrame(table: SlideTable, mark: string, w: number): string {
-  const cols = Math.max(1, ...table.rows.map((r) => r.length));
-  const rows = [...table.rows, ...(table.clipped ? [[`… more in ${table.sheet}`, ...Array<string>(cols - 1).fill("")]] : [])];
+  const rows = shownRows(table), cols = Math.max(1, ...rows.map((r) => r.length));
   const margin = 457200, top = 1143000, rowH = 304800;
   const width = Math.max(cols * 457200, w - margin * 2), colW = Math.floor(width / cols);
-  const cell = (text: string, head: boolean) => `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>${text
-    ? `<a:p><a:r><a:rPr lang="en-US" sz="1200"${head ? ' b="1"' : ""} dirty="0"/><a:t>${escapeHtml(text)}</a:t></a:r></a:p>` : "<a:p/>"}</a:txBody><a:tcPr/></a:tc>`;
-  const trs = rows.map((r, i) => `<a:tr h="${rowH}">${Array.from({ length: cols }, (_, c) => cell(r[c] ?? "", i === 0)).join("")}</a:tr>`).join("");
+  const right = numberColumns(table.rows);
+  const cell = (text: string, head: boolean, c: number) => `<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>${text
+    ? `<a:p>${right[c] ? '<a:pPr algn="r"/>' : ""}<a:r><a:rPr lang="en-US" sz="1200"${head ? ' b="1"' : ""} dirty="0"/><a:t>${escapeHtml(text)}</a:t></a:r></a:p>` : "<a:p/>"}</a:txBody><a:tcPr/></a:tc>`;
+  const trs = rows.map((r, i) => `<a:tr h="${rowH}">${Array.from({ length: cols }, (_, c) => cell(r[c] ?? "", i === 0, c)).join("")}</a:tr>`).join("");
   return `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="3" name="Linked table" descr="${escapeHtml(mark)}"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr>` +
     `<p:xfrm><a:off x="${margin}" y="${top}"/><a:ext cx="${colW * cols}" cy="${rowH * rows.length}"/></p:xfrm>` +
     `<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr firstRow="1" bandRow="1"><a:tableStyleId>{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}</a:tableStyleId></a:tblPr>` +
     `<a:tblGrid>${`<a:gridCol w="${colW}"/>`.repeat(cols)}</a:tblGrid>${trs}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`;
 }
 
-/** A whole slide holding the table under a small caption. */
-function slideXml(table: SlideTable, mark: string, caption: string, w: number): string {
-  const title = `<p:sp><p:nvSpPr><p:cNvPr id="2" name="Caption"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="457200" y="381000"/><a:ext cx="${Math.max(914400, w - 914400)}" cy="609600"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>` +
-    `<p:txBody><a:bodyPr wrap="square"/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="2000" b="1" dirty="0"/><a:t>${escapeHtml(caption)}</a:t></a:r></a:p></p:txBody></p:sp>`;
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<p:sld ${NS}><p:cSld name="${escapeHtml(mark)}"><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>` +
-    `<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>${title}${tableFrame(table, mark, w)}</p:spTree></p:cSld>` +
-    "<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>";
-}
-
-/** Where the marked table's frame is in a slide: [start, end) of its `<p:graphicFrame>`. */
-function markedFrame(xml: string, mark: string): [number, number] | null {
+/** Where the marked content is in a slide: [start, end) of its element, a table's `p:graphicFrame`, a picture's `p:pic` or a box's `p:sp`. */
+export function markedShape(xml: string, mark: string, tag: "p:graphicFrame" | "p:pic" | "p:sp"): [number, number] | null {
   const hit = new RegExp(`<p:cNvPr\\b[^>]*\\bdescr="${escapeRegExp(escapeHtml(mark))}"`).exec(xml);
   if (!hit) return null;
-  const start = xml.lastIndexOf("<p:graphicFrame>", hit.index);
-  const end = xml.indexOf("</p:graphicFrame>", hit.index);
-  return start < 0 || end < 0 ? null : [start, end + "</p:graphicFrame>".length];
+  const start = Math.max(xml.lastIndexOf(`<${tag}>`, hit.index), xml.lastIndexOf(`<${tag} `, hit.index));
+  const end = xml.indexOf(`</${tag}>`, hit.index);
+  return start < 0 || end < 0 ? null : [start, end + tag.length + 3];
+}
+
+/** The frame in the place and the width another has. */
+function inPlaceOf(was: string, fresh: string): string {
+  const off = /<p:xfrm\b[^>]*>\s*(<a:off\b[^>]*\/>)/.exec(was)?.[1];
+  return off ? fresh.replace(/(<p:xfrm>)<a:off\b[^>]*\/>/, `$1${off}`) : fresh;
 }
 
 /**
- * The deck with the joined table on its slide, as the sheet has it now: the marked table rewritten in place, or a slide
+ * The deck with the joined table on its slide, as the sheet has it now: the marked table given the sheet's words, in the place and
+ * the look the person gave it (server/keeplook.ts) and with the rest of its slide left as it is, or a slide
  * added at the end with it the first time. Null when the deck already shows exactly this, or cannot be read.
  */
 export function withJoinedSlide(pptx: Buffer, table: SlideTable, mark: string, caption: string): Buffer | null {
@@ -88,16 +101,17 @@ export function withJoinedSlide(pptx: Buffer, table: SlideTable, mark: string, c
   const at = markedSlide(files, mark);
   if (at) {
     const xml = strFromU8(files[at]!);
-    const frame = markedFrame(xml, mark);
+    const frame = markedShape(xml, mark, "p:graphicFrame");
     const fresh = tableFrame(table, mark, w);
-    if (frame && JSON.stringify(slideTableWords(xml.slice(frame[0], frame[1]))) === JSON.stringify(slideTableWords(fresh))) return null;
+    const now = frame && xml.slice(frame[0], frame[1]);
+    if (now && JSON.stringify(slideTableWords(now)) === JSON.stringify(slideTableWords(fresh))) return null;
     // The frame gone from the slide (deleted there): the slide is the link's, so the table goes back on it.
     const end = xml.lastIndexOf("</p:spTree>");
     if (!frame && end < 0) return null;
-    files[at] = strToU8(frame ? xml.slice(0, frame[0]) + fresh + xml.slice(frame[1]) : xml.slice(0, end) + fresh + xml.slice(end));
+    files[at] = strToU8(frame ? xml.slice(0, frame[0]) + (refillSlideTable(now!, shownRows(table)) ?? inPlaceOf(now!, fresh)) + xml.slice(frame[1]) : xml.slice(0, end) + fresh + xml.slice(end));
     return Buffer.from(zipSync(files));
   }
-  return appendSlide(files, slideXml(table, mark, caption, w), []) ? Buffer.from(zipSync(files)) : null;
+  return appendSlide(files, ownSlideXml(mark, caption, w, tableFrame(table, mark, w)), []) ? Buffer.from(zipSync(files)) : null;
 }
 
 /** The layout a new slide takes: the one the last slide uses, or the first there is. */
@@ -145,40 +159,44 @@ function appendSlide(files: Record<string, Uint8Array>, xml: string, more: reado
 
 const IMAGE_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image";
 
-/** A slide's own XML around `shapes`, under a small caption, named by the mark. */
+/** A slide's own XML around `shapes`, under a small caption if it has one, named by the mark. */
 function ownSlideXml(mark: string, caption: string, w: number, shapes: string): string {
-  const title = `<p:sp><p:nvSpPr><p:cNvPr id="2" name="Caption"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="457200" y="381000"/><a:ext cx="${Math.max(914400, w - 914400)}" cy="609600"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>` +
+  const title = !caption ? "" : `<p:sp><p:nvSpPr><p:cNvPr id="2" name="Caption"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="457200" y="381000"/><a:ext cx="${Math.max(914400, w - 914400)}" cy="609600"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>` +
     `<p:txBody><a:bodyPr wrap="square"/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="2000" b="1" dirty="0"/><a:t>${escapeHtml(caption)}</a:t></a:r></a:p></p:txBody></p:sp>`;
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<p:sld ${NS}><p:cSld name="${escapeHtml(mark)}"><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>` +
     `<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>${title}${shapes}</p:spTree></p:cSld>` +
     "<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>";
 }
 
-/** The bytes of the picture a slide's relationship points at, read through the slide's own relationships. */
-function slidePicture(files: Record<string, Uint8Array>, part: string, rid: string): Uint8Array | null {
+/** The part of the picture a slide's relationship points at, read through the slide's own relationships. */
+function pictureAt(files: Record<string, Uint8Array>, part: string, rid: string): string | null {
   const rels = files[part.replace(/slides\/(slide\d+\.xml)$/, "slides/_rels/$1.rels")];
   if (!rels) return null;
   const rel = [...strFromU8(rels).matchAll(/<Relationship\b[^>]*>/g)].find((m) => new RegExp(`\\bId="${escapeRegExp(rid)}"`).test(m[0]))?.[0];
   const target = rel && /\bTarget="([^"]+)"/.exec(rel)?.[1];
   if (!target) return null;
   const at = target.startsWith("/") ? target.slice(1) : `ppt/slides/${target}`.replace(/[^/]+\/\.\.\//g, "");
-  return files[at] ?? null;
+  return files[at] ? at : null;
 }
 
 /** A link's slide, for the live links besides a sheet's table (server/linkedwork.ts): a picture or a document's words. */
 export interface LinkSlide {
+  /** The slide's title the first time, the person's to change; "" when what is linked has a title of its own. */
   caption: string;
   /** What goes on the slide under its caption, for a slide `w` by `h` EMU; a picture is related as rId2. */
   shapes: (w: number, h: number) => string;
   /** Whether the marked slide already shows it: its XML, and the bytes behind one of its pictures. */
   same: (slide: string, picture: (rid: string) => Uint8Array | null) => boolean;
+  /** The slide with the content as it is now, in the place and the look it has there; null when it is not on the slide any more. A
+      picture's new bytes go where its relationship (`rid`) points. */
+  refresh: (slide: string, picture: (rid: string) => Uint8Array | null) => { slide: string; rid?: string } | null;
   /** The picture the slide shows (rId2), kept in the deck as ppt/media/<name>. */
   media?: { name: string; data: Uint8Array };
 }
 
 /**
- * The deck with a link's slide in it as the source has it now: the marked slide made again (its layout kept), or added at
- * the end the first time. Null when the slide already shows exactly this, or the deck cannot be read.
+ * The deck with a link's slide in it as the source has it now: what is linked given its new words or picture where it stands, the rest
+ * of its slide left as it is (made again when the person took the content off it), or a slide added at the end the first time. Null when the slide already shows exactly this, or the deck cannot be read.
  */
 export function withLinkSlide(pptx: Buffer, mark: string, link: LinkSlide): Buffer | null {
   let files: Record<string, Uint8Array>;
@@ -189,10 +207,22 @@ export function withLinkSlide(pptx: Buffer, mark: string, link: LinkSlide): Buff
   const w = Number(/<p:sldSz\b[^>]*\bcx="(\d+)"/.exec(size)?.[1]) || 12192000;
   const h = Number(/<p:sldSz\b[^>]*\bcy="(\d+)"/.exec(size)?.[1]) || 6858000;
   const at = markedSlide(files, mark);
-  if (at && link.same(strFromU8(files[at]!), (rid) => slidePicture(files, at, rid))) return null;
-  const more = link.media ? [`<Relationship Id="rId2" Type="${IMAGE_REL}" Target="../media/${link.media.name}"/>`] : [];
+  if (at) {
+    const slide = strFromU8(files[at]!), bytes = (rid: string) => { const p = pictureAt(files, at, rid); return p ? files[p]! : null; };
+    if (link.same(slide, bytes)) return null;
+    const kept = link.refresh(slide, bytes), into = kept?.rid ? pictureAt(files, at, kept.rid) : null;
+    if (kept && (!link.media || into?.endsWith(".png"))) {
+      if (link.media && into) files[into] = link.media.data;
+      files[at] = strToU8(kept.slide);
+      return Buffer.from(zipSync(files));
+    }
+  }
+  // A picture of its own: one an earlier link left as the deck's own (Make a copy) stays as it is.
+  let name = link.media?.name ?? "";
+  for (let n = 2; link.media && files[`ppt/media/${name}`]; n += 1) name = link.media.name.replace(/\.(\w+)$/, `-${n}.$1`);
+  const more = link.media ? [`<Relationship Id="rId2" Type="${IMAGE_REL}" Target="../media/${name}"/>`] : [];
   if (link.media) {
-    files[`ppt/media/${link.media.name}`] = link.media.data;
+    files[`ppt/media/${name}`] = link.media.data;
     const ext = link.media.name.split(".").pop()!.toLowerCase();
     const types = files["[Content_Types].xml"];
     if (types && !new RegExp(`<Default\\b[^>]*\\bExtension="${ext}"`, "i").test(strFromU8(types))) {

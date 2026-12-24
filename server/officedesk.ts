@@ -237,6 +237,17 @@ function zipEntry(zip: Buffer, wanted: string): Buffer | null {
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 
+/** The words of one paragraph of a document's XML, tabs and line breaks among them. */
+export function paragraphWords(p: string): string {
+  let text = "";
+  for (const m of p.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>|<w:tab\s*\/>|<w:br\s*\/>/g)) text += m[1] ?? (m[0].startsWith("<w:tab") ? "\t" : "\n");
+  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, e: string) => {
+    if (e[0] !== "#") return ENTITIES[e.toLowerCase()] ?? whole;
+    const code = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+    return Number.isFinite(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : whole;
+  });
+}
+
 /** The text of each paragraph of the body, in order; null when the file cannot be read this way. */
 export function docxParagraphs(data: Buffer): string[] | null {
   try {
@@ -244,17 +255,7 @@ export function docxParagraphs(data: Buffer): string[] | null {
     if (!xml) return null;
     const out: string[] = [];
     for (const p of xml.matchAll(/<w:p[ >][\s\S]*?<\/w:p>/g)) {
-      let text = "";
-      for (const m of p[0].matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>|<w:tab\s*\/>|<w:br\s*\/>/g)) {
-        text += m[1] === undefined ? (m[0].startsWith("<w:tab") ? "\t" : "\n") : m[1];
-      }
-      out.push(text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, e: string) => {
-        if (e[0] === "#") {
-          const code = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
-          return Number.isFinite(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : whole;
-        }
-        return ENTITIES[e.toLowerCase()] ?? whole;
-      }));
+      out.push(paragraphWords(p[0]));
       if (out.length > 20000) break;
     }
     return out;
