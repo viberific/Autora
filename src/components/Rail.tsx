@@ -50,6 +50,21 @@ export const PAGES: { id: PageId; label: string; icon: ReactNode; group: "work" 
   { id: "system", label: "System", icon: <IconServer size={16} />, group: "setup" },
 ];
 
+/** The page an address asks for (?page=…): by its id, by the name it has in the sidebar, or by a name it had once. */
+export function pageFromAddress(search: string): PageId {
+  const params = new URLSearchParams(search);
+  const asked = params.get("page")?.toLowerCase();
+  // Memory was folded into the Mind; old links still land there. Skills have a page of their own again.
+  if (asked === "memory") return "mind";
+  // API Keys is a section of Settings now.
+  if (asked === "keys") return "config";
+  // Status and Logs are sections of System now.
+  if (asked === "status" || asked === "logs") return "system";
+  // Schedules and Triggers are part of Automations now, and so is Settings' Automation tab.
+  if (asked === "cron" || asked === "triggers" || (asked === "config" && params.get("tab") === "automation")) return "automations";
+  return PAGES.find((p) => p.id === asked || p.label.toLowerCase() === asked)?.id ?? "chat";
+}
+
 export const pageLabel = (id: PageId) => PAGES.find((p) => p.id === id)?.label ?? "Chat";
 
 /**

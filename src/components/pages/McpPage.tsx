@@ -155,10 +155,9 @@ export function McpPage({ topSlot }: {
       <div className="page-inner">
         <div className="page-toolbar">
           <p className="jf-hint page-lede">
-            MCP servers give the agent more tools. Start a local one from a command
-            or connect to one by URL, and the agent can use it from its next step.
-            Autora may also offer one mid-chat when it beats the browser; those
-            are marked here.
+            Services and programs Autora can work with, connected as MCP servers: by a web
+            address, or started here with a command. It can use one from its next step.
+            Autora may also offer one in a chat; those are marked here.
           </p>
           {!draft && !topSlot && (
             <button className="btn primary" onClick={() => setDraft({ ...blank })}>
@@ -274,8 +273,8 @@ export function McpPage({ topSlot }: {
         {servers && servers.length === 0 && !draft && (
           <div className="empty page-empty">
             <span className="empty-ring"><IconPlug size={22} /></span>
-            <h3>No MCP servers</h3>
-            <p>Add one to give the agent new tools — a filesystem, a database, GitHub, anything with an MCP server.</p>
+            <h3>Nothing connected yet</h3>
+            <p>GitHub, a database, your files on another machine: anything that has an MCP server.</p>
           </div>
         )}
 

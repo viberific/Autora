@@ -338,7 +338,8 @@
 }
 .art-paper-tag {
   position: absolute; top: 7px; right: 9px; font-family: var(--mono);
-  font-size: var(--fs-2xs); letter-spacing: 0.08em; color: var(--tint);
+  /* The tint is made for a dark ground: with some of the text's colour in it, it reads on a light one too. */
+  font-size: var(--fs-2xs); letter-spacing: 0.08em; color: color-mix(in srgb, var(--tint) 45%, var(--text));
 }
 .art-paper-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; overflow: hidden; }
 .art-paper-text i {

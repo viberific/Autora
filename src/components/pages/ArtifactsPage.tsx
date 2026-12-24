@@ -6,7 +6,7 @@ import type { SessionRow } from "../Sessions";
 import { LibraryPicker } from "../LibraryPicker";
 import { FolderPicker, type Folder, type FolderChoice } from "../FolderPicker";
 import { addToNotebook, type Notebook } from "../../lib/notebooks";
-import { ArtThumb, canPicture, kindOf, type Artifact } from "../ArtThumb";
+import { ArtThumb, type Artifact } from "../ArtThumb";
 import {
   IconCheck, IconDownload, IconEdit, IconFolder, IconMark, IconNotebook, IconSearch, IconTrash,
   IconUpload, IconUser, IconX,
@@ -428,10 +428,7 @@ export function ArtifactsPage({
                 rel="noreferrer"
                 title={`Open ${a.name}`}
               >
-                <ArtThumb a={a} />
-                {/* A white page of a white PDF tells you nothing; the corner
-                    label says what the file is either way. */}
-                {canPicture(a) && <span className="art-badge">{kindOf(a)}</span>}
+                <ArtThumb a={a} badge />
               </a>
             )}
             <div className="art-meta">
@@ -619,9 +616,9 @@ export function ArtifactsPage({
             <div className="art-sorts">
               <label className="art-select">
                 <select aria-label="Whose files" value={who} onChange={(e) => setWho(e.target.value as Who)}>
-                  <option value="all">Everyone's</option>
-                  <option value="agent">Made by Autora</option>
-                  <option value="user">Given by you</option>
+                  <option value="all">Everyone</option>
+                  <option value="agent">Autora</option>
+                  <option value="user">You</option>
                 </select>
               </label>
               <label className="art-select">
@@ -629,14 +626,14 @@ export function ArtifactsPage({
                   <option value="session">By chat</option>
                   <option value="date">By date</option>
                   <option value="kind">By kind</option>
-                  <option value="none">Not grouped</option>
+                  <option value="none">One list</option>
                 </select>
               </label>
               <label className="art-select">
                 <select aria-label="Order" value={sort} onChange={(e) => setSort(e.target.value as Order)}>
-                  <option value="new">Newest first</option>
-                  <option value="old">Oldest first</option>
-                  <option value="big">Largest first</option>
+                  <option value="new">Newest</option>
+                  <option value="old">Oldest</option>
+                  <option value="big">Largest</option>
                   <option value="name">A to Z</option>
                 </select>
               </label>

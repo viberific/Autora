@@ -67,8 +67,8 @@ export function McpHostCard() {
         </button>
       </div>
       <p className="jf-hint">
-        Another app that speaks MCP (Claude Desktop, Cursor, another agent) can list and read your Autora files. It can
-        not change, send or run anything. Off until you turn it on, and then only with the token below.
+        Another app that speaks MCP (Claude Desktop, Cursor, another agent) can list and read your Autora files. It cannot
+        change, send or run anything. Off until you turn it on, and then only with the token below.
       </p>
       {status.enabled && (
         <>

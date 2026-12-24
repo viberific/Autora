@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IconFile, IconImage, IconSlides } from "./Icons";
 
 /** A file of the workspace, as the artifacts API describes it. */
@@ -20,7 +20,7 @@ const PPTX = "application/vnd.openxmlformats-officedocument.presentationml.prese
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 /** A word for what the file is: its own extension where it says something. */
-export function kindOf(a: Artifact): string {
+function kindOf(a: Artifact): string {
   const ext = a.name.includes(".") ? a.name.split(".").pop()!.toUpperCase() : "";
   if (ext && ext.length <= 5) return ext;
   return a.mime.split("/")[1]?.toUpperCase().slice(0, 5) || "FILE";
@@ -37,9 +37,23 @@ function toneOf(a: Artifact): string {
   return "file";
 }
 
-/** Files the card shows a picture of: their own first page, or their pixels. */
-export const canPicture = (a: Artifact) =>
-  a.mime.startsWith("image/") || a.mime === "application/pdf";
+/** Files the card shows a picture of: their own first page, their pixels, or a frame of them. */
+const canPicture = (a: Artifact) =>
+  a.mime.startsWith("image/") || a.mime === "application/pdf" || a.mime.startsWith("video/");
+
+/** A frame of a video, by the browser itself: only the start of the file is fetched, and only once the card is in view. */
+function ClipFrame({ a, onFail }: { a: Artifact; onFail: () => void }) {
+  const box = useRef<HTMLVideoElement>(null);
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    if (!box.current || seen) return;
+    const look = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) setSeen(true); }, { rootMargin: "200px" });
+    look.observe(box.current);
+    return () => look.disconnect();
+  }, [seen]);
+  // Half a second in: the first picture of a clip is often black.
+  return <video ref={box} className="art-shot" src={seen ? `/api/artifacts/${a.id}#t=0.5` : undefined} preload="metadata" muted playsInline tabIndex={-1} aria-hidden="true" onError={onFail} />;
+}
 
 /** Files whose first lines can be read out: the ones with no picture of
     their own, so the card can show what is inside them instead. */
@@ -56,15 +70,15 @@ const PAPER_CHARS = 46;
 
 /**
  * The picture on an artifact's card. A picture or a PDF gets its own first
- * page, drawn by the server and kept; a document gets its first lines as text
- * on a page; anything else gets a tile that names its kind and colours it, so
+ * page, drawn by the server and kept; a video shows a frame of itself; a
+ * document gets its first lines as text on a page; anything else gets a tile that names its kind and colours it, so
  * a wall of files can be read at a glance instead of five identical PDFs.
  *
  * Nothing here waits for the page: a card that has no picture yet is simply
  * the tile, which the drawing replaces when it arrives, and one that can never
  * be drawn stays that way without asking again.
  */
-export function ArtThumb({ a }: { a: Artifact }) {
+export function ArtThumb({ a, badge }: { a: Artifact; badge?: boolean }) {
   const [picture, setPicture] = useState(() => canPicture(a));
   const [lines, setLines] = useState<string[] | null>(null);
   const [asked, setAsked] = useState(false);
@@ -90,14 +104,20 @@ export function ArtThumb({ a }: { a: Artifact }) {
 
   if (picture) {
     return (
-      <img
-        className="art-shot"
-        src={`/api/artifacts/${a.id}/thumb`}
-        alt=""
-        loading="lazy"
-        decoding="async"
-        onError={() => setPicture(false)}
-      />
+      <>
+        {a.mime.startsWith("video/") ? <ClipFrame a={a} onFail={() => setPicture(false)} /> : (
+          <img
+            className="art-shot"
+            src={`/api/artifacts/${a.id}/thumb`}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            onError={() => setPicture(false)}
+          />
+        )}
+        {/* A white page of a white PDF tells you nothing: the corner says what the file is. The tile says it itself. */}
+        {badge && <span className="art-badge">{kindOf(a)}</span>}
+      </>
     );
   }
 

@@ -46,7 +46,7 @@ import { DocBubbles } from "./components/DocBubbles";
 import { previewOf, useSheetFolded, useSheetHeight } from "./components/panacea/chatLayout";
 import { hiddenStepCount, lastProblem } from "./lib/workspaceThread";
 import { Dock } from "./components/Dock";
-import { Rail, pageLabel, PAGES, type PageId } from "./components/Rail";
+import { Rail, pageFromAddress, pageLabel, type PageId } from "./components/Rail";
 import { isSystemTab, type SystemTab } from "./lib/systemTabs";
 import { TodoDock } from "./components/TodoDock";
 import { HeldStrip } from "./components/HeldStrip";
@@ -275,24 +275,13 @@ export function App() {
       element handed to the page rather than a prop plumbed through it, because
       what the button does belongs to the page and where it goes belongs here. */
   const [topSlot, setTopSlot] = useState<HTMLElement | null>(null);
-  const [page, setPage] = useState<PageId>(() => {
-    const asked = new URLSearchParams(location.search).get("page");
-    // Memory was folded into the Mind; old links still land there. Skills have a page of their own again.
-    if (asked === "memory") return "mind";
-    // API Keys is a section of Config now.
-    if (asked === "keys") return "config";
-    // Status and Logs are sections of System now.
-    if (asked === "status" || asked === "logs") return "system";
-    // Schedules and Triggers are part of Automations now, and so is Settings' Automation tab.
-    if (asked === "cron" || asked === "triggers" || (asked === "config" && new URLSearchParams(location.search).get("tab") === "automation")) return "automations";
-    return PAGES.some((p) => p.id === asked) ? (asked as PageId) : "chat";
-  });
+  const [page, setPage] = useState<PageId>(() => pageFromAddress(location.search));
   /** Which half of Config to open on. An object so asking for the keys
       again, from anywhere, takes you back to them. */
   const [configJump, setConfigJump] = useState<{ tab: ConfigTab }>(() => {
     const params = new URLSearchParams(location.search);
     if (params.get("page") === "keys") return { tab: "keys" };
-    const tab = params.get("page") === "config" ? params.get("tab") : null;
+    const tab = pageFromAddress(location.search) === "config" ? params.get("tab") : null;
     return { tab: isConfigTab(tab) ? tab : "model" };
   });
   /** Which section of System to open on, from the address. */
