@@ -1079,7 +1079,9 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
     A command also answers to that id's words in the menu's search (`was`), which is its name in Word, Excel and PowerPoint.
     0021 (the lists of styles show a style's ink turned as the dark page turns it),
     0022 (a PDF is printed from the page preview's sheets, the pages the window shows: the direct print left the parting to the browser, which
-    lost breaks inside a paragraph and had no margins between pages; the sheets hold only the blocks near them from 3,000 on, not 150,000).
+    lost breaks inside a paragraph and had no margins between pages; the sheets hold only the blocks near them from 3,000 on, not 150,000),
+    0023 (a new document takes the caret only where the keys already are in it: it asked for it on every frame for ten seconds),
+    0024 (a slide is fitted inside the margins the stage has, which `rail.js` sets, not inside ones written down).
   - A dialog of the editors is drawn by rules in `rail.js`: what they left to the browser has a plain look of no weight (`:where`), so any rule of
     theirs wins; on a phone each is as wide as the screen at most, scrolls inside and keeps its buttons at its foot; Escape presses the Cancel of
     one that never listened for it. `ink.js` turns a logo or an icon in dark ink on a clear ground light on a dark page or sheet, on the
@@ -1109,7 +1111,8 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
     runs the shims in a stand-in page (`pages-piece-menu`, `docmenu`, `office-menu-map`). A phone is tested at one pixel to a pixel: a sandboxed frame is not told of any other.
 - The rest of the phone's tools: Pages/Sheets/Slides on a phone are two views. Pinned, the pictures of the pages (`OfficePages`:
   tap text to point at it, the message to the agent carries it); a tap opens the phone's editor (`?phone=1`), full
-  screen, and Page view in its menu goes back. The browser's toolbar on a phone is back, reload, the address, hand-over, drag and
+  screen, and Page view in its menu goes back. A new file with nothing in it (`begun` in the window's state, `windowOf` in
+  `officedesk.ts`) opens in the editor at once. Slides' list is a row along the foot of an upright phone (`rail.js`). The browser's toolbar on a phone is back, reload, the address, hand-over, drag and
   enlarge (CSS in `styles.css`). Autora Photo wears the tool bar (docs/TOOL-RAIL.md) in Rust, in
   `photo/overlay/autora.rs` (the `rail_*` functions): on a desktop and on a phone (`?phone=1`) the editor shows the
   picture alone (`screen_mode = "fullScreen"`, forced each frame in `rail_pump`: no menu bar, toolbox, options bar,

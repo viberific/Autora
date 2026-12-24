@@ -1,0 +1,12 @@
+diff --git a/apps/docs/src/renderer/file-actions.ts b/apps/docs/src/renderer/file-actions.ts
+--- a/apps/docs/src/renderer/file-actions.ts
++++ b/apps/docs/src/renderer/file-actions.ts
+@@ -366,6 +366,8 @@ function focusDocumentStart(editor: Editor): void {
+   const startedAt = performance.now()
+   const attempt = (): void => {
+     if (editor.isDestroyed) return
++    // Autora: only where the keys are already here. In a piece on the canvas they may be in the message box, and stay there.
++    if (!document.hasFocus()) return
+     const active = document.activeElement
+     if (active && active !== document.body) return
+     const dom = editor.view.dom as HTMLElement

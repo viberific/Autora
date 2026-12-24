@@ -723,10 +723,14 @@ function takenLive(key: DeskKey) {
 
 // --------------------------------------------------- what is shown --
 
-/** The window as the page needs it: everything but the document itself. */
-/** One window's state, as the page reads it (one tab and one window on screen, per app). */
+/** The first version of a file the person began themselves (newfile.ts). */
+export const BEGUN = "Started by you";
+
+/** One window's state, as the page reads it (one tab and one window on screen, per app): everything but the document itself. */
 function windowOf(desk: Desk, slot: number) {
   return {
+    // Still the blank file it was begun as: a phone opens it to work in, not as pictures of an empty page.
+    ...(desk.versions.length === 1 && desk.versions[0]!.label === BEGUN && !desk.dirty ? { begun: true } : {}),
     open: desk.open, kind: desk.kind, slot, name: desk.name, working: desk.working, rev: desk.rev, loadRev: desk.loadRev,
     since: desk.since, problem: desk.problem, body: desk.body.rev, ...signedBy(desk.body), versions: desk.versions, writes: desk.writes === "person" ? "person" : "agent",
   };

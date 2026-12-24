@@ -245,7 +245,9 @@
      all and the page sat at about 40% (test drive 2026-11-29). Small, and at the foot, out of the way of the words. */
   #autora-docs-zoom { position: fixed; right: 8px; bottom: 12px; z-index: 60; display: flex; align-items: center; gap: 2px; padding: 3px;
     border-radius: 999px; background: var(--autora-s1, rgba(14,16,22,.92)); border: 1px solid rgba(var(--autora-line-rgb, 255, 255, 255), .14); box-shadow: var(--autora-shadow-lg, 0 10px 24px -10px #000);
-    font-family: inherit; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+    font-family: inherit; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); transition: opacity .16s ease, visibility .16s; }
+  /* There while a finger moves the page or zooms it, and for a moment after: at rest nothing stands over the words. */
+  #autora-docs-zoom:not(.is-near, :has(:focus-visible)) { opacity: 0; visibility: hidden; }
   /* A fingertip, even after the board has scaled this window down to fit (it is drawn at about 0.85): 44 by 40 here is about 37 by 34 on the screen. It used to be 28 by 26. */
   #autora-docs-zoom button { min-width: 44px; height: 40px; padding: 0 8px; border: 0; border-radius: 999px; background: none; color: var(--autora-text, #edeff5);
     font: inherit; font-size: 13px; line-height: 1; cursor: pointer; touch-action: manipulation; }
@@ -328,7 +330,15 @@
     window.__autoraMenu = (cmd) => command(cmd);
 
     // ---- the phone's pill
-    let label = null;
+    let label = null, near = 0;
+    const wake = () => {
+      const pill = label?.parentElement;
+      if (!pill) return;
+      pill.classList.add("is-near");
+      window.clearTimeout(near);
+      near = window.setTimeout(() => pill.classList.remove("is-near"), 2500);
+    };
+    document.addEventListener("touchmove", (e) => { if (e.target instanceof Element && e.target.closest(".editor-scroll, #autora-docs-zoom")) wake(); }, { capture: true, passive: true });
     const show = (z) => { if (label && z) label.textContent = `${Math.round(z * 100)}%`; };
     const make = () => {
       const mk = (text, ariaLabel, fn) => {
@@ -336,7 +346,7 @@
         b.type = "button";
         b.textContent = text;
         b.setAttribute("aria-label", ariaLabel);
-        b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); fn(); });
+        b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); fn(); wake(); });
         return b;
       };
       const pill = document.createElement("div");

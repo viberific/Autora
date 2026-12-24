@@ -68,8 +68,8 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
   const howSaid = useRef<string | null>(null);
   /** On a phone the pinned view is a third of the screen: editing wants all of it. */
   const [full, setFull] = useWindowFull();
-  /* A phone starts with the pages as pictures (fast, kept, readable); the full editor is a tap away. */
-  const [editing, setEditing] = useState(false);
+  /* A phone starts with the pages as pictures (fast, kept, readable), the editor a tap away; a new file has nothing to read yet. */
+  const [editing, setEditing] = useState(word.begun === true);
   const pages = phone && !editing;
   /* On a phone, full screen is for writing (docs/PANACEA-SPEC.md, S-F6): the board's Maximise, like the
      Edit button, opens the editor rather than the pictures of the pages, and once it is up the page has the caret. */

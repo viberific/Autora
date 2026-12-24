@@ -30,6 +30,8 @@ type OfficeWindowState = {
   versions?: WordVersion[];
   /** Pages: who writes the document's words (docs/PANACEA-SPEC.md, S-G1). */
   writes?: "person" | "agent";
+  /** A new file with nothing in it yet. */
+  begun?: boolean;
 };
 
 type OfficeState = { open: boolean; windows: OfficeWindowState[] };

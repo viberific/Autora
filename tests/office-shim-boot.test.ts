@@ -56,13 +56,20 @@ try {
     });
   }
 
-  await test("a phone gets a zoom pill once the page has a body, inside the screen and named for a screen reader; a desktop does not", async () => {
+  /** A finger moves the page. */
+  const move = (page: Page) => page.evaluate(() => { document.querySelector(".editor-scroll")!.dispatchEvent(new Event("touchmove", { bubbles: true })); });
+
+  await test("a phone gets a zoom pill while a finger moves the page, inside the screen and named for a screen reader; a desktop does not", async () => {
     const { page: phone } = await open(true);
-    await phone.waitForSelector("#autora-docs-zoom", { timeout: 4000 });
+    await phone.waitForSelector("#autora-docs-zoom", { state: "attached", timeout: 4000 });
+    assert.ok(!(await phone.isVisible("#autora-docs-zoom")), "nothing stands over the words at rest");
+    await move(phone);
+    await phone.waitForSelector("#autora-docs-zoom", { timeout: 2000 });
     const pill = await phone.evaluate(() => {
       const el = document.getElementById("autora-docs-zoom")!, r = el.getBoundingClientRect();
       return { names: [...el.querySelectorAll("button")].map((b) => b.getAttribute("aria-label")), figure: el.querySelector(".z-fit")?.textContent, inside: r.width > 0 && r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth };
     });
+    await phone.waitForSelector("#autora-docs-zoom", { state: "hidden", timeout: 5000 });
     await phone.close();
     assert.deepEqual(pill, { names: ["Zoom out", "Fit the page to the screen", "Zoom in"], figure: "100%", inside: true });
     const { page: desktop } = await open(false);
@@ -74,6 +81,7 @@ try {
   /* The editor measures its blocks and divides by the zoom it knows: a zoom set behind its back broke the text into pages at random. */
   await test("the pill moves the editor's own zoom, and its figure says what that is; Fit asks the editor to fit the page's width; no CSS zoom is set", async () => {
     const { page } = await open(true);
+    await move(page);
     await page.click("#autora-docs-zoom button[aria-label='Zoom in']");
     await page.waitForFunction(() => document.querySelector("#autora-docs-zoom .z-fit")?.textContent === "110%", null, { timeout: 2000 });
     await page.click("#autora-docs-zoom button[aria-label='Zoom out']");

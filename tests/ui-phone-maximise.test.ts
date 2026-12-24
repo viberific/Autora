@@ -138,6 +138,8 @@ async function main() {
     await test("the dock waits behind the right edge: only its tab is over the work, and a tap on it brings it out", async () => {
       const dock = await box(".pw-jump-dock"), tab = await box(".pw-jump-tab");
       assert.ok(dock.left >= W - 1 && tab.right <= W + 2 && tab.right - tab.left <= 20, JSON.stringify({ dock, tab }));
+      const work = await box(`${TABLE}.is-max, ${MUSIC}.is-max`);
+      assert.ok(tab.top >= work.top + (work.bottom - work.top) * 0.6 && tab.bottom <= work.bottom - 40, `low at the edge, under the thumb and clear of the work's own foot: ${JSON.stringify({ tab, work })}`);
       await page.locator(".pw-jump-tab").tap();
       await until("the dock is out", async () => ((await box(".pw-jump-dock")).right <= W ? "" : "not yet"));
       assert.ok(await page.locator('.pw-jump-dock button[aria-label^="Restore"]').isVisible(), "with the way back in it");

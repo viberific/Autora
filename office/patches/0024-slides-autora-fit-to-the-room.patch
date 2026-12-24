@@ -1,0 +1,18 @@
+diff --git a/apps/slides/src/renderer/App.tsx b/apps/slides/src/renderer/App.tsx
+--- a/apps/slides/src/renderer/App.tsx
++++ b/apps/slides/src/renderer/App.tsx
+@@ -671,9 +671,11 @@ export function App() {
+         stageViewportSize.w ||
+         window.innerWidth - (showThumbs ? thumbsW : 0) - (showAi ? 360 : 34)
+       const viewportH = el?.clientHeight || stageViewportSize.h || window.innerHeight - 150
+-      const availW = viewportW - 56
+-      // -72: vertical padding is 48 (AI-bar headroom) + 32, minus the same 8px slack as width
+-      const availH = viewportH - 72
++      // Autora: inside the margins the stage has (office/shim/rail.js), not the ones it once had: a slide has all the room, in the middle.
++      const box = el ? getComputedStyle(el) : null
++      const pad = (a: string, b: string, was: number) => (box ? parseFloat(a) + parseFloat(b) : was)
++      const availW = viewportW - pad(box?.paddingLeft ?? '', box?.paddingRight ?? '', 56)
++      const availH = viewportH - pad(box?.paddingTop ?? '', box?.paddingBottom ?? '', 72)
+       return Math.min(availW / s.widthPx, availH / s.heightPx)
+     },
+     [showThumbs, showAi, stageViewportSize.h, stageViewportSize.w, thumbsW],

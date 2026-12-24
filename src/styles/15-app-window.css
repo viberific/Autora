@@ -208,7 +208,12 @@
   .pw-jump-tab::before { content: ""; position: absolute; inset: -6px 0 -6px -18px; }
 }
 @media (prefers-reduced-motion: reduce) { .pw-dock.is-tucked, .pw-jump-tab > svg { transition: none; } }
-@media (--phone) { .pw-dock.is-tucked { --dock-gap: max(8px, env(safe-area-inset-right, 0px)); } }
+/* On a phone it is low, where the thumb is and Autora's own tab stands (AutoraTab.tsx), a little above the work's own foot. */
+@media (--phone) {
+  .pw-dock.is-tucked { --dock-gap: max(8px, env(safe-area-inset-right, 0px)); }
+  .conversation-flow__work-navigation:has(.pw-dock.is-tucked) { justify-content: flex-end; }
+  .pw-jump-tab { top: auto; bottom: min(56px, calc(100% - 56px)); }
+}
 /* A phone: the buttons are smaller, and folded into one small round button until it is tapped (Board.tsx). */
 .pw-jump-dock.is-phone { gap: 3px; padding: 4px; border-radius: var(--r-pill); }
 .pw-jump-dock.is-phone button { width: 32px; height: 32px; border-radius: 50%; }

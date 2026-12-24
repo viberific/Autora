@@ -91,7 +91,21 @@
     html.autora-phone :is(aside.styles-pane, aside.comments-pane, aside.format-pane, aside.nav-pane) { left: 8px; right: 8px; bottom: 8px; top: auto; width: auto !important; max-height: 55vh; }
     /* No status bar (S-K2, S-K3): its zoom is the wheel's, its word count and its notes are in the menu. */
     html.autora-rail-ui footer.status-bar { display: none !important; }
-    html.autora-phone .slide-list { width: 76px !important; min-width: 0 !important; }
+    /* A slide has the room there is: the margin above it was for a bar that is not here. */
+    html.autora-slides .stage-col .stage-wrap { padding: 20px; }
+    html.autora-phone .stage-col .stage-wrap { padding: 10px; }
+    /* One slide is the one in front of them: nothing to choose from, so the slide has that room. */
+    html.autora-phone .slide-list:not(.master-list):has(.thumb:only-child) { display: none; }
+    /* Held upright, a phone has height to spare and no width: the slides are a row along the foot, away while the keyboard is up. */
+    @media (max-width: 500px) {
+      html.autora-phone .workspace:has(> .slide-list) { flex-direction: column-reverse; }
+      html.autora-phone .slide-list { display: flex; gap: 8px; width: auto !important; padding: 8px; overflow: auto hidden; border-right: 0; border-top: 1px solid var(--border); scrollbar-width: none; }
+      html.autora-phone .slide-list > * { flex: 0 0 auto; }
+      html.autora-phone .slide-list .thumb { margin: 0; }
+      html.autora-phone .thumb.drop-before { box-shadow: -7px 0 0 -2.5px var(--accent); }
+      html.autora-phone .thumb.drop-after { box-shadow: 7px 0 0 -2.5px var(--accent); }
+    }
+    @media (max-width: 500px) and (max-height: 400px) { html.autora-phone .slide-list { display: none; } }
     html.autora-phone .thumb-resizer { display: none !important; }
     /* Sheets (S-K2, Brian's answer 9): the sheet tabs stay, and the formula bar with its name box shows only while a cell is being
        edited: slim, over that cell (the top of a phone's window, clear of the keyboard), never in a strip of its own over the
