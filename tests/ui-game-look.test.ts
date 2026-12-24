@@ -51,8 +51,8 @@ async function main() {
     project.layouts[0].events.push({ type: "BuiltinCommonInstructions::Standard", conditions: [step("KeyFromTextPressed", ["", '"Right"'])], actions: [step("SetX", ["Hello", "+", "5"])] });
     assert.equal((await app.api("PUT", `/api/game/${s}/project`, { project })).status, 200);
 
-    const open = async (phone: boolean) => {
-      const context = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1500, height: 950 } });
+    const open = async (phone: boolean, aside = false) => {
+      const context = await browser.newContext(phone ? { viewport: aside ? { width: 844, height: 390 } : { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1500, height: 950 } });
       const page = await context.newPage();
       // What the test runner's build wraps named functions in.
       await page.addInitScript("globalThis.__name = globalThis.__name || ((f) => f)");
@@ -144,10 +144,38 @@ async function main() {
     await test("on a phone too: the whole of the game's screen, and a tool asked for from the rules", async () => {
       const phone = await open(true);
       await waitFor("the scene to fit", async () => { const v = await inView(phone.frame); return v.across <= 0.96 && v.across > 0.9; });
+      assert.doesNotMatch(await phone.words(), /External events/, "S-A1: a game of two scenes opens as its first scene, not with its drawer over it");
       await ask(phone.page, "rules");
       await waitFor("the rule", async () => /key is pressed/.test(await phone.words()));
       await ask(phone.page, "objects");
       await waitFor("the drawer with the objects", async () => /Scene Objects/.test(await phone.words()), 8_000);
+      const above = () => phone.frame.evaluate(() => {
+        const scene = document.querySelector("#instances-editor-canvas canvas")!.getBoundingClientRect(), sheet = document.querySelector("#swipeable-drawer-container")!.getBoundingClientRect();
+        const w = window as any, zoom = w.__autoraEditor.rail.activeTab().editorRef.editor.state.instancesEditorSettings.zoomFactor;
+        return { bottom: scene.bottom, sheet: sheet.top, high: (w.__autoraEditor.project.getGameResolutionHeight() * zoom) / scene.height };
+      });
+      await waitFor("the scene, whole, above the drawer", async () => { const r = await above(); return Math.abs(r.bottom - r.sheet) <= 2 && r.high <= 0.96; }, 8_000);
+      await phone.context.close();
+    });
+
+    await test("on a phone turned on its side a panel stands beside the scene, which stays whole in the room that is left", async () => {
+      const phone = await open(true, true);
+      const room = () => phone.frame.evaluate(() => {
+        const scene = document.querySelector("#instances-editor-canvas")!.getBoundingClientRect(), panel = document.querySelector("#swipeable-drawer-container")!.getBoundingClientRect();
+        const w = window as any, zoom = w.__autoraEditor.rail.activeTab().editorRef.editor.state.instancesEditorSettings.zoomFactor;
+        return { scene: { right: scene.right, width: scene.width }, panel: { left: panel.left, top: panel.top, width: panel.width, height: panel.height }, down: (w.__autoraEditor.project.getGameResolutionHeight() * zoom) / innerHeight, across: (w.__autoraEditor.project.getGameResolutionWidth() * zoom) / scene.width, high: innerHeight, wide: innerWidth };
+      });
+      await waitFor("the scene to fit", async () => { const v = await inView(phone.frame); return v.across <= 0.96 && v.down <= 0.96 && Math.max(v.across, v.down) > 0.9; });
+      await ask(phone.page, "objects");
+      await waitFor("the objects", async () => /Scene Objects/.test(await phone.words()), 8_000);
+      await waitFor("the scene to fit beside them", async () => { const r = await room(); return r.across <= 0.96 && r.down <= 0.96 && Math.max(r.across, r.down) > 0.85; }, 5_000).catch(() => undefined);
+      const r = await room();
+      assert.ok(r.panel.top <= 1 && r.panel.height >= r.high - 1, `the panel has the whole height: ${JSON.stringify(r)}`);
+      assert.ok(r.panel.width >= 240 && r.panel.width < r.wide / 2, `and less than half of the width: ${JSON.stringify(r)}`);
+      assert.ok(Math.abs(r.scene.right - r.panel.left) <= 1, `beside the scene, not over it: ${JSON.stringify(r)}`);
+      assert.ok(r.across <= 0.96 && r.down <= 0.96, `the game's screen is whole in what is left: ${JSON.stringify(r)}`);
+      await phone.frame.getByRole("button", { name: "Close the panel" }).tap();
+      await waitFor("the scene to have the room again", async () => { const now = await room(); return now.scene.width >= now.wide - 1; }, 5_000);
       await phone.context.close();
     });
   } finally {

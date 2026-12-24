@@ -161,7 +161,8 @@ await test("the Web manual teaches the browser piece's right-click menu and not 
 await test("the Games manual teaches the piece's menu, Play in the window and the rules sheet, and no tool bar", () => {
   const game = manualText("game");
   assert.ok(!/All tools|tool bar \(down|pin any tool/.test(game), "no tool bar or All tools in the Games manual");
-  for (const needle of ["no window bar and no tool bar", "right-click menu", "Add object", "Abilities", "inside the window", "Rules", "Back to the scene", "whatever is shown", "Export web game", "a finger held on it", "Search the whole game…", "Preferences"]) {
+  for (const needle of ["no window bar and no tool bar", "right-click menu", "Add object", "Abilities", "inside the window", "Rules", "Back to the scene", "whatever is shown", "Export web game", "a finger held on it", "Search the whole game…", "Preferences",
+    "A list opens beside the scene on a computer and on a phone on its side"]) {
     assert.ok(game.includes(needle), `the Games manual lacks "${needle}"`);
   }
 });

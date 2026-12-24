@@ -963,7 +963,8 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   editor's own members (`__autoraEditor.rail`, patched in by `patches.mjs`); state comes back as
   `{autoraGame:true, rail}` every 400 ms when changed (`covered` says a dialog or the drawer is open: "Back to the scene" waits). A
   finger held on the scene opens the same menu (`sceneMenu`, called by the scene editor's own long touch), and lifting it presses nothing.
-  The scene opens fitted, and again on a change of width until the person zooms (`fitScene`). **Traps:** `hands()` is handed over anew at
+  The scene opens fitted, and again on a change of its own size (a panel, Maximise, a phone turned) until the person zooms or moves it (`fitScene`).
+  On a phone a list is a sheet and the scene has the room above it; where there is no height for one (a phone on its side) it stands beside the scene (`widthBeside`, patched into `SwipeableDrawerEditorsDisplay`). A game of several scenes opens as its first, not with GDevelop's drawer over it (S-A1). **Traps:** `hands()` is handed over anew at
   every render: ask it again after a wait, a kept one still says the old page is up; the engine's `.tsx` files need GDevelop's root
   `tsconfig.json` (the preparation copies it and fails without it: the scene in 3D and its debugger make their elements with `h`, not
   React); the theme's colours are written for a dark ground, so `DeepBlueTheme` turns every near-white one into Autora's text colour in

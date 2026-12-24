@@ -596,6 +596,178 @@ import { sceneMenu } from '../Autora/rail';`,
     find: "t`Object Groups`",
     replace: "t`Object groups`",
   },
+  // ---- A phone on its side has no height for a sheet along the foot (two rows of it, over half of the scene): there the panel stands
+  // beside the scene, with the whole height and a cross of its own. On one held upright the scene has the room above the sheet. ----
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/index.js",
+    find: `const noop = () => {};`,
+    replace: `const noop = () => {};
+
+/** The width of a panel standing beside the scene, 0 where it is a sheet along the foot. */
+const widthBeside = (width: number, height: number): number =>
+  height < 500 && width >= 520 && width > height * 1.3
+    ? Math.min(340, Math.max(240, Math.round(width * 0.4)))
+    : 0;
+/** A half open sheet's share of the height (SwipeableDrawer.js). */
+const SHEET = 0.42;`,
+  },
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/index.js",
+    find: `        {({ width, height }) => (
+          <div style={styles.container}>`,
+    replace: `        {({ width: fullWidth, height }) => {
+          const panelWidth = widthBeside(fullWidth, height);
+          const width =
+            drawerOpeningState === 'closed' ? fullWidth : fullWidth - panelWidth;
+          const sceneHeight =
+            drawerOpeningState === 'halfOpen' && !panelWidth
+              ? height - Math.round(height * SHEET)
+              : height;
+          return (
+          <div style={{ ...styles.container, width: width || '100%', flex: 'none' }}>`,
+  },
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/index.js",
+    find: `                  height={height}
+                  width={width}`,
+    replace: `                  height={sceneHeight}
+                  width={width}`,
+  },
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/index.js",
+    find: `                  marginBottom={bottomContainerHeight}`,
+    replace: `                  marginBottom={panelWidth ? 0 : bottomContainerHeight}`,
+  },
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/index.js",
+    find: `              style={styles.bottomContainer}`,
+    replace: `              style={
+                panelWidth
+                  ? { ...styles.bottomContainer, right: 0, width: panelWidth }
+                  : styles.bottomContainer
+              }`,
+  },
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/index.js",
+    find: `                maxHeight={height}`,
+    replace: `                maxHeight={height}
+                beside={panelWidth > 0}`,
+  },
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/index.js",
+    find: `          </div>
+        )}
+      </FullSizeMeasurer>`,
+    replace: `          </div>
+          );
+        }}
+      </FullSizeMeasurer>`,
+  },
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/SwipeableDrawer.js",
+    find: `import useSwipeGesture from './UseSwipeGesture';`,
+    replace: `import useSwipeGesture from './UseSwipeGesture';
+import IconButton from '../../UI/IconButton';
+import Cross from '../../UI/CustomSvgIcons/Cross';`,
+  },
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/SwipeableDrawer.js",
+    find: `  containerRef: {| current: ?HTMLDivElement |},
+  controls: ?React.Node,`,
+    replace: `  containerRef: {| current: ?HTMLDivElement |},
+  controls: ?React.Node,
+  beside: boolean,`,
+  },
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/SwipeableDrawer.js",
+    find: `        backgroundColor: getBackgroundColor(gdevelopTheme, 'light'),
+      }}
+      onClick={props.onClick}
+      onTouchStart={onTouchStart}
+      onTouchEnd={onTouchEnd}
+      onTouchMove={onTouchMove}
+    >
+      <ColumnStackLayout noMargin>
+        <div style={styles.topBarHandleContainer}>`,
+    replace: `        backgroundColor: getBackgroundColor(gdevelopTheme, 'light'),
+        ...(props.beside ? { borderRadius: 0 } : {}),
+      }}
+      onClick={props.beside ? undefined : props.onClick}
+      onTouchStart={props.beside ? undefined : onTouchStart}
+      onTouchEnd={props.beside ? undefined : onTouchEnd}
+      onTouchMove={props.beside ? undefined : onTouchMove}
+    >
+      <ColumnStackLayout noMargin>
+        <div
+          style={{
+            ...styles.topBarHandleContainer,
+            ...(props.beside ? { display: 'none' } : {}),
+          }}
+        >`,
+  },
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/SwipeableDrawer.js",
+    find: `            justifyContent={props.controls ? 'space-between' : 'flex-start'}`,
+    replace: `            justifyContent={
+              props.controls || props.beside ? 'space-between' : 'flex-start'
+            }`,
+  },
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/SwipeableDrawer.js",
+    find: `            {props.controls}
+          </Line>`,
+    replace: `            {props.controls}
+            {props.beside && (
+              <IconButton
+                size="small"
+                aria-label="Close the panel"
+                onClick={props.onClick}
+              >
+                <Cross />
+              </IconButton>
+            )}
+          </Line>`,
+  },
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/SwipeableDrawer.js",
+    find: `  topBarControls?: ?React.Node,
+|};`,
+    replace: `  topBarControls?: ?React.Node,
+  beside: boolean,
+|};`,
+  },
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/SwipeableDrawer.js",
+    find: `      ? 0
+      : openingState === 'halfOpen'`,
+    replace: `      ? 0
+      : props.beside
+      ? props.maxHeight
+      : openingState === 'halfOpen'`,
+  },
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/SwipeableDrawer.js",
+    find: `        animation: animationOpeningState
+          ?`,
+    replace: `        animation: animationOpeningState && !props.beside
+          ?`,
+  },
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/SwipeableDrawer.js",
+    find: `        controls={props.topBarControls}`,
+    replace: `        controls={props.topBarControls}
+        beside={props.beside}`,
+  },
+  // A game with more than one scene opened with its drawer over the scene, unasked. Its scenes are in the menu, under Scenes.
+  {
+    file: SRC + "MainFrame/index.js",
+    find: `      if (currentProject.getLayoutsCount() > 1) {
+        openProjectManager(true);
+      } else {
+        openProjectManager(false);
+      }`,
+    replace: `      openProjectManager(false);`,
+  },
   // ---- Pictures & sounds: the files first, and what one of them is beside them, or under them on a phone. GDevelop gave two thirds
   // of the room to a pane that says nothing until a file is picked. ----
   {

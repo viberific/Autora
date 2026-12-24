@@ -370,23 +370,49 @@ export const startAutoraRail = () => {
   );
 
   let last = '';
-  /* A scene comes up with the whole of the game's screen in view, and so again when the piece is maximised or the phone turned, until
-     the person zooms by themselves. It opened at a size of its own: on a phone two thirds of the game were past the edge. */
-  const fits: WeakMap<any, {| width: number, zoom: ?number |}> = new WeakMap();
+  /* A scene comes up with the whole of the game's screen in view, and so again when the piece is maximised, the phone turned or a
+     panel opened beside or under it, until the person zooms or moves the scene by themselves. It opened at a size of its own: on a phone two
+     thirds of the game were past the edge. */
+  const fits: WeakMap<
+    any,
+    {| size: string, zoom: ?number, x: ?number, y: ?number |}
+  > = new WeakMap();
+  const sceneSize = () => {
+    const scene = document.querySelector(
+      '#scene-editor[data-active=true] #instances-editor-canvas'
+    );
+    return scene && scene.clientWidth
+      ? `${scene.clientWidth}x${scene.clientHeight}`
+      : `${window.innerWidth}x${window.innerHeight}`;
+  };
   const fitScene = () => {
     const shown = hands() ? sceneEditorOf(hands().activeTab()) : null;
     if (!shown || !shown.editorDisplay || !shown.state) return;
     const was = fits.get(shown);
-    if (was && was.width === window.innerWidth) return;
+    const size = sceneSize();
+    if (was && was.size === size) return;
     const zoom = () => shown.state.instancesEditorSettings.zoomFactor;
-    const theirs = !!was && was.zoom !== null && zoom() !== was.zoom;
-    const fit = { width: window.innerWidth, zoom: was ? was.zoom : null };
+    const at = () => shown.editorViewPosition2D || { viewX: null, viewY: null };
+    const theirs =
+      !!was &&
+      was.zoom !== null &&
+      (zoom() !== was.zoom || at().viewX !== was.x || at().viewY !== was.y);
+    const fit = {
+      size,
+      zoom: was ? was.zoom : null,
+      x: was ? was.x : null,
+      y: was ? was.y : null,
+    };
     fits.set(shown, fit);
     if (theirs) return;
     setTimeout(() => {
       if (!shown.editorDisplay) return;
       shown.zoomToInitialPosition();
-      setTimeout(() => (fit.zoom = zoom()), 100);
+      setTimeout(() => {
+        fit.zoom = zoom();
+        fit.x = at().viewX;
+        fit.y = at().viewY;
+      }, 100);
     }, 250);
   };
   setInterval(() => {
