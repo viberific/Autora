@@ -30,13 +30,19 @@ import type { ChatImage } from "./llm";
 import { VIDEO_CLIP, isVideoBind, videoCommands, type VideoState } from "../src/lib/panacea/apps/video";
 import type { Value } from "../src/lib/panacea/atoms";
 import { addCommand, logText, type OfficeCommand } from "./commandlog";
+import { historyRows, keepsHistory } from "./piecehistory";
 import { pickText, rememberPick, type Pick as PickedWords } from "./picked";
 import { describeVideoChange, fingerprint, type LogSnap } from "./videolog";
+import { captionsFrom, dictationStatus } from "./dictation";
 import { stateDir } from "./state";
 import { editorMissing, staticDir } from "./staticfiles";
+import { pageOf, refused, sign, signedBy, stale, type Signed } from "./frompage";
 import { createHandshake } from "./handshake";
+import { PROJECTS, workOf } from "../src/lib/opencutWork";
 import { readJsonFile, writeAtomic } from "./fsx";
 import { sleep } from "./timing";
+import { stepDone } from "./text";
+import { waitStarted } from "./windowseen";
 import { errorMessage } from "../src/lib/errors";
 
 // ------------------------------------------------------------- the store --
@@ -114,13 +120,13 @@ function kv(req: { op?: unknown; ns?: unknown; key?: unknown; value?: unknown })
 
 /** The projects there are, most recently touched first. */
 export function listProjects(): Array<{ id: string; name: string; duration: number; updatedAt: string }> {
-  const dir = nsDir("video-editor-projects/projects");
+  const dir = nsDir(PROJECTS);
   return keysIn(dir, ".json")
     .map((k) => readJson(path.join(dir, `${k}.json`)) as { id?: string; metadata?: { name?: string; duration?: number; updatedAt?: string } } | null)
     .filter((p): p is NonNullable<typeof p> => !!p && typeof p.id === "string")
     .map((p) => ({
       id: String(p.id),
-      name: String(p.metadata?.name ?? "Untitled project"),
+      name: String(p.metadata?.name ?? "Untitled video"),
       duration: Number(p.metadata?.duration ?? 0),
       updatedAt: String(p.metadata?.updatedAt ?? ""),
     }))
@@ -140,14 +146,19 @@ type Win = {
   projectId: string | null;
   name: string | null;
   since: number;
+  /** The page that opened this project here (frompage.ts); not kept on disk. */
+  on?: string;
+  /** The page whose editor is making this chat's first project now, and since when: another page of the chat waits for it. */
+  making?: { page: string | null; at: number };
   /** The clips the person has picked on the timeline, and when it was said; not kept on disk. */
   pick?: PickedWords;
 };
 
 const wins = new Map<string, Win>();
 
-/* Which chats have the window open, and on which project, kept on disk: a server that restarts (an update) must not tell
-   the page its window is shut, which took the editor down and opened it again on a new, empty project. */
+/* Which chats have the window open, and which project each chat is on, kept on disk: a server that restarts (an update) must not tell
+   the page its window is shut, which took the editor down and opened it again on a new, empty project; and a window put away
+   comes back on the work that was in it. */
 const WINS_FILE = () => path.join(STORE(), "windows.json");
 let winsLoaded = false;
 function loadWins() {
@@ -156,27 +167,39 @@ function loadWins() {
   const raw = readJsonFile(WINS_FILE());
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return; // none kept yet
   for (const [session, w] of Object.entries(raw as Record<string, Partial<Win> | null>)) {
-    if (!/^[A-Za-z0-9_-]{1,80}$/.test(session) || !w?.open) continue;
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(session) || !(w?.open || w?.projectId)) continue;
     wins.set(session, {
-      open: true, readyAt: 0, problem: null, since: Number(w.since) || Date.now(),
+      open: !!w.open, readyAt: 0, problem: null, since: Number(w.since) || Date.now(),
       projectId: typeof w.projectId === "string" ? w.projectId : null, name: typeof w.name === "string" ? w.name : null,
     });
   }
 }
 function saveWins() {
   const out: Record<string, Pick<Win, "open" | "projectId" | "name" | "since">> = {};
-  for (const [session, w] of wins) if (w.open) out[session] = { open: true, projectId: w.projectId, name: w.name, since: w.since };
+  for (const [session, w] of wins) if (w.open || w.projectId) out[session] = { open: w.open, projectId: w.projectId, name: w.name, since: w.since };
   try {
     writeAtomic(WINS_FILE(), JSON.stringify(out));
   } catch { /* the window still works; it is only not remembered */ }
 }
 
-type OpencutState = { open: boolean; projectId?: string | null; name?: string | null; since?: number };
+/* Each project's revision, and the page that made it (frompage.ts): a project belongs to the person, so it can be open on several pages at
+   once, of one chat or of two. Not kept on disk: after a restart a page's older number is only older. */
+const projects = new Map<string, Signed>();
+function projectOf(id: string): Signed {
+  let p = projects.get(id);
+  if (!p) projects.set(id, (p = { rev: Date.now(), by: "person" }));
+  return p;
+}
+
+/** `rev` and `from` are the project's; `on` is the page that opened it in this chat, which any other page of the chat follows. */
+type OpencutState = { open: boolean; projectId?: string | null; name?: string | null; since?: number; rev?: number; from?: string; on?: string };
 
 export function opencutState(session: string): OpencutState {
   loadWins();
   const w = wins.get(session);
-  return w?.open ? { open: true, projectId: w.projectId, name: w.name, since: w.since } : { open: false };
+  if (!w?.open) return { open: false };
+  const p = w.projectId ? projectOf(w.projectId) : null;
+  return { open: true, projectId: w.projectId, name: w.name, since: w.since, ...(p ? { rev: p.rev, ...signedBy(p) } : {}), ...(w.on ? { on: w.on } : {}) };
 }
 
 let changed: (session: string) => void = () => undefined;
@@ -191,6 +214,19 @@ function win(session: string): Win {
   let w = wins.get(session);
   if (!w) wins.set(session, (w = { open: false, readyAt: 0, problem: null, projectId: null, name: null, since: Date.now() }));
   return w;
+}
+
+/** How long another page waits for the one that is making this chat's first project. */
+const MAKING_MS = 20_000;
+
+/** The project a chat's editor is to open: its own, or none yet. The first page to hear "none" makes one, and any other waits for it, so
+    a chat open on a phone and a computer does not get two. */
+function chatProject(session: string, page: string | null): { id: string | null; wait: boolean } {
+  const w = win(session);
+  if (w.projectId) return { id: w.projectId, wait: false };
+  if (w.making && w.making.page !== page && Date.now() - w.making.at < MAKING_MS) return { id: null, wait: true };
+  w.making = { page, at: Date.now() };
+  return { id: null, wait: false };
 }
 
 function setOpen(session: string, on: boolean) {
@@ -228,12 +264,9 @@ export async function command(session: string, name: string, args: Record<string
   setOpen(session, true);
   const w = win(session);
   // The frame loads after the window opens: give it time to say it is up, unless it has said why it cannot.
-  for (let waited = 0; !isReady(w) && !w.problem && waited < START_MS; waited += 150) await sleep(150);
+  await waitStarted(session, "The video editor", () => isReady(w) || !!w.problem, START_MS);
   if (w.problem && !isReady(w)) {
     throw new Error(`The video editor could not start: ${w.problem}. The window tries again by itself; if it keeps failing, ask the person to reload the page.`);
-  }
-  if (!isReady(w)) {
-    throw new Error("The video editor did not start. It opens in the browser tab for this chat; if no tab is open, open Autora there and try again.");
   }
   /* A window that has only just mounted hears the command before its editor is up and lets it go by; it is sent
      again until one takes it. (Taking is atomic, so a command is only ever done once.) */
@@ -341,10 +374,15 @@ export function videoLogOf(session: string): OfficeCommand[] {
   return [...vlog(session).log];
 }
 
-/** The log as the agent reads it: the person's changes since the agent last looked are in it first. */
-async function videoLogText(session: string, sinceRev: number): Promise<string> {
+/** The timeline as it is now, with what the person did to it since it was last looked at in the log. */
+async function lookedAt(session: string): Promise<void> {
   const now = await rawState(session);
   if (now) notice(session, now);
+}
+
+/** The log as the agent reads it: the person's changes since the agent last looked are in it first. */
+async function videoLogText(session: string, sinceRev: number): Promise<string> {
+  await lookedAt(session);
   return logText(vlog(session).log, sinceRev, "video project");
 }
 
@@ -420,6 +458,13 @@ type OpencutOptions = {
 
 export function opencutRoutes(app: Express, opts: OpencutOptions): void {
   hs.setPush(opts.push);
+  keepsHistory("video", {
+    async rows(session) {
+      await lookedAt(session);
+      return historyRows(videoLogOf(session), (c) => vlog(session).before.has(c.n));
+    },
+    back: (session, n) => revertVideoCommand(session, n, "person"),
+  });
 
   /* What a Video panel shows: the project as the open editor has it. Reads only, and never wakes or opens the window:
      with it shut there is nothing to show (null). */
@@ -461,7 +506,26 @@ export function opencutRoutes(app: Express, opts: OpencutOptions): void {
   app.post("/api/opencut/kv", text, (req: Request, res: Response) => {
     try {
       const body = JSON.parse(typeof req.body === "string" ? req.body : "{}") as Record<string, unknown>;
-      res.json({ value: kv(body) });
+      if (body.op === "mine") {
+        const session = known(req, res);
+        if (session) res.json({ value: chatProject(session, pageOf(req)) });
+        return;
+      }
+      const id = body.ns === PROJECTS && (body.op === "get" || body.op === "set") ? safeKey(body.key) : null;
+      if (!id) return res.json({ value: kv(body) });
+      // A project: read with the revision it is at, and written only over the one it was made from.
+      const p = projectOf(id), page = pageOf(req);
+      const moved = body.op === "set" && workOf(readJson(path.join(nsDir(PROJECTS), `${id}.json`))) !== workOf(body.value);
+      const why = moved ? stale(p, typeof body.rev === "number" ? body.rev : null, page) : null;
+      if (why) return res.status(409).json(refused(why, "the video", p.rev));
+      const value = kv(body);
+      if (moved) {
+        sign(p, page);
+        p.rev += 1;
+        hs.prefer(String(req.query.session ?? ""), page);
+        for (const [session, w] of wins) if (w.open && w.projectId === id) changed(session);
+      }
+      res.json({ value, rev: p.rev });
     } catch (err) {
       res.status(400).json({ error: { message: String(errorMessage(err)) } });
     }
@@ -502,7 +566,7 @@ export function opencutRoutes(app: Express, opts: OpencutOptions): void {
       }
     });
     req.on("error", (err) => fail(500, String(err.message)));
-    out.on("error", (err) => fail(500, String(err.message)));
+    out.on("error", (err: NodeJS.ErrnoException) => fail(500, err.code === "ENOSPC" ? "The disk is full." : err.message));
     out.on("finish", () => {
       if (failed) return;
       try {
@@ -560,44 +624,42 @@ export function opencutRoutes(app: Express, opts: OpencutOptions): void {
     res.json({ ok: true });
   });
 
-  // The log of what was done to the video project, by whom (commandlog.ts); and the person going back to before any command.
-  app.get("/api/opencut/commands", async (req: Request, res: Response) => {
-    const session = known(req, res);
-    if (!session) return;
-    const now = await rawState(session);
-    if (now) notice(session, now);
-    res.json({ commands: videoLogOf(session) });
-  });
-
-  app.post("/api/opencut/commands/revert", async (req: Request, res: Response) => {
-    const session = known(req, res);
-    if (!session) return;
-    const n = Number(req.body?.n);
-    if (!Number.isInteger(n)) return res.status(400).json({ error: "n must be a command number from the log." });
-    const problem = await revertVideoCommand(session, n, "person");
-    if (problem) return res.status(404).json({ error: problem });
-    res.json({ ok: true });
-  });
-
   app.post("/api/opencut/state", (req: Request, res: Response) => {
     const session = known(req, res);
     if (!session) return;
     const w = win(session);
     const id = typeof req.body?.projectId === "string" ? req.body.projectId : null;
     const name = typeof req.body?.name === "string" ? req.body.name.slice(0, 200) : null;
-    if (w.projectId !== id || w.name !== name) {
+    // Between two projects the editor has none for a moment: the chat is still on the one it was.
+    if (id && (w.projectId !== id || w.name !== name)) {
       w.projectId = id;
       w.name = name;
+      w.on = pageOf(req) ?? undefined;
       saveWins();
       changed(session);
     }
     res.json({ ok: true });
   });
 
-  // The person opens it themselves (the wrench): the editor starts on the project it last had, or a new one.
-  app.post("/api/opencut/open", (req: Request, res: Response) => {
+  /* The person changed the timeline (the editor says so once their hand rests): what they did goes in the log now, by itself. */
+  app.post("/api/opencut/changed", (req: Request, res: Response) => {
     const session = known(req, res);
     if (!session) return;
+    void lookedAt(session);
+    res.json({ ok: true });
+  });
+
+  // The person opens it themselves: the editor starts on the project this chat is on, or a new one. New > Video (`new`) always starts one.
+  app.post("/api/opencut/open", async (req: Request, res: Response) => {
+    const session = known(req, res);
+    if (!session) return;
+    const w = win(session);
+    if (req.query.new !== undefined && w.open) {
+      try { await command(session, "new_project"); } catch (err) { return void res.status(502).json({ error: String(errorMessage(err)) }); }
+    } else if (req.query.new !== undefined) {
+      w.projectId = null;
+      w.name = null;
+    }
     setOpen(session, true);
     res.json({ ok: true });
   });
@@ -613,7 +675,7 @@ export function opencutRoutes(app: Express, opts: OpencutOptions): void {
   app.post("/api/opencut/claim", (req: Request, res: Response) => {
     const session = known(req, res);
     if (!session) return;
-    res.json({ won: hs.claim(session, String(req.query.id ?? "")).won });
+    res.json({ won: hs.claim(session, String(req.query.id ?? ""), pageOf(req)).won });
   });
 
   app.post("/api/opencut/reply", (req: Request, res: Response) => {
@@ -637,9 +699,17 @@ export function opencutRoutes(app: Express, opts: OpencutOptions): void {
     }
     const art = saveArtifact({
       origin: "agent", name: String(req.query.name ?? "video.mp4"), data: req.body,
-      mime: String(req.query.mime ?? "video/mp4"), session, note: "Exported from Autora Video", app: "video",
+      mime: String(req.query.mime ?? "video/mp4"), session, note: "Exported from Video", app: "video",
     });
     res.json({ artifact: art.id, name: art.name, size: art.size, mime: art.mime });
+  });
+
+  // Captions from the video's sound: whether they can be had, and the captions of a sound (server/dictation.ts).
+  app.get("/api/opencut/captions", (_req: Request, res: Response) => { res.json({ available: dictationStatus().available }); });
+  app.post("/api/opencut/captions", raw, async (req: Request, res: Response) => {
+    if (!Buffer.isBuffer(req.body) || req.body.byteLength === 0) return res.status(400).json({ error: { message: "empty" } });
+    try { res.json({ captions: await captionsFrom(req.body, typeof req.query.lang === "string" ? req.query.lang : undefined) }); }
+    catch (err) { res.status(502).json({ error: { message: errorMessage(err) } }); }
   });
 
   // A file for the editor to import, fetched by the window with the link `video_import` made.
@@ -852,6 +922,50 @@ function controls(result: unknown): string {
   return lines.join("\n");
 }
 
+type NamedFile = { name?: unknown; mime?: string };
+
+/** A file of this host brought into the open project's media (the editor fetches it by a token). Throws what is wrong with it. */
+async function importMedia(session: string, file: string, as: NamedFile): Promise<{ id: string; name: string; type: string; duration: number | null }> {
+  const stat = fs.statSync(file);
+  if (!stat.isFile()) throw new Error(`${file} is not a file.`);
+  if (stat.size > MAX_FILE) throw new Error(`${file} is too large to import.`);
+  const name = String(as.name ?? path.basename(file)).slice(0, 200);
+  const mime = MIME[path.extname(name).toLowerCase()] ?? as.mime ?? "";
+  if (!/^(video|audio|image)\//.test(mime)) {
+    throw new Error(`${name} is not a video, audio or image file the editor can use (mp4, mov, webm, mp3, wav, m4a, png, jpg, gif, webp...).`);
+  }
+  const token = crypto.randomBytes(16).toString("hex");
+  sources.set(token, { file, name, mime, session, until: Date.now() + 10 * 60_000 });
+  try {
+    return (await command(session, "import_media", { sourceToken: token, name, mime }, 10 * 60_000)) as { id: string; name: string; type: string; duration: number | null };
+  } finally {
+    sources.delete(token);
+  }
+}
+
+/** Why the video window cannot open on this server, or null when it can. A server that never built the editor says so at once. */
+const notBuilt = (session: string) => (!isReady(win(session)) && !fs.existsSync(path.join(process.cwd(), "dist", "opencut-editor", "index.html"))
+  ? "Autora Video is not installed on this server (its editor was not built)" : null);
+
+/**
+ * A clip the person brought in (dropped on the canvas, or opened from Artifacts): into the project's media, and onto the timeline
+ * when that is empty, so what they dropped is what they see. Beside other clips, where it goes is theirs to say. These are plain
+ * commands, not the agent's, so the log has them as the person's change.
+ */
+export async function loadClip(session: string, file: string, as: NamedFile = {}): Promise<{ ok: true; name: string; placed: boolean } | { ok: false; error: string }> {
+  try {
+    const none = notBuilt(session);
+    if (none) return { ok: false, error: `${none}.` };
+    const added = await importMedia(session, file, as);
+    const now = (await command(session, "state")) as Snapshot;
+    const placed = !now.tracks.some((t) => t.clips.length);
+    if (placed) await command(session, "add_clip", { mediaId: added.id });
+    return { ok: true, name: added.name, placed };
+  } catch (err) {
+    return { ok: false, error: String(errorMessage(err)) };
+  }
+}
+
 export async function runVideoTool(name: string, args: Record<string, any>, ctx: VideoContext): Promise<VideoOutcome> {
   try {
     const blocked = name === "video_look" || name === "video_catalog" || name === "video_frame" || (name === "video_ui" && args.action === "read") ? null : ctx.held?.("*") ?? null;
@@ -859,9 +973,10 @@ export async function runVideoTool(name: string, args: Record<string, any>, ctx:
 
     switch (name) {
       case "video_open": {
-        // A server that never built the editor cannot start it: say so at once, not after a minute and a half of waiting.
-        const unbuilt = (): VideoOutcome | null => !isReady(win(ctx.session)) && !fs.existsSync(path.join(process.cwd(), "dist", "opencut-editor", "index.html"))
-          ? { ok: false, summary: "Autora Video is not installed on this server (its editor was not built), so there is nothing to open. Say so to the person." } : null;
+        const unbuilt = (): VideoOutcome | null => {
+          const why = notBuilt(ctx.session);
+          return why ? { ok: false, summary: `${why}, so there is nothing to open. Say so to the person.` } : null;
+        };
         if (typeof args.new === "string" && args.new.trim()) {
           const none = unbuilt(); if (none) return none;
           await command(ctx.session, "new_project", { name: args.new.trim() });
@@ -902,22 +1017,8 @@ export async function runVideoTool(name: string, args: Record<string, any>, ctx:
           if (!named) return { ok: false, summary: `There is no file "${given}": give an artifact id (file_...) or a path on this host.` };
           file = named;
         }
-        const stat = fs.statSync(file);
-        if (!stat.isFile()) return { ok: false, summary: `${file} is not a file.` };
-        if (stat.size > MAX_FILE) return { ok: false, summary: `${file} is too large to import.` };
-        const fileName = String(args.name ?? art?.name ?? path.basename(file)).slice(0, 200);
-        const mime = MIME[path.extname(fileName).toLowerCase()] ?? art?.mime ?? "";
-        if (!/^(video|audio|image)\//.test(mime)) {
-          return { ok: false, summary: `${fileName} is not a video, audio or image file the editor can use (mp4, mov, webm, mp3, wav, m4a, png, jpg, gif, webp...).` };
-        }
-        const token = crypto.randomBytes(16).toString("hex");
-        sources.set(token, { file, name: fileName, mime, session: ctx.session, until: Date.now() + 10 * 60_000 });
-        try {
-          const added = (await command(ctx.session, "import_media", { sourceToken: token, name: fileName, mime }, 10 * 60_000)) as { id: string; name: string; type: string; duration: number | null };
-          return { ok: true, summary: `Imported ${added.type} "${added.name}" as ${added.id}${added.duration ? ` (${fmt(added.duration)})` : ""}. Put it on the timeline with video_edit add_clip (mediaId ${added.id}).`, preview: `imported ${added.name}` };
-        } finally {
-          sources.delete(token);
-        }
+        const added = await importMedia(ctx.session, file, { name: args.name ?? art?.name, mime: art?.mime });
+        return { ok: true, summary: `Imported ${added.type} "${added.name}" as ${added.id}${added.duration ? ` (${fmt(added.duration)})` : ""}. Put it on the timeline with video_edit add_clip (mediaId ${added.id}).`, preview: `imported ${added.name}` };
       }
 
       case "video_edit":
@@ -931,7 +1032,7 @@ export async function runVideoTool(name: string, args: Record<string, any>, ctx:
         if (action === "delete" && typeof args.elementId === "string") payload.elementIds = [args.elementId];
         // `set` is a change to a clip's own properties; the editor calls it set_params.
         const result = await loggedCommand(ctx.session, action === "set" ? "set_params" : action, payload, action === "paste" ? 30_000 : 60_000, action.replace(/_/g, " "));
-        return { ok: true, summary: `Done (${action}).\n${said(result)}`, preview: action };
+        return { ok: true, summary: `Done (${action}).\n${said(result)}`, preview: stepDone(action) };
       }
 
       case "video_history": {

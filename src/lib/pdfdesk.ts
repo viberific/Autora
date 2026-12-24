@@ -25,8 +25,6 @@ type DeskState = {
   problem?: string | null;
   marks?: DeskMark[];
   versions?: DeskVersion[];
-  /** The editor asked to open a file (its own File > Open): the window shows Autora's picker. 0 when it has not. */
-  ask?: number;
 };
 
 const store = windowStore<DeskState>({ open: false });

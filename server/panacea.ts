@@ -22,15 +22,15 @@ import express, { type Express, type Request, type Response } from "express";
 import { unzipSync, strFromU8 } from "fflate";
 import type { Value } from "../src/lib/panacea/atoms";
 import {
-  contextOf, describeCanvas, fade, MAX_PANELS, newCanvas, normalizeCanvas, refocus, removeSurface, restore,
-  setValue, snap, uid, valueProblem, wordsOwner, PANEL_MAX_W, PANEL_MIN_W, type Canvas, type Panel, type Surface,
+  contextOf, describeCanvas, fade, fillRoom, MAX_PANELS, newCanvas, normalizeCanvas, refocus, removeSurface, restore,
+  setValue, snap, surfaceBox, uid, valueProblem, wordsOwner, PANEL_MAX_W, PANEL_MIN_W, type Canvas, type Panel, type Surface,
 } from "../src/lib/panacea/canvas";
 import { addFlow, type Flow } from "../src/lib/panacea/flows";
 import type { Join } from "../src/lib/panacea/joins";
 import { WORKSPACE_MODES, type WorkspaceMode } from "../src/lib/workspace";
 import { treeLive } from "../src/lib/panacea/wiring";
 import { MUSIC_BINDS, MUSIC_TRACK, isMusicBind, readMusic } from "../src/lib/panacea/apps/music";
-import { placeWindow, maximise as maximiseWindow, tidy as tidyBoxes, windowNamed, windowTitle, type WinBox } from "../src/lib/panacea/windows";
+import { placeWindow, tidy as tidyBoxes, windowNamed, windowTitle, type WinBox } from "../src/lib/panacea/windows";
 import { MODEL_BINDS, MODEL_PART, isModelBind, readModel } from "../src/lib/panacea/apps/model";
 import { VIDEO_BINDS, VIDEO_CLIP, isVideoBind, readVideo } from "../src/lib/panacea/apps/video";
 import { GAME_BINDS, GAME_OBJECT, isGameBind, readGame } from "../src/lib/panacea/apps/game";
@@ -39,6 +39,7 @@ import { gamePanel, gameProject } from "./gamedesk";
 import { videoPanel, videoSnapshot } from "./opencut";
 import { studioPanel, studioSong } from "./studio";
 import { addCard, applyBoardParam, boardListing, boardMarkdown, boardSvg, createBoard, editCard, editLink, linkCards, moveCard, removeCard, tidy, unlink, type BoardMode, type BoardState } from "../src/lib/panacea/board";
+import { keptRev, moveOn, nextRev, pageOf, refused, revToKeep, sign, signedBy, stale, type KeptRev, type Signed } from "./frompage";
 import { createHandshake } from "./handshake";
 import type { AskAnswer, AskRequest } from "./tools";
 import { toMarkdown } from "../src/lib/panacea/oldDoc";
@@ -49,6 +50,7 @@ import { checkTree, fingerprint, generalize, parseBind, readRecipePart, treeWord
 import { addSurfaceTo, placeComposed, placeRecipe, recipeContext, type SurfaceInput } from "../src/lib/panacea/rules";
 import { filteredRows, splitDelimited, tableCsv, tableFrom, type Table } from "../src/lib/panacea/surfaces";
 import { MAX_ARTIFACT_BYTES, keepCopy, saveArtifact } from "./artifacts";
+import { shownBy } from "./cellformat";
 import { chatTitle } from "./folders";
 import { readFileRef } from "./fileref";
 import { stateDir } from "./state";
@@ -57,7 +59,7 @@ import { panaceaFileRoute } from "./panacea-formats";
 import { whyUnsupported } from "../src/lib/panacea/file-formats";
 import type { FileLoadResult, WorkspaceFileOptions } from "./loadfile";
 import { validPanaceaImage } from "./loadfile";
-import { sleep } from "./timing";
+import { waitStarted } from "./windowseen";
 import { isSessionId } from "./session-types";
 
 // ------------------------------------------------------------------ state --
@@ -71,6 +73,8 @@ interface PanaceaState {
   panels?: number;
   surfaces?: number;
   quiet?: number;
+  /** The page the latest change was made on by hand (frompage.ts). */
+  from?: string;
 }
 
 /** Something the person did on the canvas, for the next turn. */
@@ -79,18 +83,16 @@ interface Act {
   text: string;
 }
 
-interface Entry {
+interface Entry extends Signed {
   canvas: Canvas;
   open: boolean;
   since: number;
-  rev: number;
-  by: "agent" | "person";
   ready: boolean;
   quiet?: number;
   acts: Act[];
 }
 
-interface Saved {
+interface Saved extends Partial<KeptRev> {
   canvas: Canvas;
   open: boolean;
   since: number;
@@ -110,8 +112,7 @@ function entryFor(session: string): Entry {
       canvas: (saved && normalizeCanvas(saved.canvas)) || newCanvas(chatTitle(session) ?? "Canvas"),
       open: Boolean(saved?.open),
       since: saved?.since ?? 0,
-      rev: Date.now(),
-      by: "agent",
+      ...keptRev(saved),
       ready: false,
       acts: [],
     };
@@ -122,7 +123,7 @@ function entryFor(session: string): Entry {
 
 function persist(session: string, e: Entry) {
   if (!isSessionId(session)) return;
-  saveDoc(savedName(session), () => ({ canvas: e.canvas, open: e.open, since: e.since }) satisfies Saved);
+  saveDoc(savedName(session), () => ({ canvas: e.canvas, open: e.open, since: e.since, ...revToKeep(e) }) satisfies Saved);
 }
 
 function changed(session: string) {
@@ -135,7 +136,7 @@ export function panaceaState(session: string): PanaceaState {
   if (!e.open) return { open: false };
   return {
     open: true, since: e.since, rev: e.rev, by: e.by, name: e.canvas.name, panels: e.canvas.panels.length, surfaces: e.canvas.surfaces.length,
-    ...(e.quiet === e.rev ? { quiet: e.rev } : {}),
+    ...(e.quiet === e.rev ? { quiet: e.rev } : {}), ...signedBy(e),
   };
 }
 
@@ -164,7 +165,7 @@ function setOpen(session: string, open: boolean) {
 
 function commit(session: string, e: Entry, next: Canvas, who: "agent" | "person", _note = "") {
   e.canvas = next;
-  e.rev++;
+  moveOn(e);
   e.by = who;
   persist(session, e);
   changed(session);
@@ -318,8 +319,7 @@ const hs = createHandshake();
 async function command(session: string, name: string, args: Record<string, unknown> = {}, timeoutMs = 60_000, claimMs?: number): Promise<unknown> {
   setOpen(session, true);
   const e = entryFor(session);
-  for (let waited = 0; !e.ready && waited < 20_000; waited += 150) await sleep(150);
-  if (!e.ready) throw new Error("The Panacea window did not start. It opens in the browser tab for this chat; if no tab is open, open Autora there and try again.");
+  await waitStarted(session, "The canvas", () => e.ready, 20_000);
   const out = await hs.offer<unknown>(session, { type: "panacea.command", session, name, args }, {
     resendMs: 1500,
     totalMs: timeoutMs,
@@ -341,7 +341,7 @@ export function noteFlow(session: string, flow: Omit<Flow, "at">): void {
   const e = entryFor(session);
   const next = structuredClone(e.canvas);
   next.flows = addFlow(next.flows ?? [], { ...flow, at: Date.now() });
-  e.quiet = e.rev + 1;
+  e.quiet = nextRev(e);
   commit(session, e, next, "agent");
 }
 
@@ -512,7 +512,7 @@ function sharesDelimiter(text: string): boolean {
 function xlsxGrid(data: Buffer): string[][] | null {
   let files: Record<string, Uint8Array>;
   try {
-    files = unzipSync(new Uint8Array(data), { filter: (f) => f.name === "xl/sharedStrings.xml" || /^xl\/worksheets\/sheet1\.xml$/.test(f.name) });
+    files = unzipSync(new Uint8Array(data), { filter: (f) => /^xl\/(sharedStrings|styles|workbook|worksheets\/sheet1)\.xml$/.test(f.name) });
   } catch {
     return null;
   }
@@ -522,6 +522,8 @@ function xlsxGrid(data: Buffer): string[][] | null {
   const shared: string[] = [];
   const sst = files["xl/sharedStrings.xml"];
   if (sst) for (const si of strFromU8(sst).matchAll(/<si>([\s\S]*?)<\/si>/g)) shared.push(unxml([...si[1]!.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((t) => t[1]).join("")));
+  const part = (n: string) => (files[n] ? strFromU8(files[n]) : "");
+  const dated = shownBy(part("xl/styles.xml"), part("xl/workbook.xml"), true);
   const grid: string[][] = [];
   const colOf = (ref: string) => [...ref.replace(/\d+/g, "")].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
   for (const row of strFromU8(sheet).matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)) {
@@ -531,7 +533,7 @@ function xlsxGrid(data: Buffer): string[][] | null {
       const type = /\bt="(\w+)"/.exec(c[1]!)?.[1];
       const v = c[2] ? /<v>([\s\S]*?)<\/v>/.exec(c[2])?.[1] : undefined;
       const inline = c[2] ? /<is>([\s\S]*?)<\/is>/.exec(c[2]) : null;
-      const value = type === "s" && v !== undefined ? shared[Number(v)] ?? "" : inline ? unxml([...inline[1]!.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((t) => t[1]).join("")) : v !== undefined ? unxml(v) : "";
+      const value = type === "s" && v !== undefined ? shared[Number(v)] ?? "" : inline ? unxml([...inline[1]!.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((t) => t[1]).join("")) : v !== undefined ? type ? unxml(v) : dated(unxml(v), /\bs="(\d+)"/.exec(c[1]!)?.[1]) : "";
       const at = ref ? colOf(ref) : cells.length;
       if (at < 0 || at > 200) continue;
       while (cells.length < at) cells.push("");
@@ -708,8 +710,7 @@ function edit(session: string, name: string, c: Canvas, args: Record<string, any
         const x = numberOr(m.x), y = numberOr(m.y), w = numberOr(m.w), h = numberOr(m.h);
         if (x !== null) s.x = snap(x);
         if (y !== null) s.y = snap(y);
-        if (w !== null) s.w = snap(Math.max(280, w));
-        if (h !== null) s.h = snap(Math.max(180, h));
+        if (w !== null || h !== null) Object.assign(s, surfaceBox(s, Math.max(280, w ?? s.w), Math.max(180, h ?? s.h)));
         done.push(`moved or sized ${s.id}`);
       }
       const wins: WinBox[] = c.windows ?? (c.windows = []);
@@ -717,18 +718,19 @@ function edit(session: string, name: string, c: Canvas, args: Record<string, any
         const id = windowNamed(m?.window) ?? refuse(`There is no window "${String(m?.window)}": it is an app's name (Music, 3D, Video, Games, PDF, Images, Documents, Spreadsheets, Presentations, Web, Apps & code, Explainers).`);
         const x = numberOr(m.x), y = numberOr(m.y), w = numberOr(m.w), h = numberOr(m.h);
         const known = wins.find((v) => v.id === id);
-        if (!known && x === null && y === null) refuse(`The ${windowTitle(id)} window is not open on this canvas yet, so it has no place to change: open it first (or give x and y).`);
         const act = typeof m.do === "string" ? m.do : "";
         if (act && !["maximise", "restore", "front"].includes(act)) refuse("do is maximise, restore or front.");
-        if (act === "maximise" || act === "restore") {
-          const r = maximiseWindow(wins, id, c.room ?? { w: 1056, h: 740 }, 16, act === "maximise" ? "max" : "restore");
-          done.push(r ? `${r} the ${windowTitle(id)} window` : `the ${windowTitle(id)} window was not maximised`);
+        if (!known && ((x === null && y === null) || act === "maximise" || act === "restore")) refuse(`The ${windowTitle(id)} window is not open on this canvas yet, so it has no place to change: open it first (or give x and y).`);
+        if (act === "maximise") { fillRoom(c, id); done.push(`maximised the ${windowTitle(id)} window`); continue; }
+        if (act === "restore") {
+          done.push(c.full === id ? `restored the ${windowTitle(id)} window` : `the ${windowTitle(id)} window was not maximised`);
+          if (c.full === id) fillRoom(c, null);
           continue;
         }
         const moved = x !== null || y !== null || w !== null || h !== null;
         if (!placeWindow(wins, id, { ...(x !== null ? { x: snap(x) } : {}), ...(y !== null ? { y: snap(y) } : {}), ...(w !== null ? { w: snap(w) } : {}), ...(h !== null ? { h: snap(h) } : {}) }, { front: moved || act === "front" })) refuse(`The canvas already has ${wins.length} windows.`);
-        // A window sized by hand is no longer "maximised": there is nothing to give back.
-        if (w !== null || h !== null) delete wins.find((v) => v.id === id)!.was;
+        // A window given a size of its own no longer fills the room.
+        if (c.full === id && (w !== null || h !== null)) fillRoom(c, null);
         done.push(moved ? `placed the ${windowTitle(id)} window` : `brought the ${windowTitle(id)} window to the front`);
       }
       if (args.tidy !== undefined && args.tidy !== false) {
@@ -736,8 +738,9 @@ function edit(session: string, name: string, c: Canvas, args: Record<string, any
         const items = [...(what !== "surfaces" ? wins.map((w) => ({ id: w.id, x: w.x, y: w.y, w: w.w, h: w.h })) : []), ...(what !== "windows" ? c.surfaces.map((s) => ({ id: s.id, x: s.x, y: s.y, w: s.w, h: s.h })) : [])];
         if (!items.length) refuse("Nothing to tidy: there are no windows or surfaces on the canvas.");
         const spots = tidyBoxes(items, { width: Math.max(1600, (c.room?.w ?? 1056) * 2) });
-        for (const w of wins) { const at = spots.get(w.id); if (at && what !== "surfaces") { w.x = snap(at.x); w.y = snap(at.y); delete w.was; } }
+        for (const w of wins) { const at = spots.get(w.id); if (at && what !== "surfaces") { w.x = snap(at.x); w.y = snap(at.y); } }
         for (const s of c.surfaces) { const at = spots.get(s.id); if (at && what !== "windows") { s.x = snap(at.x); s.y = snap(at.y); } }
+        fillRoom(c, null);
         done.push(`tidied the ${what === "all" ? "windows and surfaces" : what} into rows, none over another`);
       }
       if (args.focus !== undefined) {
@@ -1034,14 +1037,14 @@ export async function runPanaceaTool(session: string, name: string, args: Record
         const s = c.surfaces.find((x) => x.id === args.surface) ?? refuse(`Say which: \`surface\` (${c.surfaces.map((x) => x.id).join(", ") || "none on the canvas"}) or \`panel\` (a chart).`);
         if (s.kind === "data") {
           const rows = filteredRows(s.table!, s.params);
-          const art = saveArtifact({ origin: "agent", name: `${(typeof args.name === "string" && args.name.trim()) || s.title}.csv`, data: Buffer.from(tableCsv(s.table!.columns, rows), "utf8"), mime: "text/csv", session, note: "Exported from Panacea" });
+          const art = saveArtifact({ origin: "agent", name: `${(typeof args.name === "string" && args.name.trim()) || s.title}.csv`, data: Buffer.from(tableCsv(s.table!.columns, rows), "utf8"), mime: "text/csv", session, note: "Exported from the canvas" });
           hooks.showFile?.({ id: art.id, name: art.name, mime: art.mime, size: art.size });
           return { ok: true, summary: `Saved ${art.name} (${rows.length} rows, as filtered) as artifact ${art.id}, in the project.`, preview: art.name };
         }
         if (s.kind === "board") {
           if (args.format !== undefined && args.format !== "svg" && args.format !== "markdown") refuse("A board exports as svg or markdown; Save keeps its editable .panacea.json graph.");
           const svg = args.format === "svg" || (args.format === undefined && s.board!.diagram === "flowchart");
-          const art = saveArtifact({ origin: "agent", name: `${(typeof args.name === "string" && args.name.trim()) || s.title}.${svg ? "svg" : "md"}`, data: Buffer.from(svg ? boardSvg(s.board!, s.title) : boardMarkdown(s.board!, s.title), "utf8"), mime: svg ? "image/svg+xml" : "text/markdown", session, note: "Exported from Panacea" });
+          const art = saveArtifact({ origin: "agent", name: `${(typeof args.name === "string" && args.name.trim()) || s.title}.${svg ? "svg" : "md"}`, data: Buffer.from(svg ? boardSvg(s.board!, s.title) : boardMarkdown(s.board!, s.title), "utf8"), mime: svg ? "image/svg+xml" : "text/markdown", session, note: "Exported from the canvas" });
           hooks.showFile?.({ id: art.id, name: art.name, mime: art.mime, size: art.size });
           return { ok: true, summary: `Saved ${art.name} (${s.params.cards} cards, as ${svg ? "standalone SVG; the native graph remains editable" : "a Markdown outline"}) as artifact ${art.id}, in the project.`, preview: art.name };
         }
@@ -1111,7 +1114,7 @@ function retireDocuments(session: string, e: Entry): void {
   const kept: Array<ReturnType<typeof saveArtifact>> = [];
   for (const d of docs) {
     const md = toMarkdown(d.doc!.json);
-    kept.push(saveArtifact({ origin: "user", name: `${d.title || "Document"}.md`, data: Buffer.from(md, "utf8"), mime: "text/markdown", session, note: "A canvas document, moved to Pages" }));
+    kept.push(saveArtifact({ origin: "user", name: `${d.title || "Document"}.md`, data: Buffer.from(md, "utf8"), mime: "text/markdown", session, note: "Moved from the canvas to Documents" }));
   }
   const gone = new Set(docs.map((d) => d.id));
   next.surfaces = next.surfaces.filter((x) => !gone.has(x.id));
@@ -1187,17 +1190,19 @@ export function panaceaRoutes(app: Express, opts: {
     res.json({ doc: e.canvas, rev: e.rev });
   });
 
-  /* What the person did in the window: taken after it has been checked and repaired, and refused (409) when the agent
-     changed the canvas since the window last loaded it, so its work is never undone unseen. */
+  /* What the person did in the window: taken after it has been checked and repaired, and refused (409) when the agent,
+     or the person on another page, changed the canvas since the window last loaded it, so no work is undone unseen. */
   app.put("/api/panacea/:session/doc", bigJson, (req, res) => {
     const id = known(req, res);
     if (!id) return;
     if (opts.off()) return res.status(403).json({ error: OFF });
     const e = entryFor(id);
     const based = numberOr(req.body?.rev);
-    if (based !== null && based < e.rev && e.by === "agent") return res.status(409).json({ error: "Autora changed the canvas while you were working.", rev: e.rev });
+    const why = stale(e, based, pageOf(req));
+    if (why) return res.status(409).json(refused(why, "the canvas", e.rev));
     const next = normalizeCanvas(req.body?.doc);
     if (!next) return res.status(400).json({ error: "That is not a Panacea canvas." });
+    sign(e, pageOf(req));
     commit(id, e, next, "person");
     res.json({ rev: e.rev });
   });
@@ -1269,14 +1274,14 @@ export function panaceaRoutes(app: Express, opts: {
     if (route.status === "unsupported") return res.status(415).json({ error: whyUnsupported(name, route.reason) });
     if (route.status !== "native" || route.kind === "canvas") {
       if (!opts.loadFile) return res.status(503).json({ error: "Workspace file loading is unavailable on this server." });
-      const art = saveArtifact({ origin: "user", name, data: req.body, session: id, note: "Dropped on Panacea" });
+      const art = saveArtifact({ origin: "user", name, data: req.body, session: id, note: "Added on the canvas" });
       const out = await opts.loadFile(id, art, { engine, native, replace: req.query.replace === "true", insert: req.query.insert === "true", beside: req.query.beside === "true" });
       return res.status(out.ok ? 200 : out.status ?? 400).json({ ...out, artifact: art.id, name: art.name });
     }
     if (IMAGE_EXT.test(name)) {
       if (!validPanaceaImage(req.body)) return res.status(400).json({ error: "That is not an image Panacea can read." });
       const mime = `image/${/png$/i.test(name) ? "png" : /gif$/i.test(name) ? "gif" : /webp$/i.test(name) ? "webp" : "jpeg"}`;
-      const art = saveArtifact({ origin: "user", name, data: req.body, mime, session: id, note: "Dropped on Panacea" });
+      const art = saveArtifact({ origin: "user", name, data: req.body, mime, session: id, note: "Added on the canvas" });
       setOpen(id, true);
       return res.json({ kind: "image", artifact: art.id, name: art.name, px: imageSize(req.body) });
     }
@@ -1286,14 +1291,14 @@ export function panaceaRoutes(app: Express, opts: {
          Pages, converted to a .docx on the way, as a dropped .md is. */
       if (!opts.loadFile) return res.status(503).json({ error: "Workspace file loading is unavailable on this server." });
       const asMd = name.replace(/\.(txt|markdown)$/i, ".md").replace(/^(?!.*\.md$)(.*)$/i, "$1.md");
-      const art = saveArtifact({ origin: "user", name: asMd, data: req.body, mime: "text/markdown", session: id, note: "Dropped on Panacea" });
+      const art = saveArtifact({ origin: "user", name: asMd, data: req.body, mime: "text/markdown", session: id, note: "Added on the canvas" });
       const out = await opts.loadFile(id, art, { engine: "pages", replace: req.query.replace === "true", insert: req.query.insert === "true", beside: req.query.beside === "true" });
       return res.status(out.ok ? 200 : out.status ?? 400).json({ ...out, artifact: art.id, name: art.name });
     }
     if (TABLE_EXT.test(name)) {
       const table = tabular;
       if (!table) return res.status(400).json({ error: `${name} has no table in it: a header row and rows.` });
-      const art = saveArtifact({ origin: "user", name, data: req.body, mime: /xlsx$/i.test(name) ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "text/csv", session: id, note: "Dropped on Panacea" });
+      const art = saveArtifact({ origin: "user", name, data: req.body, mime: /xlsx$/i.test(name) ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "text/csv", session: id, note: "Added on the canvas" });
       setOpen(id, true);
       return res.json({ kind: "data", artifact: art.id, name: art.name, table });
     }
@@ -1327,7 +1332,7 @@ export function panaceaRoutes(app: Express, opts: {
     const ext = TYPES[given] ?? "png";
     const mime = Object.entries(TYPES).find(([, e]) => e === ext)![0];
     const raw = String(req.query.name ?? "panacea").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "-").replace(/\.(png|jpe?g|svg|csv|md)$/i, "").slice(0, 80) || "panacea";
-    const art = saveArtifact({ origin: "agent", name: `${raw}.${ext}`, data: req.body, mime, session: id, note: "Exported from Panacea" });
+    const art = saveArtifact({ origin: "agent", name: `${raw}.${ext}`, data: req.body, mime, session: id, note: "Exported from the canvas" });
     res.json({ artifact: art.id, name: art.name, size: art.size, mime: art.mime });
   });
 
@@ -1371,7 +1376,7 @@ export function panaceaRoutes(app: Express, opts: {
   app.post("/api/panacea/:session/claim", (req, res) => {
     const id = known(req, res);
     if (!id) return;
-    res.json({ won: hs.claim(id, String(req.query.id ?? "")).won });
+    res.json({ won: hs.claim(id, String(req.query.id ?? ""), pageOf(req)).won });
   });
 
   app.post("/api/panacea/:session/reply", bigJson, (req, res) => {

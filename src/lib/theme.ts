@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 /**
- * Themes, fonts, sizes and the corner widgets.
+ * Themes, fonts and sizes.
  *
  * There are two themes, both a slab of cleft slate: Charcoal (dark) and
  * Sandstone (light sand). A theme is a set of CSS custom properties keyed off
@@ -15,8 +15,7 @@ import { useEffect, useState } from "react";
  *     which every font-size in styles.css and every icon in Icons.tsx read.
  *     Two controls rather than one because a phone wants bigger text without
  *     cartoon icons, and a desktop often wants the opposite.
- *   - how wide the text column runs (`data-col`), and which of the app's
- *     pages are pinned to the four corners of the conversation pane (`dock`).
+ *   - how wide the pages run (`data-col`). The conversation's width is its own right edge.
  *
  * The whole lot is saved on the server so it follows you between devices, and
  * cached in this browser so the right sizes are there on the very first paint
@@ -28,14 +27,8 @@ export type ModeId = "dark" | "light" | "auto";
 export type FontId = "inter" | "system" | "rounded" | "mono";
 export type TextSizeId = "small" | "default" | "large" | "largest";
 export type IconSizeId = TextSizeId;
-/** How wide the conversation runs inside its pane. `comfort` is the default
-    the stylesheet already picks per window width. */
+/** How wide the pages run. `comfort` is the default the stylesheet already picks per window width. */
 export type ColumnId = "comfort" | "wide" | "fill";
-
-export const THEMES: { id: ThemeId; label: string; swatch: [string, string, string] }[] = [
-  { id: "charcoal", label: "Charcoal", swatch: ["#f1ede5", "#a79f92", "#191a1c"] },
-  { id: "sandstone", label: "Sandstone", swatch: ["#35312d", "#7b746a", "#f1ece3"] },
-];
 
 /** Which of the two is on. Auto follows the local clock: day is Sandstone, night is Charcoal. */
 export const MODES: { id: ModeId; label: string; hint: string }[] = [
@@ -85,40 +78,10 @@ export const ICON_SIZES: { id: IconSizeId; label: string; scale: number }[] = [
 ];
 
 export const COLUMNS: { id: ColumnId; label: string; hint: string }[] = [
-  { id: "comfort", label: "Comfort", hint: "Around 900-1220px, following the window" },
-  { id: "wide", label: "Wide", hint: "Up to 1400px, less empty margin on a big screen" },
-  { id: "fill", label: "Fill", hint: "As wide as the pane allows" },
+  { id: "comfort", label: "Comfort", hint: "Settings, Artifacts, Mind and the other pages keep an easy reading width" },
+  { id: "wide", label: "Wide", hint: "Wider pages, with less empty margin on a big screen" },
+  { id: "fill", label: "Fill", hint: "Pages run from edge to edge" },
 ];
-
-/** The four corners of the conversation pane a widget can be pinned to. */
-export type DockSlot = "tl" | "tr" | "bl" | "br";
-
-export const DOCK_SLOTS: { id: DockSlot; label: string; where: string }[] = [
-  { id: "tl", label: "Top left", where: "top left" },
-  { id: "tr", label: "Top right", where: "top right" },
-  { id: "bl", label: "Bottom left", where: "bottom left" },
-  { id: "br", label: "Bottom right", where: "bottom right" },
-];
-
-export type DockWidgetId =
-  | "none" | "system" | "usage" | "schedules" | "mind"
-  | "artifacts" | "sessions" | "integrations" | "settings";
-
-/** Each widget is a small version of a page in the rail, and clicking it opens
-    that page -- so the corner is a shortcut as well as a glance. */
-export const DOCK_WIDGETS: { id: DockWidgetId; label: string; hint: string }[] = [
-  { id: "none", label: "Empty", hint: "Nothing pinned" },
-  { id: "system", label: "System", hint: "Processor, memory and disk" },
-  { id: "usage", label: "Usage", hint: "What this month has cost" },
-  { id: "schedules", label: "Automations", hint: "What is running, and what is next" },
-  { id: "mind", label: "Mind", hint: "The last thing it remembered" },
-  { id: "artifacts", label: "Artifacts", hint: "How many files, newest first" },
-  { id: "sessions", label: "Sessions", hint: "Recent conversations" },
-  { id: "integrations", label: "Integrations", hint: "MCP servers and their health" },
-  { id: "settings", label: "Settings", hint: "Shortcuts to Appearance, keys and voice" },
-];
-
-export type DockConfig = Record<DockSlot, DockWidgetId>;
 
 export type Appearance = {
   /** The theme actually on the page, resolved from `mode`. */
@@ -129,7 +92,6 @@ export type Appearance = {
   text: TextSizeId;
   icons: IconSizeId;
   column: ColumnId;
-  dock: DockConfig;
 };
 
 export const DEFAULT_APPEARANCE: Appearance = {
@@ -139,7 +101,6 @@ export const DEFAULT_APPEARANCE: Appearance = {
   text: "default",
   icons: "default",
   column: "comfort",
-  dock: { tl: "none", tr: "none", bl: "none", br: "none" },
 };
 
 const KEY = "autora.appearance";
@@ -147,19 +108,11 @@ const KEY = "autora.appearance";
 const idIn = <T extends string>(list: { id: T }[], v: unknown, fallback: T): T =>
   (list.some((x) => x.id === v) ? (v as T) : fallback);
 
-const one = <T extends string>(list: { id: T }[], v: unknown): T | null =>
-  (list.some((x) => x.id === v) ? (v as T) : null);
-
 const scaleOf = (list: { id: string; scale: number }[], id: string) =>
   list.find((x) => x.id === id)?.scale ?? 1;
 
 export const textScale = (id: TextSizeId) => scaleOf(TEXT_SIZES, id);
 export const iconScale = (id: IconSizeId) => scaleOf(ICON_SIZES, id);
-
-/** How many corners hold something -- the stylesheet narrows the text column
-    to make room when this is more than none. */
-export const dockCount = (dock: DockConfig) =>
-  DOCK_SLOTS.filter((s) => dock[s.id] !== "none").length;
 
 /**
  * Anything at all as a usable Appearance: what the server sent, an older
@@ -167,12 +120,6 @@ export const dockCount = (dock: DockConfig) =>
  */
 export function saneAppearance(raw: unknown): Appearance {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const d = (r.dock && typeof r.dock === "object" ? r.dock : {}) as Record<string, unknown>;
-  const dock = { ...DEFAULT_APPEARANCE.dock };
-  for (const slot of DOCK_SLOTS) {
-    const pick = one(DOCK_WIDGETS, d[slot.id]);
-    if (pick) dock[slot.id] = pick;
-  }
   const mode = idIn(MODES, r.mode, DEFAULT_APPEARANCE.mode);
   return {
     theme: themeForMode(mode),
@@ -181,16 +128,16 @@ export function saneAppearance(raw: unknown): Appearance {
     text: idIn(TEXT_SIZES, r.text, DEFAULT_APPEARANCE.text),
     icons: idIn(ICON_SIZES, r.icons, DEFAULT_APPEARANCE.icons),
     column: idIn(COLUMNS, r.column, DEFAULT_APPEARANCE.column),
-    dock,
   };
 }
 
+/** The look to open in: the saved one the server stamped on the page, or this browser's own copy of it. */
 export function cachedAppearance(): Appearance {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = document.querySelector<HTMLMetaElement>('meta[name="autora-look"]')?.content || localStorage.getItem(KEY);
     if (raw) return saneAppearance(JSON.parse(raw));
   } catch { /* storage blocked or garbled: defaults */ }
-  return { ...DEFAULT_APPEARANCE, dock: { ...DEFAULT_APPEARANCE.dock } };
+  return { ...DEFAULT_APPEARANCE };
 }
 
 /**
@@ -246,6 +193,8 @@ export async function saveAppearance(next: Appearance) {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ appearance: settled }),
+    // Sent even when the page goes the next moment (a reload, the tab closed).
+    keepalive: true,
   }).catch(() => undefined);
 }
 

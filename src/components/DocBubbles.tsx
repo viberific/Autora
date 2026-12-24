@@ -3,11 +3,11 @@ import { createPortal } from "react-dom";
 import { askLine, replyLine } from "../lib/docBubbles";
 
 /**
- * The conversation while a document has the whole of a phone's screen (docs/PANACEA-SPEC.md, S-F6; the person,
- * 2026-12-11). There is no button over the page: the document's own menu (a press and hold) asks Autora. What is said
- * shows over the page for a few seconds and fades, Autora's replies at the bottom left and the person's asks at the bottom
- * right, as in a conversation; both stay in the conversation, where they are when the document leaves full screen. The
- * bubbles take no touches, so the page under them is never covered for a finger.
+ * The conversation while a tool has the whole of a phone's screen (docs/PANACEA-SPEC.md, S-F6, S-F7; the person, 2026-12-11): what is
+ * said shows over the work for a few seconds and fades, Autora's replies at the bottom left and the person's asks at the bottom right, as in
+ * a conversation; both stay in the conversation. The bubbles take no touches, so the work under them is never covered for a finger. Over a
+ * document being written in they are all there is of it: its own menu (a press and hold) asks Autora. Other tools have Autora's tab too
+ * (AutoraTab.tsx).
  */
 const SHOWN_MS = 5200;
 

@@ -104,7 +104,6 @@ try {
     const dock = page.getByRole("navigation", { name: "Jump to work" });
     assert.equal(await dock.count(), 1);
     assert.ok(await dock.evaluate((node) => !node.closest(".pa-world")));
-    assert.equal(await page.getByRole("separator", { name: "Resize the conversation" }).count(), 0);
   });
 
   /** What the agent was told by its last tool call. */

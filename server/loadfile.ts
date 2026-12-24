@@ -12,13 +12,13 @@
  */
 import { appOfArtifact } from "../src/lib/panacea/flows";
 import type { Express, Request, Response } from "express";
-import { getArtifact, listArtifacts, readArtifact, saveArtifact, type Artifact } from "./artifacts";
+import { artifactPath, getArtifact, listArtifacts, readArtifact, saveArtifact, type Artifact } from "./artifacts";
 import { cadState, loadModel } from "./caddesk";
 import { gameState, loadGame, runGameTool } from "./gamedesk";
 import { joinedChange, officeData, officeHooks } from "./officedesk";
 import { insertDocx } from "./docinsert";
 import { runOfficeTool } from "./office";
-import { runVideoTool } from "./opencut";
+import { loadClip } from "./opencut";
 import { deskHooks, deskState } from "./pdfdesk";
 import { notShownLine, waitSeen } from "./windowseen";
 import { photoState, runPhotoTool } from "./photodesk";
@@ -140,7 +140,7 @@ async function load(session: string, app: LoadApp, art: Artifact, route?: Panace
       /* Opened is not open: the page has to say it has the window (server/windowseen.ts), or this says so. */
       return (await waitSeen("pdf", session, since))
         ? { ok: true, said: `${art.name} is open in Autora PDF.` }
-        : { ok: true, said: `${notShownLine(art.name, "the PDF window")}` };
+        : { ok: true, said: `${notShownLine(session, art.name, "the PDF window")}` };
     }
     case "pages": case "sheets": case "slides": {
       const win = officeHooks(session);
@@ -171,18 +171,16 @@ async function load(session: string, app: LoadApp, art: Artifact, route?: Panace
       /* Opened is not open: the page has to say it has the window (server/windowseen.ts), or this says so. */
       return (await waitSeen(kind, session, since))
         ? { ok: true, slot, said: `${art.name} is open in ${NAME[app]}.` }
-        : { ok: true, slot, said: `${notShownLine(art.name, NAME[app])}` };
+        : { ok: true, slot, said: `${notShownLine(session, art.name, NAME[app])}` };
     }
     case "photo": {
       const out = await runPhotoTool(session, "photo_open", { file: art.id }, quiet);
       return out.ok ? { ok: true, said: `${art.name} is open in Autora Photo.` } : { ok: false, error: out.summary };
     }
     case "video": {
-      const ctx = { session, cwd: terminalDir(), cancelled: () => false };
-      const opened = await runVideoTool("video_open", {}, ctx);
-      if (!opened.ok) return { ok: false, error: opened.summary };
-      const out = await runVideoTool("video_import", { file: art.id }, ctx);
-      return out.ok ? { ok: true, said: `${art.name} is in the video project's media.` } : { ok: false, error: out.summary };
+      const out = await loadClip(session, artifactPath(art.id), { name: art.name, mime: art.mime });
+      if (!out.ok) return { ok: false, error: out.error };
+      return { ok: true, said: out.placed ? `${art.name} is on the timeline in Autora Video.` : `${art.name} is in the video project's media: drag it onto the timeline where you want it.` };
     }
     case "studio": {
       const out = loadSong(session, data);

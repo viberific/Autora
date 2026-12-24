@@ -121,7 +121,7 @@ export function InstallApp() {
           <b>Install Autora on this device</b>
           <span>
             {ios
-              ? "Share, then Add to Home Screen — it opens full screen, with its own icon."
+              ? "Press Share, then Add to Home Screen. It opens full screen, with its own icon."
               : "Its own window and icon, and it opens without waiting for the network."}
           </span>
         </div>

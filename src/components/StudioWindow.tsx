@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent a
 import { createPortal } from "react-dom";
 import { useWindowFull } from "../lib/fullscreen";
 import { onStudioCommand } from "../lib/studio";
+import { asPage } from "../lib/page";
 import { bounce, Transport } from "../lib/studio/engine";
 import {
   addNotes, bassNotes, chordNotes, clamp, contentEnd, copyClip, drumNotes, fitBars, findClip, isDrumTrack, MAX_BARS,
@@ -17,14 +18,14 @@ import { useWrites } from "../lib/useWrites";
 import { onPieceAction, setPieceStatus } from "../lib/pieceBus";
 import { shortcut } from "../lib/panacea/keys";
 import { useSong } from "./studio/useSong";
+import { useTimeZoom } from "./studio/useTimeZoom";
 import { keptAs } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
+import { UNSENT, sendWords } from "../lib/sendWords";
+import { showHistory } from "../lib/pieceHistory";
 import {
-  IconCopy, IconDownload, IconEdit, IconMetronome, IconMinus, IconMusic, IconPause, IconPlay, IconPlus, IconRepeat,
-    IconScissors, IconSearch, IconSkipBack, IconSliders, IconTable, IconTrash, IconX } from "./Icons";
-
-/** Pixels per beat in the arrangement, from the zoom buttons. */
-const ZOOMS = [10, 14, 20, 28, 40, 56, 80];
+  IconCopy, IconCopyPlus, IconDownload, IconEdit, IconEraser, IconHeadphones, IconMetronome, IconMinus, IconMusic, IconPause, IconPlay, IconPlus,
+    IconRepeat, IconScissors, IconSearch, IconSkipBack, IconSliders, IconSpeaker, IconSpeakerOff, IconTable, IconTrash, IconX } from "./Icons";
 
 const timeText = (project: Project, beat: number): string => {
   const bar = Math.floor(beat / project.beatsPerBar + 1e-9);
@@ -56,7 +57,6 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
   }, [saveNow, sessionId]);
   const { project } = song;
   const [pick, setPick] = useState<Pick>({ trackId: null, clipId: null });
-  const [zoom, setZoom] = useState(3);
   const [dock, setDock] = useState<"editor" | "mixer" | "closed">("editor");
   /** The piece's menu (docs/PANACEA-SPEC.md, S-M1, MD-2): where it opens, in the board's own pixels, and the point it is about. */
   const [menu, setMenu] = useState<{ x: number; y: number; at?: { x: number; y: number } } | null>(null);
@@ -77,8 +77,8 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
   const clock = useRef<HTMLSpanElement>(null);
   const transport = useRef<Transport | null>(null);
   const base = `/api/studio/${encodeURIComponent(sessionId)}`;
-  const bw = ZOOMS[zoom]!;
   const head = headWidth(phone);
+  const { bw, step: zoomStep } = useTimeZoom(root, head);
 
   if (!transport.current) transport.current = new Transport(() => song.live.current, { onEnd: () => setPlaying(false) });
   const tp = transport.current;
@@ -140,7 +140,7 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
   useEffect(() => {
     const off = onStudioCommand((cmd) => {
       void (async () => {
-        const claim = (await fetch(`${base}/claim?id=${encodeURIComponent(cmd.id)}`, { method: "POST" }).then((r) => r.json()).catch(() => null)) as { won?: boolean } | null;
+        const claim = (await fetch(`${base}/claim?id=${encodeURIComponent(cmd.id)}`, { method: "POST", headers: asPage }).then((r) => r.json()).catch(() => null)) as { won?: boolean } | null;
         if (!claim?.won) return;
         const reply = (ok: boolean, value: unknown) =>
           fetch(`${base}/reply`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: cmd.id, ok, value }) }).catch(() => undefined);
@@ -190,12 +190,9 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
     if (pick.clipId && !hit) setPick((p) => ({ trackId: p.trackId, clipId: null }));
   }, [hit, pick.clipId]);
 
-  const sendPrompt = useCallback((text: string) => {
-    void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text }),
-    }).then((r) => { if (!r.ok) setProblem("That did not reach Autora. Try again."); }).catch(() => setProblem("That did not reach Autora. Try again."));
+  const sendPrompt = useCallback((text: string, words = text) => {
+    void sendWords(sessionId, text, { words })
+      .then((ok) => { if (!ok) setProblem(UNSENT); });
   }, [sessionId]);
 
   const preview = useCallback((trackId: string, pitch: number, vel?: number) => { void tp.preview(trackId, pitch, vel); }, [tp]);
@@ -237,6 +234,7 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
     const mod = e.metaKey || e.ctrlKey;
     // Ctrl+S saves wherever the focus is, the song's name field included, as it does everywhere else.
     if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); saveSong(); return; }
+    if (mod && /^[=+_-]$/.test(e.key)) { e.preventDefault(); zoomStep(/[=+]/.test(e.key) ? 1 : -1); return; }
     // The menu key, or Shift+F10, opens the piece's menu at its top-left corner (S-Y1).
     if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) { e.preventDefault(); openMenuAtCorner(); return; }
     const typing = target.closest("input, textarea, select") !== null && !(target instanceof HTMLInputElement && target.type === "range");
@@ -386,7 +384,7 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
   }), [saveSong]);
   // The handle shows the song's name, and "Saving…" or "Not saved" from the song's own saving.
   useEffect(() => { if (windowless) setPieceStatus("studio", { name: project.name }); }, [windowless, project.name]);
-  useEffect(() => { if (windowless && song.save === "error") setPieceStatus("studio", { unsaved: true }); }, [windowless, song.save]);
+  useEffect(() => { if (windowless && song.save !== "saving") setPieceStatus("studio", { unsaved: song.save === "error" }); }, [windowless, song.save]);
 
   const muteSolo = (key: "mute" | "solo") => track && song.edit((d) => { const t = d.tracks.find((x) => x.id === track.id); if (t) t[key] = !t[key]; });
   /* The track or clip whose name is being typed (the menu's Rename, or a double-click on the name). */
@@ -422,7 +420,7 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
       { label: playing ? "Pause" : "Play", icon: playing ? <IconPause size={16} /> : <IconPlay size={16} />, act: () => void play(), why },
       ...(hasClip ? [
         { label: "Split", icon: <IconScissors size={16} />, act: split, why },
-        { label: "Duplicate", icon: <IconCopy size={16} />, act: duplicate, why },
+        { label: "Duplicate", icon: <IconCopyPlus size={16} />, act: duplicate, why },
         { label: "Delete clip", icon: <IconTrash size={16} />, act: removeClip, why },
       ] : []),
       ...(hasTracks ? [
@@ -435,6 +433,9 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
 
     const api = notesApi.current;
     const notesOn = hasClip && shownDock === "editor" && api;
+    // Drums and pitched instruments read notes differently: a track with notes keeps its kind (S-M6: the rest are left out).
+    const kinds = INSTRUMENTS.filter((i) => track && (i.drums === isDrumTrack(track) || !track.clips.some((c) => c.notes.length > 0)));
+    const here = tp.position(), roll = track && isDrumTrack(track) ? "drum steps" : "piano roll";
     const items: BoardMenuItem[] = [
       { label: "Add track", icon: <IconPlus size={15} />, controls: () => (
         <div className="st-menu-chips">
@@ -442,29 +443,29 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
         </div>
       ) },
       ...(track ? [{ label: "Track", icon: <IconMusic size={15} />, items: [
-        { label: track.mute ? "Unmute" : "Mute", act: run(() => muteSolo("mute")) },
-        { label: track.solo ? "Stop solo" : "Solo", act: run(() => muteSolo("solo")) },
+        { label: track.mute ? "Unmute" : "Mute", icon: track.mute ? <IconSpeaker size={15} /> : <IconSpeakerOff size={15} />, act: run(() => muteSolo("mute")) },
+        { label: track.solo ? "Stop solo" : "Solo", icon: <IconHeadphones size={15} />, act: run(() => muteSolo("solo")) },
         { label: "Rename", icon: <IconEdit size={15} />, act: run(() => setRenaming(track.id)) },
-        ...(!full_ ? [{ label: "Duplicate track", icon: <IconCopy size={15} />, act: run(duplicateTrack) }] : []),
-        ...(track.clips.length ? [{ label: "Clear clips", act: run(clearClips) }] : []),
+        ...(!full_ ? [{ label: "Duplicate track", icon: <IconCopyPlus size={15} />, act: run(duplicateTrack) }] : []),
+        ...(track.clips.length ? [{ label: "Clear clips", icon: <IconEraser size={15} />, act: run(clearClips) }] : []),
         { label: "Delete track", icon: <IconTrash size={15} />, act: run(removeTrack) },
-      ] }, { label: "Instrument", icon: <IconSliders size={15} />, controls: () => (
+      ] }] : []),
+      ...(track && kinds.length > 1 ? [{ label: "Instrument", icon: <IconSliders size={15} />, controls: () => (
         <div className="st-menu-chips" role="group" aria-label={`Instrument for ${track.name}`}>
-          {/* Drums and pitched instruments read notes differently: a track with notes keeps its kind (S-M6: the rest are left out). */}
-          {INSTRUMENTS.filter((i) => i.drums === isDrumTrack(track) || !track.clips.some((c) => c.notes.length > 0)).map((i) => (
+          {kinds.map((i) => (
             <button key={i.id} type="button" className={`st-add-chip${track.instrument === i.id ? " is-on" : ""}`} aria-pressed={track.instrument === i.id} title={i.about}
               onClick={() => { setInstrument(i.id); close(); }}>{i.name}</button>
           ))}
         </div>
       ) }] : []),
       ...(hasClip ? [{ label: "Clip", icon: <IconScissors size={15} />, items: [
-        { label: "Split at the playhead", icon: <IconScissors size={15} />, act: run(split) },
+        { label: clip && here > clip.start && here < clip.start + clip.length ? "Split at the playhead" : "Split in half", icon: <IconScissors size={15} />, act: run(split) },
         { label: "Rename", icon: <IconEdit size={15} />, act: run(() => { if (clip) setRenaming(clip.id); }) },
-        { label: "Duplicate", icon: <IconCopy size={15} />, act: run(duplicate), keys: shortcut("duplicate") },
-        { label: "Copy", act: run(() => { if (clip) copiedClip = structuredClone(clip); }), keys: shortcut("copy") },
+        { label: "Duplicate", icon: <IconCopyPlus size={15} />, act: run(duplicate), keys: shortcut("duplicate") },
+        { label: "Copy", icon: <IconCopy size={15} />, act: run(() => { if (clip) copiedClip = structuredClone(clip); }), keys: shortcut("copy") },
         { label: "Cut", act: run(() => { if (clip) { copiedClip = structuredClone(clip); removeClip(); } }), keys: shortcut("cut") },
         { label: "Delete", icon: <IconTrash size={15} />, act: run(removeClip), keys: shortcut("remove") },
-        ...(shownDock !== "editor" ? [{ label: "Open in the piano roll", icon: <IconTable size={15} />, act: run(() => setDock("editor")) }] : []),
+        ...(shownDock !== "editor" ? [{ label: `Open in the ${roll}`, icon: <IconTable size={15} />, act: run(() => setDock("editor")) }] : []),
       ] }] : []),
       ...(copiedClip && track ? [{ label: "Paste", icon: <IconCopy size={15} />, act: run(paste), keys: shortcut("paste") }] : []),
       ...(notesOn ? [{ label: "Notes", icon: <IconTable size={15} />, items: [
@@ -478,9 +479,9 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
         ...(api.selectAll && api.total ? [{ label: "Select all", act: run(api.selectAll), keys: "Ctrl+A" }] : []),
         ...(api.remove && api.picked ? [{ label: "Delete the picked notes", icon: <IconTrash size={15} />, act: run(api.remove), keys: shortcut("remove") }] : []),
         ...(api.total ? [{ label: "Clear every note", act: run(api.clear) }] : []),
-      ] }, { label: api.drums ? "Steps" : api.force !== undefined ? "Grid and force" : "Grid", icon: <IconSliders size={15} />, controls: () => (
+      ] }, { label: api.drums ? "Step length" : api.force !== undefined ? "Grid and force" : "Grid", icon: <IconSliders size={15} />, controls: () => (
         <div className="st-menu-controls">
-          <label className="st-field">{api.drums ? "Steps" : "Snap"}
+          <label className="st-field">{api.drums ? "Each step" : "Snap"}
             <select defaultValue={api.snap} onChange={(e) => api.setSnap(Number(e.target.value))}>
               {GRIDS.map(([name, v]) => <option key={name} value={v}>{name}</option>)}
             </select>
@@ -497,20 +498,18 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
         { label: playing ? "Pause" : "Play", icon: playing ? <IconPause size={15} /> : <IconPlay size={15} />, act: run(() => void play()), keys: "Space" },
         { label: "To the start", icon: <IconSkipBack size={15} />, act: run(stop), keys: "Home" },
         ...(hasTracks ? [
-          { label: project.loop ? "Loop: on" : "Loop", icon: <IconRepeat size={15} />, act: run(() => song.edit((d) => { d.loop = !d.loop; })) },
-          { label: metro ? "Metronome: on" : "Metronome", icon: <IconMetronome size={15} />, act: run(() => setMetro(!metro)) },
+          { label: "Loop", on: project.loop, icon: <IconRepeat size={15} />, act: run(() => song.edit((d) => { d.loop = !d.loop; })) },
+          { label: "Metronome", on: metro, icon: <IconMetronome size={15} />, act: run(() => setMetro(!metro)) },
         ] : []),
       ] },
       ...(hasTracks ? [{ label: "View", icon: <IconSearch size={15} />, items: [
-        ...(zoom < ZOOMS.length - 1 ? [{ label: "Zoom in", icon: <IconPlus size={15} />, act: () => setZoom(Math.min(ZOOMS.length - 1, zoom + 1)) }] : []),
-        ...(zoom > 0 ? [{ label: "Zoom out", icon: <IconMinus size={15} />, act: () => setZoom(Math.max(0, zoom - 1)) }] : []),
-        { label: shownDock === "editor" ? "Hide the piano roll" : "Piano roll", icon: <IconTable size={15} />, act: run(() => setDock(dock === "editor" ? "closed" : "editor")) },
+        { label: shownDock === "editor" ? `Hide the ${roll}` : roll === "piano roll" ? "Piano roll" : "Drum steps", icon: <IconTable size={15} />, act: run(() => setDock(dock === "editor" ? "closed" : "editor")) },
         { label: dock === "mixer" ? "Hide the mixer" : "Mixer", icon: <IconSliders size={15} />, act: run(() => setDock(dock === "mixer" ? "editor" : "mixer")) },
       ] }] : []),
       // The one File group (S-W3): the board does Rename, Link to…, Maximise and Close.
       fileGroup({ key: "studio", wrap: run,
         save: { act: () => { saveSong(); } }, open: () => setLoadNonce((n) => n + 1),
-        undo: { act: song.undo, off: !song.canUndo }, redo: { act: song.redo, off: !song.canRedo },
+        undo: { act: song.undo, off: !song.canUndo }, redo: { act: song.redo, off: !song.canRedo }, history: () => showHistory({ session: sessionId, mode: "studio" }),
         out: !empty ? [{ label: rendering ? "Exporting…" : "Export audio (.wav)…", icon: <IconDownload size={15} />, act: () => void exportWav() }] : [] }),
       // Who makes the song (S-G1): the tools refuse the agent's creative steps while the person writes it (server/writes.ts).
       ...[autoraGroup({ wrap: run, writes: writes })].filter((g): g is BoardMenuItem => !!g),
@@ -619,7 +618,7 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
         const host = menuHost();
         const m = <BoardMenu x={menu.x} y={menu.y} at={menu.at} label={project.name || "Music"} icons={icons} items={items} pins="music"
           onClose={() => { setMenu(null); root.current?.focus({ preventScroll: true }); }}
-          ask={(text) => { setMenu(null); sendPrompt(`${text}\n\n(About the song "${project.name}" in Music${clip ? `, the clip "${clip.name}"` : ""}.)`); }} />;
+          ask={(text) => { setMenu(null); sendPrompt(`${text}\n\n(About the song "${project.name}" in Music${clip ? `, the clip "${clip.name}"` : ""}.)`, text); }} />;
         return host && host !== root.current ? createPortal(m, host) : m;
       })()}
     </div>

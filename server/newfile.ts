@@ -20,7 +20,7 @@ import type { Express, Request, Response } from "express";
 import { listArtifacts, saveArtifact } from "./artifacts";
 import { blankOffice } from "./office";
 import { deskHooks } from "./pdfdesk";
-import { officeHooks, slotFrom } from "./officedesk";
+import { BEGUN, officeHooks, slotFrom } from "./officedesk";
 
 /** What the toolbox can open a window on, by itself. */
 type NewKind = "pdf" | "docx" | "xlsx" | "pptx";
@@ -93,7 +93,7 @@ async function openNewFile(session: string, kind: NewKind, slot?: number): Promi
     data,
     mime: MIME[kind],
     session,
-    note: `A new blank ${kind} file, opened from the toolbox`,
+    note: `A new ${{ docx: "document", xlsx: "workbook", pptx: "deck", pdf: "PDF" }[kind]}`,
   });
   if (kind === "pdf") {
     deskHooks(session).open({ name, base: data, items: [], working: art.id, source: null, outName: name });
@@ -102,7 +102,7 @@ async function openNewFile(session: string, kind: NewKind, slot?: number): Promi
   // A label of the person's own, so the window's history says where this file came from.
   // A window's own New puts the blank one in its place (`slot`); New from the canvas opens a document beside any already open
   // (CV-16, one window per file).
-  win!.open({ name, data, working: art.id, source: null, outName: name, label: "Started by you", ...(slot ? { slot } : { beside: true }) });
+  win!.open({ name, data, working: art.id, source: null, outName: name, label: BEGUN, ...(slot ? { slot } : { beside: true }) });
   return { name, id: art.id, kind, window: "word" };
 }
 

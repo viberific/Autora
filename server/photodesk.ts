@@ -21,14 +21,17 @@
  * The editor is a page of this origin in a frame (served below with a CSP); the window talks to it by postMessage only.
  * The command line gets a folder of its own per chat as its only file access.
  */
-import { execFile } from "node:child_process";
+import { execFile, type ExecFileOptions } from "node:child_process";
 import crypto from "node:crypto";
 import express, { type Express, type Request, type Response } from "express";
 import fs from "node:fs";
 import path from "node:path";
-import { keepCopy, saveArtifact } from "./artifacts";
+import { keptRev, moveOn, pageOf, refused, revToKeep, sign, signedBy, stale, type KeptRev, type Signed } from "./frompage";
+import { saveArtifact, type Artifact } from "./artifacts";
+import { keepBefore, pieceName, savePiece, startOver } from "./piecefile";
 import { addCommand, logText, openPersonRun, type OfficeCommand } from "./commandlog";
-import { describePhotoChange } from "./photolog";
+import { historyRows, keepsHistory, wentBack } from "./piecehistory";
+import { describePhotoChange, photoStepsPlainly } from "./photolog";
 import { chatTitle } from "./folders";
 import { readFileRef, FileRefError } from "./fileref";
 import type { ChatImage } from "./llm";
@@ -86,13 +89,15 @@ interface PhotoState {
   /** The picture's size and layer count, once there is one. */
   size?: { w: number; h: number };
   layers?: number;
+  /** The page the latest change was made on by hand (frompage.ts). */
+  from?: string;
+  /** What the person called it (piecefile.ts). */
+  name?: string;
 }
 
-interface Entry {
+interface Entry extends Signed {
   open: boolean;
   since: number;
-  rev: number;
-  by: "agent" | "person";
   size?: { w: number; h: number };
   layers?: number;
   /** Calls to the command line for this chat, one at a time. */
@@ -115,7 +120,7 @@ const stateFile = (session: string) => path.join(folder(session), "state.json");
 function entryFor(session: string): Entry {
   let entry = entries.get(session);
   if (!entry) {
-    let saved: { open?: boolean; since?: number; size?: { w: number; h: number }; layers?: number; log?: OfficeCommand[]; lseq?: number } = {};
+    let saved: Partial<KeptRev> & { open?: boolean; since?: number; size?: { w: number; h: number }; layers?: number; log?: OfficeCommand[]; lseq?: number } | null = null;
     if (isSessionId(session)) {
       try {
         saved = JSON.parse(fs.readFileSync(stateFile(session), "utf8"));
@@ -123,7 +128,7 @@ function entryFor(session: string): Entry {
         // no state yet
       }
     }
-    entry = { open: Boolean(saved.open), since: saved.since ?? 0, rev: 0, by: "agent", size: saved.size, layers: saved.layers, line: Promise.resolve(), log: Array.isArray(saved.log) ? saved.log : [], lseq: Number(saved.lseq) || 0, readings: new Map() };
+    entry = { open: Boolean(saved?.open), since: saved?.since ?? 0, ...keptRev(saved), size: saved?.size, layers: saved?.layers, line: Promise.resolve(), log: Array.isArray(saved?.log) ? saved.log : [], lseq: Number(saved?.lseq) || 0, readings: new Map() };
     entries.set(session, entry);
   }
   return entry;
@@ -132,7 +137,7 @@ function entryFor(session: string): Entry {
 function remember(session: string) {
   const e = entryFor(session);
   try {
-    writeAtomic(stateFile(session), JSON.stringify({ open: e.open, since: e.since, size: e.size, layers: e.layers, log: e.log, lseq: e.lseq }));
+    writeAtomic(stateFile(session), JSON.stringify({ open: e.open, since: e.since, size: e.size, layers: e.layers, log: e.log, lseq: e.lseq, ...revToKeep(e) }));
   } catch {
     // The window works without it; it only forgets that it was open.
   }
@@ -155,9 +160,10 @@ export function photoState(session: string): PhotoState {
   if (!isSessionId(session)) return { open: false };
   const e = entryFor(session);
   if (!e.open) return { open: false };
+  const name = pieceName(session, "photo");
   return {
-    open: true, since: e.since, rev: e.rev, by: e.by,
-    ...(e.size ? { size: e.size } : {}), ...(e.layers !== undefined ? { layers: e.layers } : {}),
+    open: true, since: e.since, rev: e.rev, by: e.by, ...(name ? { name } : {}),
+    ...(e.size ? { size: e.size } : {}), ...(e.layers !== undefined ? { layers: e.layers } : {}), ...signedBy(e),
   };
 }
 
@@ -206,33 +212,34 @@ interface Reply {
  * in as lines, and the answers come back by id. The process lives for the call. Resolves with the answers in order;
  * a request that failed has `ok: false`, and later ones still ran.
  */
-function serve(session: string, requests: Array<{ method: string; params?: unknown }>, opts: { timeoutMs?: number } = {}): Promise<Reply[]> {
+async function serve(session: string, requests: Array<{ method: string; params?: unknown }>, opts: { timeoutMs?: number } = {}): Promise<Reply[]> {
   const exe = cliFile();
-  if (!exe) return Promise.reject(new Error("Autora Photo's command line is not built into this server."));
+  if (!exe) throw new Error("Autora Photo's command line is not built into this server.");
   const dir = folder(session);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const input = requests.map((r, i) => JSON.stringify({ id: i + 1, method: r.method, params: r.params ?? {} })).join("\n") + "\n";
-  return new Promise((resolve, reject) => {
-    const child = execFile(
-      exe,
-      ["serve", "--automation-read-root", dir, "--automation-write-root", dir],
-      { cwd: dir, timeout: opts.timeoutMs ?? 180_000, maxBuffer: 256 * 1024 * 1024, env: { ...process.env, HOME: dir } },
-      (err, stdout, stderr) => {
-        const replies: Reply[] = [];
-        for (const line of String(stdout).split("\n")) {
-          const text = line.trim();
-          if (!text.startsWith("{")) continue;
-          try {
-            replies.push(JSON.parse(text) as Reply);
-          } catch {
-            // not a reply
-          }
-        }
-        if (replies.length === 0 && err) return reject(new Error(String(stderr).trim().slice(-600) || err.message));
-        replies.sort((a, b) => a.id - b.id);
-        resolve(replies);
-      },
-    );
+  const { err, stdout, stderr } = await childOf(exe, ["serve", "--automation-read-root", dir, "--automation-write-root", dir],
+    { cwd: dir, timeout: opts.timeoutMs ?? 180_000, maxBuffer: 256 * 1024 * 1024, env: { ...process.env, HOME: dir } }, input);
+  const replies: Reply[] = [];
+  for (const line of stdout.split("\n")) {
+    const text = line.trim();
+    if (!text.startsWith("{")) continue;
+    try {
+      replies.push(JSON.parse(text) as Reply);
+    } catch {
+      // not a reply
+    }
+  }
+  if (replies.length === 0 && err) throw new Error(stderr.trim().slice(-600) || err.message);
+  return replies.sort((a, b) => a.id - b.id);
+}
+
+/** A program run with something to read. It can end before it has read it all, and a write to one that has ended would end the server too
+    if nobody listened for it (tests/engine-falls.test.ts); what it says and how it ended is the answer either way. */
+export function childOf(exe: string, args: string[], opts: ExecFileOptions, input: string): Promise<{ err: Error | null; stdout: string; stderr: string }> {
+  return new Promise((resolve) => {
+    const child = execFile(exe, args, opts, (err, stdout, stderr) => resolve({ err, stdout: String(stdout), stderr: String(stderr) }));
+    child.stdin?.on("error", () => undefined);
     child.stdin?.end(input);
   });
 }
@@ -283,12 +290,13 @@ interface Said {
   who: "agent" | "person";
   name: OfficeCommand["name"];
   line: string;
+  plain?: string;
 }
 
 /** Note a new state of the picture: from the agent's tools, or from the person's window. `said` makes it a command in the log. */
 function noteChange(session: string, by: "agent" | "person", doc?: Inspected, said?: Said) {
   const e = entryFor(session);
-  e.rev += 1;
+  moveOn(e);
   e.by = by;
   if (doc) {
     e.size = sizeOf(doc) ?? e.size;
@@ -371,7 +379,7 @@ function logCommand(session: string, e: Entry, doc: Inspected | undefined, said:
     for (const fn of commandListeners) fn(session, run);
     return;
   }
-  const entry = addCommand(e.log, ++e.lseq, { who: said.who, name: said.name, at: Date.now(), rev: e.rev, before: staged ? e.lseq : null, summary: said.line });
+  const entry = addCommand(e.log, ++e.lseq, { who: said.who, name: said.name, at: Date.now(), rev: e.rev, before: staged ? e.lseq : null, summary: said.line, ...(said.plain ? { plain: said.plain } : {}) });
   if (staged) {
     try { fs.renameSync(pendingFile(session), versionFile(session, entry.n)); } catch { entry.before = null; }
   }
@@ -405,7 +413,7 @@ async function revertPhotoCommandHeld(session: string, n: number, who: "agent" |
   stage(session);
   const doc = await keepFromWindow(session, fs.readFileSync(file));
   // The window takes it as the agent's change whoever asked, or the person's own window would not load it.
-  noteChange(session, "agent", doc, { who, name: "revert", line: `went back to before command ${n} (${cmd.summary.slice(0, 80)})` });
+  noteChange(session, "agent", doc, { who, name: "revert", line: `went back to before command ${n} (${cmd.summary.slice(0, 80)})`, plain: wentBack(cmd) });
   return null;
 }
 
@@ -469,6 +477,37 @@ function exportName(wanted: unknown, ext: string, fallback: string): string {
   return `${base || fallback}.${ext}`;
 }
 
+/** Makes a new picture the chat's own. Called with the chat's turn in the line held (`inLine`). */
+async function newPicture(session: string, params: { width: number; height: number; mode: string; depth: number; background: string }): Promise<Inspected> {
+  fs.mkdirSync(folder(session), { recursive: true, mode: 0o700 });
+  stage(session);
+  const r = await serve(session, [{ method: "doc.new", params }, { method: "doc.save", params: { path: WORK } }, { method: "doc.inspect" }]);
+  first(r, "Could not make a canvas");
+  first(r.slice(1), "Could not keep the picture");
+  return first(r.slice(2), "Could not read the picture") as Inspected;
+}
+
+/** The white picture a new Image starts on. */
+const BLANK = { width: 1600, height: 1200, mode: "rgb", depth: 8, background: "white" };
+
+/** New > Image: a blank picture. The one that was there is kept in Artifacts first, layers and all; one nothing was done to is
+    new already. Called with the chat's turn in the line held (`inLine`). */
+async function startPicture(session: string): Promise<Artifact | null> {
+  const log = entryFor(session).log, last = log[log.length - 1];
+  if (!hasPicture(session)) {
+    noteChange(session, "person", await newPicture(session, BLANK)); // not in the log of what was done to the picture: nothing has been yet
+    return null;
+  }
+  if (!last || (last.who === "person" && last.name === "open")) return null;
+  const kept = keepBefore({
+    session, app: "photo", title: chatTitle(session), fallback: "Picture", ext: "pcraft", data: fs.readFileSync(workFile(session)), note: "Kept before a new picture was started (with its layers)",
+  });
+  startOver(session, "photo");
+  // The window takes it as the agent's change, or the person's own window would not load it (as going back does).
+  noteChange(session, "agent", await newPicture(session, BLANK), { who: "person", name: "open", line: "started a new picture" });
+  return kept;
+}
+
 /**
  * Runs one `photo_*` tool on the chat's picture and opens the window, so the person watches it happen.
  * Never throws: a bad call comes back as { ok: false, summary } saying what was wrong and what to try.
@@ -518,11 +557,7 @@ export async function runPhotoTool(session: string, tool: string, args: Record<s
               depth: 8,
               background: typeof n.background === "string" ? n.background : "white",
             };
-            stage(session);
-            const r = await serve(session, [{ method: "doc.new", params }, { method: "doc.save", params: { path: WORK } }, { method: "doc.inspect" }]);
-            first(r, "Could not make a canvas");
-            first(r.slice(1), "Could not keep the picture");
-            const doc = first(r.slice(2), "Could not read the picture") as Inspected;
+            const doc = await newPicture(session, params);
             mine.by = "agent";
             setOpen(session, true);
             noteChange(session, "agent", doc, { who: "agent", name: "open", line: `started a new ${params.width}x${params.height} canvas` });
@@ -625,7 +660,7 @@ export async function runPhotoTool(session: string, tool: string, args: Record<s
             const doc = r[3]?.ok ? (r[3].result as Inspected) : undefined;
             mine.by = "agent";
             setOpen(session, true);
-            noteChange(session, "agent", doc, { who: "agent", name: "agent_edit", line: applied });
+            noteChange(session, "agent", doc, { who: "agent", name: "agent_edit", line: applied, plain: photoStepsPlainly(batch.map((b: { command: string }) => b.command), describePhotoChange(mine.reading, doc)) });
           }
           if (bad >= 0) {
             return { ok: false, summary: `Stopped at command ${bad + 1} (${batch[bad]?.command}).\n${cut(said, "")}\nThe ones before it were applied.`, preview: `stopped at ${batch[bad]?.command}` };
@@ -655,7 +690,7 @@ export async function runPhotoTool(session: string, tool: string, args: Record<s
               data,
               mime: kind.mime,
               session,
-              note: `Exported from Autora Photo as ${kind.ext.toUpperCase()}`,
+              note: `Exported from Images as ${kind.ext.toUpperCase()}`,
             });
             hooks.showFile?.({ id: art.id, name: art.name, mime: art.mime, size: art.size });
             return { ok: true, summary: `Exported the picture as ${art.name} (${data.length} bytes), saved as artifact ${art.id}. The person can download it from the thread.`, preview: art.name };
@@ -705,6 +740,10 @@ export function photoRoutes(app: Express, opts: {
   incognito: (session: string) => boolean;
   off: () => boolean;
 }) {
+  keepsHistory("photo", {
+    rows: (session) => historyRows(photoLog(session), (c) => c.before !== null && fs.existsSync(versionFile(session, c.n))),
+    back: (session, n) => inLine(session, () => revertPhotoCommandHeld(session, n, "person")),
+  });
   const known = (req: Request, res: Response): string | null => {
     const id = String(req.params.session);
     if (!isSessionId(id) || !opts.exists(id)) {
@@ -744,11 +783,15 @@ export function photoRoutes(app: Express, opts: {
     if (opts.off()) return res.status(403).json({ error: "Autora Photo is switched off on the Tools page." });
     const body = req.body as Buffer;
     if (!Buffer.isBuffer(body) || body.length === 0) return res.status(400).json({ error: "That is not a picture." });
+    const page = pageOf(req), given = req.get("x-photo-rev"), based = given && /^\d+$/.test(given) ? Number(given) : null;
+    const why = stale(entryFor(id), based, page);
+    if (why) return res.status(409).json(refused(why, "the picture", entryFor(id).rev));
     if (!cliFile()) {
       // No command line to check it with: keep it as the editor made it.
       fs.mkdirSync(folder(id), { recursive: true, mode: 0o700 });
       stage(id);
       fs.writeFileSync(workFile(id), body, { mode: 0o600 });
+      sign(entryFor(id), page);
       noteChange(id, "person", undefined, { who: "person", name: "person_edit", line: "changed the picture" });
       return res.json({ rev: entryFor(id).rev });
     }
@@ -764,6 +807,7 @@ export function photoRoutes(app: Express, opts: {
           stage(id);
           fs.renameSync(path.join(folder(id), incoming), workFile(id));
           // Stays "person" until the agent's next tool call says otherwise: that is who made the latest change.
+          sign(entryFor(id), page);
           noteChange(id, "person", doc, { who: "person", name: "person_edit", line: describePhotoChange(entryFor(id).reading, doc).join("; ") });
         } finally {
           fs.rmSync(path.join(folder(id), incoming), { force: true });
@@ -791,33 +835,12 @@ export function photoRoutes(app: Express, opts: {
         first(r.slice(1), "Could not save it as a PNG");
         return fs.readFileSync(path.join(folder(id), out));
       });
-      const art = keepCopy({ session: id, title: chatTitle(id), fallback: "Picture", ext: "png", data, mime: "image/png", note: "Saved from Autora Photo", app: "photo" });
+      const art = savePiece({ session: id, title: chatTitle(id), fallback: "Picture", ext: "png", data, mime: "image/png", note: "Saved from Images", app: "photo" });
       res.json({ artifact: art.id, name: art.name });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
     } finally {
       fs.rmSync(path.join(folder(id), out), { force: true });
-    }
-  });
-
-  // The log of what was done to the picture, by whom (commandlog.ts); and the person going back to before any command.
-  app.get("/api/photo/:session/commands", (req, res) => {
-    const id = known(req, res);
-    if (id) res.json({ commands: photoLog(id) });
-  });
-
-  app.post("/api/photo/:session/commands/revert", express.json({ limit: "1kb" }), async (req, res) => {
-    const id = known(req, res);
-    if (!id) return;
-    if (opts.off()) return res.status(403).json({ error: "Autora Photo is switched off on the Tools page." });
-    const n = Number(req.body?.n);
-    if (!Number.isInteger(n)) return res.status(400).json({ error: "n must be a command number from the log." });
-    try {
-      const problem = await inLine(id, () => revertPhotoCommandHeld(id, n, "person"));
-      if (problem) return res.status(404).json({ error: problem });
-      res.json({ ok: true, rev: entryFor(id).rev });
-    } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
     }
   });
 
@@ -830,14 +853,24 @@ export function photoRoutes(app: Express, opts: {
     res.json({ ok: true });
   });
 
-  /* The person opens it from the toolbox: the editor, with whatever picture the chat has. */
-  app.post("/api/photo/:session/open", (req, res) => {
+  /* The person opens it: the editor, with the picture the chat has, or a blank one to start on. With none PhotoCraft would show a home page of
+     its own (its name, its links), which has no place on the canvas. */
+  app.post("/api/photo/:session/open", async (req, res) => {
     const id = known(req, res);
     if (!id) return;
     if (opts.off()) return res.status(403).json({ error: "Autora Photo is switched off on the Tools page." });
     if (opts.incognito(id)) return res.status(409).json({ error: "An incognito chat keeps nothing, so it has no photo window." });
+    let kept: Artifact | null = null;
+    if ((!hasPicture(id) || req.query.new !== undefined) && photoAvailable()) {
+      try {
+        // In line, so that one the agent opened meanwhile is seen.
+        kept = await inLine(id, async () => (hasPicture(id) && req.query.new === undefined ? null : startPicture(id)));
+      } catch (err) {
+        return res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+      }
+    }
     setOpen(id, true);
-    res.json({ ...photoState(id), name: "Your picture" });
+    res.json({ name: "Your picture", ...photoState(id), ...(kept ? { kept: kept.name } : {}) });
   });
 
   app.post("/api/photo/:session/close", (req, res) => {

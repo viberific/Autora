@@ -61,8 +61,7 @@ export function CollabSettings() {
     <section className="set-card">
       <h3>Working together</h3>
       <p className="jf-hint">
-        You and the agent can work in the same PDF, app, browser and code at once. What you touch is yours: the agent
-        works elsewhere, and "Take control" holds a window until you hand it back.
+        You and Autora can work in the same file, app or page at once. What you touch is yours: Autora works around it, and "Take control" holds a window until you hand it back.
       </p>
       {error && (
         <p className="set-warn" role="alert">
@@ -73,15 +72,15 @@ export function CollabSettings() {
       <label className="set-switch">
         <input type="checkbox" checked={remarks ?? true} disabled={remarks === null} onChange={(e) => toggleRemarks(e.target.checked)} />
         <span>
-          <b>Let the agent say a word about what I do</b>
-          <small>A short remark between turns when you move or change something in a shared window. Uses a small model call each time.</small>
+          <b>Let Autora say a word about what I do</b>
+          <small>A short remark now and then, when you move or change something. Each costs a small model call.</small>
         </span>
       </label>
       <label className="set-switch">
         <input type="checkbox" checked={threads ?? true} disabled={threads === null} onChange={(e) => toggleThreads(e.target.checked)} />
         <span>
           <b>Let the agents talk in Threads</b>
-          <small>With two or more agents on, one now and then posts, answers another or you, or likes something. Uses a small model call each time. Agents also post their own work and how it went.</small>
+          <small>With two or more agents, they post about their work, answer you and each other, and vote. Each time costs a small model call.</small>
         </span>
       </label>
       <label className="set-switch">
@@ -89,8 +88,7 @@ export function CollabSettings() {
         <span>
           <b>Let the agents speak up without being asked</b>
           <small>
-            On: they start posts and chime in on a thread you or a colleague has opened. Off: they only answer when
-            someone replies to them or names them, and never start anything on their own.
+            On, they start posts and join in on others'. Off, they only answer when someone replies to them or names them.
           </small>
         </span>
       </label>
@@ -98,9 +96,7 @@ export function CollabSettings() {
         <span>
           <b>How chatty the agents are</b>
           <small>
-            Quiet: they answer when spoken to and seldom chip in; a conversation between agents is short and slow. Normal: a
-            conversation runs a few turns and an idle agent drops in now and then. Lively: they answer each other quickly, more of
-            them join in, and an idle agent drops in within a few hours. Each look is a small model call; Quiet allows ten an hour, the others thirty.
+            Quiet, they answer when spoken to and seldom join in: at most ten small model calls an hour. Normal, they talk for a few posts and drop in now and then. Lively, more of them join in, and sooner. Those two use at most thirty an hour.
           </small>
           <span className="seg" role="radiogroup" aria-label="How chatty the agents are">
             {MOODS.map((m) => (

@@ -1,0 +1,94 @@
+/*
+ * How the right-click menu of a framed editor looks (menu.ts beside this): Documents, Sheets, Slides and the PDF editor, all from this one
+ * sheet. It is the page's own menu (BoardMenu, src/styles/18-panacea.css) again: the same panel, rows, icons and field, in the page's
+ * colours, which a frame is given as `--autora-*` (src/lib/frameTheme.ts).
+ */
+/* Over everything of the editors': a side pane (1000) or one of Univer's lists (10000) that covered part of it took its presses. */
+#autora-pmenu { --pm-line: var(--autora-border, rgba(255, 255, 255, .1)); --pm-text-2: var(--autora-text-2, #a8b0bf); --pm-text-3: var(--autora-text-3, #8b93a3); --pm-soft: var(--autora-accent-soft, rgba(127, 163, 184, .14)); --pm-accent: var(--autora-accent-light, #a7c3d6); --pm-bg: var(--autora-s2, #151824);
+  position: fixed; inset: 0; z-index: 20000; pointer-events: none; color: var(--autora-text, #edeff5); font: calc(12px * var(--autora-ts, 1))/1.35 var(--autora-font, Inter, system-ui, sans-serif); }
+/* The words the menu is about, painted while the menu's field has the caret (paintPick). */
+::highlight(autora-pick) { background-color: rgba(var(--autora-accent-rgb, 110, 91, 255), .35); }
+#autora-pmenu .autora-pickboxes > div { position: fixed; pointer-events: none; border-radius: 2px; background: rgba(var(--autora-accent-rgb, 110, 91, 255), .35); }
+#autora-pmenu .pm-panel { position: absolute; z-index: 1; pointer-events: auto; box-sizing: border-box; min-width: 176px; max-width: 248px; padding: 4px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; scale: var(--pm-scale, 1); transform-origin: 0 0;
+  border: 1px solid var(--autora-border-strong, rgba(255, 255, 255, .16)); border-radius: 12px; background: var(--pm-bg); box-shadow: var(--autora-shadow-lg, 0 24px 56px -14px rgba(0, 0, 0, .85), 0 4px 14px rgba(0, 0, 0, .5)); animation: pm-in .16s cubic-bezier(.32, .72, 0, 1); }
+#autora-pmenu .pm-panel::-webkit-scrollbar { display: none; }
+#autora-pmenu .pm-panel[data-depth="0"] { width: 248px; }
+/* A long panel has no bar: the edge that has more fades (S-M11). */
+#autora-pmenu .pm-panel::before, #autora-pmenu .pm-panel::after { content: ""; position: sticky; z-index: 2; display: block; height: 24px; pointer-events: none; opacity: 0; transition: opacity .12s; }
+#autora-pmenu .pm-panel::before { top: -4px; margin: -4px -4px -20px; background: linear-gradient(to bottom, var(--pm-bg), transparent); }
+#autora-pmenu .pm-panel::after { bottom: -4px; margin: -20px -4px -4px; background: linear-gradient(to top, var(--pm-bg), transparent); }
+#autora-pmenu .pm-panel.more-up::before, #autora-pmenu .pm-panel.more-down::after { opacity: 1; }
+@keyframes pm-in { from { opacity: 0; transform: translateY(4px); } }
+#autora-pmenu svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+#autora-pmenu .pm-launch { padding: 2px 2px 6px; margin-bottom: 4px; border-bottom: 1px solid var(--pm-line); }
+#autora-pmenu .pm-launch-in { width: 100%; height: 30px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--autora-border-strong, rgba(255, 255, 255, .16)); border-radius: 8px; background: rgba(var(--autora-line-rgb, 255, 255, 255), .04); color: inherit; font: inherit; }
+#autora-pmenu .pm-launch-in::placeholder { color: var(--pm-text-3); }
+#autora-pmenu .pm-launch-in:focus { outline: none; border-color: var(--pm-accent); }
+#autora-pmenu .pm-hits { display: flex; flex-direction: column; gap: 1px; margin-top: 4px; }
+#autora-pmenu [hidden] { display: none !important; }
+#autora-pmenu .pm-askrow { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 4px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--pm-text-2); font: inherit; text-align: left; cursor: pointer; }
+#autora-pmenu .pm-askrow > svg { color: var(--pm-text-3); }
+#autora-pmenu .pm-askrow small { margin-left: 6px; font-size: .84em; color: var(--pm-text-3); }
+#autora-pmenu .pm-askrow:not(.pm-hitrow) { color: inherit; }
+#autora-pmenu .pm-hits:not([hidden]) + .pm-askrow { margin-top: 1px; border-top: 1px solid var(--pm-line); border-radius: 0 0 6px 6px; }
+#autora-pmenu .pm-askrow[aria-selected="true"], #autora-pmenu .pm-askrow[aria-selected="true"] > svg { background: var(--pm-soft); color: var(--pm-accent); }
+#autora-pmenu .pm-askrow[aria-selected="true"] > svg { background: none; }
+/* Two rows of five on every screen (the person's choice): the icons keep their size and their places. */
+#autora-pmenu .pm-icons { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; padding: 0 0 4px; margin-bottom: 4px; border-bottom: 1px solid var(--pm-line); }
+#autora-pmenu .pm-icons button { position: relative; height: 34px; min-width: 0; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--pm-text-2); display: grid; place-items: center; cursor: pointer; }
+#autora-pmenu .pm-icons svg { width: 16px; height: 16px; }
+#autora-pmenu .pm-icons button:is(:hover, :focus-visible, [aria-pressed="true"]) { background: var(--pm-soft); color: var(--pm-accent); outline: none; }
+#autora-pmenu .pm-icons button:disabled { opacity: .45; cursor: default; background: transparent; color: var(--pm-text-2); }
+/* Why an icon is there (S-M2b): a dot for one the person pinned, a quieter one for one used often, none for a default. */
+#autora-pmenu .pm-why { position: absolute; top: 4px; right: 4px; width: 4px; height: 4px; border-radius: 50%; background: var(--pm-accent); opacity: .8; }
+#autora-pmenu .pm-why.used { background: var(--pm-text-2); opacity: .6; } #autora-pmenu .pm-why.default { display: none; }
+#autora-pmenu .pm-row { position: relative; display: flex; }
+#autora-pmenu .pm-row > button:first-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 7px 28px 7px 8px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+#autora-pmenu .pm-row > button:first-child > svg { color: var(--pm-text-3); }
+#autora-pmenu .pm-row > .pm-plain:first-child { padding-right: 8px; }
+#autora-pmenu .pm-row > button:first-child:is(:hover, :focus-visible, .open) { background: var(--pm-soft); color: var(--pm-accent); outline: none; }
+#autora-pmenu .pm-row > button:first-child:disabled { opacity: .45; cursor: default; background: transparent; color: inherit; }
+#autora-pmenu .pm-row span, #autora-pmenu .pm-askrow span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#autora-pmenu .pm-row small { flex: none; max-width: 45%; font-size: .84em; color: var(--pm-text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#autora-pmenu kbd { flex: none; font: inherit; font-size: .84em; color: var(--pm-text-3); }
+#autora-pmenu .pm-check { display: none; }
+#autora-pmenu [aria-pressed="true"] > .pm-check { display: block; color: var(--pm-accent) !important; }
+/* A pin on every entry and every group (S-M5): seen while its row is pointed at or has the keys, and always once it is pinned. */
+#autora-pmenu .pm-pin { position: absolute; right: 4px; top: 50%; translate: 0 -50%; width: 22px; height: 22px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--pm-text-3); cursor: pointer; opacity: 0; }
+#autora-pmenu .pm-pin svg { width: 12px; height: 12px; }
+#autora-pmenu .pm-group ~ .pm-pin { right: 22px; }
+#autora-pmenu .pm-row > .pm-group:first-child { padding-right: 8px; }
+#autora-pmenu .pm-row:is(:hover, :focus-within) .pm-pin { opacity: .7; }
+#autora-pmenu .pm-pin[aria-pressed="true"] { opacity: 1 !important; color: var(--pm-accent); }
+#autora-pmenu .pm-sep { height: 1px; margin: 4px 6px; background: var(--pm-line); }
+#autora-pmenu .pm-wait { padding: 7px 8px; color: var(--pm-text-3); }
+/* A value in the menu (S-M3): a stepper, a choice or swatches, under its entry. */
+#autora-pmenu .pm-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 2px 8px 8px 31px; }
+#autora-pmenu .pm-ctl button { min-height: 24px; padding: 2px 8px; border: 1px solid var(--pm-line); border-radius: 6px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+#autora-pmenu .pm-ctl button:is(:hover, :focus-visible) { background: var(--pm-soft); outline: none; }
+#autora-pmenu .pm-ctl button[aria-pressed="true"] { border-color: var(--pm-accent); box-shadow: inset 0 0 0 1px var(--pm-accent); }
+#autora-pmenu .pm-ctl.is-icons button { width: 26px; height: 26px; padding: 0; display: grid; place-items: center; }
+#autora-pmenu .pm-ctl.is-stepper button { width: 28px; padding: 0; }
+#autora-pmenu .pm-ctl-in { width: 56px; height: 26px; box-sizing: border-box; padding: 2px 6px; border: 1px solid var(--pm-line); border-radius: 6px; background: rgba(var(--autora-line-rgb, 255, 255, 255), .04); color: inherit; font: inherit; text-align: center; }
+#autora-pmenu .pm-ctl-in:focus { outline: none; border-color: var(--pm-accent); }
+#autora-pmenu .pm-ctl .pm-swatch { width: 22px; height: 22px; min-height: 0; padding: 0; border-radius: 50%; border: 1px solid var(--autora-border-strong, rgba(255, 255, 255, .16)); }
+#autora-pmenu .pm-ctl .pm-swatch.is-none { background: linear-gradient(135deg, transparent 46%, var(--autora-danger, #e5484d) 46%, var(--autora-danger, #e5484d) 54%, transparent 54%); }
+#autora-pmenu .pm-ctl .pm-more { width: 22px; height: 22px; min-height: 0; padding: 0; display: grid; place-items: center; border-radius: 50%; color: var(--pm-text-3); }
+/* A finger: the same menu (S-F2), with rows it can hit. No hover shows it a pin, and one that could not be seen was still there to be
+   hit: it is always shown. The field is 16px, or an iPhone zooms the page into it; its hint is smaller, to be read whole. */
+@media (pointer: coarse) {
+  #autora-pmenu :is(.pm-row > button:first-child, .pm-askrow) { min-height: 40px; }
+  #autora-pmenu .pm-launch-in { height: 38px; font-size: 16px; }
+  #autora-pmenu .pm-launch-in::placeholder { font-size: 13px; }
+  #autora-pmenu .pm-pin { width: 34px; height: 34px; opacity: .45; }
+  #autora-pmenu .pm-row > button:first-child { padding-right: 40px; }
+  #autora-pmenu .pm-row > .pm-group:first-child { padding-right: 8px; }
+  #autora-pmenu .pm-row > .pm-group:first-child:not(:last-child) > svg:last-child { margin-left: 34px; }
+  #autora-pmenu .pm-ctl button { min-height: 34px; }
+  #autora-pmenu .pm-ctl.is-stepper button { width: 38px; }
+  #autora-pmenu .pm-ctl.is-icons button { width: 34px; height: 34px; }
+  #autora-pmenu .pm-ctl-in { height: 34px; font-size: 16px; }
+  #autora-pmenu .pm-ctl { gap: 8px; padding-left: 12px; }
+  #autora-pmenu .pm-ctl :is(.pm-swatch, .pm-more) { width: 30px; height: 30px; }
+}
+@media (prefers-reduced-motion: reduce) { #autora-pmenu * { animation: none !important; transition: none !important; } }

@@ -22,6 +22,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import type { Browser, BrowserContext, Page, Route } from "playwright-core";
+import { darkPaperKit } from "../src/lib/darkPaper";
 import { probeBrowser, systemBrowser } from "./chromium";
 import { browserRoots, settleTree } from "./processes";
 
@@ -43,6 +44,8 @@ export type TextItem = { s: string; eol: boolean; box: Box | null; dir: "r" | "d
 export type PageText = { page: number; width: number; height: number; items: TextItem[] };
 export type Rect = { x: number; y: number; w: number; h: number };
 type Picture = { data: Buffer; mime: string; width: number; height: number };
+/** A page as a picture and, when asked for and when it is not dark already, the same page on dark paper. */
+type PagePicture = Picture & { dark?: Buffer };
 
 export class PdfRenderError extends Error {
   constructor(message: string, readonly code: "password-needed" | "password-wrong" | "no-browser" | "broken" | "cancelled" = "broken") {
@@ -141,6 +144,10 @@ const LINKS = {
   navigateTo() {}, goToDestination() {}, executeNamedAction() {}, executeSetOCGState() {},
 };
 let doc = null;
+/* Dark paper, the same as the PDF editor's: src/lib/darkPaper.ts, which stands on its own so that it can be written in here. */
+const __name = (f) => f;
+const paper = (${String(darkPaperKit)})();
+const canvasOf = (width, height) => Object.assign(document.createElement("canvas"), { width, height });
 const r1 = (v) => Math.round(v * 10) / 10;
 
 /* Where a run of text sits on the page as shown: its baseline, run along
@@ -271,14 +278,22 @@ window.pdfApi = {
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(crop.w * o.scale));
     canvas.height = Math.max(1, Math.round(crop.h * o.scale));
-    await page.render({
-      canvas, viewport: vp, background: "#ffffff",
+    const view = {
+      viewport: vp,
       transform: [1, 0, 0, 1, -crop.x * o.scale, -crop.y * o.scale],
       annotationMode: pdfjs.AnnotationMode.ENABLE_STORAGE,
-    }).promise;
+    };
+    const drawn = page.render({ canvas, background: "#ffffff", ...view });
+    await drawn.promise;
+    let dark;
+    if (o.dark) {
+      const copy = canvasOf(canvas.width, canvas.height);
+      copy.getContext("2d", { willReadFrequently: true }).drawImage(canvas, 0, 0);
+      if (await paper.onDarkPaper({ ops: pdfjs.OPS, page, drawn, canvas: copy, view, whole: true, canvasOf })) dark = copy.toDataURL(o.type, o.quality);
+    }
     overlay(canvas.getContext("2d"), o, crop, base);
     page.cleanup();
-    return { data: canvas.toDataURL(o.type, o.quality), width: canvas.width, height: canvas.height };
+    return { data: canvas.toDataURL(o.type, o.quality), dark, width: canvas.width, height: canvas.height };
   },
   /* An XFA page is HTML, not a drawing: it is laid out in the page, and the
      server takes a screenshot of it. */
@@ -526,17 +541,17 @@ export class PdfView {
   /**
    * One page as a picture. `crop` and `boxes` are in points from the page's
    * top-left; boxes are filled black, and `grid` rules the page every that
-   * many points.
+   * many points. `dark` asks for the page on dark paper too (neither boxes nor grid are on that one).
    */
   render(page: number, o: {
     scale: number; type?: "image/jpeg" | "image/png"; quality?: number;
-    crop?: Rect; boxes?: Rect[]; grid?: number;
-  }): Promise<Picture> {
+    crop?: Rect; boxes?: Rect[]; grid?: number; dark?: boolean;
+  }): Promise<PagePicture> {
     const type = o.type ?? "image/jpeg";
     const quality = o.quality ?? 0.85;
     return this.step(`Drawing page ${page}`, async () => {
       const out = await this.page.evaluate(([n, opts]) => (globalThis as any).pdfApi.render(n, opts),
-        [page, { scale: o.scale, type, quality, crop: o.crop, boxes: o.boxes, grid: o.grid }] as const);
+        [page, { scale: o.scale, type, quality, crop: o.crop, boxes: o.boxes, grid: o.grid, dark: o.dark }] as const);
       if (out.xfa) {
         await this.page.setViewportSize({ width: Math.max(1, out.page.width), height: Math.max(1, out.page.height) });
         const clip = {
@@ -548,7 +563,7 @@ export class PdfView {
           : { type: "jpeg", quality: Math.round(quality * 100), clip });
         return { data: shot, mime: type, width: clip.width, height: clip.height };
       }
-      return { data: fromDataUrl(out.data), mime: type, width: out.width, height: out.height };
+      return { data: fromDataUrl(out.data), mime: type, width: out.width, height: out.height, ...(out.dark ? { dark: fromDataUrl(out.dark) } : {}) };
     });
   }
 

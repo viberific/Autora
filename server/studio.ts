@@ -12,7 +12,7 @@
  * Who made a change travels with it (`by`): the window reloads the song for the agent's changes and never for its
  * own person's, so a note being dragged is not interrupted by an echo of itself. A person's save that was based on
  * an older song than the agent has since changed is refused (409) rather than allowed to undo the agent's work
- * unseen; the window loads the newer one and says so.
+ * unseen; the window then puts the two together (src/lib/together.ts).
  *
  * The three things only a browser can do -- make sound, stop it, bounce the song to a file -- are commands to the open
  * window (`command`), which does them and answers. The agent cannot hear; playing is for the person.
@@ -29,14 +29,17 @@ import {
   parsePitch, parseProgression, quantize, review, songBeats, tidy, uid,
   type BassStyle, type Chord, type ChordStyle, type Clip, type DrumStyle, type MelodyContour, type MelodyDensity, type InstrumentId, type Note, type Project, type Track,
 } from "../src/lib/studio/model";
-import { MAX_ARTIFACT_BYTES, keepCopy, saveArtifact } from "./artifacts";
+import { MAX_ARTIFACT_BYTES, freeArtifactName, saveArtifact, type Artifact } from "./artifacts";
+import { keepBefore, savePiece, startOver } from "./piecefile";
 import { chatTitle } from "./folders";
 import { stateDir } from "./state";
 import { addCommand, logText, openPersonRun, type OfficeCommand } from "./commandlog";
+import { historyRows, keepsHistory, wentBack } from "./piecehistory";
 import { describeSongChange } from "./songlog";
 import { readDoc, saveDoc } from "./store";
+import { keptRev, moveOn, nextRev, pageOf, refused, revToKeep, sign, signedBy, stale, type KeptRev, type Signed } from "./frompage";
 import { createHandshake } from "./handshake";
-import { sleep } from "./timing";
+import { waitStarted } from "./windowseen";
 import { isSessionId } from "./session-types";
 
 // ------------------------------------------------------------------ state --
@@ -55,6 +58,8 @@ interface StudioState {
   tracks?: number;
   /** This revision came from a Panacea panel or the agent's hand, which the window has already: it takes it without lighting it up. */
   quiet?: number;
+  /** The page the latest change was made on by hand (frompage.ts). */
+  from?: string;
 }
 
 interface Focus {
@@ -62,12 +67,10 @@ interface Focus {
   clipId: string | null;
 }
 
-interface Entry {
+interface Entry extends Signed {
   project: Project;
   open: boolean;
   since: number;
-  rev: number;
-  by: "agent" | "person";
   focus: Focus;
   /** The window has said its page is up and can take commands. */
   ready: boolean;
@@ -80,7 +83,7 @@ interface Entry {
   before: Map<number, Project>;
 }
 
-interface Saved {
+interface Saved extends Partial<KeptRev> {
   project: Project;
   open: boolean;
   since: number;
@@ -99,9 +102,7 @@ function entryFor(session: string): Entry {
       project: (saved && normalizeProject(saved.project)) || newProject("My song"),
       open: Boolean(saved?.open),
       since: saved?.since ?? 0,
-      // From the clock, not from 0: a window left open across a restart remembers a revision, and must find a newer one.
-      rev: Date.now(),
-      by: "agent",
+      ...keptRev(saved),
       focus: { trackId: null, clipId: null },
       ready: false,
       ...restoredLog(session),
@@ -114,7 +115,7 @@ function entryFor(session: string): Entry {
 
 function persist(session: string, entry: Entry) {
   if (!isSessionId(session)) return;
-  saveDoc(savedName(session), () => ({ project: entry.project, open: entry.open, since: entry.since }) satisfies Saved);
+  saveDoc(savedName(session), () => ({ project: entry.project, open: entry.open, since: entry.since, ...revToKeep(entry) }) satisfies Saved);
   saveDoc(logName(session), () => ({ log: entry.log, lseq: entry.lseq }) satisfies SavedLog);
 }
 
@@ -157,7 +158,7 @@ export function studioState(session: string): StudioState {
   if (!isSessionId(session)) return { open: false };
   const e = entryFor(session);
   if (!e.open) return { open: false };
-  return { open: true, since: e.since, rev: e.rev, by: e.by, name: e.project.name, bpm: e.project.bpm, tracks: e.project.tracks.length, ...(e.quiet === e.rev ? { quiet: e.rev } : {}) };
+  return { open: true, since: e.since, rev: e.rev, by: e.by, name: e.project.name, bpm: e.project.bpm, tracks: e.project.tracks.length, ...(e.quiet === e.rev ? { quiet: e.rev } : {}), ...signedBy(e) };
 }
 
 /** Told after every change to a chat's window or song, so the page can be told. */
@@ -180,18 +181,18 @@ function setOpen(session: string, open: boolean) {
  * A change to the song by `who`: kept, saved and announced. `said` is the log's account of it, as the log's `by`: usually the
  * same `who`, but a person's revert or a song they load reaches the window as the agent's ("agent" is what makes it load).
  */
-function commit(session: string, e: Entry, next: Project, who: "agent" | "person", said: { by?: "agent" | "person"; name: OfficeCommand["name"]; line: string }) {
+function commit(session: string, e: Entry, next: Project, who: "agent" | "person", said: { by?: "agent" | "person"; name: OfficeCommand["name"]; line: string; plain?: string }) {
   fitBars(next);
-  logCommand(session, e, e.project, next, said.by ?? who, said.name, said.line);
+  logCommand(session, e, e.project, next, said.by ?? who, said.name, said.line, said.plain);
   e.project = next;
-  e.rev++;
+  moveOn(e);
   e.by = who;
   persist(session, e);
   changed(session);
 }
 
 /** One command, or more of the person's run of editing (the same command, said again from where it began). */
-function logCommand(session: string, e: Entry, prior: Project, next: Project, who: "agent" | "person", name: OfficeCommand["name"], line: string) {
+function logCommand(session: string, e: Entry, prior: Project, next: Project, who: "agent" | "person", name: OfficeCommand["name"], line: string, plain?: string) {
   // The window saves the song as it is now now and then: nothing changed, nothing to log.
   if (who === "person" && name === "person_edit" && JSON.stringify(prior) === JSON.stringify(next)) return;
   const last = e.log[e.log.length - 1];
@@ -201,11 +202,11 @@ function logCommand(session: string, e: Entry, prior: Project, next: Project, wh
     const lines = start ? describeSongChange(start, next) : [];
     run.summary = (lines.length ? lines.join("; ") : line).slice(0, 400);
     run.at = Date.now();
-    run.rev = e.rev + 1;
+    run.rev = nextRev(e);
     for (const fn of commandListeners) fn(session, run);
     return;
   }
-  const entry = addCommand(e.log, ++e.lseq, { who, name, at: Date.now(), rev: e.rev + 1, before: e.lseq, summary: line });
+  const entry = addCommand(e.log, ++e.lseq, { who, name, at: Date.now(), rev: nextRev(e), before: e.lseq, summary: line, ...(plain ? { plain } : {}) });
   e.before.set(entry.n, prior);
   while (e.before.size > KEPT_BEFORE) e.before.delete(e.before.keys().next().value as number);
   for (const fn of commandListeners) fn(session, entry);
@@ -238,7 +239,7 @@ function revertStudioCommand(session: string, n: number, who: "agent" | "person"
   e.focus = { trackId: null, clipId: null };
   setOpen(session, true);
   // The window takes it as the agent's change whoever asked, or the person's own window would not load it.
-  commit(session, e, structuredClone(prior), "agent", { by: who, name: "revert", line: `went back to before command ${n} (${cmd.summary.slice(0, 80)})` });
+  commit(session, e, structuredClone(prior), "agent", { by: who, name: "revert", line: `went back to before command ${n} (${cmd.summary.slice(0, 80)})`, plain: wentBack(cmd) });
   return null;
 }
 
@@ -255,7 +256,7 @@ export function studioPanel(session: string, bind: string, value: unknown, track
   const done = writeMusic(next, bind, value as Value, track, e.focus.trackId);
   if ("error" in done) return { ok: false, error: done.error };
   setOpen(session, true);
-  if (who === "person") e.quiet = e.rev + 1;
+  if (who === "person") e.quiet = nextRev(e);
   commit(session, e, next, "agent", { by: who, name: who === "person" ? "person_edit" : "agent_edit", line: done.did });
   return { ok: true, did: done.did };
 }
@@ -284,6 +285,24 @@ export function loadSong(session: string, data: Buffer): { ok: boolean; error?: 
   // "agent" is what makes the window take a song it did not make itself; whose it is does not matter to it.
   commit(session, e, project, "agent", { by: "person", name: "person_edit", line: `loaded the song "${project.name}"` });
   return { ok: true, name: project.name };
+}
+
+const songFile = (session: string, project: Project, note: string) => ({
+  session, app: "studio" as const, title: (typeof project.name === "string" && project.name.trim()) || chatTitle(session), fallback: "Song", ext: "song.json",
+  data: Buffer.from(JSON.stringify(project, null, 2), "utf8"), mime: "application/json", note,
+});
+
+/** New > Music: an empty song. The one that was there is kept in Artifacts first; one with no tracks yet is new already. */
+function newSong(session: string): Artifact | null {
+  const e = entryFor(session);
+  if (!e.project.tracks.length) return null;
+  const kept = keepBefore(songFile(session, e.project, "Kept before a new song was started"));
+  startOver(session, "studio");
+  e.focus = { trackId: null, clipId: null };
+  // A name no song kept here has, so the two are told apart.
+  const next = newProject(freeArtifactName("My song", "song.json", session).replace(/\.song\.json$/, ""));
+  commit(session, e, next, "agent", { by: "person", name: "open", line: `started a new song ("${e.project.name}" is kept in Artifacts)` });
+  return kept;
 }
 
 /** The chat is gone: let go of its song, and of the file it was kept in. */
@@ -324,8 +343,7 @@ async function command(session: string, name: string, args: Record<string, unkno
   setOpen(session, true);
   const e = entryFor(session);
   // The page loads after the window opens: give it time to say it is up.
-  for (let waited = 0; !e.ready && waited < 20_000; waited += 150) await sleep(150);
-  if (!e.ready) throw new Error("The music window did not start. It opens in the browser tab for this chat; if no tab is open, open Autora there and try again.");
+  await waitStarted(session, "The music window", () => e.ready, 20_000);
   // The same chat open in two tabs hears it twice and the first to claim does it; one that missed it is sent it again.
   // Asked of a window that may not be there: nobody taking it soon is an answer (`claimMs`).
   const out = await hs.offer<unknown>(session, { type: "studio.command", session, name, args }, {
@@ -808,7 +826,7 @@ export async function runStudioTool(session: string, name: string, args: Record<
         const next = structuredClone(e.project);
         const done = edit(name, next, args, e.focus);
         setOpen(session, true);
-        commit(session, e, next, "agent", { name: "agent_edit", line: done.text.split("\n")[0]!.slice(0, 200) });
+        commit(session, e, next, "agent", { name: "agent_edit", line: done.text.split("\n")[0]!.slice(0, 200), plain: describeSongChange(e.project, next).join("; ") });
         return { ok: true, summary: `${done.text}\n${describeProject(e.project, { focus: e.focus })}`, preview: done.preview };
       }
 
@@ -872,6 +890,7 @@ export function studioRoutes(app: Express, opts: {
   off: () => boolean;
   push: (session: string, message: Record<string, unknown>) => void;
 }) {
+  keepsHistory("studio", { rows: (session) => historyRows(studioLog(session), (c) => entryFor(session).before.has(c.n)), back: (session, n) => revertStudioCommand(session, n, "person") });
   hs.setPush(opts.push);
   const known = (req: Request, res: Response): string | null => {
     const id = String(req.params.session);
@@ -896,38 +915,21 @@ export function studioRoutes(app: Express, opts: {
   });
 
   /* What the person did in the window. The song is taken only after it has been checked and repaired, so a stale or
-     malformed one is refused rather than saved; and refused (409) when the agent has changed the song since the
-     window last loaded it, so that its work is never undone unseen. */
+     malformed one is refused rather than saved; and refused (409) when the agent, or the person on another page, has
+     changed the song since the window last loaded it, so that no work is undone unseen. */
   app.put("/api/studio/:session/doc", bigJson, (req, res) => {
     const id = known(req, res);
     if (!id) return;
     if (opts.off()) return res.status(403).json({ error: "Autora Music is switched off on the Tools page." });
     const e = entryFor(id);
     const based = numberOr(req.body?.rev);
-    if (based !== null && based < e.rev && e.by === "agent") {
-      return res.status(409).json({ error: "Autora changed the song while you were editing.", rev: e.rev });
-    }
+    const why = stale(e, based, pageOf(req));
+    if (why) return res.status(409).json(refused(why, "the song", e.rev));
     const next = normalizeProject(req.body?.doc);
     if (!next) return res.status(400).json({ error: "That is not an Autora Music song." });
+    sign(e, pageOf(req));
     commit(id, e, next, "person", { name: "person_edit", line: describeSongChange(e.project, next).join("; ") || "changed the song" });
     res.json({ rev: e.rev });
-  });
-
-  /* The log of what was done to the song, by whom (commandlog.ts); and the person going back to before any command. */
-  app.get("/api/studio/:session/commands", (req, res) => {
-    const id = known(req, res);
-    if (id) res.json({ commands: [...entryFor(id).log] });
-  });
-
-  app.post("/api/studio/:session/commands/revert", express.json({ limit: "1kb" }), (req, res) => {
-    const id = known(req, res);
-    if (!id) return;
-    if (opts.off()) return res.status(403).json({ error: "Autora Music is switched off on the Tools page." });
-    const n = Number(req.body?.n);
-    if (!Number.isInteger(n)) return res.status(400).json({ error: "n must be a command number from the log." });
-    const problem = revertStudioCommand(id, n, "person");
-    if (problem) return res.status(404).json({ error: problem });
-    res.json({ ok: true, rev: entryFor(id).rev });
   });
 
   /* A panel's music control moved (Panacea): the song takes it, in one place for the person and the agent. */
@@ -950,11 +952,7 @@ export function studioRoutes(app: Express, opts: {
     const e = entryFor(id);
     if (!e.project) return res.status(404).json({ error: "There is no song yet." });
     try {
-      const named = typeof (e.project as { name?: unknown }).name === "string" ? String((e.project as { name?: unknown }).name).trim() : "";
-      const art = keepCopy({
-        session: id, title: named || chatTitle(id), fallback: "Song", ext: "song.json",
-        data: Buffer.from(JSON.stringify(e.project, null, 2), "utf8"), mime: "application/json", note: "Saved from Autora Music", app: "studio",
-      });
+      const art = savePiece(songFile(id, e.project, "Saved from Music"));
       res.json({ artifact: art.id, name: art.name });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
@@ -976,8 +974,13 @@ export function studioRoutes(app: Express, opts: {
     if (!id) return;
     if (opts.off()) return res.status(403).json({ error: "Autora Music is switched off on the Tools page." });
     if (opts.incognito(id)) return res.status(409).json({ error: "An incognito chat keeps nothing, so it has no music window." });
-    setOpen(id, true);
-    res.json({ ...studioState(id), name: entryFor(id).project.name });
+    try {
+      const kept = req.query.new !== undefined ? newSong(id) : null;
+      setOpen(id, true);
+      res.json({ ...studioState(id), name: entryFor(id).project.name, ...(kept ? { kept: kept.name } : {}) });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
   });
 
   app.post("/api/studio/:session/close", (req, res) => {
@@ -999,7 +1002,7 @@ export function studioRoutes(app: Express, opts: {
   app.post("/api/studio/:session/claim", (req, res) => {
     const id = known(req, res);
     if (!id) return;
-    res.json({ won: hs.claim(id, String(req.query.id ?? "")).won });
+    res.json({ won: hs.claim(id, String(req.query.id ?? ""), pageOf(req)).won });
   });
 
   app.post("/api/studio/:session/reply", bigJson, (req, res) => {
@@ -1017,7 +1020,7 @@ export function studioRoutes(app: Express, opts: {
     if (!id) return;
     if (!Buffer.isBuffer(req.body) || req.body.byteLength < 44) return res.status(400).json({ error: "empty" });
     const raw = String(req.query.name ?? "song").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "-").replace(/\.wav$/i, "").slice(0, 80);
-    const art = saveArtifact({ origin: "agent", name: `${raw || "song"}.wav`, data: req.body, mime: "audio/wav", session: id, note: "Bounced from Autora Music", app: "studio" });
+    const art = saveArtifact({ origin: "agent", name: `${raw || "song"}.wav`, data: req.body, mime: "audio/wav", session: id, note: "Exported from Music", app: "studio" });
     res.json({ artifact: art.id, name: art.name, size: art.size, mime: art.mime });
   });
 }

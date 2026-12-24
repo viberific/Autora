@@ -15,6 +15,7 @@ import {
   IconRepeat,
   IconMark,
 } from "./Icons";
+import { copyText } from "../lib/clipboard";
 import { sure } from "../lib/sure";
 
 /**
@@ -75,7 +76,7 @@ export function SecretStore() {
         setPresets(await resPresets.json());
       }
     } catch {
-      setError("Failed to load secrets from server.");
+      setError("Your secrets could not be read.");
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -99,15 +100,15 @@ export function SecretStore() {
     e.preventDefault();
     const cleanName = newName.trim().toUpperCase();
     if (!cleanName) {
-      setError("Please specify a secret environment variable name.");
+      setError("Give it a name.");
       return;
     }
     if (!/^[A-Z_][A-Z0-9_]*$/i.test(cleanName)) {
-      setError("Variable name must be valid uppercase alphanumeric (e.g. GITHUB_TOKEN).");
+      setError("A name is capital letters, digits and underscores, like GITHUB_TOKEN.");
       return;
     }
     if (!newValue) {
-      setError("Please provide a secret value.");
+      setError("Give it a value.");
       return;
     }
 
@@ -124,7 +125,7 @@ export function SecretStore() {
 
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setError(data.error || "Failed to store secret");
+        setError(data.error || "That could not be saved.");
         return;
       }
 
@@ -133,9 +134,9 @@ export function SecretStore() {
       setNewName("");
       setNewValue("");
       setShowNewValue(false);
-      setSuccessMsg(`Secret ${cleanName} securely saved and ready for tool execution.`);
+      setSuccessMsg(`${cleanName} is saved and ready to use.`);
     } catch {
-      setError("Network error while connecting to secrets service.");
+      setError("Could not reach the server.");
     } finally {
       setBusy(false);
     }
@@ -160,10 +161,10 @@ export function SecretStore() {
         });
         setSuccessMsg(`Secret ${name} removed.`);
       } else {
-        setError("Failed to delete secret.");
+        setError("That could not be removed.");
       }
     } catch {
-      setError("Network error while deleting secret.");
+      setError("Could not reach the server.");
     } finally {
       setBusy(false);
     }
@@ -201,7 +202,7 @@ export function SecretStore() {
         }, 15000);
       }
     } catch {
-      setError("Unable to reveal secret value.");
+      setError("The value could not be shown.");
     } finally {
       setRevealingName(null);
     }
@@ -224,14 +225,10 @@ export function SecretStore() {
       } catch {}
     }
 
-    // No clipboard over plain http (an Umbrel on the LAN), and a refused
-    // write rejects: say "copied" only when it was.
-    if (textToCopy && navigator.clipboard) {
-      try {
-        await navigator.clipboard.writeText(textToCopy);
-        setCopiedKey(name);
-        setTimeout(() => setCopiedKey(null), 2000);
-      } catch {}
+    // Says "copied" only when it was.
+    if (textToCopy && await copyText(textToCopy)) {
+      setCopiedKey(name);
+      setTimeout(() => setCopiedKey(null), 2000);
     }
   };
 
@@ -262,8 +259,8 @@ export function SecretStore() {
         <div className="ss-title">
           <div className="ss-ico"><IconShield size={18} /></div>
           <div>
-            <h3>Secrets and environment variables</h3>
-            <span className="ss-sub">Secrets for terminal commands and API tools</span>
+            <h3>Other keys and secrets</h3>
+            <span className="ss-sub">For commands, apps and services Autora uses</span>
           </div>
         </div>
 
@@ -274,8 +271,8 @@ export function SecretStore() {
             type="button"
             className="btn ghost ss-small"
             onClick={() => load(true)}
-            title="Refresh secret store"
-            aria-label="Refresh secret store"
+            title="Refresh"
+            aria-label="Refresh"
             disabled={refreshing}
           >
             <IconRepeat size={13} className={refreshing ? "spin" : ""} />
@@ -286,8 +283,7 @@ export function SecretStore() {
       <div className="ss-note">
         <span className="ss-note-ico"><IconLock size={16} /></span>
         <div>
-          <strong>Never logged:</strong> secrets here are blanked from chat history, transcripts
-          and live updates. When a command or API call runs, matching values show as <code>[REDACTED_SECRET]</code>.
+          <strong>Never shown in a chat:</strong> wherever one of these would appear, it reads <code>[REDACTED_SECRET]</code> instead.
         </div>
       </div>
 
@@ -347,11 +343,11 @@ export function SecretStore() {
         </div>
 
         {loading ? (
-          <div className="ss-empty is-plain">Loading secret store…</div>
+          <div className="ss-empty is-plain">Loading…</div>
         ) : filteredSecrets.length === 0 ? (
           <div className="ss-empty">
             <div className="ss-empty-ico"><IconKey size={24} /></div>
-            <div>{searchQuery ? "No secrets match your filter." : "No secrets configured yet. Add your first API token below."}</div>
+            <div>{searchQuery ? "Nothing matches." : "Nothing saved yet. Add one below."}</div>
           </div>
         ) : (
           <div className="ss-list">
@@ -384,7 +380,7 @@ export function SecretStore() {
                       className="btn ghost ss-act"
                       onClick={() => handleToggleReveal(s.name)}
                       disabled={revealingName === s.name}
-                      title={isRevealed ? "Hide secret value" : "Reveal secret value"}
+                      title={isRevealed ? "Hide the value" : "Show the value"}
                     >
                       {isRevealed ? <IconEyeOff size={13} /> : <IconEye size={13} />}
                       <span>{isRevealed ? "Hide" : "Reveal"}</span>
@@ -394,7 +390,7 @@ export function SecretStore() {
                       type="button"
                       className={`btn ghost ss-act${isCopied ? " is-done" : ""}`}
                       onClick={() => void handleCopy(s.name)}
-                      title="Copy secret value to clipboard"
+                      title="Copy the value"
                     >
                       {isCopied ? <IconCheck size={13} /> : <IconCopy size={13} />}
                       <span>{isCopied ? "Copied" : "Copy"}</span>
@@ -406,7 +402,7 @@ export function SecretStore() {
                         className="btn ghost ss-act is-danger"
                         onClick={() => handleDelete(s.name)}
                         disabled={busy}
-                        title="Remove secret from store"
+                        title="Remove"
                       >
                         <IconTrash size={13} />
                         <span>Remove</span>
@@ -452,7 +448,7 @@ export function SecretStore() {
             <input
               type={showNewValue ? "text" : "password"}
               className="jf-cron ss-mono ss-wide"
-              placeholder={presets[newName]?.placeholder || "Paste secret token…"}
+              placeholder={presets[newName]?.placeholder || "Paste the key or token"}
               value={newValue}
               onChange={(e) => setNewValue(e.target.value)}
               disabled={busy}
@@ -463,7 +459,7 @@ export function SecretStore() {
         <div className="ss-submit-row">
           <div className="ss-injects">
             <IconTerminal size={13} />
-            <span>Injected as environment variable into subcommands and tools</span>
+            <span>Commands and tools get it under this name</span>
           </div>
 
           <button type="submit" className="btn ss-submit" disabled={busy || !newName.trim() || !newValue}>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { ago } from "../lib/ago";
 import type { MemoryItem, MemoryTouch } from "../lib/derive";
 import { BUCKETS, KIND_COLOR, type Bucket } from "../lib/memory";
 import { IconCheck, IconChevron, IconX } from "./Icons";
@@ -12,19 +13,6 @@ const bucketLabel = (kind: string | null | undefined): string | null => {
   const bucket = isBucket(kind) ? BUCKETS.find((b) => b.kind === kind) : undefined;
   if (bucket) return bucket.label.replace(/s$/, "");
   return kind ?? null;
-};
-
-const when = (ts: number | undefined): string => {
-  if (!ts) return "";
-  const seconds = Math.round(Date.now() / 1000 - ts);
-  if (seconds < 90) return "just now";
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 90) return `${minutes}m ago`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 36) return `${hours}h ago`;
-  const days = Math.round(hours / 24);
-  if (days < 14) return `${days}d ago`;
-  return new Date(ts * 1000).toLocaleDateString();
 };
 
 /** A record, as the graph gives it back (see GET /api/memory/:id). */
@@ -160,12 +148,11 @@ export function MemoryPeek({
           {state === "loading" && <p className="jf-hint">Opening…</p>}
           {state === "gone" && (
             <p className="jf-hint">
-              This one is no longer in the graph — it was forgotten, or replaced by a
-              newer memory.
+              This one is gone: it was forgotten, or a newer memory took its place.
             </p>
           )}
           {state === "error" && (
-            <p className="jf-hint">Could not read this one from the graph.</p>
+            <p className="jf-hint">This memory could not be read.</p>
           )}
           {state === "ok" && (
             <>
@@ -187,7 +174,7 @@ export function MemoryPeek({
                 {detail?.status === "provisional" && <span>unconfirmed</span>}
                 {detail?.pinned && <span>pinned</span>}
                 {detail?.uses ? <span>used {detail.uses}×</span> : null}
-                {detail?.updated ? <span>updated {when(detail.updated)}</span> : null}
+                {detail?.updated ? <span>updated {ago(detail.updated)}</span> : null}
                 {detail?.tags?.map((tag) => (
                   <span key={tag} className="peek-tag">
                     {tag}

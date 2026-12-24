@@ -1,20 +1,18 @@
-import {
-  useCallback, useEffect, useMemo, useRef, useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { SessionRow } from "../Sessions";
 import { LibraryPicker } from "../LibraryPicker";
 import { FolderPicker, type Folder, type FolderChoice } from "../FolderPicker";
 import { addToNotebook, type Notebook } from "../../lib/notebooks";
-import { ArtThumb, canPicture, kindOf, type Artifact } from "../ArtThumb";
+import { ArtThumb, type Artifact } from "../ArtThumb";
 import {
   IconCheck, IconDownload, IconEdit, IconFolder, IconMark, IconNotebook, IconSearch, IconTrash,
   IconUpload, IconUser, IconX,
 } from "../Icons";
-import { every } from "../../lib/poll";
 import { useHoldToSelect } from "../../lib/touchSelect";
 import { sure } from "../../lib/sure";
 import { errorMessage } from "../../lib/errors";
+import { Unread } from "../Unread";
+import { readJson, useRead } from "../../lib/poll";
 
 const size = (bytes: number) =>
   bytes < 1024 ? `${bytes} B`
@@ -138,19 +136,13 @@ export function ArtifactsPage({
   const [opened, setOpened] = useState<string[]>([]);
   const picker = useRef<HTMLInputElement>(null);
 
-  const load = useCallback(() => {
-    fetch("/api/artifacts").then((r) => r.json()).then((d) => {
-      setItems(d.artifacts ?? []);
-      setFolders(Array.isArray(d.folders) ? d.folders : []);
-      setChatFolders(d.chats && typeof d.chats === "object" ? d.chats : {});
-      if (d.max) setMax(d.max);
-    }).catch(() => setError("Could not load artifacts."));
-  }, []);
   // The agent can save one mid-turn; a slow poll keeps the page honest.
-  useEffect(() => {
-    load();
-    return every(load, 8000);
-  }, [load]);
+  const { unread, again: load } = useRead(useCallback(() => readJson<any>("/api/artifacts").then((d) => {
+    setItems(d.artifacts ?? []);
+    setFolders(Array.isArray(d.folders) ? d.folders : []);
+    setChatFolders(d.chats && typeof d.chats === "object" ? d.chats : {});
+    if (d.max) setMax(d.max);
+  }), []), 8000);
 
   // One the agent deleted, or a page left open while another tab cleared the
   // pile, should not stay counted as picked.
@@ -372,7 +364,7 @@ export function ArtifactsPage({
           return {
             key, list, folder,
             title: folder.name,
-            sub: `${chats > 1 ? `${chats} chats · ` : ""}${date(newest)} · ${list.length} ${list.length === 1 ? "file" : "files"}`,
+            sub: `${chats > 1 ? `${chats} chats · ` : ""}${date(newest)}`,
             icon: <IconFolder size={14} />,
           };
         }
@@ -383,9 +375,7 @@ export function ArtifactsPage({
         // no title to use, the group is named by when it came out, which tells
         // two of them apart instead of printing one wrong sentence twice.
         title: key === "none" ? "Not from a conversation" : (titleOf(key) ?? date(newest)),
-        sub: key !== "none" && !titleOf(key)
-          ? `An earlier conversation · ${list.length} ${list.length === 1 ? "file" : "files"}`
-          : `${date(newest)} · ${list.length} ${list.length === 1 ? "file" : "files"}`,
+        sub: key !== "none" && !titleOf(key) ? "An earlier conversation" : date(newest),
         icon: <IconMark size={14} />,
         list,
         };
@@ -430,10 +420,7 @@ export function ArtifactsPage({
                 rel="noreferrer"
                 title={`Open ${a.name}`}
               >
-                <ArtThumb a={a} />
-                {/* A white page of a white PDF tells you nothing; the corner
-                    label says what the file is either way. */}
-                {canPicture(a) && <span className="art-badge">{kindOf(a)}</span>}
+                <ArtThumb a={a} badge />
               </a>
             )}
             <div className="art-meta">
@@ -494,12 +481,10 @@ export function ArtifactsPage({
     >
       <div className="page-inner">
         <p className="jf-hint page-lede">
-          Everything Autora makes for you and everything you give it: generated
-          images, documents it writes, and the files and photos you upload. Each chat&apos;s
-          files are in a folder of their own; when another chat carries on with them, both
-          chats share one project folder. Press and hold a file to select it, then move it
-          to another folder.
+          Everything Autora makes for you and everything you give it, a folder for each chat.
+          Press and hold a file to pick it, then move it to another folder.
         </p>
+        {unread && <Unread what="Your files" again={load} />}
         {error && <p className="set-warn">{error}</p>}
         {filed && <p className="jf-hint art-filed" role="status">{filed}</p>}
         {filing && (
@@ -623,29 +608,26 @@ export function ArtifactsPage({
 
             <div className="art-sorts">
               <label className="art-select">
-                <span>Who</span>
-                <select value={who} onChange={(e) => setWho(e.target.value as Who)}>
+                <select aria-label="Whose files" value={who} onChange={(e) => setWho(e.target.value as Who)}>
                   <option value="all">Everyone</option>
-                  <option value="agent">Made by Autora</option>
-                  <option value="user">Yours</option>
+                  <option value="agent">Autora</option>
+                  <option value="user">You</option>
                 </select>
               </label>
               <label className="art-select">
-                <span>Grouped by</span>
-                <select value={grouping} onChange={(e) => setGrouping(e.target.value as Grouping)}>
-                  <option value="session">Project</option>
-                  <option value="date">Date</option>
-                  <option value="kind">Kind of file</option>
-                  <option value="none">Nothing</option>
+                <select aria-label="How they are grouped" value={grouping} onChange={(e) => setGrouping(e.target.value as Grouping)}>
+                  <option value="session">By chat</option>
+                  <option value="date">By date</option>
+                  <option value="kind">By kind</option>
+                  <option value="none">One list</option>
                 </select>
               </label>
               <label className="art-select">
-                <span>Order</span>
-                <select value={sort} onChange={(e) => setSort(e.target.value as Order)}>
-                  <option value="new">Newest first</option>
-                  <option value="old">Oldest first</option>
-                  <option value="big">Largest first</option>
-                  <option value="name">By name</option>
+                <select aria-label="Order" value={sort} onChange={(e) => setSort(e.target.value as Order)}>
+                  <option value="new">Newest</option>
+                  <option value="old">Oldest</option>
+                  <option value="big">Largest</option>
+                  <option value="name">A to Z</option>
                 </select>
               </label>
               {filtersOn && (

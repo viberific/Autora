@@ -1,5 +1,6 @@
 import type { EffortSetting } from "./EffortPill";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ago } from "../lib/ago";
 import { sessionDot } from "../lib/derive";
 import { IconCheck, IconMask, IconPin, IconPlus, IconSearch, IconTrash, IconX } from "./Icons";
 
@@ -29,19 +30,6 @@ export type SessionRow = {
   /** The chat's own model, from /model; null is the default. */
   model?: { provider: string; model: string } | null;
 };
-
-function when(ts: number | undefined): string {
-  if (!ts) return "";
-  const seconds = Math.round(Date.now() / 1000 - ts);
-  if (seconds < 90) return "just now";
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 90) return `${minutes}m ago`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 36) return `${hours}h ago`;
-  const days = Math.round(hours / 24);
-  if (days < 14) return `${days}d ago`;
-  return new Date(ts * 1000).toLocaleDateString();
-}
 
 /**
  * Pick a session.
@@ -140,7 +128,7 @@ export function Sessions({
           <button
             className="btn icon"
             onClick={onIncognito}
-            title="Incognito chat — nothing is saved"
+            title="Incognito chat: nothing is saved"
             aria-label="New incognito chat"
           >
             <IconMask size={14} />
@@ -190,7 +178,7 @@ export function Sessions({
                   <b>{s.title?.trim() || "Untitled session"}</b>
                   <em>
                     {s.pinned ? "pinned · " : ""}
-                    {when(s.created_at)}
+                    {s.created_at ? ago(s.created_at) : ""}
                     {s.turns !== undefined
                       ? ` · ${s.turns} message${s.turns === 1 ? "" : "s"}`
                       : ""}
@@ -222,7 +210,7 @@ export function Sessions({
         </div>
         <div className="modal-foot">
           <button className="setup-more" onClick={onOpenPage}>
-            All sessions — rename, export, sort by cost
+            All sessions: rename, export, sort by cost
           </button>
         </div>
       </div>

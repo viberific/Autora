@@ -11,7 +11,8 @@ import { EditorCore } from "@/core";
 import { announce, onTheme, ready, store, trouble } from "./bridge";
 import { installCommands } from "./commands";
 import { preferences, watchPreferences } from "./storage-shim";
-import { openProject, useCurrentProject, whenMoved } from "./shims/navigation";
+import { clipFrames } from "./plain/frames";
+import { hasArrived, openProject, useCurrentProject, whenArrived, whenMoved } from "./shims/navigation";
 
 /** Preferences are kept as one record on the server, under this key. */
 const PREFS = { ns: "autora", key: "preferences" };
@@ -34,6 +35,8 @@ async function restorePreferences(): Promise<void> {
   });
 }
 
+clipFrames.isPlaying = () => EditorCore.getInstance().playback.getIsPlaying();
+
 /** Autora's theme, as the window reads it off its own page. */
 onTheme((vars) => {
   const root = document.documentElement;
@@ -42,20 +45,20 @@ onTheme((vars) => {
   }
 });
 
-/** The project to open: the one asked for, else the one touched last, else a new one. */
+/** The project to open: the one this chat is on, else a new one. Never one of another chat's: New is new (S-C3), and a clip dropped into a
+    fresh chat is not cut into whatever film was touched last. Those are in the menu's Projects. */
 async function firstProject(): Promise<string> {
   const asked = new URLSearchParams(location.search).get("project");
   if (asked) return asked;
-  /* A list that could not be read is not an empty one: asked again a few times (the server may be restarting) before
-     anything is decided. Starting a new project on a hiccup left the person's work behind a stray "Untitled Project". */
-  let all: { id: string; updatedAt?: string }[] | null = null;
-  for (let tries = 0; tries < 6 && all === null; tries++) {
-    all = await store<{ id: string; updatedAt?: string }[]>({ op: "all", ns: "video-editor-projects/projects" }).catch(() => null);
-    if (all === null) await new Promise((r) => setTimeout(r, 1000 * (tries + 1)));
+  /* No answer is not "none": asked again (the server may be restarting) before a new one is started, which would leave the person's
+     work behind a stray blank one. `wait` is another page of the same chat starting it just now. */
+  for (let tries = 0; tries < 30; tries++) {
+    const mine = await store<{ id: string | null; wait: boolean }>({ op: "mine", ns: "video-editor-projects/projects" }).catch(() => null);
+    if (mine?.id) return mine.id;
+    if (mine && !mine.wait) return "new";
+    await new Promise((r) => setTimeout(r, mine ? 300 : 1000));
   }
-  if (all === null) throw new Error("the list of video projects could not be read");
-  const latest = [...all].sort((a, b) => String(b.updatedAt ?? "").localeCompare(String(a.updatedAt ?? "")))[0];
-  return latest?.id ?? "new";
+  throw new Error("Autora did not say which video project this chat is on");
 }
 
 function App() {
@@ -63,7 +66,8 @@ function App() {
   return (
     <ThemeProvider attribute="class" forcedTheme="dark" defaultTheme="dark" disableTransitionOnChange>
       <TooltipProvider>
-        <Toaster />
+        {/* In Autora's own colours (autora.css), not green for done and red for wrong. */}
+        <Toaster richColors={false} />
         {projectId && <Editor key={projectId} />}
       </TooltipProvider>
     </ThemeProvider>
@@ -84,13 +88,15 @@ async function start(): Promise<void> {
   /* Ready is said once there is a project to work on, not when the page is up: a command that arrived between
      the two would find nothing to act on. */
   let said = false;
-  editor.project.subscribe(() => {
+  const settled = () => {
     sync();
-    if (!said && editor.project.getActiveOrNull() && !editor.project.getIsLoading()) {
+    if (!said && hasArrived() && editor.project.getActiveOrNull() && !editor.project.getIsLoading()) {
       said = true;
       ready();
     }
-  });
+  };
+  editor.project.subscribe(settled);
+  whenArrived(settled);
   whenMoved(sync);
   installCommands();
   openProject(await firstProject());

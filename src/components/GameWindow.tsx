@@ -3,16 +3,18 @@ import { createPortal } from "react-dom";
 import { keptAs } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
 import { useWindowFull } from "../lib/fullscreen";
+import { beforeLeaving } from "../lib/leaving";
+import { madeElsewhere, pageId } from "../lib/page";
+import { AWAY } from "../lib/away";
 import { gameStateNow, onGamePlay, onGameState, useGameState } from "../lib/gamedesk";
 import { onPieceAction, pieceAction, pieceStatusOf, setPieceStatus } from "../lib/pieceBus";
+import { usePieceName } from "../lib/pieceName";
 import { autoraGroup, fileGroup, lastIcons } from "./panacea/pieceMenu";
 import { useWrites } from "../lib/useWrites";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
-import {
-  IconArrowLeft, IconCode, IconCopy, IconCube, IconDownload, IconEye, IconImage, IconList,
-  IconPlay, IconPlus, IconRepeat, IconSearch, IconSlides,
-  IconSliders, IconStop, IconTable, IconTrash, IconZap,
-} from "./Icons";
+import { UNSENT, sendWords } from "../lib/sendWords";
+import { IconArrowLeft, IconCode, IconCube, IconDownload, IconEye, IconImage, IconList, IconPlay, IconPlus,
+  IconSlides, IconSliders, IconStop, IconTrash, IconZap, IconGrid, IconLayers, IconMaximize, IconReload, IconSearch, IconGear } from "./Icons";
 
 /** What the editor says its entries should say now (gdevelop-editor/overlay/.../Autora/rail.js, `stateOf`). */
 type GameRailState = {
@@ -31,10 +33,11 @@ type GameRailState = {
   instances: number;
   panels: { objects: boolean; properties: boolean; layers: boolean; instances: boolean; groups: boolean };
   projectManager: boolean;
+  /** Something of the editor's own lies over the page: "Back to the scene" waits. */
+  covered?: boolean;
 };
 
 /** Where a chat's game piece keeps the name the person gave it on its handle, when they gave it one. */
-const nameKey = (session: string) => `autora-game-name:${session}`;
 
 /** The colours Autora sends the editor: the custom properties its own pages are drawn from (the editor's theme maps them). */
 const THEME_TOKENS = ["--bg", "--s1", "--s2", "--s4", "--text", "--text-2", "--text-3", "--accent", "--accent-light"];
@@ -84,9 +87,9 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
   const writes = useWrites(sessionId, "games", menu);
   const [loadNonce, setLoadNonce] = useState(0);
   const [keeping, setKeeping] = useState(false);
-  const [name, setName] = useState(() => { try { return localStorage.getItem(nameKey(sessionId)) ?? ""; } catch { return ""; } });
+  const [name, rename] = usePieceName("game", sessionId, game.name);
   /* The colours the frame was opened with: its address, which must not change while it is up. */
-  const [src] = useState(() => `/gdevelop-editor/index.html?autora=${encodeURIComponent(sessionId)}&theme=${encodeURIComponent(themeNow())}${phone ? "&phone=1" : ""}`);
+  const [src] = useState(() => `/gdevelop-editor/index.html?autora=${encodeURIComponent(sessionId)}&page=${pageId}&theme=${encodeURIComponent(themeNow())}${phone ? "&phone=1" : ""}`);
   const lastTheme = useRef(themeNow());
   /** Where the menu is drawn: on the board, over the pieces; on a phone over the page, since the chat's sheet lies over the
       board there and would cover it. */
@@ -112,7 +115,7 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       if (!frame.current || e.source !== frame.current.contentWindow || e.origin !== window.location.origin) return;
-      const msg = e.data as { autoraGame?: boolean; ready?: boolean; problem?: string; saved?: boolean; rail?: GameRailState; playing?: boolean; menu?: { x?: unknown; y?: unknown } } | null;
+      const msg = e.data as { autoraGame?: boolean; ready?: boolean; problem?: string; away?: boolean; kept?: boolean; overtaken?: boolean; saved?: boolean; rail?: GameRailState; playing?: boolean; menu?: { x?: unknown; y?: unknown } } | null;
       if (!msg || typeof msg !== "object" || !msg.autoraGame) return;
       if (msg.rail && typeof msg.rail === "object") {
         setRail(msg.rail);
@@ -131,6 +134,14 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
         known.current = Math.max(known.current, gameStateNow().rev ?? 0);
         setUp(true);
         setTrouble(null);
+      } else if (msg.kept) {
+        setTrouble(null);
+      } else if (msg.overtaken) {
+        setTrouble("The same thing was changed elsewhere while you were working, so your last change to it was not kept.");
+      } else if (typeof msg.away === "boolean") {
+        // It keeps sending what was made until Autora can be reached (gdevelop-editor/overlay, AutoraStorageProvider).
+        setPieceStatus("game", { unsaved: msg.away });
+        setTrouble(msg.away ? AWAY : null);
       } else if (typeof msg.problem === "string") {
         setTrouble(`Your last change was not saved: ${msg.problem}`);
       }
@@ -139,13 +150,13 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
     return () => window.removeEventListener("message", onMessage);
   }, [openAt]);
 
-  // What the agent did: the server says the game moved on, and who moved it. The editor's own saves are not echoed back.
+  // What the agent did, or the person on another page: the server says the game moved on, and who moved it. The editor's own saves are not echoed back.
   useEffect(
     () =>
       onGameState(() => {
         const now = gameStateNow();
         if (!now.open || now.rev === undefined || !ready.current) return;
-        if (now.by === "agent" && now.rev > known.current) {
+        if (madeElsewhere(now) && now.rev > known.current) {
           known.current = now.rev;
           post({ autoraGameCmd: "reload" });
         } else {
@@ -161,7 +172,7 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
       const next = themeNow();
       if (!ready.current || next === lastTheme.current) return;
       lastTheme.current = next;
-      post({ autoraGameCmd: "theme", query: `autora=${encodeURIComponent(sessionId)}&theme=${encodeURIComponent(next)}${phone ? "&phone=1" : ""}` });
+      post({ autoraGameCmd: "theme", query: `autora=${encodeURIComponent(sessionId)}&page=${pageId}&theme=${encodeURIComponent(next)}${phone ? "&phone=1" : ""}` });
     });
     watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-font", "style"] });
     return () => watch.disconnect();
@@ -169,15 +180,17 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
 
   /** Save: the editor saves what it has (it would a moment later anyway), then the game is kept in Artifacts. */
   const savedNow = useRef<(() => void) | null>(null);
+  const written = useCallback(() => new Promise<void>((resolve) => {
+    const t = setTimeout(done, 2500);
+    function done() { clearTimeout(t); savedNow.current = null; resolve(); }
+    savedNow.current = done;
+    post({ autoraGameCmd: "save" });
+  }), [post]);
+  useEffect(() => beforeLeaving(written), [written]);
   const keep = useCallback(async () => {
-    await new Promise<void>((resolve) => {
-      const t = setTimeout(done, 2500);
-      function done() { clearTimeout(t); savedNow.current = null; resolve(); }
-      savedNow.current = done;
-      post({ autoraGameCmd: "save" });
-    });
+    await written();
     return keptAs(await fetch(`/api/game/${encodeURIComponent(sessionId)}/keep`, { method: "POST" }));
-  }, [post, sessionId]);
+  }, [written, sessionId]);
   const keepRef = useRef(keep);
   keepRef.current = keep;
   const saveNow = useCallback(() => {
@@ -218,14 +231,11 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
     closeMenu();
     const words = text.trim().slice(0, 4000);
     if (!words) return;
-    void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: `[Autora Games${name ? `: ${name.slice(0, 80)}` : ""}] ${words}`, fromDoc: true }),
-    }).then((r) => { if (!r.ok) setTrouble("That did not reach Autora. Try again."); }).catch(() => setTrouble("That did not reach Autora. Try again."));
+    void sendWords(sessionId, `[Autora Games${name ? `: ${name.slice(0, 80)}` : ""}] ${words}`, { words, fromDoc: true })
+      .then((ok) => { if (!ok) setTrouble(UNSENT); });
   }, [closeMenu, name, sessionId]);
 
-  const shown = name || game.name || "Your game";
+  const shown = name || "Your game";
   useEffect(() => { setPieceStatus("game", { saving: keeping, name: shown, working: up ? undefined : "Starting the engine" }); }, [keeping, shown, up]);
 
   // The board's handle asks for what is this piece's own; the board does Maximise, Close and Rename's field.
@@ -240,16 +250,10 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
       }
       case "save": saveNow(); return true;
       case "load": setLoadNonce((n) => n + 1); return true;
-      case "rename-to":
-        if (typeof arg === "string" && arg.trim()) {
-          const next = arg.trim().slice(0, 80);
-          setName(next);
-          try { localStorage.setItem(nameKey(sessionId), next); } catch { /* private browsing: the name lasts this visit */ }
-        }
-        return true;
+      case "rename-to": rename(arg); return true;
       default: return false;
     }
-  }), [openAt, saveNow, sessionId]);
+  }), [openAt, saveNow, rename]);
 
   /** The menu, built from what the editor says now (S-M6: what does not apply is left out). */
   const buildMenu = (r: GameRailState | null): { icons: BoardMenuIcon[]; items: BoardMenuItem[] } => {
@@ -262,43 +266,44 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
       // The row's defaults, always in this order (S-M2a): one that cannot be used now is passed over; Save, Undo and Redo last.
       const why = "A default for games";
       icons.push({ label: r.playing ? "Stop" : "Play", icon: r.playing ? <IconStop size={16} /> : <IconPlay size={16} />, on: r.playing, act: go("play"), why });
-      if (r.playing) icons.push({ label: "Restart", icon: <IconRepeat size={16} />, act: go("restart"), why });
+      if (r.playing) icons.push({ label: "Restart", icon: <IconReload size={16} />, act: go("restart"), why });
       icons.push({ label: "Add object", icon: <IconPlus size={16} />, act: go("addObject"), why });
       icons.push({ label: "Objects", icon: <IconCube size={16} />, on: r.panels.objects, act: go("objects"), why });
       if (r.picked) icons.push({ label: "Abilities", icon: <IconZap size={16} />, act: go("abilities"), why });
+      if (r.picked || r.panels.properties) icons.push({ label: "Properties", icon: <IconSliders size={16} />, on: r.panels.properties, act: go("properties"), why });
       icons.push({ label: "Rules", icon: <IconCode size={16} />, on: r.on === "events", act: go("rules"), why });
       if (r.instances > 0) icons.push({ label: "Delete", icon: <IconTrash size={16} />, act: go("delete"), why });
       icons.push(...lastIcons({ why, save: saveNow, undo: { act: go("undo"), off: scene && !r.canUndo }, redo: { act: go("redo"), off: scene && !r.canRedo } }));
 
       items.push({ label: "Build", icon: <IconCube size={15} />, items: [
-        { label: "Add object", act: go("addObject") },
+        { label: "Add object", icon: <IconPlus size={15} />, act: go("addObject") },
         { label: show(r.panels.objects, "objects"), icon: <IconCube size={15} />, act: go("objects") },
         { label: show(r.panels.properties, "properties"), icon: <IconSliders size={15} />, act: go("properties") },
-        { label: show(r.panels.layers, "layers"), icon: <IconList size={15} />, act: go("layers") },
-        { label: show(r.panels.instances, "what is on the scene"), icon: <IconTable size={15} />, act: go("instances") },
-        { label: show(r.panels.groups, "object groups"), icon: <IconCopy size={15} />, act: go("groups") },
+        { label: show(r.panels.layers, "layers"), icon: <IconLayers size={15} />, act: go("layers") },
+        { label: show(r.panels.instances, "what is on the scene"), icon: <IconList size={15} />, act: go("instances") },
+        { label: show(r.panels.groups, "object groups"), icon: <IconGrid size={15} />, act: go("groups") },
         ...(r.instances > 0 ? [{ label: "Delete", icon: <IconTrash size={15} />, act: go("delete"), keys: "Delete" }] : []),
       ] });
       items.push({ label: "Make it do things", icon: <IconZap size={15} />, items: [
-        ...(r.picked ? [{ label: `Abilities of ${r.picked.slice(0, 40)}`, act: go("abilities") }] : []),
+        ...(r.picked ? [{ label: `Abilities of ${r.picked.slice(0, 40)}`, icon: <IconZap size={15} />, act: go("abilities") }] : []),
         { label: r.on === "events" ? "Back to the scene" : "Rules", icon: <IconCode size={15} />, act: go("rules") },
+        { label: "Search the rules…", icon: <IconSearch size={15} />, act: go("search") },
       ] });
       items.push({ label: "Scenes", icon: <IconSlides size={15} />, items: [
-        ...r.scenes.slice(0, 30).map((s) => ({ label: s === r.scene ? `${s} (open)` : s, heading: "Go to", act: go(`scene:${s}`) })),
+        ...r.scenes.slice(0, 30).map((s) => ({ label: s, on: s === r.scene, heading: "Go to", act: go(`scene:${s}`) })),
         { label: "New scene", icon: <IconPlus size={15} />, heading: "This game", act: go("newScene") },
-        { label: "Scene settings", heading: "This scene", act: go("sceneSettings") },
-        { label: "Scene variables", heading: "This scene", act: go("sceneVariables") },
+        { label: "Scene settings", icon: <IconSliders size={15} />, heading: "This scene", act: go("sceneSettings") },
+        { label: "Scene variables", icon: <IconCode size={15} />, heading: "This scene", act: go("sceneVariables") },
       ] });
       items.push({ label: "View", icon: <IconEye size={15} />, items: [
-        { label: r.mode === "3d" ? "See it in 2D" : "See it in 3D", act: go("mode") },
-        { label: r.grid ? "Hide the grid" : "Show the grid", act: go("grid") },
-        { label: "Zoom in", icon: <IconSearch size={15} />, act: go("zoomIn") },
-        { label: "Zoom out", act: go("zoomOut") },
-        { label: "Fit everything in view", act: go("fit") },
+        { label: r.mode === "3d" ? "See it in 2D" : "See it in 3D", icon: <IconCube size={15} />, act: go("mode") },
+        { label: "Grid", icon: <IconGrid size={15} />, on: r.grid, act: go("grid") },
+        { label: "Fit everything in view", icon: <IconMaximize size={15} />, act: go("fit") },
       ] });
       items.push({ label: "Game", icon: <IconImage size={15} />, items: [
         { label: "Pictures & sounds", icon: <IconImage size={15} />, act: go("pictures") },
         { label: r.projectManager ? "Close game settings" : "Game settings", icon: <IconSliders size={15} />, act: go("project") },
+        { label: "Preferences", icon: <IconGear size={15} />, act: go("preferences") },
       ] });
     }
     // The one File group (S-W3), and who makes the game (S-G1) in Autora.
@@ -331,7 +336,7 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
            game through Autora's routes. A game the person is making does not run here: previews are served apart (see previews). */
         allow="fullscreen; autoplay; gamepad"
       />
-      {up && rail && rail.on !== "scene" && (
+      {up && rail && rail.on !== "scene" && !rail.covered && (
         <button type="button" className="gm-back" onClick={() => { run("back"); frame.current?.focus(); }}>
           <IconArrowLeft size={13} /> Back to the scene
         </button>

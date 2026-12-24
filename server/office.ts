@@ -32,7 +32,7 @@ import type { ChatImage } from "./llm";
 import { FileRefError, readFileRef, type FileInput } from "./fileref";
 import { lookAtPdf, type DeskHooks } from "./pdf";
 import type { OfficeHooks } from "./officedesk";
-import { notShownLine, waitSeen } from "./windowseen";
+import { notShownLine, someoneAt, waitSeen } from "./windowseen";
 import { APP_OF, OfficeRenderError, editorBuilt, renderToPdf } from "./officerender";
 import { PdfRenderError } from "./pdfrender";
 import { joinedTouched } from "./joinedtable";
@@ -210,13 +210,16 @@ async function withWork<T>(fn: (dir: string) => Promise<T>): Promise<T> {
  */
 const BLANKS = new Map<Kind, Buffer>();
 
+/** A sheet nobody has named: the engine calls it after the file its cells come from. */
+const SHEET = "Sheet1";
+
 export async function blankOffice(kind: Kind, ctx: Runner = { cancelled: () => false, onCancel: () => undefined }): Promise<Buffer> {
   const held = BLANKS.get(kind);
   if (held) return Buffer.from(held);
   if (!officeDir()) throw new Error(`The Office tools are not installed on this server, so a new ${APP_NAME[kind]} file cannot be made (they are built into dist/office by \`node scripts/build-office.mjs\`).`);
   return await withWork(async (work) => {
     // An empty source of each kind: the engine is what decides what "blank" is.
-    const src = path.join(work, kind === "docx" ? "content.md" : kind === "xlsx" ? "rows.json" : "ops.json");
+    const src = path.join(work, kind === "docx" ? "content.md" : kind === "xlsx" ? `${SHEET}.json` : "ops.json");
     fs.writeFileSync(src, kind === "docx" ? "" : "[]");
     const out = path.join(work, `blank.${kind}`);
     const args = kind === "docx" ? ["create", "--type", "docx", "--from", src]
@@ -368,13 +371,15 @@ function stage(file: FileInput, kind: Kind, work: string): string {
 
 /** The name a result is saved under. The agent's own file is updated in place;
     the person's never is -- theirs gets a new name beside it. */
-function outputName(file: FileInput | null, kind: Kind, output: unknown, suffix: string): string {
+function outputName(file: FileInput | null, kind: Kind, output: unknown, suffix: string, inWindow = false): string {
   const asked = String(output ?? "").trim();
   if (asked) {
     const name = cleanName(asked, `document-${suffix}.${kind}`);
     return new RegExp(`\\.${kind}$`, "i").test(name) ? name : `${name}.${kind}`;
   }
   if (file?.artifact?.origin === "agent" && kindOf(file.artifact.name) === kind) return file.artifact.name;
+  // Open in the window and not changed yet: the change is kept under the window's own name, the file it came from left as it was.
+  if (file && inWindow) return cleanName(file.name);
   const base = (file?.name ?? "document").replace(/\.(docx|xlsx|pptx)$/i, "").trim() || "document";
   return cleanName(`${base}-${suffix}.${kind}`);
 }
@@ -712,11 +717,11 @@ async function editTool(args: Record<string, any>, ctx: OfficeContext): Promise<
     if (kind === "pptx" && joinedSlideTouched(file.data, data).length) {
       return { ok: false, summary: "That edit changes the slide linked from Sheets, which is read-only here: change the sheet and the slide's table follows, or unlink it first. Nothing was written." };
     }
-    const name = outputName(file, kind, args.output, "edited");
+    const name = outputName(file, kind, args.output, "edited", inWindow);
     const saved = deliver(ctx, name, data, MIME[kind], `${file.name} edited`);
-    showInWindow(ctx, file.name, data, saved, file, "Changed by the agent");
+    showInWindow(ctx, file.name, data, saved, file, "Changed by Autora");
     const there = ctx.win
-      ? ` It is open in the ${WINDOW[kind]} window${track ? ", and the changes are tracked for the person to accept or reject" : kind === "docx" ? "" : " (the window reloads with the change)"}.`
+      ? ` It is open in the ${WINDOW[kind]} window${track ? ", and the changes are tracked for the person to accept or reject" : ""}.`
       : "";
     return {
       ok: true,
@@ -786,7 +791,7 @@ async function openTool(args: Record<string, any>, ctx: OfficeContext): Promise<
   showInWindow(ctx, file.name, file.data, null, file, "Opened");
   /* Opened is not open: the page has to say it has the window before this tool may claim it (server/windowseen.ts). */
   if (!(await waitSeen(kind, ctx.session, since))) {
-    return { ok: false, summary: notShownLine(file.name, `the ${WINDOW[kind]} window`) };
+    return { ok: !someoneAt(ctx.session), summary: notShownLine(ctx.session, file.name, `the ${WINDOW[kind]} window`) };
   }
   return {
     ok: true,
@@ -809,7 +814,7 @@ async function pdfTool(args: Record<string, any>, ctx: OfficeContext): Promise<O
   const shown = ctx.desk ? await waitSeen("pdf", ctx.session, since) : false;
   return {
     ok: true,
-    summary: `${savedLine(saved)}${ctx.desk && shown ? " It is open in Autora PDF." : ""}${ctx.desk && !shown ? ` ${notShownLine(saved.name, "the PDF window")}` : ""}`,
+    summary: `${savedLine(saved)}${ctx.desk && shown ? " It is open in Autora PDF." : ""}${ctx.desk && !shown ? ` ${notShownLine(ctx.session, saved.name, "the PDF window")}` : ""}`,
     preview: saved.name,
   };
 }
@@ -859,12 +864,12 @@ async function createTool(args: Record<string, any>, ctx: OfficeContext): Promis
     } else if (kind === "xlsx") {
       if (args.rows === undefined && typeof args.csv !== "string") throw new Problem("Give rows (a 2-D array, or {sheets:[{name, rows}]}; a string starting with = is a formula) or csv.");
       if (typeof args.csv === "string" && args.csv.trim()) {
-        const src = path.join(work, "data.csv");
+        const src = path.join(work, `${SHEET}.csv`);
         fs.writeFileSync(src, args.csv);
         a.push("--from", src);
         if (args.header === true) a.push("--header");
       } else {
-        const src = path.join(work, "data.json");
+        const src = path.join(work, `${SHEET}.json`);
         fs.writeFileSync(src, typeof args.rows === "string" ? args.rows : JSON.stringify(args.rows));
         a.push("--from", src);
       }
@@ -881,7 +886,7 @@ async function createTool(args: Record<string, any>, ctx: OfficeContext): Promis
     const name = outputName(null, kind, args.name, "new").replace(/-new\.(docx|xlsx|pptx)$/i, ".$1");
     const bytes = fs.readFileSync(out);
     const saved = deliver(ctx, name, bytes, MIME[kind], `Made with office_create`);
-    showInWindow(ctx, saved.name, bytes, saved, null, "Created by the agent");
+    showInWindow(ctx, saved.name, bytes, saved, null, "Made by Autora");
     const warn = warningsOf(run.env);
     const issues = Array.isArray(run.env.detail?.issues) && run.env.detail.issues.length ? ` Issues: ${clip(JSON.stringify(run.env.detail.issues), 1200, "office_check shows the rest")}` : "";
     const there = ctx.win ? ` It is open in the ${WINDOW[kind]} window.` : "";

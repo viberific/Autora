@@ -11,7 +11,15 @@ import { holdSurface } from "../lib/collab";
 import { onPieceAction, pieceAction, setPieceStatus, usePieceStatus, type PieceAction } from "../lib/pieceBus";
 import { pieceKey, workspaceMode, type WorkspaceMode } from "../lib/workspace";
 import { frameSeed, keepAndShare } from "../lib/frameStore";
+import { askFromDocument, chatFiles } from "../lib/officeAsk";
+import { isSave, useOfficeSaves } from "../lib/officeSaves";
+import { giveFiles, openLink, readClipboard, sendFiles, writeClipboard } from "../lib/officeHands";
 import { errorMessage } from "../lib/errors";
+import { beforeLeaving } from "../lib/leaving";
+import { useOfficeFollow } from "../lib/officeFollow";
+import { asPage, overtaken, pageId } from "../lib/page";
+import { UNSENT } from "../lib/sendWords";
+import { showHistory } from "../lib/pieceHistory";
 
 /**
  * The Pages, Slides or Sheets window: the document, presentation or spreadsheet the agent is
@@ -39,31 +47,36 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
   const frame = useRef<HTMLIFrameElement>(null);
   /** The version of the document the editor was last given. */
   const shown = useRef(0);
+  /** The revision of the document the editor here has (server/frompage.ts). */
+  const held = useRef(0);
   const wordRef = useRef(word);
   wordRef.current = word;
   const [trouble, setTrouble] = useState<string | null>(null);
-  const [versionsOpen, setVersionsOpen] = useState(false);
   /** How many times the editor has answered a save: Save waits for the next one rather than for a guessed time. */
   const saveAcks = useRef(0);
   /** Whether the editor in the frame is up and showing the document (it says so, `ready`); until then a page skeleton is shown. */
   const [booted, setBooted] = useState(false);
   /** The editor never said it was up, a while after the frame started: a line says so, with a way to start it again. */
   const [slow, setSlow] = useState(false);
+  /** The timer that waits for the editor to say it has the document; its answer stops it. */
+  const waiting = useRef(0);
   /** Bumped by that line's Reload: the frame is drawn again from the start. */
   const [retry, setRetry] = useState(0);
+  /** When the editor last failed and was started again. */
+  const broke = useRef(0);
   /** What opening this window did, in words: it reopened a file, or it started a new one. */
   const [how, setHow] = useState<string | null>(null);
   const howSaid = useRef<string | null>(null);
   /** On a phone the pinned view is a third of the screen: editing wants all of it. */
   const [full, setFull] = useWindowFull();
-  /* A phone starts with the pages as pictures (fast, kept, readable); the full editor is a tap away. */
-  const [editing, setEditing] = useState(false);
+  /* A phone starts with the pages as pictures (fast, kept, readable), the editor a tap away; a new file has nothing to read yet. */
+  const [editing, setEditing] = useState(word.begun === true);
   const pages = phone && !editing;
   /* On a phone, full screen is for writing (docs/PANACEA-SPEC.md, S-F6): the board's Maximise, like the
      Edit button, opens the editor rather than the pictures of the pages, and once it is up the page has the caret. */
   const wantsCaret = useRef(false);
-  /* Only a press does it: a window that was already full screen when this phone opened it (a desktop maximised it) still
-     starts on the pictures, which are quick. */
+  /* Only a press does it: a window that is full screen as it opens (it took the place of one that was) still starts on the
+     pictures, which are quick. */
   const wasFull = useRef(full);
   useEffect(() => {
     const pressed = full && !wasFull.current;
@@ -106,10 +119,13 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
   const fetchDocument = useCallback(async () => {
     const res = await fetch(api("/data"), { cache: "no-store" });
     if (!res.ok) throw new Error(`the server answered ${res.status}`);
-    return await res.arrayBuffer();
+    const bytes = await res.arrayBuffer();
+    held.current = Number(res.headers.get("X-Office-Body")) || 0;
+    return bytes;
   }, [api]);
 
   // What the editor asks of its host.
+  const saves = useOfficeSaves(setTrouble);
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       if (!frame.current || e.source !== frame.current.contentWindow) return;
@@ -134,7 +150,7 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
             case "open": {
               if (wordRef.current.kind && wordRef.current.kind !== "docx") {
                 // A deck or a workbook is opened by its engine, from the file it has: this page is made known to it.
-                const res = await fetch(api(`/page?rev=${wordRef.current.loadRev ?? 0}`), { method: "POST" });
+                const res = await fetch(api(`/page?rev=${wordRef.current.loadRev ?? 0}`), { method: "POST", headers: asPage });
                 const body = (await res.json().catch(() => ({}))) as { path?: string; name?: string; error?: string };
                 if (!res.ok) throw new Error(body.error ?? `the server answered ${res.status}`);
                 reply(true, { path: body.path, name: body.name });
@@ -148,13 +164,18 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
             }
             case "ipc":
             case "ipc-send": {
-              // The editor's ipc, for the engine behind a deck or a workbook.
-              const res = await fetch(api(`/${m.op}?rev=${wordRef.current.loadRev ?? 0}`), {
-                method: "POST", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ channel: payload.channel, args: payload.args }),
+              // The editor's ipc, for the engine behind a deck or a workbook. Files the person chose for the command go first.
+              const files = await sendFiles(payload.files, (name) => api(`/file?name=${encodeURIComponent(name)}`));
+              const said = JSON.stringify({ channel: payload.channel, args: payload.args, ...(files.length ? { files } : {}) });
+              const send = (named: Record<string, string> = {}) => fetch(api(`/${m.op}?rev=${wordRef.current.loadRev ?? 0}&body=${held.current}`), {
+                method: "POST", headers: { "Content-Type": "application/json", ...asPage, ...named }, body: said,
               });
-              const body = (await res.json().catch(() => ({}))) as { value?: unknown; error?: string };
+              const res = await (m.op === "ipc" ? saves.through(send) : send());
+              const body = (await res.json().catch(() => ({}))) as { value?: unknown; error?: string; why?: string; body?: number };
+              if (res.status === 409) setHow(overtaken(body.why, `The ${THING[kind]}`));
               if (!res.ok) throw new Error(body.error ?? `the server answered ${res.status}`);
+              held.current = body.body ?? held.current;
+              if (isSave(m.op, payload.channel)) saves.kept();
               reply(true, body.value ?? null);
               break;
             }
@@ -166,20 +187,47 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
             }
             case "save": {
               // Saved as they type: the server keeps the artifact current and tells the agent what changed.
-              const res = await fetch(api("/save"), { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: payload.bytes as ArrayBuffer });
-              if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `the server answered ${res.status}`);
-              setTrouble(null);
-              saveAcks.current += 1;
+              const res = await saves.through(() => fetch(api(`/save?body=${held.current}`), { method: "POST", headers: { "Content-Type": "application/octet-stream", ...asPage }, body: payload.bytes as ArrayBuffer }));
+              const answer = (await res.json().catch(() => ({}))) as { error?: string; why?: string; body?: number };
+              // Made from an older copy than what another page, or Autora, has put there: the newer one is on its way to the editor.
+              if (res.status === 409) { setHow(overtaken(answer.why, `The ${THING[kind]}`)); reply(true, { ok: true }); break; }
+              if (!res.ok) throw new Error(answer.error ?? `the server answered ${res.status}`);
+              held.current = answer.body ?? held.current;
+              saves.kept();
               reply(true, { ok: true });
               break;
             }
+            // The Save this window asked for is done: written, or there was nothing to write.
+            case "saved": saveAcks.current += 1; reply(true, {}); break;
             case "ready": {
               // The editor has drawn the document: the skeleton in front of the frame goes.
+              window.clearTimeout(waiting.current);
               setBooted(true);
               setSlow(false);
               reply(true, {});
               break;
             }
+            case "broke": {
+              // The editor failed and left its frame blank: it starts again, on the file as it was last saved. Twice in a minute is said.
+              const again = Date.now() - broke.current < 60_000;
+              broke.current = Date.now();
+              if (again) { setBooted(true); setSlow(true); } else { setRetry((n) => n + 1); setHow(`${NAME[kind]} stopped and was opened again, as it was last saved`); }
+              break;
+            }
+            case "zoom": {
+              // How large the canvas draws this window now: the editor's menu keeps the size every other menu has on the screen.
+              const el = frame.current;
+              reply(true, { zoom: el?.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1 });
+              break;
+            }
+            // What the frame has no way to do itself (src/lib/officeHands.ts).
+            case "clipboard": {
+              if (payload.act === "write") { await writeClipboard(payload.items); reply(true, {}); } else reply(true, { items: await readClipboard() });
+              break;
+            }
+            case "give": await giveFiles(payload.files, payload.as, (wordRef.current.name ?? "document").replace(/\.(docx|pptx|xlsx)$/i, "")); reply(true, {}); break;
+            case "link": openLink(payload.url); reply(true, {}); break;
+            case "say": setHow(String(payload.text ?? "").slice(0, 200)); reply(true, {}); break;
             case "presence": {
               void fetch(api("/presence"), { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => undefined);
               reply(true, {});
@@ -197,53 +245,11 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
               reply(true, {});
               break;
             }
-            case "list-artifacts": {
-              // Session artifacts for the document's "/" file picker (same store as ArtifactsPage / notebooks).
-              const res = await fetch("/api/artifacts", { cache: "no-store" });
-              const data = (res.ok ? await res.json().catch(() => ({})) : {}) as {
-                artifacts?: { id: string; name: string; mime?: string; session?: string; folder?: string }[];
-                chats?: Record<string, string>;
-              };
-              const all = Array.isArray(data.artifacts) ? data.artifacts : [];
-              const chats = data.chats ?? {};
-              const chatFolder = chats[sessionId];
-              const list = all
-                .filter((a) => {
-                  if (a.session === sessionId) return true;
-                  const af = a.folder ?? (a.session ? chats[a.session] : undefined);
-                  return Boolean(chatFolder && af === chatFolder);
-                })
-                .map((a) => ({ id: a.id, name: a.name, mime: a.mime ?? "" }));
-              reply(true, { artifacts: list });
-              break;
-            }
+            // For "/" in the document: the files it can name.
+            case "list-artifacts": reply(true, { artifacts: await chatFiles(sessionId) }); break;
             case "ask-selection": {
-              // "Ask Autora" with a selection from the editor (Ask Autora contract in office/shim/rail.js).
-              // Sends a prefixed user message to this session's chat, starting a new turn.
-              const instruction = String(payload.instruction ?? "").trim();
-              const range = String(payload.range ?? "");
-              const attachments = Array.isArray(payload.attachments)
-                ? payload.attachments.filter((x): x is string => typeof x === "string" && x.length > 0)
-                : [];
-              if (!instruction && attachments.length === 0) { reply(true, {}); break; }
-              const appName = kind === "docx" ? "Pages" : kind === "xlsx" ? "Sheets" : "Slides";
-              const prefix = range ? `[Autora ${appName}: ${range}] ` : `[Autora ${appName}] `;
-              const selectedText = String(payload.text ?? "");
-              /* A few words either side of the pick, so the agent changes the right one of several alike (server/docask.ts reads
-                 them back). Kept to one line with no straight quote, as an attribute. */
-              const near = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").replace(/"/g, "\u201d").slice(0, 80);
-              const around = (["before", "after"] as const)
-                .map((k) => (near(payload[k]) ? ` ${k}="${near(payload[k])}"` : ""))
-                .join("");
-              const body = selectedText
-                ? `${prefix}${instruction}\n<selection${around}>\n${selectedText}\n</selection>`
-                : `${prefix}${instruction}`;
-              void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                // Tell the server this came from the document so it skips thinking and answers right away.
-                body: JSON.stringify({ text: body, fromDoc: true, ...(attachments.length ? { attachments } : {}) }),
-              }).then((r) => { if (!r.ok) setTrouble("That did not reach Autora. Try again."); }).catch(() => setTrouble("That did not reach Autora. Try again."));
+              // Not waited for: the box in the document closes at once, and only a failure is said.
+              void askFromDocument(sessionId, kind, payload).then((ok) => { if (!ok) setTrouble(UNSENT); });
               reply(true, {});
               break;
             }
@@ -263,43 +269,41 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
               reply(true, {});
           }
         } catch (err) {
-          if (m.op === "save") setTrouble(`That change was not saved: ${errorMessage(err)}`);
+          if (isSave(m.op, payload.channel)) saves.failed(err);
+          else if (Array.isArray(payload.files)) setHow(String(errorMessage(err)));
           reply(false, undefined, String(errorMessage(err)));
         }
       })();
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [api, fetchDocument, post, kind, sessionId, mode]);
+  }, [api, fetchDocument, post, kind, sessionId, mode, saves]);
 
   // What the engine sends its editor page (webContents.send), passed on to the frame.
   useEffect(() => onOfficePush((msg) => {
-    if (msg.rev !== wordRef.current.loadRev) return;
+    if (msg.rev !== wordRef.current.loadRev || (msg.page && msg.page !== pageId)) return;
     post({ type: "autora:office-push", op: "ipc", payload: { channel: msg.channel, args: msg.args } });
   }), [post]);
+
+  /** The editor takes the document as it is now, where it is: a Document is handed it, a deck or a workbook by its engine. */
+  const take = useCallback(async () => {
+    if (!engine) {
+      const bytes = await fetchDocument();
+      return post({ type: "autora:office-push", op: "load", payload: { bytes, name: wordRef.current.name ?? "document.docx" } }, [bytes]);
+    }
+    const res = await fetch(api(`/follow?rev=${wordRef.current.loadRev ?? 0}&body=${held.current}`), { method: "POST", headers: asPage });
+    const answer = (await res.json().catch(() => ({}))) as { body?: number; error?: string };
+    if (!res.ok) throw new Error(answer.error ?? `the server answered ${res.status}`);
+    held.current = answer.body ?? held.current;
+  }, [api, engine, fetchDocument, post]);
 
   // The agent changed the document, or an earlier version came back: the editor opens it. (A deck or a
   // workbook is loaded again by the frame itself: its key follows loadRev.)
   useEffect(() => {
     if (engine || word.loadRev === undefined || shown.current === 0 || word.loadRev === shown.current) return;
     shown.current = word.loadRev;
-    void fetchDocument()
-      .then((bytes) => {
-        post({ type: "autora:office-push", op: "load", payload: { bytes, name: wordRef.current.name ?? "document.docx" } }, [bytes]);
-      })
-      .catch((err: unknown) => setTrouble(`The document could not be loaded: ${errorMessage(err)}`));
-  }, [engine, word.loadRev, fetchDocument, post]);
-
-  const restore = useCallback(async (n: number) => {
-    setVersionsOpen(false);
-    try {
-      const res = await fetch(api("/restore"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ n }) });
-      if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `the server answered ${res.status}`);
-      setTrouble(null);
-    } catch (err) {
-      setTrouble(`That version could not be restored: ${errorMessage(err)}`);
-    }
-  }, [api]);
+    void take().catch((err: unknown) => setTrouble(`The document could not be loaded: ${errorMessage(err)}`));
+  }, [engine, word.loadRev, take]);
 
   /**
    * Whether the pane has a real box on screen yet. The window beside the chat keeps every open window mounted and
@@ -324,19 +328,23 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
     return () => watch.disconnect();
   }, []);
 
-  const versions = word.versions ?? [];
   const problem = trouble ?? word.problem ?? null;
 
-  /** Save: the editor's own Ctrl+S (the picture of the pages on a phone has nothing unsaved), a moment for it to land,
-      then the file in Artifacts written now and kept as a version. */
+  /** What is on the page is written, so a file taken from here has it (the picture of the pages on a phone has nothing unsaved). The
+      editor answers once it is, or there was nothing to write; one that never answers (stopped, not up yet) is not waited for long. */
+  const bootedRef = useRef(booted); bootedRef.current = booted;
+  const written = useCallback(async () => {
+    if (pages) return;
+    const before = saveAcks.current;
+    post({ type: "autora:office-save" });
+    for (let waited = 0; waited < (bootedRef.current ? 8000 : 500) && saveAcks.current === before; waited += 50) await settle(50);
+  }, [pages, post]);
+
+  useOfficeFollow({ now: word, held, up: booted && !pages, shared: kind === "pptx", written, take, trouble: setTrouble });
+
+  /** Save: written, then the file in Artifacts written now and kept as a version. */
   const keep = useCallback(async () => {
-    if (!pages) {
-      // Wait for the editor's own acknowledgement of the save (it answers once the bytes have been written); if it has
-      // nothing to save it sends none, so the wait ends after a moment either way and never hangs.
-      const before = saveAcks.current;
-      post({ type: "autora:office-save" });
-      for (let waited = 0; waited < 1500 && saveAcks.current === before; waited += 50) await settle(50);
-    }
+    await written();
     // A write that cannot finish is a failure the button can say, not a button left on "Saving…".
     let res: Response;
     try {
@@ -346,12 +354,12 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
       throw err;
     }
     return keptAs(res);
-  }, [api, pages, post]);
+  }, [api, written]);
 
   /** New: a blank document, spreadsheet or presentation with a fresh name, in place of the one that is open (which is
       already saved as it was typed, and stays in Artifacts). */
   const startNew = useCallback(async () => {
-    if (word.name && !(await sure(`Start a new ${THING[kind]}? ${word.name} is closed; it stays in Artifacts.`, "Start new"))) return;
+    if (word.name && !word.begun && !(await sure(`Start a new ${THING[kind]}? ${word.name} is closed; it stays in Artifacts.`, "Start new"))) return;
     try {
       const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/new`, {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind, slot }),
@@ -365,7 +373,7 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
     } catch (err) {
       setTrouble(`A new ${THING[kind]} could not be started: ${err instanceof Error ? err.message : String(err)}`);
     }
-  }, [kind, slot, sessionId, word.name]);
+  }, [kind, slot, sessionId, word.name, word.begun]);
 
   /* The first document this window shows says how it came to be there: started new, or reopened from where it was left. */
   const stemOfName = (word.name ?? "").replace(/\.(docx|pptx|xlsx)$/i, "");
@@ -394,9 +402,11 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
   useEffect(() => {
     setBooted(false);
     setSlow(false);
-    const t = window.setTimeout(() => { setBooted(true); setSlow(true); }, 20000);
-    return () => window.clearTimeout(t);
-  }, [frameKey, editing]);
+    held.current = 0;
+    if (pages) return;
+    waiting.current = window.setTimeout(() => { setBooted(true); setSlow(true); }, 20000);
+    return () => window.clearTimeout(waiting.current);
+  }, [frameKey, pages]);
 
   /** The title was edited: the document is called that from now on (the server keeps the extension and tells the agent). */
   const rename = useCallback(async (name: string) => {
@@ -409,6 +419,8 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
 
   /* The piece's menu and handle ask; this window does what is its own. */
   const keepRef = useRef(keep); keepRef.current = keep;
+  const writtenRef = useRef(written); writtenRef.current = written;
+  useEffect(() => beforeLeaving(() => writtenRef.current()), []);
   const startNewRef = useRef(startNew); startNewRef.current = startNew;
   const renameRef = useRef(rename); renameRef.current = rename;
   const fullRef = useRef({ full, setFull }); fullRef.current = { full, setFull };
@@ -422,7 +434,6 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
     post({ type: "autora:office-push", op: "menu", payload: { x: 16, y: 16 } });
   }, [pages, booted, post]);
   useEffect(() => onPieceAction(mode, (action, arg) => {
-    const w = wordRef.current;
     switch (action) {
       // A phone's window is not a piece on the board, so its Maximise (the menu's Full screen) is its own full screen.
       case "max": if (!windowless) { fullRef.current.setFull(!fullRef.current.full); return true; } return false;
@@ -432,12 +443,12 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
         return true;
       case "new": void startNewRef.current(); return true;
       case "load": setLoadNonce((n) => n + 1); return true;
-      case "versions": setVersionsOpen((v) => !v); return true;
+      case "versions": showHistory({ session: sessionId, mode: workspaceMode(kind) as WorkspaceMode, slot }); return true;
       case "download":
-        if (w.working) { const a = document.createElement("a"); a.href = `/api/artifacts/${w.working}?download`; a.download = ""; document.body.appendChild(a); a.click(); a.remove(); }
+        void writtenRef.current().then(() => { const a = document.createElement("a"); a.href = `${api("/data")}&download`; a.download = ""; document.body.appendChild(a); a.click(); a.remove(); });
         return true;
       case "pdf":
-        void fetch(api("/pdf"), { method: "POST" }).then(async (res) => {
+        void writtenRef.current().then(() => fetch(api("/pdf"), { method: "POST" })).then(async (res) => {
           const got = (await res.json().catch(() => ({}))) as { error?: string; opened?: boolean };
           if (!res.ok) throw new Error(got.error ?? `the server answered ${res.status}`);
           setHow(got.opened ? "Made a PDF of it, open in the PDF window and kept in Artifacts" : "Made a PDF of it in Artifacts");
@@ -475,7 +486,7 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
       case "pages": setEditing(false); fullRef.current.setFull(false); return true;
       default: return false;
     }
-  }), [mode, api, post, sessionId, collab.held, windowless]);
+  }), [mode, kind, slot, api, post, sessionId, collab.held, windowless]);
   // A document being written in, full screen on a phone: the conversation shows as passing bubbles, not a button (S-F6).
   useEffect(() => {
     if (!(phone && full && kind === "docx" && !pages)) return;
@@ -497,27 +508,19 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
   const links = usePieceStatus(mode).links === true;
   const maxed = usePieceStatus(mode).maxed === true;
   useEffect(() => { if (booted) post({ type: "autora:office-push", op: "links", payload: { links, maxed } }); }, [booted, links, maxed, post]);
+  /* A press anywhere else on the page puts the editor's menu away (S-M4). A frame is told it lost the focus only when it had it, which a
+     finger's press on the canvas never takes from it. */
+  useEffect(() => {
+    if (!booted) return;
+    const away = () => post({ type: "autora:office-push", op: "away", payload: {} });
+    window.addEventListener("pointerdown", away, true);
+    return () => window.removeEventListener("pointerdown", away, true);
+  }, [booted, post]);
   useEffect(() => { if (windowless) setPieceStatus(mode, { saving, unsaved: !!problem && /not saved|could not/i.test(problem), name: word.name ?? "" }); }, [windowless, mode, saving, problem, word.name]);
 
   return (
     <div ref={pane} className={`pdf-window office-window${phone ? " is-phone" : ""}${phone && full ? " is-full" : ""}${pages ? " is-pages" : ""}${windowless ? " is-windowless" : ""}`}>
       {windowless && <LoadButton app={kind === "docx" ? "pages" : kind === "xlsx" ? "sheets" : "slides"} session={sessionId} buttonHidden openNonce={loadNonce} />}
-      {versionsOpen && versions.length === 0 && windowless && <div className="office-how" role="status">There are no earlier versions yet.</div>}
-      {versionsOpen && versions.length > 0 && (
-        <ul className="pdf-versions" aria-label="Versions of this document">
-          {windowless && <li className="pdf-versions-head"><b>History</b><button className="pdf-pill" onClick={() => setVersionsOpen(false)}>Close</button></li>}
-          {[...versions].reverse().map((v) => (
-            <li key={v.n}>
-              <span className="pdf-version-main">
-                <b>v{v.n}</b> {v.label}
-                <small>{v.by === "agent" ? "Autora" : "You"} · {new Date(v.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</small>
-              </span>
-              <a className="pdf-pill" href={api(`/version/${v.n}`)} download>Download</a>
-              {v.n !== versions[versions.length - 1].n && <button className="pdf-pill" onClick={() => void restore(v.n)}>Restore</button>}
-            </li>
-          ))}
-        </ul>
-      )}
       {problem && <div className="pdf-problem" role="status">{problem}</div>}
       {how && !problem && !slow && <div className="office-how" role="status">{how}</div>}
       {slow && !problem && !pages && (
@@ -535,8 +538,9 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
             key={frameKey}
             ref={frame}
             className="pdf-frame"
+            data-themed="no"
             src={`/office-app/${APP[kind]}/index.html${phone ? "?phone=1" : ""}`}
-            title={`${word.name ?? THING[kind]}, in ${NAME[kind]}`}
+            title={`${word.name ?? THING[kind]}, in ${NAME[kind]}`} aria-description="Press Escape twice, then Tab, to leave it."
             sandbox="allow-scripts allow-downloads allow-modals allow-popups"
             name={seed}
           />

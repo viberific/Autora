@@ -21,6 +21,9 @@ input.pa-input { padding-block: 0; }
 .pa-step button:hover:not(:disabled) { background: var(--s3); }
 .pa-seg { padding: 2px; }
 .pa-seg button { height: 100%; padding-block: 0; }
+/* More choices than fit in a row (a photo's Aspect): rows of three, each as tall as a one-row control. */
+.pa-seg.is-many { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); height: auto; }
+.pa-seg.is-many button { height: calc(var(--pa-ctl-h) - 6px); }
 .pa-select-btn:hover, .pa-input:hover, .pa-step:hover, .pa-btn:hover { border-color: var(--glass-line-strong); }
 .pa-select-btn:focus-visible, .pa-step:focus-within { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 
@@ -89,7 +92,7 @@ body::before {
   border-bottom-color: var(--border);
   box-shadow: var(--shine), 0 12px 28px -14px rgba(var(--chrome-shadow-rgb), var(--chrome-shadow-a));
 }
-@media (min-width: 681px) {
+@media (--not-phone) {
   .top { background: var(--chrome); }
 }
 
@@ -199,10 +202,9 @@ body::before {
   border-color: var(--border-strong);
 }
 
-/* A finger needs 36 px to hit: the history bar's undo and redo, the dock's small phone buttons, the conversation's move handle. */
+/* A finger needs 36 px to hit: the dock's small phone buttons. */
 @media (pointer: coarse) {
   .pw-jump-dock.is-phone button { width: 36px; height: 36px; }
-  .conversation-flow__move { width: 36px; height: 36px; }
 }
 
 /* ------------------------------------------------------------ Learn mode -- */

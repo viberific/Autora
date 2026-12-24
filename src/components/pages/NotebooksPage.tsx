@@ -11,9 +11,10 @@ import {
   isPictureMime, removeEntry, sizeLabel, updateEntry, updateNotebook,
   type ArtifactInfo, type Notebook, type NotebookEntry, type NotebookRef,
 } from "../../lib/notebooks";
-import { every } from "../../lib/poll";
 import { sure } from "../../lib/sure";
 import { errorMessage } from "../../lib/errors";
+import { Unread } from "../Unread";
+import { useRead } from "../../lib/poll";
 
 const date = (ts: number) =>
   new Date(ts).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -43,17 +44,12 @@ export function NotebooksPage({
   /** Something is being typed: the poll leaves the page alone till it is saved. */
   const editing = useRef(false);
 
-  const load = useCallback(() => {
-    if (editing.current) return;
-    fetchNotebooks().then(setBooks).catch(() => setError("Could not load notebooks."));
-    fetchArtifacts().then(setFiles).catch(() => undefined);
-  }, []);
-
   // The agent fills notebooks mid-turn; a slow poll keeps the page honest.
-  useEffect(() => {
-    load();
-    return every(load, 8000);
-  }, [load]);
+  const { unread, again: load } = useRead(useCallback(() => {
+    if (editing.current) return;
+    fetchArtifacts().then(setFiles).catch(() => undefined);
+    return fetchNotebooks().then(setBooks);
+  }, []), 8000);
 
   const adopt = useCallback((book: Notebook) => {
     setBooks((list) => (list ?? []).some((b) => b.id === book.id)
@@ -116,10 +112,10 @@ export function NotebooksPage({
     <div className="page-scroll">
       <div className="page-inner">
         <p className="jf-hint page-lede">
-          Files grouped by purpose, with notes between them — a case, a report, a project.
-          Make one here, or ask Autora to compile one; hand a notebook to a chat with the
-          notebook button beside the message box.
+          Files that belong together, with your notes between them: a case, a report, a project. Make one here or ask Autora
+          to, and give it to a chat with the notebook button in the message box.
         </p>
+        {unread && <Unread what="Your notebooks" again={load} />}
         {error && <p className="set-warn">{error}</p>}
 
         {/* The button that makes one sits in the header's corner, where
@@ -131,7 +127,7 @@ export function NotebooksPage({
           topSlot,
         )}
         {((books?.length ?? 0) > 3 || (!topSlot && !making)) && (
-          <div className="art-toolbar">
+          <div className="page-toolbar">
             {(books?.length ?? 0) > 3 && (
               <input
                 className="nb-search"
@@ -155,14 +151,14 @@ export function NotebooksPage({
           <form className="nb-new" onSubmit={(e) => { e.preventDefault(); void make(); }}>
             <input
               autoFocus
-              placeholder="Title, e.g. Dispute with Acme — evidence"
+              placeholder="Title, e.g. Evidence for the dispute with Acme"
               value={title}
               maxLength={200}
               onChange={(e) => setTitle(e.target.value)}
               aria-label="Notebook title"
             />
             <textarea
-              placeholder="What it is for (optional) — Autora reads this when it works in the notebook"
+              placeholder="What it is for (optional). Autora reads this when it works in the notebook"
               value={purpose}
               rows={2}
               maxLength={2000}

@@ -5,15 +5,17 @@ import {
 } from "opencut-wasm";
 import type { EffectPass, EffectUniformValue } from "@/effects/types";
 
+/** The engine that draws the picture is up, with WebGPU or with WebGL. */
 let gpuAvailable = false;
 let initPromise: Promise<void> | null = null;
 
-/* Autora: the GPU is asked for, but not waited on for ever. On some browsers and machines the adapter request never
-   answers, and the editor sat on "Loading project..." with the agent unable to use it. After a few seconds it goes on
-   without the GPU (effects are drawn without it, as on a machine that has none); a GPU that answers later is used then. */
-const GPU_WAIT_MS = 6000;
-/* A machine that did not answer once (a mini PC with no graphics card) is remembered, in the preferences Autora keeps for
-   the editor, and not waited on again: the GPU is still asked, in the background, and used if it ever answers. */
+/* Autora: everything in the picture is drawn by this engine, so nothing may be drawn before it is up: asked too soon it throws, and the
+   whole editor went blank. It asks for a WebGPU adapter first and takes WebGL when there is none; on some machines (a mini PC with no
+   graphics card) that request never answers and the engine never comes up. So the adapter is asked for here first, and one that has not
+   answered in a few seconds is taken away: the engine then starts on WebGL. */
+const ANSWER_MS = 6000;
+/* A machine that did not answer once is remembered, in the preferences Autora keeps for the editor, and starts on WebGL at once. It is
+   still asked, and forgotten again when it answers. */
 const NO_GPU = "autora-no-gpu";
 const remembered = (): boolean => {
 	try {
@@ -31,33 +33,45 @@ const remember = (none: boolean) => {
 	}
 };
 
-/* No navigator.gpu (a browser or machine without WebGPU): nothing to wait for, the CPU path starts at once, silently. */
-const hasWebGpu = (): boolean => typeof navigator !== "undefined" && "gpu" in navigator;
+/** Whether the adapter request answers at all; what it answers is the engine's to deal with. */
+async function answers(): Promise<boolean> {
+	const { gpu } = navigator as { gpu?: { requestAdapter(): Promise<unknown> } };
+	if (!gpu) return true; // Nothing to ask: a plain http page, or a browser without WebGPU.
+	const asked = gpu.requestAdapter().then(
+		() => {
+			remember(false);
+			return true;
+		},
+		() => true,
+	);
+	if (remembered()) return false;
+	return Promise.race([
+		asked,
+		new Promise<boolean>((resolve) =>
+			setTimeout(() => resolve(false), ANSWER_MS),
+		),
+	]);
+}
+
+async function start(): Promise<void> {
+	if (!(await answers())) {
+		remember(true);
+		Object.defineProperty(navigator, "gpu", {
+			configurable: true,
+			value: undefined,
+		});
+	}
+	try {
+		await initializeGpu();
+		gpuAvailable = true;
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		console.warn(`GPU renderer unavailable: ${message}`);
+	}
+}
 
 export function initializeGpuRenderer(): Promise<void> {
-	if (!initPromise) {
-		const wait = remembered() || !hasWebGpu() ? 0 : GPU_WAIT_MS;
-		const late = new Promise<void>((resolve) =>
-			setTimeout(() => {
-				if (!gpuAvailable && wait) {
-					console.warn(`GPU renderer: no answer after ${GPU_WAIT_MS / 1000}s, going on without it`);
-					remember(true);
-				}
-				resolve();
-			}, wait),
-		);
-		const asked = initializeGpu()
-			.then(() => {
-				gpuAvailable = true;
-				remember(false);
-			})
-			.catch((error: unknown) => {
-				gpuAvailable = false;
-				const message = error instanceof Error ? error.message : String(error);
-				console.warn(`GPU renderer unavailable: ${message}`);
-			});
-		initPromise = Promise.race([asked, late]);
-	}
+	initPromise ??= start();
 	return initPromise;
 }
 

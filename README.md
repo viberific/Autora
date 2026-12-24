@@ -63,7 +63,7 @@ creativity, with the utility handled by AI.
 pictures, boards, video, music, 3D, games, apps and web pages are pieces in the same scene, not separate windows. Every
 piece's tools are in its right-click menu (Ask Autora, up to ten quick tools, then All commands), so there are no tool
 bars or title bars to work around. Pieces can be linked live: a chart into a slide, a range of cells into a document, a
-photo into a PDF. The conversation floats over the canvas, and **Follow** takes the camera to wherever the agent is
+photo into a PDF. The conversation stands at the left of the canvas (on a phone, in a sheet over it), and **Follow** takes the camera to wherever the agent is
 working. The rules for all of this are in [docs/PANACEA-SPEC.md](docs/PANACEA-SPEC.md).
 
 **An agent that does the work, and guides the creative parts.** Productivity work (files, forms, set-up, documents)

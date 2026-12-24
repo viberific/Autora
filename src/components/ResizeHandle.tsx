@@ -1,49 +1,52 @@
 import { useCallback, useRef } from "react";
 
 /**
- * The seam between two panes, to drag. A pointer takes hold of it (so the drag
+ * The seam after a pane, to drag. A pointer takes hold of it (so the drag
  * carries on over a frame, which would otherwise swallow it), the arrow keys move
  * it, and a double click puts it back.
  */
 export function ResizeHandle(props: {
   label: string;
-  /** The width of the pane it sizes, in pixels. */
+  /** The width of the pane it sizes, the element before it, in pixels; its height, for a seam along the pane's top. */
   value: number;
   min: number;
   max: number;
   onChange: (px: number) => void;
   onReset: () => void;
-  /** Which side of the seam the sized pane is on: dragging right grows it if "left". */
-  from?: "left" | "right";
+  /** Which way a pull makes the pane larger: to the right, or up for a pane along the foot, whose seam is its top edge. */
+  grows?: "right" | "up";
   className?: string;
 }) {
-  const { label, value, min, max, onChange, onReset, from = "left", className = "" } = props;
-  const start = useRef<{ x: number; width: number } | null>(null);
+  const { label, value, min, max, onChange, onReset, grows = "right", className = "" } = props;
+  const up = grows === "up";
+  const start = useRef<{ at: number; size: number } | null>(null);
+  /** The pane's size as it is on screen: it may not have been set yet (a default is a range, not a number). */
+  const sizeOf = useCallback((seam: Element) => {
+    const box = seam.previousElementSibling?.getBoundingClientRect();
+    return box ? Math.round(up ? box.height : box.width) : 0;
+  }, [up]);
 
   const move = useCallback((e: React.PointerEvent) => {
-    if (!start.current) return;
-    const dx = e.clientX - start.current.x;
-    onChange(start.current.width + (from === "left" ? dx : -dx));
-  }, [from, onChange]);
+    if (start.current) onChange(start.current.size + (up ? start.current.at - e.clientY : e.clientX - start.current.at));
+  }, [up, onChange]);
 
   const end = useCallback((e: React.PointerEvent) => {
     /* What is kept is the width the person let go at, as it is on screen: a pane is never narrower than its own contents,
        so the number asked for can be less than what they saw, and the pane came back narrower after a reload. */
-    if (start.current && e.clientX !== start.current.x) {
-      const pane = (from === "left" ? e.currentTarget.previousElementSibling : e.currentTarget.nextElementSibling) as HTMLElement | null;
-      const seen = pane ? Math.round(pane.getBoundingClientRect().width) : 0;
+    if (start.current && (up ? e.clientY : e.clientX) !== start.current.at) {
+      const seen = sizeOf(e.currentTarget);
       if (seen > 0) onChange(seen);
     }
     start.current = null;
-    document.body.classList.remove("is-resizing");
+    document.body.classList.remove("is-resizing", "is-resizing-up");
     try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* already let go */ }
-  }, [from, onChange]);
+  }, [up, sizeOf, onChange]);
 
   return (
     <div
-      className={`pane-handle ${className}`}
+      className={`pane-handle${up ? " is-flat" : ""} ${className}`}
       role="separator"
-      aria-orientation="vertical"
+      aria-orientation={up ? "horizontal" : "vertical"}
       aria-label={label}
       aria-valuemin={min}
       aria-valuemax={max}
@@ -52,10 +55,9 @@ export function ResizeHandle(props: {
       title={`${label} (drag, or double-click to reset)`}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
-        // The pane's width as it is on screen (it may not have been set yet: a default is a range, not a number).
-        const pane = (from === "left" ? e.currentTarget.previousElementSibling : e.currentTarget.nextElementSibling) as HTMLElement | null;
-        start.current = { x: e.clientX, width: pane ? pane.getBoundingClientRect().width : value };
+        start.current = { at: up ? e.clientY : e.clientX, size: sizeOf(e.currentTarget) || value };
         document.body.classList.add("is-resizing");
+        if (up) document.body.classList.add("is-resizing-up");
         e.currentTarget.setPointerCapture(e.pointerId);
         e.preventDefault();
       }}
@@ -64,13 +66,9 @@ export function ResizeHandle(props: {
       onPointerCancel={end}
       onDoubleClick={onReset}
       onKeyDown={(e) => {
-        const pane = (from === "left" ? e.currentTarget.previousElementSibling : e.currentTarget.nextElementSibling) as HTMLElement | null;
-        const value = pane ? Math.round(pane.getBoundingClientRect().width) : props.value;
-        const step = e.shiftKey ? 64 : 16;
-        const grow = from === "left" ? "ArrowRight" : "ArrowLeft";
-        const shrink = from === "left" ? "ArrowLeft" : "ArrowRight";
-        if (e.key === grow) { onChange(value + step); e.preventDefault(); }
-        else if (e.key === shrink) { onChange(value - step); e.preventDefault(); }
+        const step = e.shiftKey ? 64 : 16, now = sizeOf(e.currentTarget) || value;
+        if (e.key === (up ? "ArrowUp" : "ArrowRight")) { onChange(now + step); e.preventDefault(); }
+        else if (e.key === (up ? "ArrowDown" : "ArrowLeft")) { onChange(now - step); e.preventDefault(); }
         else if (e.key === "Home") { onReset(); e.preventDefault(); }
       }}
     />

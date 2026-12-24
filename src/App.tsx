@@ -1,11 +1,12 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFullscreen, useWritingFull } from "./lib/fullscreen";
+import { leave } from "./lib/leaving";
 import { onReach } from "./lib/reach";
 import { SessionStream, mergeEvents, type StreamStatus } from "./lib/stream";
 import { eventBatcher } from "./lib/eventBatch";
 import { derive, isRunning, type Cell, type Derived } from "./lib/derive";
 import { share } from "./lib/share";
-import { every } from "./lib/poll";
+import { every, readJson } from "./lib/poll";
 import { useThreadsUnread } from "./lib/threadsUnread";
 import { paintChrome, type Chrome } from "./lib/chrome";
 import { Kind, type AutoraEvent, type BrowserState } from "./lib/types";
@@ -14,7 +15,7 @@ import { resetPreview, setPreviewFrame, setPreviewState, usePreviewState, type P
 import { WidgetCell } from "./components/WidgetCell";
 import { AppPreview, CadWindow, GameWindow, OfficeWindow, OpenCutWindow, PhoneWindow, PhotoWindow, ScreencastCell, SpectraWindow, StudioWindow } from "./components/lazyWindows";
 import { PanaceaWorkspace } from "./components/PanaceaWorkspace";
-import { CANVAS_BAR_SLOT, pieceKey, pieceMode, pieceSlot, type NativeWorkspaceActions, type PieceKey, type WorkspaceMode } from "./lib/workspace";
+import { CANVAS_BAR_SLOT, PIECE_BAR_SLOT, pieceKey, pieceMode, pieceSlot, type NativeWorkspaceActions, type PieceKey, type WorkspaceMode } from "./lib/workspace";
 import { useWorkspaceFocus, workspaceToolKey } from "./lib/workspaceFocus";
 import { resetCad, setCadState, useCadState } from "./lib/caddesk";
 import { emitGamePlay, resetGame, setGameState, useGameState } from "./lib/gamedesk";
@@ -24,26 +25,27 @@ import { emitStudioCommand, resetStudio, setStudioState, useStudioState } from "
 import { emitPanaceaCommand, resetPanacea, setPanaceaState, usePanaceaState } from "./lib/panacea";
 import { emitSpectraEvent } from "./lib/spectra";
 import { ResizeHandle } from "./components/ResizeHandle";
-import { RAIL, setRailWidth, usePanes } from "./lib/panes";
-import { useGivesWay, useRailLayout, useRowSpare } from "./lib/railfit";
+import { RAIL, setRailWidth, usePane } from "./lib/panes";
+import { useRailLayout } from "./lib/railfit";
+import { useRowFit } from "./lib/rowfit";
 import { clearOfficePick, getOfficePick, pickLabel, pickSentence, useOfficePick } from "./lib/officeSelection";
-import { emitOfficePush, resetOffice, setOfficeState, useOfficeState, type OfficeKind } from "./lib/officedesk";
+import { emitOfficePush, officeBack, resetOffice, setOfficeState, useOfficeState, type OfficeKind } from "./lib/officedesk";
 import { resetDesk, setDeskState, useDeskState } from "./lib/pdfdesk";
 import { emitVideoCommand, resetVideo, setVideoState, useVideoState } from "./lib/opencut";
 import { resetCollab, setCollabState } from "./lib/collab";
-import { cellKey, dockedPlan, usePhone } from "./lib/stage";
+import { cellKey, dockedPlan } from "./lib/stage";
+import { usePhone, useSideways } from "./lib/screen";
 import { lastWorkedPane, runningPanes } from "./lib/followPane";
 import { setPieceStatus } from "./lib/pieceBus";
 import { tabsOf, type OpenWindow } from "./lib/sideWindow";
 import { useSideWindow, useWidgetWindow } from "./lib/useSideWindow";
 import { Thread, type Outgoing } from "./components/Thread";
 import { ConversationFlow } from "./components/panacea/ConversationFlow";
-import { ChatBubble } from "./components/ChatBubble";
+import { AutoraTab } from "./components/AutoraTab";
 import { DocBubbles } from "./components/DocBubbles";
-import { previewOf, useChatLayout } from "./components/panacea/chatLayout";
+import { previewOf, useSheetFolded, useSheetHeight } from "./components/panacea/chatLayout";
 import { hiddenStepCount, lastProblem } from "./lib/workspaceThread";
-import { Dock } from "./components/Dock";
-import { Rail, pageLabel, PAGES, type PageId } from "./components/Rail";
+import { Rail, pageFromAddress, pageLabel, type PageId } from "./components/Rail";
 import { isSystemTab, type SystemTab } from "./lib/systemTabs";
 import { TodoDock } from "./components/TodoDock";
 import { HeldStrip } from "./components/HeldStrip";
@@ -137,10 +139,10 @@ import {
   splitSpeakable, useSpeech,
 } from "./lib/voice";
 import {
-  IconAlert, IconArrow, IconArrowUp, IconBulb, IconChevron, IconFile, IconFolder, IconMask, IconMenu, IconNotebook, IconPlus, IconSave, IconStop,
+  IconAlert, IconArrow, IconArrowUp, IconChevron, IconFile, IconFolder, IconMask, IconMenu, IconNotebook, IconPlus, IconSave, IconStop,
   IconX,
 } from "./components/Icons";
-import { faultOf, faultToast, type Fault } from "./lib/fault";
+import { faultOf, type Fault } from "./lib/fault";
 import { openHarnessIssue } from "./components/FaultMark";
 import { ChatStatus } from "./components/ChatStatus";
 import { HARNESS_CHANGED, useHarnessFresh } from "./lib/harnessSeen";
@@ -148,10 +150,13 @@ import {
   MAX_UPLOAD_BYTES, isPicture, sizeLabel, uploadAttachment, type Attachment,
 } from "./lib/attachments";
 import { SureHost } from "./components/SureHost";
+import { HistoryList } from "./components/HistoryList";
 import { sure } from "./lib/sure";
 import { usd } from "./lib/num";
 import { useSessionTrash } from "./lib/sessionTrash";
 import { useAppShortcuts } from "./lib/shortcuts";
+import { onWordsBack, sendWords } from "./lib/sendWords";
+import { useAway } from "./lib/useAway";
 
 /** A phone or tablet keyboard: Enter stays a new line there (the composer). */
 const TOUCH_KEYBOARD = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
@@ -255,9 +260,9 @@ export function App() {
   const [sessionsLoaded, setSessionsLoaded] = useState(false);
   const creatingSession = useRef<Promise<string> | null>(null);
   const [workNavigationHost, setWorkNavigationHost] = useState<HTMLDivElement | null>(null);
-  const [chatCollapsed, setChatCollapsed] = useState(false);
-  // How wide the docked conversation panel is (desktop) and how tall its sheet opens (phone); remembered.
-  const chatLayout = useChatLayout();
+  // Whether a phone's conversation sheet is folded, and how tall it opens; both remembered. (A desktop's column: lib/panes.ts.)
+  const [chatCollapsed, setChatCollapsed] = useSheetFolded(sessionId);
+  const [sheet, setSheet] = useSheetHeight();
   const nativeWorkspaceActions = useRef<NativeWorkspaceActions | null>(null);
   /** The notebook open on the Notebooks page. */
   const [notebookOpen, setNotebookOpen] = useState<string | null>(
@@ -272,24 +277,13 @@ export function App() {
       element handed to the page rather than a prop plumbed through it, because
       what the button does belongs to the page and where it goes belongs here. */
   const [topSlot, setTopSlot] = useState<HTMLElement | null>(null);
-  const [page, setPage] = useState<PageId>(() => {
-    const asked = new URLSearchParams(location.search).get("page");
-    // Memory was folded into the Mind; old links still land there. Skills have a page of their own again.
-    if (asked === "memory") return "mind";
-    // API Keys is a section of Config now.
-    if (asked === "keys") return "config";
-    // Status and Logs are sections of System now.
-    if (asked === "status" || asked === "logs") return "system";
-    // Schedules and Triggers are part of Automations now, and so is Settings' Automation tab.
-    if (asked === "cron" || asked === "triggers" || (asked === "config" && new URLSearchParams(location.search).get("tab") === "automation")) return "automations";
-    return PAGES.some((p) => p.id === asked) ? (asked as PageId) : "chat";
-  });
+  const [page, setPage] = useState<PageId>(() => pageFromAddress(location.search));
   /** Which half of Config to open on. An object so asking for the keys
       again, from anywhere, takes you back to them. */
   const [configJump, setConfigJump] = useState<{ tab: ConfigTab }>(() => {
     const params = new URLSearchParams(location.search);
     if (params.get("page") === "keys") return { tab: "keys" };
-    const tab = params.get("page") === "config" ? params.get("tab") : null;
+    const tab = pageFromAddress(location.search) === "config" ? params.get("tab") : null;
     return { tab: isConfigTab(tab) ? tab : "model" };
   });
   /** Which section of System to open on, from the address. */
@@ -425,14 +419,13 @@ export function App() {
   // The theme saved on the server wins over this browser's cached copy, so a
   // choice made on the desktop shows up on the phone.
   useEffect(() => {
-    fetch("/api/settings")
-      .then((r) => r.json())
+    readJson<any>("/api/settings")
       .then((d) => {
         if (typeof d?.active?.connected === "boolean") setModelReady(d.active.connected);
         setProviderId(typeof d?.active?.provider_id === "string" ? d.active.provider_id : null);
         if (!d?.appearance) return;
         // Everything is validated on the way in: the server may be a release
-        // behind, and an older payload has no sizes or corner widgets in it.
+        // behind, and an older payload has no sizes in it.
         const next = saneAppearance(d.appearance);
         setAppearance(next);
         applyAppearance(next);
@@ -499,8 +492,7 @@ export function App() {
   // that cannot have a microphone.
   useEffect(() => {
     if (secureOrigin) return;
-    fetch("/api/origin")
-      .then((r) => r.json())
+    readJson<any>("/api/origin")
       .then((d) => {
         // Only a listener that is actually up: a port that is configured but
         // failed to start would be a link to an error page.
@@ -536,14 +528,13 @@ export function App() {
         // A batch of nothing but repeats: a new array would re-derive the
         // whole thread for no change.
         if (fresh.length === 0) return;
-        /* A step that failed just now, sorted by whose fault it was: said in a toast as well as on the step. Not for the
-           backlog a reconnect replays. */
+        /* A step that failed just now because something in Autora broke: said in a toast as well as on the step. The model's own
+           slip is only on its step: there is nothing for the person to do. Not for the backlog a reconnect replays. */
         if (!batches.catchingUp) {
-          const failed = [...fresh].reverse().find((e) => e.kind === Kind.ToolError && faultOf(e.payload));
+          const failed = [...fresh].reverse().find((e) => e.kind === Kind.ToolError && faultOf(e.payload)?.kind === "harness");
           if (failed) {
-            const fault = faultOf(failed.payload)!;
-            setFaultNote(fault);
-            if (fault.kind === "harness") window.dispatchEvent(new Event(HARNESS_CHANGED));
+            setFaultNote(faultOf(failed.payload)!);
+            window.dispatchEvent(new Event(HARNESS_CHANGED));
           }
         }
         batches.add(fresh, document.visibilityState === "hidden");
@@ -551,6 +542,7 @@ export function App() {
       onStatus: (next) => {
         if (next.state === "connecting") batches.catchUp();
         else batches.live();
+        if (next.state === "live") officeBack();
         setStatus(next);
       },
       onFrame: (frame) => {
@@ -617,8 +609,7 @@ export function App() {
   useEffect(() => {
     if (page !== "chat") return;
     let alive = true;
-    fetch("/api/settings")
-      .then((r) => r.json())
+    readJson<any>("/api/settings")
       .then((d) => {
         if (!alive) return;
         if (typeof d?.active?.connected === "boolean") setModelReady(d.active.connected);
@@ -636,6 +627,9 @@ export function App() {
     lastView.current = next;
     return next;
   }, [events]);
+  // The canvas and its editors are heavy: they come up when the chat is first shown, or a turn may need them, not behind Settings.
+  const [canvasUp, setCanvasUp] = useState(false);
+  if (!canvasUp && (page === "chat" || view.busy)) setCanvasUp(true);
   /* What it is on, in words, and with it which of the mark's two busy
      states says that best: a step in flight is the mark building itself,
      everything else is it thinking. */
@@ -936,6 +930,7 @@ export function App() {
       setNotice("Could not open an incognito chat.");
       return;
     }
+    await leave();
     /* To the chat first, then the id: a render that had the id but still
        showed another page would count as walking away from it. */
     setSessionsOpen(false);
@@ -984,6 +979,7 @@ export function App() {
     if (!res.ok) throw new Error("Could not create the chat.");
     const { id } = await res.json();
     if (typeof id !== "string" || !id) throw new Error("The chat did not get an id.");
+    await leave();
     history.replaceState(null, "", `?session=${id}`);
     setSessionId(id);
     setSessionsOpen(false);
@@ -991,8 +987,7 @@ export function App() {
        only refetched on a ten-second timer, so without this the chat that was
        just created is missing from the switcher -- and from the top of it --
        for however long is left of that. */
-    await fetch("/api/sessions")
-      .then((r) => r.json())
+    await readJson<any>("/api/sessions")
       .then(setSessions)
       .catch(() => undefined);
     return id as string;
@@ -1007,13 +1002,19 @@ export function App() {
     }
   }, [page, sessionsLoaded, sessions.length, sessionId, newSession]);
 
+  const picked = useRef("");
   const pickSession = useCallback((id: string) => {
-    // Going to another chat ends an incognito one rather than leaving it open
-    // in the background: it is not somewhere to come back to.
-    if (incognitoRef.current && incognitoRef.current !== id) endIncognito();
-    history.replaceState(null, "", `?session=${id}`);
-    setSessionId(id);
+    picked.current = id;
     setSessionsOpen(false);
+    // What the chat's editors still hold is written first; a chat picked meanwhile is the one that opens.
+    void leave().then(() => {
+      if (picked.current !== id) return;
+      // Going to another chat ends an incognito one rather than leaving it open
+      // in the background: it is not somewhere to come back to.
+      if (incognitoRef.current && incognitoRef.current !== id) endIncognito();
+      history.replaceState(null, "", `?session=${id}`);
+      setSessionId(id);
+    });
   }, [endIncognito]);
 
   /* A card in the thread moved a message to a chat of its own (Thread's FreshChat): open it, and list it at once. */
@@ -1023,7 +1024,7 @@ export function App() {
       if (typeof id !== "string" || !id) return;
       navigate("chat");
       pickSession(id);
-      void fetch("/api/sessions").then((r) => r.json()).then(setSessions).catch(() => undefined);
+      void readJson<any>("/api/sessions").then(setSessions).catch(() => undefined);
     };
     window.addEventListener("autora-open-session", open);
     return () => window.removeEventListener("autora-open-session", open);
@@ -1033,6 +1034,7 @@ export function App() {
   const incognito = Boolean(incognitoId) && sessionId === incognitoId;
 
   const live = status.state === "live";
+  const away = useAway(live || !sessionId);
   /** The to-do list docked above the message box (lib/stage.ts says which):
       only in a live session -- a recorded one keeps its list in the thread. */
   const dockPlan = useMemo(() => (live ? dockedPlan(view.buckets) : null), [live, view.buckets]);
@@ -1578,10 +1580,13 @@ export function App() {
   /* "Do this one for me" in a lesson: an ordinary message, so it goes through the same turn as anything typed. */
   const askForStep = useCallback((text: string) => {
     if (!sessionId) return;
-    void fetch(`/api/sessions/${sessionId}/message`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }),
-    }).catch(() => undefined);
+    void sendWords(sessionId, text);
   }, [sessionId]);
+  /* Words sent from a menu, a card or a lesson that did not arrive are in the box again, under what is being written there. */
+  useEffect(() => (sessionId ? onWordsBack(sessionId, (words) => {
+    setDraft((now) => (now.trim() ? `${now}\n${words}` : words));
+    setNotice("Could not reach the server; your message was not sent.");
+  }) : undefined), [sessionId]);
   const setSessionAskWhen = useCallback(
     (ask_when: string) => void changeSession({ ask_when }),
     [changeSession],
@@ -1589,7 +1594,7 @@ export function App() {
 
   /* The app window takes the right of the chat on a wide screen, for a live
      session; on a phone it lives in the pinned view. */
-  const phoneLayout = usePhone();
+  const phoneLayout = usePhone(), sideways = useSideways();
   /* On a phone the canvas has no bar: the folder sheet also opens a saved file on it and saves it (lib/panaceaBridge). */
   const canvasOpen = useMemo(() => ({
     label: "Open on canvas",
@@ -1629,9 +1634,9 @@ export function App() {
   /** An app's first window: for a document, the one in slot 1 (several can be open: CV-16). */
   const windowAt = (kind: OfficeKind) => off.windows.find((w) => w.kind === kind && (w.slot ?? 1) === 1) ?? off.windows.find((w) => w.kind === kind) ?? null;
   const pointedAt = useOfficePick();
-  const panes = usePanes();
+  const railWidth = usePane("rail"), railMini = usePane("mini");
   /* The menu on the left: whole, or a strip of icons when it is too narrow for its words (lib/railfit.ts). */
-  const { slot: railSlot, icons: railIcons, whole: railWhole, setNeed: setRailNeed, fold: foldRail } = useRailLayout(panes.mini);
+  const { slot: railSlot, icons: railIcons, whole: railWhole, setNeed: setRailNeed, fold: foldRail } = useRailLayout(railMini, railWidth !== null);
   /* Two rows that give way rather than clip. The header's Ask/Yolo pill and the
      composer's mode pill are both "what this chat may do", both at a fixed size,
      and both were being pushed out of the window or cut in half when the column
@@ -1639,18 +1644,14 @@ export function App() {
      a session name, badges and buttons whose number and wording change with the
      session, and the composer's row changes with which tools are available. */
   const headerRef = useRef<HTMLElement | null>(null);
-  const headerSpare = useRowSpare(headerRef);
-  /* Compacting the pill wins about 40px back, so it comes back at 52. */
-  const tightHeader = useGivesWay(headerSpare, 52);
-  /* The thinking pill drops what Auto picked when the header is short of room ("Auto · Thinking" to "Auto"). */
-  const tightEffort = useGivesWay(headerSpare, 72);
+  /* First what is not about the chat or the piece on the canvas and is in reach elsewhere: the theme switch, the cost, the open page's
+     badge, a piece's detail. Then the pills' words ("Yolo", and what Auto picked). Last the model's name. */
+  const headerTight = useRowFit(headerRef, 3);
   /* The composer's row, not just the toolstrip inside it: the strip is as wide as
      its own contents, so the room it has is the foot's -- from the first tool to
-     the Send button. Dropping the mode pill's word wins about 45px back; it
-     returns at 56, which is more than the word costs. */
+     the Send button. The mode pill's word is what gives way. */
   const footRef = useRef<HTMLDivElement | null>(null);
-  const footSpare = useRowSpare(footRef);
-  const tightStrip = useGivesWay(footSpare, 56);
+  const tightStrip = useRowFit(footRef, 1) > 0;
   /* The newest explainer the agent drew, a window of its own on a desktop (lib/useSideWindow.ts). */
   const { widget, since: widgetAt, close: closeWidget } = useWidgetWindow(live, view.buckets);
   /* What is open beside the chat, each with when it changed (lib/sideWindow.ts chooses which is shown). The browser is
@@ -1674,28 +1675,33 @@ export function App() {
     ...(browser?.open ? [{ pane: "browser" as const, since: Number.MAX_SAFE_INTEGER }] : []),
   ];
   /* A phone with a window open and nothing said yet: the conversation has nothing to show, so its sheet is only the entry strip and
-     the work gets the screen. A tap on the strip, or the first message, opens it. */
+     the work gets the screen. A tap on the strip, or the first message, opens it. Not for the bare canvas while no model is
+     connected: then it has to say so (SetupCard). */
   const [sheetAsked, setSheetAsked] = useState(false);
-  const quietPhone = phoneLayout && openWindows.length > 0 && !sheetAsked && !chatCollapsed
+  const quietPhone = phoneLayout && openWindows.some((w) => w.pane !== "panacea" || modelReady !== false) && !sheetAsked && !chatCollapsed
     && !view.buckets.some((bucket) => bucket.prompt || bucket.attachments.length > 0);
   /* A window made full screen on a phone (its Full screen button, or its title bar's Maximise) takes the screen: the sheet
      drops to its strip, so a message can still be typed; a tap on the strip brings the conversation back. */
-  const [windowFull, setWindowFull] = useFullscreen();
+  const [windowFull] = useFullscreen();
   const fullPhone = phoneLayout && windowFull;
-  /* While a tool has the phone's whole screen the conversation is a bubble over it (ChatBubble): a tap opens the
-     conversation over the tool, and it starts put away each time a tool goes full screen. */
-  const [bubbleOpen, setBubbleOpen] = useState(false);
-  useEffect(() => { setBubbleOpen(false); }, [fullPhone]);
-  const toggleBubble = useCallback(() => setBubbleOpen((was) => !was), []);
-  const leaveFull = useCallback(() => setWindowFull(false), [setWindowFull]);
-  // A touch on the tool puts the conversation away again, as a tap on the bubble does.
+  /* While a tool has the phone's whole screen the header and the conversation wait behind a tab at its edge (AutoraTab): a tap
+     brings them in around the tool, in the tab's place, and they start put away each time a tool goes full screen. */
+  const [asked, setAsked] = useState(false);
+  useEffect(() => { setAsked(false); }, [fullPhone]);
+  const ask = useCallback(() => setAsked(true), []);
+  const unask = useCallback(() => {
+    // The keyboard goes with the box it was typing in.
+    (document.activeElement as HTMLElement | null)?.closest<HTMLElement>(".conversation-flow textarea")?.blur();
+    setAsked(false);
+  }, []);
+  // The grip over the message box sends them away again (ConversationFlow), and so does a touch on the tool.
   useEffect(() => {
-    if (!fullPhone || !bubbleOpen) return;
-    return onReach(".pw-engine.is-takeover", null, () => setBubbleOpen(false));
-  }, [fullPhone, bubbleOpen]);
+    if (!fullPhone || !asked) return;
+    return onReach(".pw-engine.is-takeover", null, unask);
+  }, [fullPhone, asked, unask]);
   const officeLooks = OFFICE_PANES.flatMap((o) => {
     const win = windowAt(o.kind);
-    return win ? [{ pane: o.pane as "pages" | "sheets" | "slides", working: win.working, name: win.name }] : [];
+    return win ? [{ pane: o.pane as "pages" | "sheets" | "slides", working: win.working ?? win.source, name: win.name }] : [];
   });
   /* The working pulse on the handle of the piece the agent is in, with the line under the thread (S-W2, S-G8). */
   const pulse = runningPanes(view.buckets, officeLooks);
@@ -1749,7 +1755,7 @@ export function App() {
     for (let i = view.transcript.length - 1; i >= 0; i -= 1) if (view.transcript[i].role === "agent") return view.transcript[i].text;
     return "";
   }, [view.transcript]);
-  /** What the person asked last, for the bubble over a full-screen document. */
+  /** What the person asked last, for the bubble over a full-screen tool. */
   const lastAsked = useMemo(() => {
     for (let i = view.transcript.length - 1; i >= 0; i -= 1) if (view.transcript[i].role === "user") return view.transcript[i].text;
     return "";
@@ -1758,25 +1764,31 @@ export function App() {
   const hiddenSteps = useMemo(() => hiddenStepCount(view.buckets[view.buckets.length - 1]?.cells ?? []), [view.buckets]);
   // Nothing said yet (and nothing waiting to be answered): the conversation is only its message box.
   const chatEmpty = !requiresInput && !view.busy && outbox.length === 0 && view.transcript.length === 0 && !view.buckets.some((bucket) => bucket.prompt || bucket.attachments.length > 0);
+  // Except that a chat with no model says so there, and offers them: on a phone too it is open, at half, until it is folded away.
+  const needsSetup = chatEmpty && modelReady === false;
   const retractChat = useCallback(() => {
     setChatCollapsed((collapsed) => !collapsed);
-  }, []);
+  }, [setChatCollapsed]);
+  /* A phone's conversation is folded, and what a press on it does. */
+  const chatShut = phoneLayout && (fullPhone ? !asked : chatCollapsed || quietPhone);
+  const toggleChat = !phoneLayout ? undefined : fullPhone ? (asked ? unask : ask) : quietPhone ? () => setSheetAsked(true) : retractChat;
   /* On a phone, reaching for the work gives it the screen: a touch on the board folds the conversation to its strip (a tap
      on the strip brings it back). The sheet covered half of a small screen while the person was trying to use what was
      under it, and only its handle put it away. */
   useEffect(() => {
     // A window that is full screen has already taken the screen (the sheet is its strip): its own buttons, Back to the
     // conversation among them, are on the board, and a touch on one must not fold the conversation it is bringing back.
-    if (!phoneLayout || chatCollapsed || windowFull) return;
+    // On a phone on its side the conversation is beside the work, not over it: it stays until its own edge is pressed.
+    if (!phoneLayout || sideways || chatCollapsed || windowFull) return;
     // A frame counts: nearly every piece is one, and a touch inside it never reaches this page (S-F7).
     return onReach(".pa-board", ".conversation-flow, .pw-jump-dock", () => setChatCollapsed(true));
-  }, [phoneLayout, chatCollapsed, windowFull]);
+  }, [phoneLayout, sideways, chatCollapsed, windowFull, setChatCollapsed]);
   // Back from a full-screen window gives the conversation back: reaching for the window (the Full screen button is on the board)
   // folded it, and leaving full screen is the way the person asks for it again.
   useEffect(() => {
     if (!phoneLayout || !windowFull) return;
     return () => setChatCollapsed(false);
-  }, [phoneLayout, windowFull]);
+  }, [phoneLayout, windowFull, setChatCollapsed]);
   const closeWorkspaceMode = useCallback((key: PieceKey) => {
     if (!sessionId) return;
     const mode = pieceMode(key);
@@ -1802,7 +1814,7 @@ export function App() {
   const currentName =
     sessions.find((s) => s.id === sessionId)?.title?.trim() ||
     view.title ||
-    "Untitled session";
+    (sessionsLoaded ? "Untitled session" : "…");
 
   const openKnowledge = useCallback(() => navigate("mind"), [navigate]);
   /* The model chip opens the composer's own /model list, so a switch goes the one way it always has (and asks first
@@ -1863,11 +1875,11 @@ export function App() {
 
 
   const refreshSessions = useCallback(() => {
-    fetch("/api/sessions").then((r) => r.json()).then(setSessions).catch(() => undefined);
+    readJson<any>("/api/sessions").then(setSessions).catch(() => undefined);
   }, []);
 
   const readUsage = useCallback(() => {
-    fetch("/api/usage").then((r) => r.json()).then(setUsage).catch(() => undefined);
+    readJson<any>("/api/usage").then(setUsage).catch(() => undefined);
   }, []);
 
   /* The ledger only moves when a turn finishes, so the reads that matter are
@@ -1915,20 +1927,6 @@ export function App() {
     />
   ) : undefined), [modelReady, openModelSettings, sessions, sessionId, openSession, navigate, startFrom, suggestFromThread]);
 
-  /* The corner widgets, made once per change of what they hold rather than on
-     every render: Thread's props must be stable. */
-  const dockEl = useMemo(() => (
-    <Dock
-      dock={appearance.dock}
-      targets={{
-        go: navigate,
-        openSession,
-        openMemory: (id, kind) => { setMindBucket({ kind, id }); navigate("mind"); },
-        settingsTab: (tab) => { setConfigJump({ tab }); navigate("config"); },
-      }}
-    />
-  ), [appearance.dock, navigate, openSession]);
-
   // ------------------------------------------------------ undoable delete --
   const { trash, trashError, clearTrashError, deleteSession, undoDelete, listed } = useSessionTrash({
     sessionId, sessions, pickSession, newSession, refreshSessions,
@@ -1946,9 +1944,9 @@ export function App() {
 
   return (
     <div
-      className={`app${panes.mini ? " rail-mini" : ""}${railIcons ? " rail-icons" : ""}${panes.rail ? " rail-set" : ""}`}
+      className={`app${railMini ? " rail-mini" : ""}${railIcons ? " rail-icons" : ""}${railWidth ? " rail-set" : ""}`}
       style={{
-        ...(panes.rail ? { "--rail-w": `${panes.rail}px` } : {}),
+        ...(railWidth ? { "--rail-w": `${railWidth}px` } : {}),
       } as React.CSSProperties}
     >
       {/* Wide screens get the session list in the margin instead of behind a
@@ -2000,7 +1998,7 @@ export function App() {
       <ResizeHandle
         className="is-rail"
         label="Resize the menu"
-        value={panes.rail ?? RAIL.fallback}
+        value={railWidth ?? RAIL.fallback}
         min={RAIL.min}
         max={RAIL.max}
         onChange={setRailWidth}
@@ -2016,9 +2014,10 @@ export function App() {
         <UpdateNotice />
         <Notices onOpenSession={openSession} />
         <SureHost />
+        <HistoryList />
         <InstallApp />
 
-        <header className="top" ref={headerRef}>
+        <header className="top" ref={headerRef} data-tight={headerTight || undefined}>
           {/* The menu button and the presence: a phone's and a narrow window's, where the menu is a drawer. A desktop
               always shows the menu in the margin, whole or as icons, so it has neither. */}
           <button
@@ -2051,6 +2050,7 @@ export function App() {
           ) : (
           <button
             className="session-btn"
+            data-name-room={phoneLayout ? 64 : 120}
             onClick={() => setSessionsOpen(true)}
             title="Switch session"
           >
@@ -2059,6 +2059,8 @@ export function App() {
             <IconChevron size={12} />
           </button>
           )}
+          {/* A maximised piece's name and file buttons, over its corner (S-W4): the piece has all the room under the header. */}
+          {page === "chat" && <div id={PIECE_BAR_SLOT} className="top-piece-slot" />}
 
           {/* What this chat may do on its own. Beside the session name,
               because it is a property of the conversation. */}
@@ -2070,14 +2072,14 @@ export function App() {
               onChangeWhen={setSessionAskWhen}
               busy={modeSaving}
               error={modeError}
-              dot={tightHeader}
+              dot={headerTight > 1}
             />
           )}
           {/* Every provider: Fast turns thinking off wherever a model has a way to, and Auto chooses per message. */}
           {/* A phone's header has no room for it while it is on Automatic: /thinking reaches it there, and a level the person
               chose stays shown. */}
           {page === "chat" && sessionId && providerId && !(phoneLayout && sessionEffort === null) && (
-            <EffortPill effort={sessionEffort} route={view.route} onChange={setSessionEffort} compact={tightEffort} />
+            <EffortPill effort={sessionEffort} route={view.route} onChange={setSessionEffort} compact={headerTight > 1} />
           )}
           {page === "chat" && sessionId && <LearnToggle on={sessionLearn} onChange={setSessionLearn} dot />}
           {/* The desktop header's right half: the model this chat is on, and whether the harness log has news. */}
@@ -2097,7 +2099,7 @@ export function App() {
             <button
               className="badge incognito"
               onClick={() => { void newSession(); }}
-              title="Incognito — nothing here is saved. Another chat or leaving the chat ends it."
+              title="Incognito: nothing here is saved. Going to another chat or leaving this one ends it."
               aria-label="Leave the incognito chat"
             >
               <IconMask size={12} />
@@ -2112,7 +2114,7 @@ export function App() {
               card carrying it scrolls away, and a browser you have forgotten
               is open is the one worth mentioning. */}
           {browser?.open && (
-            <span className="badge browsing" title={browser.url ?? "a page is open"}>
+            <span className="badge browsing" data-gives-way="1" title={browser.url ?? "a page is open"}>
               <span className="watch-dot" aria-hidden="true" />
               <span className="badge-host">{hostOf(browser.url)}</span>
               <button
@@ -2131,8 +2133,9 @@ export function App() {
           {page === "chat" && view.tokens.in > 0 && (
             <button
               className="badge tokens"
+              data-gives-way="1"
               onClick={() => navigate("analytics")}
-              title={`${fmt(view.tokens.in)} tokens in · ${fmt(view.tokens.out)} out · ${fmt(view.tokens.cached)} cached — open Usage`}
+              title={`${fmt(view.tokens.in)} tokens in · ${fmt(view.tokens.out)} out · ${fmt(view.tokens.cached)} cached. Open Usage`}
             >
               {sessionCost > 0 ? `${usd(sessionCost)} this session` : `${fmt(view.tokens.in + view.tokens.out)} tokens`}
             </button>
@@ -2142,27 +2145,10 @@ export function App() {
               bar at the top, not a second one under it. Empty until there is native work on the canvas. */}
           {page === "chat" && <div id={CANVAS_BAR_SLOT} className="top-canvas-slot" data-chat={currentName} />}
 
-          {/* Following the agent's work, on a phone, where it is always in reach rather than in a bar of the workspace's own. A
-              desktop has it in the dock beside Zoom out and Show all (Board.tsx, S-C1a). */}
-          {page === "chat" && sessionId && phoneLayout && (
-            <span className="top-work">
-              {/* Nothing to follow until the agent has worked or a window is open: a lit switch on an empty screen reads as broken. */}
-              {(openWindows.length > 0 || events.some((e) => e.actor === "agent")) && <button
-                type="button"
-                className={`stage-follow${followAgent ? " is-on" : ""}`}
-                onClick={() => setFollow(!followAgent)}
-                aria-pressed={followAgent}
-                title={followAgent ? "Following the agent — stop following" : "Follow the agent's work"}
-              >
-                <span className="watch-dot" aria-hidden="true" /> Follow
-              </button>}
-            </span>
-          )}
-
           {/* Dark / light / auto, always in reach at the top right on a desktop. A phone has no room in its header:
               the same switch is in Settings -> Appearance, and both write the one setting. */}
           {!phoneLayout && (
-            <span className="top-mode">
+            <span className="top-mode" data-gives-way="1">
               <ModeSwitch appearance={appearance} onAppearance={changeAppearance} />
             </span>
           )}
@@ -2230,17 +2216,17 @@ export function App() {
 
         {/* The conversation stays mounted under the other pages, so leaving
             it and coming back keeps your place in the thread. */}
-        <div className={`chat-view pw-full-workspace${fullPhone ? " is-takeover" : ""}${fullPhone && bubbleOpen ? " is-bubble-open" : ""}`} role="main" hidden={page !== "chat"}>
-        {/* A document being written in has no bubble button: its own menu asks Autora, and what is said passes over it (S-F6). */}
-        {fullPhone && page === "chat" && (writingFull ? <DocBubbles say={lastSaid} ask={lastAsked} /> : (
-          <ChatBubble open={bubbleOpen} onToggle={toggleBubble} onExit={leaveFull}
-            busy={view.busy && !view.asking} waiting={requiresInput} say={lastSaid} />
-        ))}
+        <div className={`chat-view pw-full-workspace${fullPhone ? " is-takeover" : ""}${fullPhone && asked ? " is-asked" : ""}`} role="main" hidden={page !== "chat"}>
+        {/* What is said passes over the tool, and Autora is a tab at its edge; not over a document being written in, whose own menu
+            asks Autora (S-F6). */}
+        {fullPhone && page === "chat" && !asked && <DocBubbles say={lastSaid} ask={lastAsked} />}
+        {fullPhone && page === "chat" && !asked && !writingFull && (
+          <AutoraTab onOpen={ask} busy={view.busy && !view.asking} waiting={requiresInput} say={lastSaid} />
+        )}
 
-        <ConversationFlow collapsed={phoneLayout && (fullPhone ? !bubbleOpen : chatCollapsed || quietPhone)}
-          onToggle={!phoneLayout ? undefined : fullPhone ? toggleBubble : quietPhone ? () => setSheetAsked(true) : retractChat}
-          phone={phoneLayout} float={chatLayout.float} onFloat={chatLayout.setFloat} empty={chatEmpty}
-          sheet={chatLayout.sheet} onSheet={chatLayout.setSheet} preview={chatPreview} hiddenSteps={hiddenSteps}
+        <ConversationFlow collapsed={chatShut} onToggle={toggleChat}
+          onPutAway={fullPhone && asked ? unask : undefined}
+          phone={phoneLayout} empty={chatEmpty && !needsSetup} sheet={needsSetup && sheet === "low" ? "half" : sheet} onSheet={setSheet} preview={chatPreview} hiddenSteps={hiddenSteps}
           conversation={<>
           <Thread
             workspaceHosted
@@ -2280,7 +2266,6 @@ export function App() {
             showing={page === "chat" && (!phoneLayout || !chatCollapsed || requiresInput)}
             // Anything pinned to the corners of the conversation. Empty
             // unless it is asked for in Settings -> Appearance.
-            dock={dockEl}
           />
 
           <Approvals
@@ -2316,7 +2301,7 @@ export function App() {
                         </em>
                         {hasCertificate && (
                           <em className="voice-help-trust">
-                            Rather not see that warning — or install this to your home
+                            Rather not see that warning, or want Autora on your home
                             screen? <a href="/autora-ca.crt" download>Install the
                             certificate</a>, and this becomes an ordinary trusted
                             site on this device. Settings explains where it goes.
@@ -2426,9 +2411,9 @@ export function App() {
                       onPick={pickSlash}
                     />
                   )}
-                  {modelReady === false && (
+                  {modelReady === false && (!needsSetup || chatShut) && (
                     // The placeholder alone says what is missing and not where to go: this is the way (docs/archive/TRY-IT-2026-11-19-GAME.md, F1).
-                    <button type="button" className="composer-connect" onClick={openModelSettings}>Connect a model</button>
+                    <button type="button" className="composer-connect" onClick={needsSetup ? toggleChat : openModelSettings}>Connect a model</button>
                   )}
                   {view.chatAgent && <ChatAgentPill agent={view.chatAgent} onRemove={leaveChatAgent} busy={running} />}
                   <textarea
@@ -2739,7 +2724,7 @@ export function App() {
                         >
                           {notice}
                         </button>
-                      ) : null}
+                      ) : away ? <span className="hint voice-note" role="status">Autora is not answering. Trying again…</span> : null}
                     </div>
                     <div className="composer-acts">
                       <span className="composer-send-wrap">
@@ -2755,7 +2740,7 @@ export function App() {
                             && ((!draft.trim() && nothingAttached)
                               || (modelReady === false && !draft.trim().startsWith("/"))))}
                           onClick={running && !draft.trim() && nothingAttached ? () => void stopTurn() : () => submit()}
-                          title={running ? (!draft.trim() && nothingAttached ? "Stop" : "Add to what it is doing (Ctrl/Cmd+Enter sends, Alt+Enter stops it first)") : "Send"}
+                          title={running ? (!draft.trim() && nothingAttached ? "Stop" : "Add to what it is doing (Ctrl/Cmd+Enter sends, Alt+Enter stops it first)") : modelReady === false ? "Connect a model first" : "Send"}
                           aria-label={running ? (!draft.trim() && nothingAttached ? "Stop" : "Add to what it is doing") : "Send"}
                         >
                           {running && !draft.trim() && nothingAttached
@@ -2776,7 +2761,7 @@ export function App() {
           </div>
           </>} />
           <div className="pw-scene-stack">
-            <PanaceaWorkspace sessionId={sessionId ?? ""} modes={sideTabs} active={sidePane ?? "panacea"}
+            {canvasUp && <PanaceaWorkspace sessionId={sessionId ?? ""} modes={sideTabs} active={sidePane ?? "panacea"}
               following={followAgent} yielding={followYielding} onPick={workIn} onFollow={() => setFollow(!followAgent)}
               phone={phoneLayout}
               navigationHost={workNavigationHost}
@@ -2875,7 +2860,7 @@ export function App() {
                 </aside>
               );
             }))}
-            </PanaceaWorkspace>
+            </PanaceaWorkspace>}
           </div>
         </div>
 
@@ -2899,12 +2884,10 @@ export function App() {
       <LearnGuide state={lesson} sessionId={sessionId} onDoForMe={askForStep} />
 
       {!trash && !trashError && faultNote && (
-        <div className={`toast fault-toast is-${faultNote.kind}`} role="status">
-          {faultNote.kind === "harness" ? <IconAlert size={14} /> : <IconBulb size={14} />}
-          <span>{faultToast(faultNote)}</span>
-          {faultNote.kind === "harness" && (
-            <button className="toast-act" onClick={() => { openHarnessIssue(faultNote.issue); setFaultNote(null); }}>Open log</button>
-          )}
+        <div className="toast fault-toast" role="status">
+          <IconAlert size={14} />
+          <span>Something in Autora went wrong: {faultNote.reason}. It is logged to be fixed.</span>
+          <button className="toast-act" onClick={() => { openHarnessIssue(faultNote.issue); setFaultNote(null); }}>Open log</button>
         </div>
       )}
       {trash && (

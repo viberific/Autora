@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 /**
  * The tool rail every Autora app wears (docs/TOOL-RAIL.md): round, coloured tools, a bar that never scrolls, an All tools
  * grid for the rest. This file is what an app hands to `ToolRail` (src/components/ToolRail.tsx): a list of tools, each
- * with the colour of its verb. The PDF window's rail (spectra-editor/src/autora/rail.tsx) is the same design inside
+ * with the colour of its verb. The PDF window's rail (gone since 0.9.513) is the same design inside
  * Spectra's frame; apps whose editors live in the host page use this one.
  */
 

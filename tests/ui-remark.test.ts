@@ -59,7 +59,7 @@ async function main() {
       await page.locator('.rail-nav-item[data-page="config"]').click();
       // They are under Tools since Settings became a side menu of sections.
       await page.locator("#set-tab-tools").click();
-      const remarks = page.getByLabel(/Let the agent say a word about what I do/);
+      const remarks = page.getByLabel(/Let Autora say a word about what I do/);
       await remarks.waitFor({ timeout: 10_000 });
       assert.equal(await remarks.isChecked(), true);
       await remarks.uncheck();

@@ -65,10 +65,14 @@ await test("a picture change is said in a colleague's words: size, layers added 
 
 const S = "photolog1";
 const app = express();
+const { historyRoutes } = await import("../server/piecehistory");
+historyRoutes(app, { exists: (id) => id === S });
 photo.photoRoutes(app, { exists: (id) => id === S, incognito: () => false, off: () => false });
 const server = app.listen(0, "127.0.0.1");
 await new Promise((r) => server.once("listening", r));
 const base = `http://127.0.0.1:${(server.address() as { port: number }).port}/api/photo/${S}`;
+/** The piece's History (server/piecehistory.ts). */
+const history = `http://127.0.0.1:${(server.address() as { port: number }).port}/api/history/${S}/photo`;
 const work = path.join(process.env.AUTORA_STATE_DIR, "photo", S, "work.pcraft");
 const events: Array<{ who: string; name: string }> = [];
 photo.onPhotoCommand((_s, c) => events.push({ who: c.who, name: c.name }));
@@ -82,7 +86,8 @@ try {
   await test("the agent starting a picture begins the log", async () => {
     const out = await run("photo_open", { new: { width: 64, height: 48 } });
     assert.ok(out.ok, out.summary);
-    assert.deepEqual(log().map((c) => [c.name, c.who, c.before]), [["open", "agent", null]]);
+    // The blank picture the window opened on is in no command of the log, and is what was there before this one.
+    assert.deepEqual(log().map((c) => [c.name, c.who, c.before]), [["open", "agent", 1]]);
     assert.match(log()[0]!.summary, /started a new 64x48 canvas/);
   });
 
@@ -142,15 +147,15 @@ try {
   });
 
   await test("the person goes back to before any command through the route, and it is a command of theirs", async () => {
-    const post = (body: unknown) => fetch(`${base}/commands/revert`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const post = (body: unknown) => fetch(history, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     assert.equal((await post({ n: 2 })).status, 200);
     assert.equal(content(), "saved by the command line", "before their painting began");
     const last = log().at(-1)!;
     assert.deepEqual([last.name, last.who], ["revert", "person"]);
     assert.equal((await post({ n: 999 })).status, 404);
     assert.equal((await post({ n: "x" })).status, 400);
-    const listed = (await (await fetch(`${base}/commands`)).json()) as { commands: unknown[] };
-    assert.equal(listed.commands.length, log().length);
+    const listed = (await (await fetch(history)).json()) as { rows: unknown[] };
+    assert.equal(listed.rows.length, log().length);
   });
 
   await test("only the newest ten pictures are kept; an older one says it is gone", async () => {

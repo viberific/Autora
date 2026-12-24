@@ -34,13 +34,14 @@ The person's answer (2026-12-21) was to write the header rule into the spec and 
 
 Still open:
 
-- **FG-5 and CH-8:** Duplicate, New and History for the media apps (Music, Video, Images, Games, 3D) need a server route to
-  copy and to list versions for each. Their File groups leave the entries out until then, and History in Documents and PDF
-  is still its own list across the top.
+- **FG-5:** Duplicate for the media apps (Music, Video, Images, Games, 3D) needs a server route to copy each. Their File groups
+  leave it out until then. (New is there since 0.9.513; History is one list for every piece that keeps a log, CH-8. A game keeps
+  none, so it has no History.)
 - **CH-3:** the "N picked · Group · Put away" bar for several panels is kept for now (selection chrome, S-C2).
 - **CH-4 and PH-1:** the "⋯" on a picked panel or board card is still a finger's way into the menu; long press there is
   not built.
-- **CH-5 to CH-7 and PH-4:** not looked at in a browser by a person or on a real phone.
+- **CH-7 and PH-4:** not looked at in a browser by a person or on a real phone. (CH-6 was, 2026-12-23: nothing of GDevelop's own
+  toolbar or tabs shows on a game, on a computer or a phone.)
 
 ## How it was checked
 
@@ -126,13 +127,13 @@ Documents is the reference. Its menu (`office/shim/rail.js` `openPieceMenu`, `:2
    **Reset quick icons** at its foot;
 4. **Autora ›**.
 
-The PDF menu (`spectra-editor/src/autora/piece.tsx:271`) copies that shape. **Everything else uses
+The PDF menu copies that shape (since 0.9.513 it is the same menu, `src/frames/menu.ts`). **Everything else uses
 `src/components/panacea/BoardMenu.tsx`**, which does not: Music, Video, Games, 3D, Images, Phone, Apps, Web, photo, table,
 board and flowchart, about two-thirds of Panacea.
 
 | # | Rule | Today | Change | Size |
 |---|---|---|---|---|
-| MS-1 | S-M7 | Three menu implementations: `rail.js` (Documents, Sheets, Slides), `piece.tsx` (PDF) and `BoardMenu.tsx` (the rest), plus the canvas menu. Their code is not shared. | Keep three where frames force it (a sandboxed frame cannot render a React component from the page), but give them **one spec in code**: a shared module, `src/lib/panacea/pieceMenu.ts`, holding the root shape, the slot rule, the File order and the labels. `rail.js` and `piece-menu.ts` mirror it, and a test compares them (§9). | M |
+| MS-1 | S-M7 | Two menu implementations (three until 0.9.513): `src/frames/menu.ts` (Documents, Sheets, Slides, PDF) and `BoardMenu.tsx` (the rest), plus the canvas menu. Their code is not shared. | Keep three where frames force it (a sandboxed frame cannot render a React component from the page), but give them **one spec in code**: a shared module, `src/lib/panacea/pieceMenu.ts`, holding the root shape, the slot rule, the File order and the labels. `rail.js` and `piece-menu.ts` mirror it, and a test compares them (§9). | M |
 | MS-2 | S-M2 | `BoardMenu` shows an **"All commands" heading and every group straight under it at the root** (`BoardMenu.tsx:331-351`). Music's root, for example, lists Track, Clip, Notes, Song, Playback, View and File one after another. The Documents root is Ask + icons + two rows. | `BoardMenu` nests the groups under one **All commands ›** row and adds **Autora ›** beside it, as `pieceRootGroups` does. The canvas menu (which has no icons) keeps its flat list. | S |
 | MS-3 | S-M2, S-M2a | Ten fixed slots in Documents, PDF, Sheets and Slides. Elsewhere: Games and Images cut the row to **6** (`GameWindow.tsx:315`, `PhotoWindow.tsx:393`), 3D to **4 chosen by the frame + Save + Undo** (`CadWindow.tsx:351-353`), Phone 4, and the canvas's pieces up to 6 with Maximise always last (`SurfaceMenu.tsx:149`). | Every kind declares **ten defaults**, like `PIECE_DEFAULT`, and `BoardMenu` fills pins → defaults → used often, up to ten, the same as `pieceRow` (`rail.js:1966`). | M |
 | MS-4 | S-M2a ("nothing moves under the person's hand") | Several rows are built from what is picked, so icons change places: in Images, Crop becomes Deselect when there is a selection, and Save becomes Undo once there is a step (`PhotoWindow.tsx:345-353`); 3D's first four are "the frame's choice for what is picked" (`CadWindow.tsx:340-351`); Music adds Duplicate for a picked clip (`StudioWindow.tsx:420`). | Fixed defaults hold their slots. A default that cannot be used now is passed over without moving the others, as in Documents. Context only fills **empty** slots after the defaults. | M |
@@ -188,7 +189,7 @@ What each kind's File group holds today, in order. `*` = only shown sometimes.
 | CH-2 | S-X8 | Once CH-1 is done no kind uses the old header, but its code is live: the `pw-engine-head` branch and the Pin/Unpin state (`Board.tsx:1913-1925`, `enginePins`), the `.pdf-bar`/`.app-bar` move handlers (`:1454-1463`, `:1903`) and the name read from `.pdf-bar` (`:2233-2235`). | Delete them, and the `.pdf-bar` rules in `src/styles/15-app-window.css`, `16-pdf-window.css`, `18-panacea.css`, `19-phone-tools.css` and `21-touch.css` that only served it (check each for a remaining user first). | S |
 | CH-3 | S-C5a, S-P3 | Picking several panels brings up a floating toolbar, "N picked · Group · Put away" (`PanaceaWindow.tsx:896-902`). Pieces picked together already use a right-click menu (CV-13). | Same for panels: those entries go into the selection's right-click menu, and the bar goes. | S |
 | CH-4 | S-M1, S-X7 | **"⋯" buttons** still appear on a picked panel (`PanelCard.tsx:86`) and a picked board card (`BoardView.tsx:350`), as a second, visible way into the menu. Documents has none. | Long press opens the menu on panels and cards (as on pieces), and the "⋯" go. The panel's comment "A finger held picks it, and the ⋯ on it offers the menu" (`:63`) is the retired rule S-X7 replaced. | M |
-| CH-5 | S-W1, S-W9 | Video: the OpenCut timeline's own tool row (curves, scenes, zoom slider) still stands on the piece (assessment MD-4: "Still there"). *Verify* in a browser. | Its commands go into the Video menu's View / Timeline group; the zoom slider gives way to Ctrl+wheel (S-M10). | M |
+| CH-5 | S-W1, S-W9 | Video: the OpenCut timeline's own tool row (curves, scenes, zoom slider) still stands on the piece (assessment MD-4: "Still there"). *Verify* in a browser. | Its commands go into the Video menu's View / Timeline group; the zoom slider gives way to Ctrl+wheel (S-M10). **Done 0.9.513:** the row is gone; Scenes and Ease between keyframes… are in the menu, Ctrl+= and Ctrl+- zoom (`opencut-editor/src/autora/piece.tsx`; `tests/ui-video-parts.test.ts`). | M |
 | CH-6 | S-W1 | Games: GDevelop's own menus on its lists and rules sheet stay (MD-5). *Verify* that nothing else of GDevelop's chrome (its toolbar, its scene tabs) shows on the piece. | Record in the handbook what is GDevelop's and kept. | S |
 | CH-7 | S-W1 | Images: the editor's sheets (Layers and others) open over the picture with their own Close (MD-7). That is chrome on request, which is allowed, but each sheet's Close and title are drawn by egui. *Verify* they match S-W9. | Check the look; otherwise none. | S |
 | CH-8 | S-W9, one vocabulary | History in Documents and PDF is a list across the top of the piece, with its own **"Close" pill** (`OfficeWindow.tsx:503-516`, and a copy in `SpectraWindow.tsx:330-345`). Two copies, one look of their own, and none for the other kinds. | One `HistoryPopover` component (opened from the menu entry, closing like a menu, S-M4), used by every kind that keeps versions (FG-5). | M |

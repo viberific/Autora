@@ -39,6 +39,7 @@ const publicBeside = (): Plugin => ({
  * moves them the build stops here, rather than the cursor quietly pointing
  * nowhere or an effect layer quietly failing.
  */
+const BACKGROUND = "/src/web/components/editor/panels/assets/views/settings/background.tsx";
 const MARKS: Array<{
   file: string;
   from: string;
@@ -70,6 +71,52 @@ const MARKS: Array<{
     from: 'type: "sceneEffect",\n\t\t\teffectPassGroups: [node.resolved.passes],',
     to: 'type: "sceneEffect",\n\t\t\teffectPassGroups: [node.resolved.passes],\n\t\t\teffect_pass_groups: [node.resolved.passes],',
   },
+  // A browser that can draw with neither WebGPU nor WebGL: the preview asked for its canvas, which threw, and the whole editor went blank.
+  // It says so in the picture's place, and everything else works.
+  {
+    file: "/src/web/preview/components/index.tsx",
+    from: "\t\tif (!mount) return;\n\t\tconst outputCanvas = renderer.getOutputCanvas();",
+    to: '\t\tif (!mount) return;\n\t\tif (!isGpuAvailable()) {\n\t\t\tmount.textContent = "This browser cannot draw the picture: it has neither WebGPU nor WebGL.";\n\t\t\treturn;\n\t\t}\n\t\tconst outputCanvas = renderer.getOutputCanvas();',
+  },
+  { file: "/src/web/preview/components/index.tsx", from: "if (!renderTree || renderingRef.current) return;", to: "if (!renderTree || renderingRef.current || !isGpuAvailable()) return;" },
+  // Paused, or played to the end, at a plain http address: the picture that stayed was the one the clip had got to, up to a quarter second away.
+  { file: "/src/web/preview/components/index.tsx", from: "\t\t\trenderTree === lastSceneRef.current\n", to: "\t\t\trenderTree === lastSceneRef.current &&\n\t\t\t!clipFrames.owes()\n" },
+  { file: "/src/web/preview/components/index.tsx", from: "function usePreviewSize() {", to: 'import { clipFrames } from "../../../autora/plain/frames";\nfunction usePreviewSize() {' },
+  { file: "/src/web/preview/components/index.tsx", from: "function PreviewCanvas(", to: 'import { isGpuAvailable } from "@/services/renderer/gpu-renderer";\nfunction PreviewCanvas(' },
+  // The flags' folder without a slash after it, which the rule above does not see: every flag was its name in words.
+  { file: "/src/web/stickers/providers/flags.ts", from: 'DEFAULT_FLAGS_BASE_URL = "/flags"', to: 'DEFAULT_FLAGS_BASE_URL = "./flags"' },
+  // Typing in a title can be started by Add > Text, not by a double click alone; and one left empty goes (src/autora/title.ts).
+  { file: "/src/web/preview/controllers/preview-interaction-controller.ts", from: "\tcommitTextEdit(): void {\n\t\tif (!this.editingTextState) return;\n\n\t\tthis.editingTextState = null;\n\t\tthis.deps.timeline.commitPreview();\n",
+    to: "\ttypeIn(what: EditingTextState): void {\n\t\tif (this.editingTextState || this.deps.preview.isMaskMode()) return;\n\t\tthis.editingTextState = what;\n\t\tthis.notify();\n\t}\n\n" +
+      "\tcommitTextEdit(): void {\n\t\tconst typed = this.editingTextState;\n\t\tif (!typed) return;\n\n\t\tthis.editingTextState = null;\n\t\tthis.deps.timeline.commitPreview();\n\t\ttypedTitle(typed);\n" },
+  { file: "/src/web/preview/controllers/preview-interaction-controller.ts", from: "export class PreviewInteractionController {", to: 'import { typedTitle } from "../../../autora/title";\nexport class PreviewInteractionController {' },
+  { file: "/src/web/preview/hooks/use-preview-interaction.ts", from: "useEffect(() => () => controller.destroy(), [controller]);",
+    to: "useEffect(() => { const over = typesTitles((what) => controller.typeIn(what)); return () => { over(); controller.destroy(); }; }, [controller]);" },
+  { file: "/src/web/preview/hooks/use-preview-interaction.ts", from: "export function usePreviewInteraction(", to: 'import { typesTitles } from "../../../autora/title";\nexport function usePreviewInteraction(' },
+  // The panel by its menu entry's name, and each file by its id, so a right-click on one can say what can be done with it (src/autora/piece.tsx).
+  { file: "/src/web/components/editor/panels/assets/views/assets.tsx", from: 'title="Assets"', to: 'title="Media"' },
+  { file: "/src/web/components/editor/panels/assets/views/assets.tsx", from: '<SelectableItem className={cn(!isGrid && "w-full")} id={item.id}>', to: '<SelectableItem className={cn(!isGrid && "w-full")} id={item.id} data-media-id={item.id}>' },
+  // A sticker is a file of the editor's that is drawn and read back: asked for in a way a frame with no origin may read, or it stops
+  // the renderer.
+  { file: "/src/web/services/renderer/nodes/sticker-node.ts", from: "\t\t\timage.src = url;", to: '\t\t\timage.crossOrigin = "anonymous";\n\t\t\timage.src = url;' },
+  { file: "/src/web/components/editor/panels/assets/drag-overlay.tsx", from: "Drag and drop videos, photos, and audio files here", to: "Add videos, photos or sound" },
+  // How strong a blurred background is, shown by the page itself: drawn by the video's own renderer it was painted over the video.
+  { file: BACKGROUND, from: '<canvas\n\t\t\t\t\tref={canvasRef}\n\t\t\t\t\tclassName="absolute inset-0 h-full w-full object-cover"\n\t\t\t\t/>',
+    to: '<img src="./effects/preview.jpg" alt="" className="absolute inset-0 h-full w-full object-cover" style={{ filter: `blur(${blur.value / 60}px)`, transform: "scale(1.2)" }} />' },
+  { file: BACKGROUND, from: 'title: "Pattern craft"', to: 'title: "Patterns"' },
+  { file: BACKGROUND, from: 'title: "Syntax UI"', to: 'title: "Gradients"' },
+  // Files are kept by Autora's server, not in the browser: its room for a site has no say, and one that was not kept is said, with why.
+  { file: "/src/web/media/processing.ts", from: "if (!storageCheck.canStore) {", to: "if (false) {" },
+  { file: "/src/web/media/processing.ts", from: "`Unsupported file type: ${file.name}`", to: "`${file.name} is not a video, a picture or a sound`" },
+  { file: "/src/web/media/processing.ts", from: "`Couldn't process ${file.name}`", to: "`${file.name} could not be read`" },
+  { file: "/src/web/media/processing.ts", from: "toast.error(`Failed to process ${file.name}`);", to: "toast.error(`${file.name} could not be read`);" },
+  { file: "/src/web/core/managers/media-manager.ts", from: "if (storageService.isQuotaExceededError({ error })) {", to: "{" },
+  { file: "/src/web/core/managers/media-manager.ts", from: 'toast.error("Not enough browser storage", {', to: "toast.error(`${newAsset.name} was not kept`, {" },
+  { file: "/src/web/commands/media/add-media-asset.ts", from: "if (storageService.isQuotaExceededError({ error })) {", to: "{" },
+  { file: "/src/web/commands/media/add-media-asset.ts", from: 'toast.error("Not enough browser storage", {', to: "toast.error(`${this.asset.name} was not kept`, {" },
+  // Keys by their names on a keyboard, and a way back that is not a red alarm.
+  { file: "/src/web/actions/components/shortcuts-dialog.tsx", from: "{keyPart}\n", to: '{({ escape: "Esc", backspace: "Backspace" } as Record<string, string>)[keyPart.toLowerCase()] ?? (keyPart.length === 1 ? keyPart.toUpperCase() : keyPart)}\n' },
+  { file: "/src/web/actions/components/shortcuts-dialog.tsx", from: 'variant="destructive" onClick={resetToDefaults}', to: 'variant="outline" onClick={resetToDefaults}' },
 ];
 const markSources = (): Plugin => ({
   name: "autora-patch-sources",
@@ -108,6 +155,9 @@ export default defineConfig({
       "next/navigation": shim("navigation.ts"),
       "next/script": shim("script.tsx"),
       "next/font/google": shim("font.ts"),
+      // The media library as the editor sees it: one that also works at a plain http address.
+      "mediabunny-itself": path.resolve(import.meta.dirname, "node_modules/mediabunny/dist/modules/src/index.js"),
+      mediabunny: shim("mediabunny.ts"),
     },
   },
   // OpenCut reads process.env.NODE_ENV in a few places; Vite fills that one in.

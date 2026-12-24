@@ -125,6 +125,34 @@ async function main() {
       assert.ok((await scrolls(page)) <= 0, `it scrolls ${await scrolls(page)}px`);
     });
 
+    await test("the menu stays whole when the app's font arrives after the page, left alone or at a width the person dragged it to", async () => {
+      for (const panes of [{ mini: false }, { mini: false, rail: 166 }]) {
+        const ctx = await browser.newContext({ viewport: { width: 1500, height: 900 } });
+        await ctx.addInitScript((p) => { try { localStorage.setItem("autora.panes", JSON.stringify(p)); } catch { /* no storage */ } }, panes);
+        const late = await ctx.newPage();
+        // A slow line: the page is drawn in a wider stand-in first (as most machines' own font is), and the app's font comes in after it.
+        let send = () => {};
+        const held = new Promise<void>((go) => { send = go; });
+        await late.route("**/fonts/inter-var.woff2", async (r) => { await held; await r.continue(); });
+        await late.route(`${app.base}/?page=sessions`, async (r) => {
+          const res = await r.fetch();
+          await r.fulfill({ response: res, body: (await res.text()).replace("</head>", '<style>:root { --sans: "Inter", "DejaVu Sans", Verdana, sans-serif !important; }</style></head>') });
+        });
+        await late.goto(`${app.base}/?page=sessions`, { waitUntil: "commit" });
+        await late.waitForSelector(".rail .rail-nav");
+        await late.waitForTimeout(500);
+        send();
+        await late.waitForFunction(() => [...document.fonts].some((f) => f.family.includes("Inter") && f.status === "loaded"));
+        await late.waitForTimeout(600);
+        const now = await late.evaluate(() => ({
+          mini: !!document.querySelector(".rail.is-mini"),
+          cut: [...document.querySelectorAll(".rail-nav .rail-nav-item > span")].some((w) => w.scrollWidth > w.clientWidth + 1),
+        }));
+        assert.deepEqual(now, { mini: false, cut: false }, `with ${JSON.stringify(panes)}`);
+        await ctx.close();
+      }
+    });
+
     await test("folded to icons, too", async () => {
       await page.locator('.rail [aria-label="Fold the menu to icons"]').click();
       await page.waitForSelector(".rail.is-mini");

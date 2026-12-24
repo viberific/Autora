@@ -79,7 +79,7 @@ await test("the group says which it is, in one sentence", async () => {
   const off = (await groupStates()).find((g) => g.group === "voice");
   assert.equal(off!.enabled, false);
   assert.equal(off!.available, false);
-  assert.match(off!.detail, /cannot make this page say anything/);
+  assert.match(off!.detail, /does not speak up on this page/);
   assert.match(off!.detail, /talk mode/, "and says what is not affected");
 });
 

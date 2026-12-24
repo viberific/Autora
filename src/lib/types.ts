@@ -10,7 +10,7 @@ import type { AgentLook } from "./agentlook";
  */
 export type LiveFrame = {
   source: "browser" | "desktop" | "preview";
-  /** The window's size, sent with app-preview frames (it changes by device). */
+  /** The page's own size, which is its window's (lib/pageRoom.ts). */
   w?: number;
   h?: number;
   /** base64, no data: prefix -- the mime is alongside. */

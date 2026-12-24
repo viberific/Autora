@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SessionRow } from "../components/Sessions";
+import { readJson } from "./poll";
 
 /** A chat deleted a moment ago, still recoverable. */
 type Trashed = {
@@ -72,7 +73,7 @@ export function useSessionTrash(opts: {
     if (held.wasOpen) pickSession(held.id);
     // The stand-in opened in its place goes again, if nothing was said in it.
     void held.stand?.then(async (id) => {
-      const rows: SessionRow[] = await fetch("/api/sessions").then((r) => r.json()).catch(() => []);
+      const rows: SessionRow[] = await readJson<any>("/api/sessions").catch(() => []);
       const row = rows.find((r) => r.id === id);
       if (row && !row.turns) await fetch(`/api/sessions/${id}`, { method: "DELETE" }).catch(() => undefined);
       refreshSessions();

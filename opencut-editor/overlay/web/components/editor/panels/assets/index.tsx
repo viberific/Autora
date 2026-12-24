@@ -6,8 +6,6 @@ import { MediaView } from "./views/assets";
 import { SettingsView } from "./views/settings";
 import { SoundsView } from "@/sounds/components/assets-view";
 import { StickersView } from "@/stickers/components/assets-view";
-import { TextView } from "@/text/components/assets-view";
-import { EffectsView } from "@/effects/components/assets-view";
 
 /**
  * The assets panel without its strip of tabs: the tabs are the tool bar's now (src/autora/rail.tsx sets `activeTab`), so the
@@ -19,9 +17,9 @@ export function AssetsPanel() {
 	const viewMap: Record<Tab, React.ReactNode> = {
 		media: <MediaView />,
 		sounds: <SoundsView />,
-		text: <TextView />,
+		text: null, // Add > Text adds the title itself (src/autora/title.ts).
 		stickers: <StickersView />,
-		effects: <EffectsView />,
+		effects: null, // Add > Blur adds the one there is.
 		// Transitions and Adjustment have nothing yet, and no tool opens them (src/autora/rail.tsx).
 		transitions: null,
 		captions: <Captions />,

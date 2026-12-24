@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { chromium, type Page } from "playwright-core";
 import { sleep, startApp } from "./e2e-harness";
-import { shrinkConversation, workspaceReady } from "./ui-workspace-ready";
+import { workspaceReady } from "./ui-workspace-ready";
 import { CHROME } from "./chrome";
 import { pngFixture } from "./png-fixture";
 import { groupRow, pickControl } from "./ui-menu-groups";
@@ -53,7 +53,6 @@ async function main() {
       assert.equal((await app.api("POST", `/api/panacea/${s}/open`)).status, 200);
       await page.waitForSelector(".pa-board");
       await workspaceReady(page, { blank: true });
-      await shrinkConversation(page);
       const box = (await page.locator(".pa-board").boundingBox())!;
       await page.mouse.click(box.x + 80, box.y + 80, { button: "right" });
       // The empty canvas's one menu (S-C3): a double-click there is not a second one (CV-6).
@@ -125,7 +124,7 @@ async function main() {
       await shot("board-2-question");
     });
 
-    await test("Autora writes, once the person says so; Delete takes a selected card away; the menu's Board group counts", async () => {
+    await test("Autora writes, once the person says so; Delete takes a selected card away; the handle counts them", async () => {
       await page.locator(".pa-surface.is-board").focus();
       await page.keyboard.press("Shift+F10");
       // Who writes the cards is the Autora group's You write switch (S-G1): turned off, Autora writes them.
@@ -138,17 +137,11 @@ async function main() {
       await card("Getaway").click();
       await page.keyboard.press("Delete");
       await until("taken away", async () => !(await board())!.cards.some((c) => c.text.startsWith("Getaway")));
-      await page.locator(".pa-surface.is-board").focus();
-      await page.keyboard.press("Shift+F10");
-      await (await groupRow(page, /^Board/)).hover();
-      const stats = await page.getByRole("dialog", { name: "Board" }).innerText();
-      assert.match(stats, /3[\s\S]*Cards/);
-      await page.keyboard.press("Escape");
-      await page.keyboard.press("Escape");
+      assert.match((await page.locator(".pa-surface.is-board .pa-surface-meta").textContent()) ?? "", /^3 cards · 1 question$/);
       await shot("board-3-done");
     });
 
-    await test("several pieces picked with a box move together and share one menu: Line up, Remove asked once (S-C5a, CV-13)", async () => {
+    await test("several pieces picked with a box move together and share one menu: Align, Close asked once (S-C5a, CV-13)", async () => {
       // A second piece: a small table (the drop endpoint only reads a file; the page or the agent places it).
       app.script = [{ tools: [{ name: "panacea_surface", args: { csv: "name,n\na,1\nb,2\n", title: "Pairs" } }] }, { text: "Added." }];
       await app.turn(s, "Put a small table beside the board.");
@@ -182,7 +175,7 @@ async function main() {
       await page.mouse.up();
       await page.keyboard.up("Shift");
       await until("both picked", async () => (await page.locator(".pa-surface.is-picked").count()) === 2);
-      const doc = async () => (await app.api("GET", `/api/panacea/${s}/doc`)).body.doc.surfaces as Array<{ id: string; x: number; y: number }>;
+      const doc = async () => (await app.api("GET", `/api/panacea/${s}/doc`)).body.doc.surfaces as Array<{ id: string; x: number; y: number; w: number; h: number }>;
       const before = await doc();
       // Moving one moves both.
       const handle = page.locator(".pa-surface-handle").first();
@@ -197,13 +190,18 @@ async function main() {
       await page.locator(".pa-surface-handle").nth(1).click({ button: "right" });
       const menu = page.getByRole("menu", { name: "2 pieces", exact: true });
       await menu.waitFor();
-      await menu.getByRole("menuitem", { name: "Line up" }).click();
-      await page.getByRole("menu", { name: "Line up" }).getByRole("menuitem", { name: "Left edges" }).click();
-      await until("left edges lined up", async () => { const [a, b] = await doc(); return a.x === b.x; });
+      // What is one piece's alone (a link from it, its corner to pull) is not offered on several.
+      assert.equal(await page.locator(".pa-surface.is-picked > :is(.pa-side-dot, .pa-resize)").count(), 0);
+      await menu.getByRole("menuitem", { name: "Align" }).click();
+      await page.getByRole("menu", { name: "Align" }).getByRole("menuitem", { name: "Left edges" }).click();
+      await until("left edges lined up, neither on the other", async () => {
+        const [a, b] = await doc();
+        return a.x === b.x && (a.y + a.h <= b.y || b.y + b.h <= a.y);
+      });
       await page.locator(".pa-surface-handle").nth(1).click({ button: "right" });
-      await page.getByRole("menu", { name: "2 pieces", exact: true }).getByRole("menuitem", { name: "Remove 2 pieces" }).click();
+      await page.getByRole("menu", { name: "2 pieces", exact: true }).getByRole("menuitem", { name: "Close 2 pieces" }).click();
       // Asked once, for both.
-      const ask = page.getByRole("alertdialog", { name: "Remove 2 pieces?" });
+      const ask = page.getByRole("alertdialog", { name: "Close 2 pieces?" });
       await ask.waitFor();
       await ask.getByRole("button", { name: "Cancel" }).click();
       assert.equal((await doc()).length, 2);

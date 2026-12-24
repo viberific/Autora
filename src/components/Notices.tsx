@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { IconX } from "./Icons";
-import { every } from "../lib/poll";
+import { every, readJson } from "../lib/poll";
 import { batchNotices, type Notice } from "../lib/noticeBatch";
 
 const POLL_MS = 10_000;
@@ -41,8 +41,7 @@ export function Notices({ onOpenSession }: { onOpenSession: (id: string) => void
   useEffect(() => {
     let alive = true;
     const poll = () =>
-      fetch(`/api/notices?after=${after.current ?? 0}`)
-        .then((r) => r.json())
+      readJson<any>(`/api/notices?after=${after.current ?? 0}`)
         .then((body: { notices: Notice[]; latest: number }) => {
           if (!alive) return;
           const first = after.current === null;

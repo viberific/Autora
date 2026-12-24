@@ -1,13 +1,16 @@
 import { EditorCore } from "@/core";
+import { BLANK_NAME, isBlank } from "./blank";
 import { menuEntry, menuItems } from "./menu";
+import { loadFullFont } from "@/fonts/google-fonts";
 import { processMediaAssets } from "@/media/processing";
 import { buildElementFromMedia, buildTextElement } from "@/timeline/element-utils";
 import type { TimelineElement } from "@/timeline";
 import { allTracks, describe, findElement, need, num, sec, state, str, toSec } from "./helpers";
 import { deliver, onCommand } from "./bridge";
 import { feature } from "./features";
+import { follow } from "./follow";
 import * as screen from "./ui";
-import { openProject } from "./shims/navigation";
+import { hasArrived, openProject } from "./shims/navigation";
 
 /**
  * What the agent can do to the open project, written against OpenCut's own
@@ -24,10 +27,19 @@ const STILL_SECONDS = 5;
 /** A project is loading (opening one, or the editor just starting): give it a moment before saying there is none. */
 async function projectOpen(editor: EditorCore): Promise<boolean> {
   for (let waited = 0; waited < 20_000; waited += 100) {
-    if (editor.project.getActiveOrNull() && !editor.project.getIsLoading()) return true;
+    if (hasArrived() && editor.project.getActiveOrNull() && !editor.project.getIsLoading()) return true;
     await new Promise<void>((r) => setTimeout(r, 100));
   }
   return false;
+}
+
+/** The project as it is now is on the server: the editor's own save comes most of a second after a change, and the window may be gone by then. */
+async function written(): Promise<void> {
+  const { save, project } = EditorCore.getInstance();
+  for (let tries = 0; tries < 100 && save.getIsDirty() && !project.getIsLoading(); tries++) {
+    await save.flush();
+    if (save.getIsDirty()) await new Promise<void>((r) => setTimeout(r, 50));
+  }
 }
 
 async function run(name: string, args: Record<string, unknown>): Promise<unknown> {
@@ -87,6 +99,8 @@ async function run(name: string, args: Record<string, unknown>): Promise<unknown
       if (size !== undefined && (typeof size !== "number" || !(size > 0) || size > 45)) {
         throw new Error(`fontSize ${JSON.stringify(size)} is in editor units, not points or pixels: 90 is the whole height of the picture and the default 15 is a sixth of it. Use 4 to 30 (a large title is 20); it would not fit the frame.`);
       }
+      // A name nobody has a typeface by is refused with what can be used, rather than drawn in another one.
+      if (typeof params.fontFamily === "string") await loadFullFont({ family: params.fontFamily });
       const element = buildTextElement({ raw: { name: "Text", duration: sec(duration), params }, startTime: sec(startSeconds) });
       editor.timeline.insertElement({ element, placement: { mode: "auto", trackType: "text" } });
       return state(editor);
@@ -141,6 +155,8 @@ async function run(name: string, args: Record<string, unknown>): Promise<unknown
       const { track, element } = findElement(editor, need(str(args, "elementId"), "elementId"));
       const params = args.params;
       if (!params || typeof params !== "object") throw new Error("params is required");
+      const face = (params as Record<string, unknown>).fontFamily;
+      if (typeof face === "string") await loadFullFont({ family: face });
       editor.timeline.updateElements({
         updates: [{ trackId: track.id, elementId: element.id, patch: { params: { ...element.params, ...(params as Record<string, never>) } } }],
         // `history: false` is a title being typed: the letters before the last are not steps to undo.
@@ -185,7 +201,13 @@ async function run(name: string, args: Record<string, unknown>): Promise<unknown
     }
 
     case "new_project": {
-      const id = await editor.project.createNewProject({ name: str(args, "name") ?? "Untitled project" });
+      const name = str(args, "name") ?? BLANK_NAME;
+      if (isBlank(editor)) {
+        const { id } = editor.project.getActive().metadata;
+        if (name !== BLANK_NAME) await editor.project.renameProject({ id, name });
+        return { projectId: id };
+      }
+      const id = await editor.project.createNewProject({ name });
       openProject(id);
       return { projectId: id };
     }
@@ -193,6 +215,13 @@ async function run(name: string, args: Record<string, unknown>): Promise<unknown
     case "open_project":
       openProject(need(str(args, "projectId"), "projectId"));
       return { projectId: args.projectId };
+
+    case "keep":
+      return null; // Whatever ran, its change is written before it is answered (below).
+
+    case "follow":
+      // The project was changed on another page: this one takes it.
+      return follow(need(str(args, "projectId"), "projectId"));
 
     case "save":
       // The window's Save: the project written now, not when the editor next gets round to it.
@@ -308,7 +337,7 @@ async function locate(editor: EditorCore, args: Record<string, unknown>): Promis
     if (trackId) return screen.spot(screen.find({ trackId }));
     const panel = str(args, "panel");
     if (panel) {
-      const label = ({ media: "Media", sounds: "Sounds", text: "Text", stickers: "Stickers", effects: "Effects", transitions: "Transitions", captions: "Captions", adjustment: "Adjustment", settings: "Settings" } as Record<string, string>)[panel];
+      const label = ({ media: "Media", sounds: "Sounds", stickers: "Stickers", captions: "Captions", settings: "Settings" } as Record<string, string>)[panel];
       if (label) return screen.spot(screen.find({ label }));
     }
     const time = num(args, "time");
@@ -480,6 +509,26 @@ async function handTap(args: Record<string, unknown>): Promise<{ hit: string }> 
   return { hit: (hit as HTMLElement).getAttribute?.("aria-label") ?? hit.tagName.toLowerCase() };
 }
 
+/** Files of the project, onto the timeline from the playhead, one after the other. */
+export async function addFiles(ids: readonly string[]): Promise<void> {
+  const editor = EditorCore.getInstance(), files = editor.media.getAssets();
+  let start = toSec(editor.playback.getCurrentTime());
+  for (const mediaId of ids) {
+    await run("add_clip", { mediaId, start });
+    start += files.find((f) => f.id === mediaId)?.duration ?? STILL_SECONDS;
+  }
+}
+
+/** A sound from the library: a file of the project like any other, on the timeline from the playhead. */
+export async function addSound(file: Blob, name: string): Promise<void> {
+  const { id } = (await run("import_media", { file, name: `${name}.mp3`, mime: "audio/mpeg" })) as { id: string };
+  await run("add_clip", { mediaId: id, start: toSec(EditorCore.getInstance().playback.getCurrentTime()) });
+}
+
 export function installCommands(): void {
-  onCommand(run);
+  onCommand(async (name, args) => {
+    const said = await run(name, args);
+    await written();
+    return said;
+  });
 }

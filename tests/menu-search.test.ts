@@ -22,6 +22,13 @@ test("a name that starts with what was typed comes before one that only holds it
   assert.ok(matchScore("audio", { label: "Export audio (.wav)" }) < matchScore("export", { label: "Export audio (.wav)" }));
 });
 
+test("the name itself comes before a longer one that starts with it, wherever they stand in the menu", () => {
+  const pool = [{ label: "History brush", group: "Retouch" }, { label: "Text track", group: "Add" }, { label: "History", group: "File" }, { label: "Text", group: "Add" }];
+  assert.deepEqual(topMatches("history", pool).map((f) => f.label), ["History", "History brush"]);
+  assert.equal(topMatches("text", pool)[0]!.label, "Text");
+  assert.equal(topMatches("history b", pool)[0]!.label, "History brush");
+});
+
 test("the group's name helps find an entry in it", () => {
   assert.deepEqual(topMatches("file ren", POOL).map((f) => f.label), ["Rename"]);
   assert.ok(matchScore("clip delete", { label: "Delete", group: "Clip" }) > 0);
@@ -29,6 +36,15 @@ test("the group's name helps find an entry in it", () => {
 
 test("a question matches nothing, so it goes to Autora", () => {
   for (const q of ["make the sky brighter", "delete the red ones", "what is this", ""]) assert.deepEqual(topMatches(q, POOL), [], q);
+});
+
+test("another word for a thing finds it, only when the words as typed name nothing", () => {
+  const pool = [...POOL, { label: "Picture", group: "New" }, { label: "Volume", group: "Clip" }, { label: "Transparency", group: "Text" }];
+  assert.deepEqual(topMatches("add a photo", pool).map((f) => f.label), ["Picture"]);
+  assert.deepEqual(topMatches("louder", pool).map((f) => f.label), ["Volume"]);
+  assert.deepEqual(topMatches("opacity", pool).map((f) => f.label), ["Transparency"]);
+  assert.deepEqual(topMatches("save the picture and make it louder", pool), [], "a sentence");
+  assert.deepEqual(topMatches("remove", pool), [], "what is done, and to nothing");
 });
 
 test("three at most, each once", () => {

@@ -10,7 +10,7 @@ import { saveArtifact } from "../artifacts";
 import { type AttachmentRef } from "../attach";
 import { getBlob, putBlob } from "../blobs";
 import { type ElementInfo, type ReviewComment, type StyleChange, pickExpression, reviewMessage, safeStyle } from "../pick";
-import { DEVICES, type Device, isDevice } from "../preview";
+import { DEVICES, deviceFor, isDevice } from "../preview";
 import { type PreviewRun, type Session } from "../session-types";
 import { toolSettings } from "../tools";
 import type { AutoraEvent } from "../session-types";
@@ -68,10 +68,11 @@ export function previewRoutes(app: Express, deps: {
   app.post("/api/sessions/:id/preview/device", async (req: Request, res: Response) => {
     const ctx = withPreview(req, res);
     if (!ctx) return;
-    if (!isDevice(req.body?.device)) return res.status(400).json({ error: "A device is phone, tablet or desktop." });
-    const device: Device = req.body.device;
-    ctx.run.device = device;
-    await ctx.run.live.resize(DEVICES[device].width, DEVICES[device].height);
+    // "fit": the page takes the shape of the window it is shown in, a phone's on a phone.
+    const device: unknown = req.body?.device;
+    if (device !== "fit" && !isDevice(device)) return res.status(400).json({ error: "A device is phone, tablet or desktop, or fit for the window's own shape." });
+    ctx.run.device = device === "fit" ? null : device;
+    await ctx.run.live.chooseSize(device === "fit" ? null : DEVICES[device]);
     broadcastPreview(ctx.session);
     void ctx.run.live.nudge();
     res.json({ ok: true, viewport: ctx.run.live.viewport() });
@@ -278,7 +279,7 @@ export function previewRoutes(app: Express, deps: {
     });
     const errors = run.live.consoleTail(8).filter((e) => e.kind === "error").map((e) => e.text);
     const body = reviewMessage({
-      url: run.url ?? "", viewport: run.live.viewport(), device: DEVICES[run.device].label, comments, consoleErrors: errors,
+      url: run.url ?? "", viewport: run.live.viewport(), device: DEVICES[run.device ?? deviceFor(run.live.viewport().width)].label, comments, consoleErrors: errors,
     });
     const text = note ? `${note}\n\n${body}` : body;
     const count = comments.length;

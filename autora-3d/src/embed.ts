@@ -17,6 +17,7 @@ import type { PieceModel } from './autora/piece';
  *   parent → frame   { autora3d: 'theme', vars }   Autora's current colours (see `themeStyle`)
  *   frame → parent   { autora3d: 'ready' }         booted: send the model
  *   frame → parent   { autora3d: 'changed', doc }  the person changed the model
+ *   parent → frame   { autora3d: 'flush' }         send a change still waiting out its pause now; answered { autora3d: 'flushed' }
  *   frame → parent   { autora3d: 'save' }          Ctrl+S: the window's Save, as if pressed
  *
  * As a piece (`?piece=1`, autora/piece.ts) the window draws this app's menu, so also:
@@ -49,7 +50,8 @@ export const embedded = (): boolean => {
   }
 };
 
-/** Autora's tokens (its `--bg`, `--s1`… custom properties) and the colour steps this app's classes read. */
+/** Autora's tokens (its `--bg`, `--s1`… custom properties) and the colour steps this app's classes read. Every step the
+ *  interface uses has one: a step left at its own value is a pale grey meant for a dark window, unreadable in a light one. */
 const THEME_MAP: Record<string, string> = {
   '--color-slate-950': '--bg',
   '--color-slate-900': '--s1',
@@ -57,10 +59,17 @@ const THEME_MAP: Record<string, string> = {
   '--color-slate-700': '--s4',
   '--color-slate-500': '--text-3',
   '--color-slate-400': '--text-2',
+  '--color-slate-300': '--text-2',
+  '--color-slate-200': '--text',
   '--color-slate-100': '--text',
+  '--color-accent-100': '--accent-light',
+  '--color-accent-200': '--accent-light',
+  '--color-accent-300': '--accent-light',
   '--color-accent-400': '--accent-light',
   '--color-accent-500': '--accent',
   '--color-accent-600': '--accent-deep',
+  '--color-rose-300': '--danger',
+  '--color-amber-300': '--warn',
 };
 
 /** Which values Autora should send: the right-hand names above, read from its root element. */
@@ -81,6 +90,13 @@ export function themeStyle(vars: unknown): Record<string, string> {
   return out;
 }
 
+/** Wear the theme Autora sent, light or dark (index.css has what differs between them). */
+export function wearTheme(vars: unknown): void {
+  const root = document.documentElement;
+  for (const [prop, value] of Object.entries(themeStyle(vars))) root.style.setProperty(prop, value);
+  root.dataset.scheme = (vars as { scheme?: unknown } | null)?.scheme === 'light' ? 'light' : 'dark';
+}
+
 /** How long a burst of edits waits before it is sent up: one message per pause, not one per frame of a drag. */
 const SEND_AFTER_MS = 250;
 
@@ -95,6 +111,8 @@ export function useAutoraEmbed(doc: Doc, apply: (doc: Doc) => void, picked = '')
   const loaded = useRef(false);
   const applyRef = useRef(apply);
   applyRef.current = apply;
+  /** The change still waiting out its pause, sent at once when the window asks (it is about to go). */
+  const unsent = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     if (!on) return;
@@ -110,7 +128,10 @@ export function useAutoraEmbed(doc: Doc, apply: (doc: Doc) => void, picked = '')
         loaded.current = true;
         applyRef.current(next);
       } else if (m.autora3d === 'theme') {
-        for (const [prop, value] of Object.entries(themeStyle(m.vars))) document.documentElement.style.setProperty(prop, value);
+        wearTheme(m.vars);
+      } else if (m.autora3d === 'flush') {
+        unsent.current?.();
+        window.parent.postMessage({ autora3d: 'flushed' }, origin);
       }
     };
     window.addEventListener('message', onMessage);
@@ -139,11 +160,17 @@ export function useAutoraEmbed(doc: Doc, apply: (doc: Doc) => void, picked = '')
       known.current = doc;
       return;
     }
-    const id = window.setTimeout(() => {
+    const send = () => {
+      unsent.current = null;
       known.current = doc;
       window.parent.postMessage({ autora3d: 'changed', doc }, window.location.origin);
-    }, SEND_AFTER_MS);
-    return () => window.clearTimeout(id);
+    };
+    unsent.current = send;
+    const id = window.setTimeout(send, SEND_AFTER_MS);
+    return () => {
+      window.clearTimeout(id);
+      unsent.current = null;
+    };
   }, [on, doc]);
 }
 

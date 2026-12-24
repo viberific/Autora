@@ -5,13 +5,15 @@ import {
 } from "../../lib/flows/blocks";
 import { flowApi, type FlowDraft, type Job, type TriggerRow } from "../../lib/flows/api";
 import { ago, until } from "../../lib/ago";
-import { every } from "../../lib/poll";
+import { usePhone } from "../../lib/screen";
 import { sure } from "../../lib/sure";
 import { FlowEditor, blankDraft } from "../flows/FlowEditor";
 import { BlockIcon } from "../flows/FlowBlocks";
 import { AutomationCard } from "../AutomationCard";
 import { TimeZoneCard } from "../TimeZoneCard";
 import { IconPlay, IconPlus, IconRepeat, IconSparkle, IconTrash, IconX } from "../Icons";
+import { Unread } from "../Unread";
+import { every } from "../../lib/poll";
 
 type Tab = "list" | "limits";
 
@@ -172,10 +174,7 @@ export function AutomationsPage({
           <>
             {!loaded && <p className="jf-hint">Loading your automations…</p>}
             {loaded && failed && !flows.length && !jobs.length && !triggers.length && (
-              <div className="sched-error flow-error-row" role="alert">
-                <span>Your automations could not be loaded.</span>
-                <button className="btn ghost" onClick={() => void load()}>Try again</button>
-              </div>
+              <Unread what="Your automations" again={() => void load()} />
             )}
             {nothing && <Starters onStart={start} />}
             {flows.map((f) => (
@@ -347,6 +346,7 @@ function LegacyCard(props: {
 
 /** Ways to begin: say it in a sentence, or start from one of the common shapes. */
 function Starters({ onStart }: { onStart: (d: FlowDraft) => void }) {
+  const phone = usePhone();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -371,7 +371,7 @@ function Starters({ onStart }: { onStart: (d: FlowDraft) => void }) {
         <input
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Say what should happen: every morning, check example.com and tell me if it changed"
+          placeholder={phone ? "Say what should happen" : "Say what should happen: every morning, check example.com and tell me if it changed"}
           aria-label="Describe an automation"
         />
         <button className="btn primary" type="submit" disabled={!text.trim() || busy}>{busy ? "Drafting…" : "Draft it"}</button>

@@ -56,6 +56,28 @@ await test("nobody claiming within claimMs is an answer, not an error", async ()
   assert.equal(hs.waiting(), 0);
 });
 
+await test("a chat open on two pages: a run of calls stays on the one that did the last, or was worked on last; the other has it only when that one is gone", async () => {
+  const { hs, sent } = rig();
+  const ask = async (page: string, wait = 0) => {
+    const p = hs.offer<string>("s1", {}, { claimMs: 3000, replyMs: 500 }), id = sent.at(-1)!.id as string;
+    void p.catch(() => undefined); // One nobody took is ended by the cancel below.
+    if (wait) await sleep(wait);
+    const won = hs.claim("s1", id, page).won;
+    if (won) hs.reply("s1", id, page);
+    return { id, won };
+  };
+  assert.equal((await ask("phone")).won, true, "nobody has done one yet: the first to ask");
+  const second = await ask("desk");
+  assert.equal(second.won, false, "the phone has it first");
+  assert.equal(hs.claim("s1", second.id, "phone").won, true);
+  hs.reply("s1", second.id, "phone");
+  hs.prefer("s1", "desk");
+  assert.equal((await ask("phone")).won, false, "the person works at the desk now");
+  assert.equal((await ask("phone", 1000)).won, true, "the desk did not take it: any page may");
+  hs.cancelAll("s1", "The window was closed.");
+  assert.equal((await ask("desk")).won, true, "nothing is remembered of a window that was closed");
+});
+
 await test("a reply cannot come before the claim", async () => {
   const { hs, sent } = rig();
   const p = hs.offer("s1", {}, { claimMs: 80 });

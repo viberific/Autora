@@ -1,0 +1,101 @@
+diff --git a/apps/sheets/src/renderer/App.tsx b/apps/sheets/src/renderer/App.tsx
+--- a/apps/sheets/src/renderer/App.tsx
++++ b/apps/sheets/src/renderer/App.tsx
+@@ -366,7 +366,7 @@ import {
+ import { handleExportCsv as handleExportCsvImpl, type CsvExportContext } from './csv-export'
+ import { effectivePageBreaks, installPageBreakPreview } from './page-break-preview'
+ import { mapProtectedRanges } from './protected-ranges'
+-import { handleSave as handleSaveImpl, type SaveContext, type SaveOutcome } from './save-actions'
++import { handleSave as handleSaveImpl, viewNow, type SaveContext, type SaveOutcome } from './save-actions'
+ import {
+   applyChartEdit as applyChartEditImpl,
+   applyShapeEdit as applyShapeEditImpl,
+@@ -4298,6 +4298,10 @@ export function App({
+         finishOpening()
+         return
+       }
++      // Autora: the open workbook again, changed under the editor (Autora's edit, going back). They stay where they were looking.
++      if (selected.path !== undefined && selected.path === lazyWorkbookRef.current?.file.path) {
++        viewRestoreRef.current = viewNow(univerRef.current)
++      }
+       if (!(await openLazyWorkbook(selected, { onInitialRangeLoaded: finishOpening }))) {
+         finishOpening()
+         setMessage(t('appOpenFailed'))
+diff --git a/apps/sheets/src/renderer/save-actions.ts b/apps/sheets/src/renderer/save-actions.ts
+--- a/apps/sheets/src/renderer/save-actions.ts
++++ b/apps/sheets/src/renderer/save-actions.ts
+@@ -80,6 +80,37 @@ export interface SaveOutcome {
+   error?: string
+ }
+ 
++/** Where the person is in the workbook: Autora asks too, before it opens the same file again. */
++export function viewNow(runtime: SaveContext['univerRef']['current']) {
++  const workbook = runtime?.univerAPI.getActiveWorkbook()
++  const sheet = workbook?.getActiveSheet()
++  if (!workbook || !sheet) return null
++  // A whole-column selection survives a row deletion with its old endRow,
++  // and building its FRange then throws "Range is out of bounds" — the
++  // view stash is cosmetic and must never block the save.
++  const range = (() => {
++    try {
++      return workbook.getActiveRange()
++    } catch {
++      return null
++    }
++  })()
++  // Capture the scroll anchor, not getVisibleRange: scrollToCell feeds the
++  // same sheetViewStartRow/Column channel, so the restore round-trips
++  // exactly — including RTL sheets (see getScrollAnchor). Fall back to the
++  // selection cell while no scroll render controller exists yet.
++  const anchor = getScrollAnchor(workbook, sheet)
++  const row = range?.getRow() ?? 0
++  const column = range?.getColumn() ?? 0
++  return {
++    sheetId: sheet.getSheetId(),
++    row,
++    column,
++    viewRow: anchor?.row ?? row,
++    viewColumn: anchor?.column ?? column,
++  }
++}
++
+ /**
+  * mode 'recovery': assemble the very same payload but hand it to the
+  * crash-recovery writer instead of the save pipeline — no dialogs, no status
+@@ -98,35 +129,7 @@ export async function handleSave(
+   const state = ctx.lazyWorkbookRef.current
+   // Captured at save start (the Ctrl+S moment): the post-save session swap
+   // reinstalls the workbook and would otherwise bounce the view to A1.
+-  const viewAtSave = (() => {
+-    const workbook = ctx.univerRef.current?.univerAPI.getActiveWorkbook()
+-    const sheet = workbook?.getActiveSheet()
+-    if (!workbook || !sheet) return null
+-    // A whole-column selection survives a row deletion with its old endRow,
+-    // and building its FRange then throws "Range is out of bounds" — the
+-    // view stash is cosmetic and must never block the save.
+-    const range = (() => {
+-      try {
+-        return workbook.getActiveRange()
+-      } catch {
+-        return null
+-      }
+-    })()
+-    // Capture the scroll anchor, not getVisibleRange: scrollToCell feeds the
+-    // same sheetViewStartRow/Column channel, so the restore round-trips
+-    // exactly — including RTL sheets (see getScrollAnchor). Fall back to the
+-    // selection cell while no scroll render controller exists yet.
+-    const anchor = getScrollAnchor(workbook, sheet)
+-    const row = range?.getRow() ?? 0
+-    const column = range?.getColumn() ?? 0
+-    return {
+-      sheetId: sheet.getSheetId(),
+-      row,
+-      column,
+-      viewRow: anchor?.row ?? row,
+-      viewColumn: anchor?.column ?? column,
+-    }
+-  })()
++  const viewAtSave = viewNow(ctx.univerRef.current)
+   if (!state) {
+     if (mode !== 'recovery') ctx.setMessage(t('appDemoNoSave'))
+     return { ok: false }

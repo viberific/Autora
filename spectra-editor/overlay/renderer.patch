@@ -1,62 +1,90 @@
-diff --git a/src/renderer/locales/en/chrome.json b/src/renderer/locales/en/chrome.json
---- a/src/renderer/locales/en/chrome.json
-+++ b/src/renderer/locales/en/chrome.json
-@@ -3594,6 +3594,7 @@
-   "pagemenu.deleteN_one": "Delete {{count}} page",
-   "pagemenu.deleteN_other": "Delete {{count}} pages",
-   "pagemenu.deletePage": "Delete page",
-+  "pagemenu.editText": "Edit text",
-   "pagemenu.extractText": "Extract text…",
-   "pagemenu.open": "Open",
-   "pagemenu.rotateLeft": "Rotate left 90°",
-diff --git a/src/renderer/i18n-workbench.ts b/src/renderer/i18n-workbench.ts
---- a/src/renderer/i18n-workbench.ts
-+++ b/src/renderer/i18n-workbench.ts
-@@ -169,6 +169,7 @@
-   // one set of keys does too. The multi-select forms are plural pairs even
-   // though `multi` implies count > 1 in English: a locale with a `_few`
-   // category still needs the count to pick the form.
-+  'pagemenu.editText': 'Edit text',
-   'pagemenu.open': 'Open',
-   'pagemenu.rotateRight': 'Rotate right 90°',
-   'pagemenu.rotateLeft': 'Rotate left 90°',
-diff --git a/src/renderer/index.tsx b/src/renderer/index.tsx
---- a/src/renderer/index.tsx
-+++ b/src/renderer/index.tsx
-@@ -1,3 +1,5 @@
-+import { installHost } from '../autora/host';
-+import { installSandbox } from '../autora/sandbox';
- import { adoptStyleNonce } from './lib/style-nonce';
- import React from 'react';
- import { createRoot } from 'react-dom/client';
-@@ -9,6 +11,8 @@
- import { stampInitialTheme } from './lib/theme-boot';
- import './i18n'; // Initializes i18next before anything renders a string
- import './styles.css';
-+// Autora's palette and motion, over Spectra's. Last, so it wins. See the file.
-+import './autora.css';
- 
- // The shell CSS keys on BOTH [data-theme] and [data-backdrop], so both are
- // stamped before the first render. Theme resolves synchronously; the backdrop
-@@ -50,6 +54,14 @@
- window.addEventListener('unhandledrejection', (event) => {
-   console.error('Unhandled promise rejection:', event.reason);
- });
-+
-+// The browser APIs a frame without an origin does not have, before anything
-+// reads them: storage, and the document pipeline's locks.
-+installSandbox();
-+
-+// The window that holds this frame answers commands and relays the engine's
-+// replies; nothing else works until this is listening, so it is first.
-+installHost();
- 
- adoptStyleNonce();
- stampInitialTheme();
 diff --git a/src/renderer/App.tsx b/src/renderer/App.tsx
 --- a/src/renderer/App.tsx
 +++ b/src/renderer/App.tsx
-@@ -3495,6 +3495,23 @@
+@@ -1,3 +1,4 @@
++import { askToOpen, ownDocument, ownOpened } from '../autora/results';
+ import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+ import { AppStateProvider, useAppState, useAppDispatch, useReadAppState, useSubscribeAppState } from './state/AppStateProvider';
+ import { restoreHistory } from './lib/disk-history';
+@@ -137,7 +138,7 @@ import { trackInteractive } from './lib/
+ import type { NewFieldSpec } from './lib/form-authoring';
+ import { DropZone } from './components/DropZone';
+ import { OperationsProvider, type PerformOperation } from './hooks/useOperations';
+-import { OperationQueue } from './components/OperationQueue';
++import { Operations } from '../autora/operations';
+ import { QueueProvider, useOperationQueue, isTrackableMethod } from './hooks/useOperationQueue';
+ import { SearchProvider } from './search/SearchProvider';
+ import { SeparationPreviewProvider } from './hooks/useSeparationPreview';
+@@ -148,7 +149,8 @@ import { PrinterMarksPanel } from './pan
+ import { HairlinesPanel } from './panels/HairlinesPanel';
+ import { FlattenerPanel } from './panels/FlattenerPanel';
+ import { TrapPresetsPanel } from './panels/TrapPresetsPanel';
+-import { SettingsPanel, getSettings, type PrefCategory } from './panels/SettingsPanel';
++import { getSettings, type PrefCategory } from './panels/SettingsPanel';
++import { Preferences } from '../autora/preferences';
+ import {
+   recoverGsCapability,
+   gsPathIfAvailable,
+@@ -237,7 +239,6 @@ import type { SanitizeRequest } from './
+ // The Preferences shell — a component (not inline JSX) so it can carry the
+ // shared dialog keyboard/focus contract (useAppModal).
+ function PreferencesModal({
+-  category,
+   onClose,
+ }: {
+   category: PrefCategory;
+@@ -264,7 +265,7 @@ function PreferencesModal({
+           </button>
+         </div>
+         <div className="p-5">
+-          <SettingsPanel initialCategory={category} />
++          <Preferences />
+         </div>
+       </div>
+     </div>
+@@ -1260,6 +1261,11 @@ function AppContent(): React.ReactElemen
+       onPathOpenResult?: (path: string, opened: boolean) => void | Promise<void>;
+     },
+   ): Promise<OpenSummary> => {
++    // Autora: anything but the window's own document is kept in Artifacts, not opened as a second tab (src/autora/results.ts).
++    const own = await ownDocument(paths);
++    for (const kept of own.kept) await opts?.onPathOpenResult?.(kept, true);
++    if (own.open.length === 0) return { kind: 'none' };
++    paths = own.open;
+     // Every file this batch reached a verdict on. A cancelled password prompt
+     // is neither: the user answered the question and the answer was no.
+     const outcomes: OpenOutcome[] = [];
+@@ -1675,14 +1681,11 @@ function AppContent(): React.ReactElemen
+     [openByPaths, dropOntoDoc, inDocTab, showNotice],
+   );
+ 
++  // Autora: the window's own picker, which opens the file in this one's place.
+   const handleOpenFile = useCallback(async (): Promise<boolean> => {
+-    const paths = await openFiles();
+-    if (paths.length > 0) {
+-      await openByPaths(paths);
+-      return true;
+-    }
++    askToOpen();
+     return false;
+-  }, [openFiles, openByPaths]);
++  }, []);
+ 
+   // The downloaded copy, handed to the ONE open funnel. Nothing here inspects
+   // the bytes: whether they are a document is the funnel's existing question,
+@@ -3174,10 +3177,7 @@ function AppContent(): React.ReactElemen
+   const commandHandlers: AppCommandHandlers = {
+     openFiles: handleOpenFile,
+     // The same open, minus the tab jump — the panels' "Open a PDF" button.
+-    openFilesInPlace: async () => {
+-      const paths = await openFiles();
+-      if (paths.length > 0) await openByPaths(paths, { focus: false });
+-    },
++    openFilesInPlace: async () => { askToOpen(); },
+     // Pre-filled, never pre-fetched: opening the dialog is not a request.
+     openFromWeb: (url) => setOpenWebUrl(url ?? ''),
+     openPath: async (path) => { await openByPaths([path]); },
+@@ -3495,6 +3495,23 @@ function AppContent(): React.ReactElemen
      dispatch({ type: 'UI_FOCUS_TAB', tab: firstDoc ? { doc: firstDoc.path } : 'home' });
    }, [dispatch]);
  
@@ -80,7 +108,32 @@ diff --git a/src/renderer/App.tsx b/src/renderer/App.tsx
    // Handle tray actions — land on the document board for Quick Merge, or use
    // the shared dirty-document and peer-acknowledged close flow for Quit.
    useEffect(() => {
-@@ -3601,11 +3618,14 @@
+@@ -3584,15 +3601,20 @@ function AppContent(): React.ReactElemen
+         try {
+           // A dropped tab carries the gap its caret marked in the receiving
+           // window; every other queued open carries none and appends.
+-          await openByPaths(
++          let own = false;
++          const summary = await openByPaths(
+             pending.files,
+             {
+               ...(pending.index === null ? {} : { index: pending.index }),
+-              onPathOpenResult: token === undefined
+-                ? undefined
+-                : (_path, opened) => completeHandover(opened),
++              // Autora: the window says that its document did not open, not a dialog over Home (src/autora/results.ts).
++              reportFailures: false,
++              onPathOpenResult: (_path, opened) => {
++                own ||= opened;
++                return token === undefined ? undefined : completeHandover(opened);
++              },
+             },
+           );
++          if (!cancelled) ownOpened(own, summary.kind === 'single' ? summary.reason : undefined);
+           // Refused claims and cancelled password prompts can produce no
+           // per-path callback. In either case, return the still-unopened path.
+           await completeHandover(false);
+@@ -3601,11 +3623,14 @@ function AppContent(): React.ReactElemen
            throw error;
          }
        }
@@ -96,10 +149,1134 @@ diff --git a/src/renderer/App.tsx b/src/renderer/App.tsx
  
    // A document coming back from a handover the receiving window died holding.
    // Ownership is already back here; what is left is where it should appear.
+@@ -4022,7 +4047,7 @@ function AppContent(): React.ReactElemen
+       </div>
+ 
+       {/* Operation queue */}
+-      <OperationQueue items={queue} onClear={clearQueue} />
++      <Operations items={queue} onClear={clearQueue} />
+ 
+       {showProperties && <PropertiesDialog onClose={() => setShowProperties(false)} />}
+       {showPrint && <PrintDialog onClose={() => setShowPrint(false)} />}
+diff --git a/src/renderer/commands/tools.ts b/src/renderer/commands/tools.ts
+--- a/src/renderer/commands/tools.ts
++++ b/src/renderer/commands/tools.ts
+@@ -379,7 +379,8 @@ export function worksOnPage(tool: ToolDe
+  * lives here — named, used by PageCell, and tested — rather than as an inline
+  * `tool === 'forms' || tool === 'formfields'` that the next mode silently misses.
+  */
+-export const FORM_WIDGET_MODES: readonly CanvasTool[] = ['forms', 'formfields'];
++/* Autora: and with nothing in hand, so a form is filled in by pressing its boxes. */
++export const FORM_WIDGET_MODES: readonly CanvasTool[] = ['select', 'forms', 'formfields'];
+ 
+ export function showsFormWidgets(mode: CanvasTool): boolean {
+   return FORM_WIDGET_MODES.includes(mode);
+diff --git a/src/renderer/components/CombineDialog.tsx b/src/renderer/components/CombineDialog.tsx
+--- a/src/renderer/components/CombineDialog.tsx
++++ b/src/renderer/components/CombineDialog.tsx
+@@ -156,8 +156,13 @@ export function CombineDialog({
+   // field a choice rather than a guess — and `get_page_count` is a pure read
+   // on an EXTERNAL file, so it goes through callRaw (no gate, no queue line).
+   const probedRef = useRef(new Set<string>());
++  // Autora: it goes on until the dialog is closed. Stopped at every change of the list, the first count written down lost the others.
++  const goneRef = useRef(false);
++  useEffect(() => {
++    goneRef.current = false;
++    return () => { goneRef.current = true; };
++  }, []);
+   useEffect(() => {
+-    let cancelled = false;
+     const pending = rows.filter(
+       (row) =>
+         row.kind === 'pdf' &&
+@@ -171,10 +176,10 @@ export function CombineDialog({
+       for (const row of pending) {
+         try {
+           const info = (await callRaw('get_page_count', { file: row.path })) as { pages: number };
+-          if (cancelled) return;
++          if (goneRef.current) return;
+           setRows((prev) => setRowPageCount(prev, row.id, info.pages));
+         } catch (err) {
+-          if (cancelled) return;
++          if (goneRef.current) return;
+           // An unreadable PDF is a REFUSED row, not a row with no count —
+           // otherwise it sits there looking fine until the run fails.
+           setRows((prev) =>
+@@ -183,9 +188,6 @@ export function CombineDialog({
+         }
+       }
+     })();
+-    return () => {
+-      cancelled = true;
+-    };
+   }, [rows, callRaw]);
+ 
+   const blockerKey = combineBlocker(rows, target, destination);
+diff --git a/src/renderer/components/canvas/DocumentView.tsx b/src/renderer/components/canvas/DocumentView.tsx
+--- a/src/renderer/components/canvas/DocumentView.tsx
++++ b/src/renderer/components/canvas/DocumentView.tsx
+@@ -33,15 +33,11 @@ import { displayWidthAt } from '../../ca
+ import { isEditable } from '../../commands/keymap';
+ import { pushEscapeInterceptor } from '../../commands/context';
+ import {
+-  actualSizeZoom,
+   anchorHolds,
+   clampZoom,
+-  currentPageFor,
+-  fitWidthZoom,
++  naturalDisplayHeight,
+   realTopFor,
+-  scrollMapFor,
+   virtualTopOf,
+-  visibleRange,
+   READING_BASE_HEIGHT,
+   READING_PAGE_GAP as PAGE_GAP,
+   ZOOM_SETTLE_MS,
+@@ -57,6 +53,11 @@ import { rulerTicks, type RulerTick } fr
+ import { DEFAULT_MEASURE_SCALE, measureUnitsPerPoint } from '../../lib/measure';
+ import { tChrome, tNumber } from '../../i18n';
+ import { pointerScope } from '../../lib/pointer-scope';
++// Autora: every page as wide as the column, and the column as wide as its
++// piece until it is zoomed; a finger draws only with a tool that is drawn.
++import { columnOf, currentRow, rowsInView } from '../../../autora/column';
++import { useColumnZoom } from '../../../autora/zoom';
++import { byDrag } from '../../../autora/fingers';
+ 
+ // The continuous reading view: one document, a single
+ // vertical column of the SAME PageCells the board uses (the reuse
+@@ -69,11 +70,6 @@ import { pointerScope } from '../../lib/
+ // pure scroll + a scale number, no world matrix.
+ 
+ const OVERSCAN = 2; // pages rendered beyond each viewport edge
+-// Breathing room Fit Width leaves either side of the page. Exactly double the
+-// 8px custom scrollbar (styles.css), so if the fit's own zoom change flips the
+-// scrollbar's visibility the row can only come out narrower than the pane,
+-// never wider — the delta is absorbed rather than clipping.
+-const FIT_WIDTH_GUTTER = 16;
+ // MIN_ZOOM / MAX_ZOOM / ZOOM_STEP / clampZoom live in canvas/reading-page.ts —
+ // the range is load-bearing for the presets (see its header) and tested there.
+ 
+@@ -337,10 +333,6 @@ export const DocumentView = forwardRef<C
+     spreadDirection = 'l2r',
+   } = props;
+   const scrollRef = useRef<HTMLDivElement>(null);
+-  const [zoomState, setZoom] = useState(1);
+-  const [scrollTop, setScrollTop] = useState(0);
+-  const [viewportH, setViewportH] = useState(0);
+-
+   // Rotate View: every DISPLAY read in this component sees the page at
+   // its EFFECTIVE rotation — (page.rotation + viewRotation), composed once
+   // here. The page-tier `doc.pages` stays what commits; only what renders and
+@@ -376,21 +368,24 @@ export const DocumentView = forwardRef<C
+   // math), two facing pages per row in two-up. All row↔page mapping is the
+   // pure, tested spread-layout module.
+   const rowCount = rowCountOf(pageCount, pageLayout, twoUpCover);
+-  // The widest ROW's rendered width at zoom 1 (single: the widest page; two-up:
+-  // the widest PAIR incl. the inner gap). Feeds the zoom ceiling AND the
+-  // spacer width — both axes must see the true row extent.
+-  const widestAtBase = useMemo(() => {
+-    let w = 0;
+-    for (let r = 0; r < rowCount; r++) {
++  // Autora: the column's geometry at zoom 1. Every row is as wide as the
++  // column, so a row's height follows from its page's own shape.
++  const column = useMemo(() => {
++    const rows = Array.from({ length: rowCount }, (_, r) => {
+       const idxs = pagesInRow(r, pageLayout, twoUpCover, viewPages.length);
+-      let rowW = 0;
+-      for (const i of idxs) rowW += displayWidthAt(viewPages[i], READING_BASE_HEIGHT);
+-      if (idxs.length > 1) rowW += PAGE_GAP * (idxs.length - 1);
+-      w = Math.max(w, rowW);
+-    }
+-    return w;
++      const between = PAGE_GAP * Math.max(0, idxs.length - 1);
++      return {
++        w: idxs.reduce((w, i) => w + displayWidthAt(viewPages[i], READING_BASE_HEIGHT), between),
++        points: idxs.reduce((w, i) => w + displayWidthAt(viewPages[i], naturalDisplayHeight(viewPages[i])), 0),
++        pages: idxs.length,
++      };
++    });
++    return columnOf(rows, READING_BASE_HEIGHT, PAGE_GAP);
+   }, [viewPages, rowCount, pageLayout, twoUpCover]);
+-  const zoom = clampZoom(zoomState, rowCount, widestAtBase);
++  const widestAtBase = column.width;
++  const clamp = useCallback((z: number) => clampZoom(z, rowCount, widestAtBase), [rowCount, widestAtBase]);
++  const size = useColumnZoom({ scroller: scrollRef, column, clamp });
++  const { zoom, scrollTop, viewportH, onScroll, keeping, look } = size;
+   const pageHeight = pageHeightAt(zoom);
+   const gap = PAGE_GAP * zoom;
+   const rowH = pageHeight + gap;
+@@ -411,13 +406,13 @@ export const DocumentView = forwardRef<C
+   // Cumulative Y offset of each row. Rows are uniform-height (widths vary by
+   // aspect), so offsets are a simple arithmetic series — the virtualizer needs
+   // only counts, and centerOn/current-page are O(1).
+-  const contentHeight = rowCount * rowH;
++  const contentHeight = column.total * zoom;
+   // The scaled-spacer scroll map. The DOM spacer caps at
+   // SAFE_ELEMENT_EXTENT and rows translate under it; every document-space
+   // consumer below reads VIRTUAL offsets, and only the DOM write/read
+   // converts. k === 1 (any doc under the cap) is the bit-for-bit identity.
+-  const smap = useMemo(() => scrollMapFor(contentHeight, viewportH), [contentHeight, viewportH]);
+-  const virtualTop = virtualTopOf(scrollTop, smap);
++  const smap = size.map;
++  const virtualTop = size.top;
+ 
+   // The scrollable WIDTH. Without a real width the spacer is only as
+   // wide as the pane, and a page wider than it — routine at Actual Size on
+@@ -433,17 +428,6 @@ export const DocumentView = forwardRef<C
+   // widths, reachable under display scaling).
+   const contentWidth = widestAtBase * (pageHeight / READING_BASE_HEIGHT);
+ 
+-  // Track the scroll position + viewport height (drives virtualization + the
+-  // current-page report). ResizeObserver keeps viewportH live on pane resize.
+-  useLayoutEffect(() => {
+-    const el = scrollRef.current;
+-    if (!el) return;
+-    setViewportH(el.clientHeight);
+-    const ro = new ResizeObserver(() => setViewportH(el.clientHeight));
+-    ro.observe(el);
+-    return () => ro.disconnect();
+-  }, []);
+-
+   // Focus the scroller when the reading view appears so PageUp/PageDown/Home/End/
+   // arrows/Space scroll it natively (those keys aren't in the keymap table, so
+   // they fall through to the focused scroll region). But NEVER steal focus from
+@@ -458,20 +442,13 @@ export const DocumentView = forwardRef<C
+     if (!isEditable(document.activeElement)) scrollRef.current?.focus({ preventScroll: true });
+   }, []);
+ 
+-  const onScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
+-    setScrollTop(e.currentTarget.scrollTop);
+-  }, []);
+-
+   // Visible page range [first, last], padded by OVERSCAN — pure + tested
+   // (canvas/reading-page.ts), because an unclamped `first` could exceed `last`
+   // after a page-tier delete and the row loop would emit no cells at all.
+   // visibleRange/currentPageFor are pure ROW math — `pageCount` in their
+   // metrics is the row count (single layout: rows == pages, so the shipped
+   // inputs are bit-identical).
+-  const { first, last } = visibleRange(
+-    { scrollTop: virtualTop, viewportH, rowH, pageHeight, pageCount: rowCount, contentHeight },
+-    OVERSCAN,
+-  );
++  const { first, last } = rowsInView(column, zoom, virtualTop, viewportH, OVERSCAN);
+ 
+   // A jump's recorded intent — see JumpAnchor's header for why scroll position
+   // alone cannot answer this at the extremes.
+@@ -533,8 +510,8 @@ export const DocumentView = forwardRef<C
+     jumpAnchorRef.current = null;
+     // Current ROW → its first page (a spread reports its leading page, the
+     // usual normalization for facing-page readers).
+-    const row = currentPageFor(mRows);
+-    const rowPages = pagesInRow(row - 1, pageLayout, twoUpCover, pageCount);
++    const row = currentRow(column, zoom, virtualTop, viewportH);
++    const rowPages = pagesInRow(row, pageLayout, twoUpCover, pageCount);
+     const p = rowPages.length > 0 ? rowPages[0] + 1 : 1;
+     currentPageRef.current = p;
+     onCurrentPageChange(p);
+@@ -549,6 +526,8 @@ export const DocumentView = forwardRef<C
+     twoUpCover,
+     viewportH,
+     contentHeight,
++    column,
++    zoom,
+     doc.pages,
+     onCurrentPageChange,
+   ]);
+@@ -558,12 +537,15 @@ export const DocumentView = forwardRef<C
+     (pageId: string) => {
+       const idx = doc.pages.findIndex((p) => p.id === pageId);
+       const el = scrollRef.current;
+-      if (idx < 0 || !el) return;
++      // Autora: opened again after a change, the PDF is where the person was,
++      // not at the page the file asks to open on.
++      if (idx < 0 || !el || keeping()) return;
+       // Center the page's ROW in the viewport when it's shorter than the pane;
+       // otherwise align its top. The target is VIRTUAL; the DOM write converts
+       // (identity for docs under the element cap).
+-      const top = rowOfPage(idx, pageLayout, twoUpCover) * rowH;
+-      const offset = Math.max(0, (el.clientHeight - pageHeight) / 2);
++      const row = rowOfPage(idx, pageLayout, twoUpCover);
++      const top = column.tops[row] * zoom;
++      const offset = Math.max(0, (el.clientHeight - column.heights[row] * zoom) / 2);
+       el.scrollTo({ top: realTopFor(Math.max(0, top - offset), smap), behavior: 'auto' });
+       // Record where it actually LANDED (behavior:'auto' settles scrollTop
+       // synchronously, so this is the browser's own clamp applied) together with
+@@ -585,33 +567,9 @@ export const DocumentView = forwardRef<C
+       currentPageRef.current = idx + 1;
+       onCurrentPageChangeRef.current?.(idx + 1);
+     },
+-    [doc.pages, rowH, pageHeight, viewportH, pageLayout, twoUpCover, smap],
++    [doc.pages, rowH, zoom, column, viewportH, pageLayout, twoUpCover, smap, keeping],
+   );
+ 
+-  // Both presets act on the CURRENT page — pages within one file can differ in
+-  // size and rotation, so "actual size" and "fit width" are per-page answers.
+-  // The EFFECTIVE pages — currentPage() feeds the zoom presets' sizing math,
+-  // which must see the rotation the display shows.
+-  const pagesRef = useRef(viewPages);
+-  pagesRef.current = viewPages;
+-  // The zoom ceiling depends on the page COUNT (see maxZoomFor), and the
+-  // handle's zoom calls are imperative, so they read it off a ref.
+-  const widestAtBaseRef = useRef(widestAtBase);
+-  widestAtBaseRef.current = widestAtBase;
+-  const rowCountRef = useRef(rowCount);
+-  rowCountRef.current = rowCount;
+-  const layoutRef = useRef({ pageLayout, twoUpCover });
+-  layoutRef.current = { pageLayout, twoUpCover };
+-  // The steppers must step from the EFFECTIVE zoom, not the raw state: stepping
+-  // from a state the derivation has already clamped down would move the wrong
+-  // way (or not at all).
+-  const zoomRef = useRef(zoom);
+-  zoomRef.current = zoom;
+-  const currentPage = useCallback((): PageRef | null => {
+-    const pages = pagesRef.current;
+-    return pages[Math.min(pages.length, Math.max(1, currentPageRef.current)) - 1] ?? null;
+-  }, []);
+-
+   // Hand mode's drag-scroll. Window-level move/up listeners — the
+   // canvas pattern — with the full usePageDrag session hygiene, all
+   // regression: a `blur` teardown (release outside the window otherwise
+@@ -664,109 +622,42 @@ export const DocumentView = forwardRef<C
+     pointers.add('blur', teardown);
+   }, []);
+ 
+-  const actualSize = useCallback(() => {
+-    const page = currentPage();
+-    if (!page) return;
+-    setZoom(clampZoom(actualSizeZoom(page, READING_BASE_HEIGHT), rowCountRef.current, widestAtBaseRef.current));
+-  }, [currentPage]);
+-
+-  const setZoomPercent = useCallback((percent: number) => {
+-    const page = currentPage();
+-    if (!page || !Number.isFinite(percent) || percent <= 0) return;
+-    setZoom(
+-      clampZoom(
+-        actualSizeZoom(page, READING_BASE_HEIGHT) * (percent / 100),
+-        rowCountRef.current,
+-        widestAtBaseRef.current,
+-      ),
+-    );
+-  }, [currentPage]);
+-
+-  const fitWidth = useCallback(() => {
+-    const page = currentPage();
+-    const el = scrollRef.current;
+-    if (!page || !el) return;
+-    // clientWidth already excludes a vertical scrollbar; the gutter keeps the
+-    // page off the pane's edges. In two-up the
+-    // unit being fitted is the current SPREAD (both widths + the inner gap).
+-    const available = el.clientWidth - FIT_WIDTH_GUTTER;
+-    const { pageLayout: lay, twoUpCover: cover } = layoutRef.current;
+-    const pages = pagesRef.current;
+-    // Clamp like currentPage() does — after a page-tier delete the ref can
+-    // briefly exceed the list; pagesInRow would answer [] (safe fallback), but
+-    // fitting the page's ACTUAL row is strictly better than degrading.
+-    const pageIdx = Math.min(pages.length, Math.max(1, currentPageRef.current)) - 1;
+-    const row = rowOfPage(pageIdx, lay, cover);
+-    const idxs = pagesInRow(row, lay, cover, pages.length);
+-    let rowW = 0;
+-    for (const i of idxs) rowW += displayWidthAt(pages[i], READING_BASE_HEIGHT);
+-    if (idxs.length > 1) rowW += PAGE_GAP * (idxs.length - 1);
+-    const z = fitWidthZoom(available, rowW > 0 ? rowW : displayWidthAt(page, READING_BASE_HEIGHT));
+-    if (z <= 0) return; // pane not measured yet — leave the zoom alone
+-    setZoom(clampZoom(z, rowCountRef.current, widestAtBaseRef.current));
+-  }, [currentPage]);
+-
+-  // Marquee zoom: zoom so the banded page region fills the pane, then
+-  // scroll it centered. The scroll runs after the new layout exists (double
+-  // rAF), computed analytically from the applied zoom — same row math the
+-  // virtualizer uses. Returns the applied zoom so the split layer can sync
+-  // sibling panes (quad zoom must stay equal; their scroll follows the
+-  // frozen-pane DOM links on their own).
++  // Marquee zoom: zoom so the banded page region fills the pane, centered.
++  // Returns the applied zoom so the split layer can sync sibling panes (quad
++  // zoom must stay equal; their scroll follows the frozen-pane DOM links on
++  // their own).
+   const zoomToPageRect = useCallback(
+     (pageId: string, rect: { x: number; y: number; w: number; h: number }): number | null => {
+       const el = scrollRef.current;
+       const idx = doc.pages.findIndex((p) => p.id === pageId);
+       if (!el || idx < 0 || rect.w <= 0 || rect.h <= 0) return null;
+       const page = viewPages[idx];
+-      const z0 = zoomRef.current;
+-      const bandW = rect.w * displayWidthAt(page, READING_BASE_HEIGHT) * z0;
+-      const bandH = rect.h * pageHeightAt(z0);
+-      if (bandW <= 0 || bandH <= 0) return null;
+-      const factor = Math.min(el.clientWidth / bandW, el.clientHeight / bandH);
+-      const z = clampZoom(z0 * factor, rowCountRef.current, widestAtBaseRef.current);
+-      setZoom(z);
+-      const cxNorm = rect.x + rect.w / 2;
+-      const cyNorm = rect.y + rect.h / 2;
+-      requestAnimationFrame(() =>
+-        requestAnimationFrame(() => {
+-          const elc = scrollRef.current;
+-          if (!elc) return;
+-          const pageH = pageHeightAt(z);
+-          const rowHz = pageH + PAGE_GAP * z;
+-          const row = rowOfPage(idx, pageLayout, twoUpCover);
+-          const rowTop = row * rowHz;
+-          // The target is VIRTUAL — convert through the map AT THE NEW
+-          // ZOOM (this runs two frames later, but the map depends only on the
+-          // new extent and the live viewport, both known here).
+-          const mapZ = scrollMapFor(rowCountRef.current * rowHz, elc.clientHeight);
+-          elc.scrollTop = realTopFor(
+-            Math.max(0, rowTop + cyNorm * pageH - elc.clientHeight / 2),
+-            mapZ,
+-          );
+-          // Horizontal: rows centre in the spacer; walk the row for this
+-          // page's offset (two-up pairs included).
+-          const idxs = pagesInRow(row, pageLayout, twoUpCover, viewPages.length);
+-          let before = 0;
+-          let rowW = 0;
+-          for (const i of idxs) {
+-            const w = displayWidthAt(viewPages[i], READING_BASE_HEIGHT) * z;
+-            // Which pages lie to the LEFT of this one, which is the reading
+-            // order only while the row is not reversed.
+-            const leftOf = spreadDirection === 'r2l' ? i > idx : i < idx;
+-            if (leftOf) before += w + PAGE_GAP * z;
+-            rowW += w;
+-          }
+-          rowW += PAGE_GAP * z * (idxs.length - 1);
+-          const pageW = displayWidthAt(page, READING_BASE_HEIGHT) * z;
+-          const rowLeft = Math.max(0, (elc.scrollWidth - rowW) / 2);
+-          elc.scrollLeft = Math.max(0, rowLeft + before + cxNorm * pageW - elc.clientWidth / 2);
+-        }),
+-      );
++      const row = rowOfPage(idx, pageLayout, twoUpCover);
++      const h = column.heights[row];
++      const w = displayWidthAt(page, h);
++      const z = clamp(Math.min(el.clientWidth / (rect.w * w), el.clientHeight / (rect.h * h)));
++      // Across: rows centre in the column; walk the row for this page's offset
++      // (two-up pairs included).
++      let before = 0;
++      let rowW = 0;
++      for (const i of pagesInRow(row, pageLayout, twoUpCover, viewPages.length)) {
++        const wide = displayWidthAt(viewPages[i], h);
++        // Which pages lie to the LEFT of this one, which is the reading
++        // order only while the row is not reversed.
++        const leftOf = spreadDirection === 'r2l' ? i > idx : i < idx;
++        if (leftOf) before += wide + PAGE_GAP;
++        rowW += wide + (rowW > 0 ? PAGE_GAP : 0);
++      }
++      look(z, {
++        down: (column.tops[row] + (rect.y + rect.h / 2) * h) / column.total,
++        across: before + (rect.x + rect.w / 2) * w - rowW / 2,
++      });
+       return z;
+     },
+-    [doc.pages, viewPages, pageLayout, twoUpCover, spreadDirection],
++    [doc.pages, viewPages, pageLayout, twoUpCover, spreadDirection, column, clamp, look],
+   );
+ 
++  const { by, fit, real, to } = size;
+   useImperativeHandle(
+     ref,
+     (): CanvasHandle => ({
+@@ -774,11 +665,11 @@ export const DocumentView = forwardRef<C
+       // WIDTH-axis element bound (maxZoomFor). The height axis no longer
+       // bounds zoom at all — the spacer caps and rows translate under it
+       // (scrollMapFor), so presets are honest at any page count.
+-      zoomIn: () => setZoom(clampZoom(zoomRef.current * ZOOM_STEP, rowCountRef.current, widestAtBaseRef.current)),
+-      zoomOut: () => setZoom(clampZoom(zoomRef.current / ZOOM_STEP, rowCountRef.current, widestAtBaseRef.current)),
+-      reset: () => setZoom(clampZoom(1, rowCountRef.current, widestAtBaseRef.current)),
+-      actualSize,
+-      fitWidth,
++      zoomIn: () => by(ZOOM_STEP),
++      zoomOut: () => by(1 / ZOOM_STEP),
++      reset: fit,
++      actualSize: real,
++      fitWidth: fit,
+       // The reading view has no world transform; tools resolve coordinates
+       // element-relative (PageCell reads its own getBoundingClientRect), so the
+       // camera-space projection the board exposes for its drop math isn't
+@@ -786,11 +677,11 @@ export const DocumentView = forwardRef<C
+       clientToWorld: () => null,
+       centerOn,
+       zoomToPageRect,
+-      setZoomAbsolute: (z: number) =>
+-        setZoom(clampZoom(z, rowCountRef.current, widestAtBaseRef.current)),
+-      setZoomPercent,
++      setZoomAbsolute: to,
++      // No `setZoomPercent`: a PDF that asks to open at a size of its own is
++      // shown as wide as its piece, as every other is.
+     }),
+-    [centerOn, actualSize, fitWidth, zoomToPageRect, setZoomPercent],
++    [centerOn, zoomToPageRect, by, fit, real, to],
+   );
+ 
+   // ── Rulers and guides ─────────────────────────────────────────────────
+@@ -962,8 +853,9 @@ export const DocumentView = forwardRef<C
+     // offsets it in the pane and over-reports the scrollable width — the
+     // same drift, relocated one level up (regression). Two-up: the row
+     // width is both cells + the inner gap; cells sit flex-side-by-side inside.
++    const rowHeight = column.heights[r] * zoom;
+     const width =
+-      rowPageIdxs.reduce((acc, i) => acc + displayWidthAt(viewPages[i], pageHeight), 0) +
++      rowPageIdxs.reduce((acc, i) => acc + displayWidthAt(viewPages[i], rowHeight), 0) +
+       innerGap * (rowPageIdxs.length - 1);
+     const cells = rowPageIdxs.map((i) => {
+       const page = viewPages[i];
+@@ -974,7 +866,7 @@ export const DocumentView = forwardRef<C
+           page={page}
+           viewRotation={viewRotation}
+           pdf={proxies.get(page.sourceDocId) ?? null}
+-          pageHeight={pageHeight}
++          pageHeight={rowHeight}
+           renderVersion={props.renderVersion + zoomVersion}
+           selected={props.selectedPageIds.has(page.id)}
+           collapsed={false}
+@@ -1129,11 +1021,11 @@ export const DocumentView = forwardRef<C
+           position: 'absolute',
+           // Rows sit at their virtual offset, corrected by the window's
+           // slide (scrollTop − virtualTop). Under the cap the correction is
+-          // EXACTLY 0 (k = 1), so this is the shipped `r * rowH` bit-for-bit;
++          // EXACTLY 0 (k = 1), so this is the row's own place bit-for-bit;
+           // past it, the rendered window rides with the real scroll position
+           // while the virtual offset slides the document under it.
+-          top: r * rowH - (virtualTop - scrollTop),
+-          height: pageHeight,
++          top: column.tops[r] * zoom - (virtualTop - scrollTop),
++          height: rowHeight,
+           width,
+           left: '50%',
+           marginLeft: -width / 2,
+@@ -1229,6 +1121,7 @@ export const DocumentView = forwardRef<C
+         ref={scrollRef}
+         className="docview-scroll"
+         data-testid="document-view"
++        data-finger={byDrag(props.tool, props.shapeType) ? 'draws' : undefined}
+         tabIndex={0}
+         onScroll={onScroll}
+         style={props.tool === 'hand' ? { cursor: 'grab' } : undefined}
+diff --git a/src/renderer/components/canvas/PageCell.tsx b/src/renderer/components/canvas/PageCell.tsx
+--- a/src/renderer/components/canvas/PageCell.tsx
++++ b/src/renderer/components/canvas/PageCell.tsx
+@@ -1,4 +1,7 @@
+ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
++import { getAutoraDetect, getAutoraWidth } from '../../autora-style';
++import { textRectAt, whenTapped } from '../../autora-tap';
++import { byTap, noEcho, pressLater } from '../../../autora/fingers';
+ import { showsFormWidgets } from '../../commands/tools';
+ import type { PDFDocumentProxy } from 'pdfjs-dist';
+ import type { PageAnnotation, PageRef } from '../../state/types';
+@@ -1441,6 +1444,11 @@ function PageCellImpl({
+   // same pattern as usePageDrag — rather than React synthetic move/up through
+   // pointer capture, which proved unreliable in the WebView.
+   const [band, setBand] = useState<AnnotationRect | null>(null);
++  // Autora: a finger's press that waits to be a tap (see onPointerDown).
++  const waiting = useRef<(() => void) | null>(null);
++  useEffect(() => () => waiting.current?.(), []);
++  // Autora: a redaction mark being resized by its handles (the rect shown until release).
++  const [redactEdit, setRedactEdit] = useState<{ id: string; rect: AnnotationRect } | null>(null);
+   const bandActive = useRef(false);
+   // Cancels the in-flight band/stroke (removes window listeners, commits nothing).
+   const cancelBand = useRef<(() => void) | null>(null);
+@@ -2466,7 +2474,7 @@ function PageCellImpl({
+       // Flat-padded box (a horizontal line still needs a clickable body).
+       ...paddedPointsBbox(stored),
+       color: annotationColor ?? SHAPE_COLOR,
+-      strokeWidth: 2,
++      strokeWidth: getAutoraWidth('shape') ?? 2,
+       points: stored,
+     });
+   };
+@@ -2695,10 +2703,12 @@ function PageCellImpl({
+         const style: Pick<PageAnnotation, 'inkStyle' | 'strokeWidth' | 'opacity'> = highlighter
+           ? {
+               inkStyle: 'highlighter',
+-              strokeWidth: HIGHLIGHTER_WIDTH_PT,
++              strokeWidth: getAutoraWidth('inkhighlight') ?? HIGHLIGHTER_WIDTH_PT,
+               opacity: HIGHLIGHTER_OPACITY,
+             }
+-          : {};
++          : getAutoraWidth('ink') !== undefined
++            ? { strokeWidth: getAutoraWidth('ink') }
++            : {};
+         // Pen lifts within the merge window EXTEND the previous ink
+         // annotation instead of spawning a new one — a signature drawn in
+         // four strokes is ONE annotation (one /InkList with four paths),
+@@ -3223,7 +3233,21 @@ function PageCellImpl({
+       cancelBand.current = null;
+       endSnapGesture();
+       setBand(null);
+-      if (commit && tool === 'addimage' && (latest.w <= 0.01 || latest.h <= 0.01)) {
++      if (commit && tool === 'redact' && latest.w <= 0.01 && latest.h <= 0.01) {
++        // Autora: a tap on text redacts what is there, a word or the line.
++        const hit = textRectAt(el, e.clientX, e.clientY, getAutoraDetect());
++        if (hit) {
++          const pr = el.getBoundingClientRect();
++          const x = Math.max(0, (hit.left - pr.left) / pr.width);
++          const y = Math.max(0, (hit.top - pr.top) / pr.height);
++          onAddRedactionMark(docId, page.id, {
++            x,
++            y,
++            w: Math.min(1 - x, hit.width / pr.width),
++            h: Math.min(1 - y, hit.height / pr.height),
++          }, page.rotation);
++        }
++      } else if (commit && tool === 'addimage' && (latest.w <= 0.01 || latest.h <= 0.01)) {
+         // A bare CLICK places at natural size — the rect
+         // degenerates to the click point (w=h=0) and App routes it to the
+         // engine's `at` placement instead of a drawn box.
+@@ -3277,7 +3301,7 @@ function PageCellImpl({
+             shapeType,
+             ...b,
+             color: annotationColor ?? SHAPE_COLOR,
+-            strokeWidth: 2,
++            strokeWidth: getAutoraWidth('shape') ?? 2,
+           });
+         } else if (tool === 'callout') {
+           // The band is the TEXT BOX; the default leader lands to its left,
+@@ -3408,7 +3432,15 @@ function PageCellImpl({
+         e.stopPropagation();
+         onPageContextMenu(docId, page.id, e);
+       }}
+-      onPointerDown={handlePointerDown}
++      onPointerDown={(e) => {
++        // Autora: what a press puts down waits for the finger's tap, so a
++        // finger that goes on to scroll leaves nothing behind (autora/fingers.ts).
++        waiting.current?.();
++        const later = e.pointerType === 'touch' && e.button === 0 && byTap(tool, shapeType) ? pressLater(e) : null;
++        waiting.current = later && whenTapped(e, () => { noEcho(); handlePointerDown(later); });
++        if (later) return;
++        handlePointerDown(e);
++      }}
+     >
+       <PageView
+         pdf={pdf}
+@@ -4074,12 +4106,15 @@ function PageCellImpl({
+                     : {}),
+                   // A sticky note's box is its icon; the editor opens beside it
+                   // at a practical typing size.
++                  // Autora: on the side of the icon the page has room on. A page
++                  // cuts what leaves it, and putting the caret in a cut box
++                  // pushed the page sideways.
+                   ...(a.kind === 'note'
+                     ? {
+                         position: 'absolute' as const,
+-                        left: '100%',
+-                        top: 0,
+-                        width: 180,
++                        ...(da.x > 0.5 ? { left: 'auto', right: '100%' } : { left: '100%', right: 'auto' }),
++                        ...(da.y > 0.7 ? { top: 'auto', bottom: 0 } : { top: 0, bottom: 'auto' }),
++                        width: Math.min(180, displayWidth * 0.46),
+                         height: 90,
+                         background: '#fffbe8',
+                         border: `1px solid ${a.color}`,
+@@ -4207,7 +4242,8 @@ function PageCellImpl({
+       {(redactionMarks ?? []).map((m) => {
+         // Marks store the rect as drawn; a page rotated in memory since then
+         // just changes the projection (user space is unmoved by /Rotate).
+-        const r = projectMarkRect(m, page.rotation);
++        const projected = projectMarkRect(m, page.rotation);
++        const r = redactEdit?.id === m.id ? redactEdit.rect : projected;
+         return (
+           <div
+             key={m.id}
+@@ -4220,6 +4256,50 @@ function PageCellImpl({
+             }}
+           >
+             <span className="page-redact-label">{tChrome('canvas.mark.redact')}</span>
++            {(tool === 'select' || tool === 'redact') &&
++              (['n', 'e', 's', 'w'] as const).map((side) => (
++                <i
++                  key={side}
++                  className={`autora-redact-handle is-${side}`}
++                  data-testid={`redact-handle-${side}`}
++                  onPointerDown={(ev) => {
++                    // Autora: drag a side to change what a tap took. The mark is replaced on release: one
++                    // removal and one new mark, which is all Spectra's marks have ever been.
++                    ev.stopPropagation();
++                    ev.preventDefault();
++                    const host = (ev.currentTarget.closest('.page-redact') as HTMLElement).offsetParent as HTMLElement;
++                    const box = host.getBoundingClientRect();
++                    const from = { ...projected };
++                    const MIN = 0.004;
++                    let now = from;
++                    const move = (me: PointerEvent): void => {
++                      const fx = Math.max(0, Math.min(1, (me.clientX - box.left) / box.width));
++                      const fy = Math.max(0, Math.min(1, (me.clientY - box.top) / box.height));
++                      const right = from.x + from.w;
++                      const bottom = from.y + from.h;
++                      const next = { ...from };
++                      if (side === 'e') next.w = Math.max(MIN, fx - from.x);
++                      if (side === 'w') { next.x = Math.min(fx, right - MIN); next.w = right - next.x; }
++                      if (side === 's') next.h = Math.max(MIN, fy - from.y);
++                      if (side === 'n') { next.y = Math.min(fy, bottom - MIN); next.h = bottom - next.y; }
++                      now = next;
++                      setRedactEdit({ id: m.id, rect: next });
++                    };
++                    const up = (): void => {
++                      window.removeEventListener('pointermove', move);
++                      window.removeEventListener('pointerup', up);
++                      window.removeEventListener('pointercancel', up);
++                      setRedactEdit(null);
++                      if (now === from) return;
++                      onRemoveRedactionMark(m.id);
++                      onAddRedactionMark(docId, page.id, now, page.rotation);
++                    };
++                    window.addEventListener('pointermove', move);
++                    window.addEventListener('pointerup', up);
++                    window.addEventListener('pointercancel', up);
++                  }}
++                />
++              ))}
+             {(tool === 'select' || tool === 'redact') && (
+               <button
+                 className="page-annot-x"
+@@ -4970,7 +5050,7 @@ function PageCellImpl({
+             }
+             {...(tool === 'inkhighlight'
+               ? {
+-                  strokeWidth: Math.max(0.75, HIGHLIGHTER_WIDTH_PT * (pageHeight / measDispH)),
++                  strokeWidth: Math.max(0.75, (getAutoraWidth('inkhighlight') ?? HIGHLIGHTER_WIDTH_PT) * (pageHeight / measDispH)),
+                   strokeLinecap: 'round' as const,
+                   strokeLinejoin: 'round' as const,
+                 }
+diff --git a/src/renderer/components/canvas/PageTextLayer.tsx b/src/renderer/components/canvas/PageTextLayer.tsx
+--- a/src/renderer/components/canvas/PageTextLayer.tsx
++++ b/src/renderer/components/canvas/PageTextLayer.tsx
+@@ -1,4 +1,4 @@
+-import { useEffect, useRef, useState } from 'react';
++import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+ import { OPS, TextLayer } from 'pdfjs-dist';
+ import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
+ import { logRenderError } from './raster';
+@@ -145,6 +145,18 @@ export function PageTextLayer({
+   }, [displayWidth, displayHeight, settled.w, settled.h]);
+   const { w: layoutW, h: layoutH } = settled;
+ 
++  // Autora: until it is rebuilt, the layer is scaled with its page, so a word
++  // is picked where it is seen while the page is being zoomed. (`scale` is
++  // applied outside the layer's own `transform`, which turns it.)
++  const builtFor = useRef(layoutH);
++  const shown = useRef(displayHeight);
++  shown.current = displayHeight;
++  const follow = useCallback(() => {
++    const by = builtFor.current > 0 ? shown.current / builtFor.current : 1;
++    containerRef.current?.style.setProperty('scale', Math.abs(by - 1) < 1e-4 ? 'none' : String(by));
++  }, []);
++  useLayoutEffect(follow, [displayHeight, follow]);
++
+   useEffect(() => {
+     const container = containerRef.current;
+     if (!pdf || !container || layoutW <= 0 || layoutH <= 0) return;
+@@ -181,6 +193,8 @@ export function PageTextLayer({
+         }
+         const content = await page.getTextContent();
+         if (cancelled) return;
++        builtFor.current = layoutH;
++        follow();
+         container.replaceChildren();
+         layer = new TextLayer({
+           textContentSource: content,
+@@ -215,7 +229,7 @@ export function PageTextLayer({
+       container.replaceChildren();
+       delete container.dataset.ocrLayer;
+     };
+-  }, [pdf, pageNumber, rotation, layoutW, layoutH]);
++  }, [pdf, pageNumber, rotation, layoutW, layoutH, follow]);
+ 
+   // -- The OCR arm ---------------------------------------------------------
+   // Only where pdf.js found nothing: a page with real text (including one our
+diff --git a/src/renderer/components/canvas/PageView.tsx b/src/renderer/components/canvas/PageView.tsx
+--- a/src/renderer/components/canvas/PageView.tsx
++++ b/src/renderer/components/canvas/PageView.tsx
+@@ -1,5 +1,7 @@
+-import { memo, useEffect, useRef, useState } from 'react';
++import { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+ import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
++import { onPagesChange, pagesDark } from '../../../autora/paper';
++import { onRest } from '../../../autora/zoom';
+ import { BASE_RASTER, dpr, logRenderError, renderBase, renderDetail, renderSeparation } from './raster';
+ 
+ interface PageViewProps {
+@@ -39,6 +41,10 @@ function PageViewImpl({
+   const rootRef = useRef<HTMLDivElement>(null);
+   const baseRef = useRef<HTMLCanvasElement>(null);
+   const detailRef = useRef<HTMLCanvasElement>(null);
++  /** Autora: which part of the page the sharp canvas has, in shares of it, and what it was drawn from. */
++  const drawn = useRef<{ version: number; pdf: unknown; rotation: number; dark: boolean; w: number; x0: number; x1: number; y0: number; y1: number } | null>(null);
++  const [rested, setRested] = useState(0);
++  useEffect(() => onRest(() => setRested((n) => n + 1)), []);
+   const separationRef = useRef<HTMLCanvasElement>(null);
+   const [near, setNear] = useState(eager);
+   const [baseReady, setBaseReady] = useState(false);
+@@ -49,6 +55,8 @@ function PageViewImpl({
+   // the ready flip). Once true, later renders are buffer-swap re-blits and
+   // route through the shared batcher (see raster.ts).
+   const hasPaintedRef = useRef(false);
++  // Autora: pages turned dark or light again are drawn again.
++  const dark = useSyncExternalStore(onPagesChange, pagesDark);
+ 
+   useEffect(() => {
+     if (eager) return;
+@@ -89,7 +97,7 @@ function PageViewImpl({
+       cancelled = true;
+       task?.cancel();
+     };
+-  }, [near, pdf, pageNumber, naturalWidth, naturalHeight]);
++  }, [near, pdf, pageNumber, naturalWidth, naturalHeight, dark]);
+ 
+   useEffect(() => {
+     if (!separation) {
+@@ -122,6 +130,7 @@ function PageViewImpl({
+     // the page and the only one that can show overprint.
+     if (!detail || separation) {
+       detailCanvas.style.display = 'none';
++      drawn.current = null;
+       return;
+     }
+ 
+@@ -129,10 +138,21 @@ function PageViewImpl({
+     const layoutW = root.offsetWidth;
+     const winW = window.innerWidth;
+     const winH = window.innerHeight;
+-    const visLeft = Math.max(0, rect.left);
+-    const visTop = Math.max(0, rect.top);
+-    const visRight = Math.min(winW, rect.right);
+-    const visBottom = Math.min(winH, rect.bottom);
++    // Autora: what a scroll has come to rest on is sharp already when it is
++    // inside what was drawn, and half a window more than is seen is drawn.
++    const had = drawn.current;
++    const drawing = { version, pdf, rotation, dark, w: Math.round(rect.width) };
++    const same = had && had.version === version && had.pdf === pdf && had.rotation === rotation && had.dark === dark && had.w === drawing.w;
++    const part = (at: number, size: number) => Math.min(1, Math.max(0, at / size));
++    if (
++      same &&
++      part(-rect.left, rect.width) >= had.x0 - 0.001 && part(winW - rect.left, rect.width) <= had.x1 + 0.001 &&
++      part(-rect.top, rect.height) >= had.y0 - 0.001 && part(winH - rect.top, rect.height) <= had.y1 + 0.001
++    ) return;
++    const visLeft = Math.max(-winW / 2, rect.left);
++    const visTop = Math.max(-winH / 2, rect.top);
++    const visRight = Math.min(winW * 1.5, rect.right);
++    const visBottom = Math.min(winH * 1.5, rect.bottom);
+     const visW = visRight - visLeft;
+     const visH = visBottom - visTop;
+ 
+@@ -147,6 +167,7 @@ function PageViewImpl({
+     const baseDevicePx = (BASE_RASTER / Math.max(naturalWidth, naturalHeight)) * displayNaturalW;
+     if (visW <= 0 || visH <= 0 || rect.width * dpr() <= baseDevicePx * 1.05) {
+       detailCanvas.style.display = 'none';
++      drawn.current = null;
+       return;
+     }
+ 
+@@ -161,12 +182,19 @@ function PageViewImpl({
+       isCancelled: () => cancelled,
+       onTask: (t) => (task = t),
+       rotationExtra: rotation,
++    }).then(() => {
++      if (cancelled) return;
++      drawn.current = {
++        ...drawing,
++        x0: (visLeft - rect.left) / rect.width, x1: (visRight - rect.left) / rect.width,
++        y0: (visTop - rect.top) / rect.height, y1: (visBottom - rect.top) / rect.height,
++      };
+     }).catch(logRenderError(`Failed to render detail for page ${pageNumber}`));
+     return () => {
+       cancelled = true;
+       task?.cancel();
+     };
+-  }, [near, version, detail, rotation, pdf, pageNumber, naturalWidth, naturalHeight, separation]);
++  }, [near, version, detail, rotation, pdf, pageNumber, naturalWidth, naturalHeight, separation, dark, rested]);
+ 
+   const swapped = rotation === 90 || rotation === 270;
+   const baseStyle: React.CSSProperties | undefined =
+diff --git a/src/renderer/components/canvas/WorkspaceCanvasView.tsx b/src/renderer/components/canvas/WorkspaceCanvasView.tsx
+--- a/src/renderer/components/canvas/WorkspaceCanvasView.tsx
++++ b/src/renderer/components/canvas/WorkspaceCanvasView.tsx
+@@ -7,6 +7,9 @@ import React, {
+   useState,
+   useSyncExternalStore,
+ } from 'react';
++import { NoPages } from '../../../autora/results';
++import { formAnswers } from '../../autora-forms';
++import { getAutoraColor, subscribeAutoraStyle } from '../../autora-style';
+ import { PermissionRefusal, capabilityBlockText, signBlock } from '../../lib/document-permission-text';
+ import { useAppState, useAppDispatch, useReadAppState, useReadLinkDrafts, useSubscribeAppState } from '../../state/AppStateProvider';
+ import { usePdfProxyState } from '../../hooks/usePdfProxies';
+@@ -942,6 +945,15 @@ export function WorkspaceCanvasView({
+   // (yellow highlight, dark freetext, blue ink); a pick applies to whichever
+   // tool creates the next annotation, across tool switches.
+   const [toolColor, setToolColor] = useState<string | null>(null);
++  // Autora: the menu picks the colour from outside this tree (autora/tool-values.ts).
++  useEffect(
++    () =>
++      subscribeAutoraStyle(() => {
++        const picked = getAutoraColor();
++        if (picked !== undefined) setToolColor(picked);
++      }),
++    [],
++  );
+   const [stampPreset, setStampPreset] = useState<StampPreset | null>(null);
+   // Shape mode's figure picker — the stamp-preset pattern.
+   const [shapeType, setShapeType] = useState<ShapeType>('rect');
+@@ -1514,6 +1526,19 @@ export function WorkspaceCanvasView({
+ 
+   const clearFormValues = useCallback(() => setPendingFormValues(NO_FORM_VALUES), []);
+ 
++  // Autora: answers the file holds and the form has not been read again since. Until it has, a box would show what it held before (nothing,
++  // mostly), and the next words typed would take the answer's place.
++  const formsNow = useRef(workspaceForms);
++  formsNow.current = workspaceForms;
++  const [writtenValues, setWrittenValues] = useState<ReadonlyMap<string, { read: unknown; values: ReadonlyMap<string, FormFieldValue> }>>(new Map());
++  const answeredValues = useMemo(() => {
++    const standing = [...writtenValues].filter(([path, w]) => workspaceForms.get(path) === w.read);
++    if (standing.length === 0) return pendingFormValues;
++    const next = new Map<string, ReadonlyMap<string, FormFieldValue>>(pendingFormValues);
++    for (const [path, w] of standing) next.set(path, new Map([...w.values, ...(pendingFormValues.get(path) ?? [])]));
++    return next;
++  }, [writtenValues, workspaceForms, pendingFormValues]);
++
+   // What the widgets DRAW: the values the user typed plus the dependents the
+   // document's own /CO computes from them. The computed half is derived here
+   // rather than written into `pendingFormValues`, because the fill names what
+@@ -1522,11 +1547,11 @@ export function WorkspaceCanvasView({
+   // /CO when the fill lands, so the previewed value and the saved one come
+   // from one rule either way.
+   const formDisplayValues = useMemo(() => {
+-    if (workspaceForms.size === 0) return pendingFormValues;
++    if (workspaceForms.size === 0) return answeredValues;
+     let changed = false;
+-    const next = new Map<string, ReadonlyMap<string, FormFieldValue>>(pendingFormValues);
++    const next = new Map<string, ReadonlyMap<string, FormFieldValue>>(answeredValues);
+     for (const [path, info] of workspaceForms) {
+-      const computed = computedValues(info.calculation, info.fields, pendingFormValues.get(path));
++      const computed = computedValues(info.calculation, info.fields, answeredValues.get(path));
+       const scripted = fieldScripts.values.get(path);
+       if (computed.size === 0 && !scripted) continue;
+       const merged = new Map<string, FormFieldValue>(next.get(path) ?? []);
+@@ -1538,8 +1563,8 @@ export function WorkspaceCanvasView({
+       next.set(path, merged);
+       changed = true;
+     }
+-    return changed ? next : pendingFormValues;
+-  }, [workspaceForms, pendingFormValues, fieldScripts.values]);
++    return changed ? next : answeredValues;
++  }, [workspaceForms, answeredValues, fieldScripts.values]);
+ 
+   // pageId -> widgets, resolved through (sourceDocId, sourcePageIndex) — an
+   // in-memory moved page keeps its widgets because both travel with the ref.
+@@ -2363,6 +2388,10 @@ export function WorkspaceCanvasView({
+       for (const [path, values] of snapshot) {
+         try {
+           if (await onFillFormValues(path, Object.fromEntries(values)) === EDIT_DECLINED) continue;
++          setWrittenValues((prev) => {
++            const read = formsNow.current.get(path), before = prev.get(path);
++            return new Map(prev).set(path, { read, values: new Map([...(before && before.read === read ? before.values : []), ...values]) });
++          });
+           // Retire only values this successful publication consumed. Input
+           // typed while the engine was running still belongs to the user.
+           setPendingFormValues((prev) => {
+@@ -2393,6 +2422,8 @@ export function WorkspaceCanvasView({
+       setFillingForms(false);
+     }
+   }, [pendingFormValues, onFillFormValues]);
++  // Autora: put in for the person once they are out of the boxes (src/autora/keep.ts).
++  useEffect(() => { formAnswers.waiting = pendingFormValues.size ? pendingFormValues : null; formAnswers.put = applyFormValues; }, [pendingFormValues, applyFormValues]);
+ 
+   // Workspace-flattened page order (doc order, then page order) — the basis
+   // for workspace-order group moves (selection semantics themselves moved
+@@ -3974,8 +4005,14 @@ export function WorkspaceCanvasView({
+             box: { x: vx0, y: vy0, width: vx1 - vx0, height: vy1 - vy0 },
+             bakedRotate: p.rotate,
+           };
++          /* Autora: the listing pass runs INSIDE the commit gate's own
++             `runCommitGate()` (above), and `engineCall` runs the gate again —
++             which waits on the gate it is already inside, so every call made
++             here hangs and the pass never publishes a single overlay. The RAW
++             call skips the gate and the file lock; the pass already holds both
++             the gate and the page's bytes, so it is the right one here. */
+           const call = (m: string, params: Record<string, unknown>): Promise<unknown> =>
+-            engineCall(m, params);
++            engineCallRaw(m, params);
+           const placements = await fetchEditPlacements(call, f.workingPath, pageNumber, geometry);
+           if (editFetchTokenRef.current !== token) return;
+           const vectors = await fetchEditVectors(call, f.workingPath, pageNumber, geometry);
+@@ -4059,7 +4096,7 @@ export function WorkspaceCanvasView({
+     void runListingPass().finally(() => {
+       if (editListingPendingRef.current === token) editListingPendingRef.current = 0;
+     });
+-  }, [tool, focusedDoc, editBuffer, docs, state.files, engineCall]);
++  }, [tool, focusedDoc, editBuffer, docs, state.files, engineCallRaw]);
+ 
+   // A mutation's status line (neutral notice or red error) + in-flight flag.
+   // Renderer-side failures (decode, IO) would otherwise vanish as unhandled
+@@ -7016,6 +7053,8 @@ export function WorkspaceCanvasView({
+         </div>
+       );
+     }
++    // Autora: the page around says it, and offers another try (src/autora/results.ts).
++    if (unrenderableNames.length > 0) return <NoPages />;
+     return (
+       <div className="canvas-view flex-1 flex flex-col">
+         {unrenderableBanner}
+diff --git a/src/renderer/components/canvas/raster.ts b/src/renderer/components/canvas/raster.ts
+--- a/src/renderer/components/canvas/raster.ts
++++ b/src/renderer/components/canvas/raster.ts
+@@ -1,4 +1,5 @@
+ import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
++import { onPaper, pagesDark } from '../../../autora/paper';
+ 
+ export const BASE_RASTER = 1100;
+ export const MAX_DETAIL = 4096;
+@@ -121,11 +122,14 @@ export async function renderBase({
+   off.width = Math.max(1, Math.floor(viewport.width));
+   off.height = Math.max(1, Math.floor(viewport.height));
+   const renderStart = performance.now();
+-  const task = page.render({ canvas: off, canvasContext: off.getContext('2d')!, viewport });
++  const task = page.render({ canvas: off, canvasContext: off.getContext('2d', { willReadFrequently: pagesDark() })!, viewport });
+   onTask(task);
+   await task.promise;
+   recordTiming('base', pageNumber, performance.now() - renderStart);
+   if (isCancelled()) return;
++  // Autora: on dark paper when pages are dark (src/autora/paper.ts).
++  const paper = await onPaper({ page, drawn: task, canvas: off, view: { viewport }, whole: true, onTask, cancelled: isCancelled });
++  if (isCancelled()) return;
+   const paint = (): void => {
+     // Re-checked at flush time — the effect may have been cancelled (or the
+     // cell unmounted) while the blit sat in the batch window.
+@@ -134,6 +138,7 @@ export async function renderBase({
+     if (!canvas) return;
+     canvas.width = off.width;
+     canvas.height = off.height;
++    canvas.dataset.paper = paper;
+     canvas.getContext('2d')!.drawImage(off, 0, 0);
+     onReady();
+   };
+@@ -239,7 +244,7 @@ export async function renderDetail({
+   onTask,
+   rotationExtra = 0,
+ }: DetailParams): Promise<void> {
+-  const { rect, layoutW, visLeft, visTop, visW, visH } = geometry;
++  const { rect, visLeft, visTop, visW, visH } = geometry;
+   const d = dpr();
+   const capFactor = Math.min(1, MAX_DETAIL / (visW * d), MAX_DETAIL / (visH * d));
+   const renderScale = (rect.width / naturalWidth) * d * capFactor;
+@@ -259,24 +264,27 @@ export async function renderDetail({
+   off.width = backingW;
+   off.height = backingH;
+   const renderStart = performance.now();
++  const view = { viewport, transform: [1, 0, 0, 1, -fx0 * viewport.width, -fy0 * viewport.height] };
+   const task = page.render({
+     canvas: off,
+-    canvasContext: off.getContext('2d')!,
+-    viewport,
+-    transform: [1, 0, 0, 1, -fx0 * viewport.width, -fy0 * viewport.height],
++    canvasContext: off.getContext('2d', { willReadFrequently: pagesDark() })!,
++    ...view,
+   });
+   onTask(task);
+   await task.promise;
+   recordTiming('detail', pageNumber, performance.now() - renderStart);
+   if (isCancelled()) return;
++  await onPaper({ page, drawn: task, canvas: off, view, whole: false, onTask, cancelled: isCancelled });
++  if (isCancelled()) return;
+ 
+   detailCanvas.width = backingW;
+   detailCanvas.height = backingH;
+   detailCanvas.getContext('2d')!.drawImage(off, 0, 0);
+-  const effScale = rect.width / layoutW || 1;
++  // Autora: in shares of the page, so it grows with the page while that is
++  // zoomed; in pixels it lay over it at the old size, every word twice.
+   detailCanvas.style.display = 'block';
+-  detailCanvas.style.left = `${(visLeft - rect.left) / effScale}px`;
+-  detailCanvas.style.top = `${(visTop - rect.top) / effScale}px`;
+-  detailCanvas.style.width = `${visW / effScale}px`;
+-  detailCanvas.style.height = `${visH / effScale}px`;
++  detailCanvas.style.left = `${fx0 * 100}%`;
++  detailCanvas.style.top = `${fy0 * 100}%`;
++  detailCanvas.style.width = `${(visW / rect.width) * 100}%`;
++  detailCanvas.style.height = `${(visH / rect.height) * 100}%`;
+ }
+diff --git a/src/renderer/components/navpane/NavPane.tsx b/src/renderer/components/navpane/NavPane.tsx
+--- a/src/renderer/components/navpane/NavPane.tsx
++++ b/src/renderer/components/navpane/NavPane.tsx
+@@ -104,7 +104,11 @@ export function NavPane(props: NavPanePr
+           data-testid="nav-panel-body"
+         >
+           <div className="nav-panel-header" data-testid="nav-panel-title">
+-            {tNavPanelTitle(activeDef.id, activeDef.title)}
++            <span>{tNavPanelTitle(activeDef.id, activeDef.title)}</span>
++            {/* Autora: the icon strip that also closed it is not shown. */}
++            <button type="button" className="tool-dock-btn" data-testid="nav-panel-close" title={tChrome('dock.close')} aria-label={tChrome('dock.close')} onClick={() => dispatch({ type: 'UI_TOGGLE_NAV_PANE' })}>
++              ×
++            </button>
+           </div>
+           <div className="flex-1 min-h-0 relative">
+             <ActivePanel {...props} />
+diff --git a/src/renderer/components/navpane/PagesPanel.tsx b/src/renderer/components/navpane/PagesPanel.tsx
+--- a/src/renderer/components/navpane/PagesPanel.tsx
++++ b/src/renderer/components/navpane/PagesPanel.tsx
+@@ -1,8 +1,9 @@
+-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
++import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+ import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
+ import { useAppState, useAppDispatch } from '../../state/AppStateProvider';
+ import { usePdfProxies } from '../../hooks/usePdfProxies';
+ import { logRenderError, scheduleReblit } from '../canvas/raster';
++import { onPagesChange, onPaper, pagesDark } from '../../../autora/paper';
+ import { confirmPageEditNow, getCanvasServices, pushEscapeInterceptor } from '../../commands/context';
+ import { buildPageContextMenu } from '../../lib/page-context-menu';
+ import { computeReorderTarget } from '../../lib/page-reorder';
+@@ -76,6 +77,8 @@ function Thumbnail({
+   // First paint lands immediately; a buffer-swap re-render (version bump)
+   // batches through the shared anti-ripple scheduler.
+   const hasPaintedRef = useRef(false);
++  // Autora: on dark paper when pages are dark, like the page itself.
++  const dark = useSyncExternalStore(onPagesChange, pagesDark);
+ 
+   // Display footprint (rotation-aware) — the raster below is NOT: it renders at
+   // a fixed budget from the natural dims, and CSS rotates + sizes it. So a
+@@ -103,8 +106,10 @@ function Thumbnail({
+       const off = document.createElement('canvas');
+       off.width = Math.max(1, Math.floor(viewport.width));
+       off.height = Math.max(1, Math.floor(viewport.height));
+-      task = page.render({ canvas: off, canvasContext: off.getContext('2d')!, viewport });
+-      await task.promise;
++      const drawn = (task = page.render({ canvas: off, canvasContext: off.getContext('2d', { willReadFrequently: pagesDark() })!, viewport }));
++      await drawn.promise;
++      if (cancelled) return;
++      await onPaper({ page, drawn, canvas: off, view: { viewport }, whole: true, onTask: (t) => { task = t; }, cancelled: () => cancelled });
+       if (cancelled) return;
+       const paint = (): void => {
+         if (cancelled) return;
+@@ -131,7 +136,7 @@ function Thumbnail({
+       }
+     };
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+-  }, [proxy, pageNumber, version]);
++  }, [proxy, pageNumber, version, dark]);
+ 
+   return (
+     <div
+diff --git a/src/renderer/hooks/useOperationQueue.tsx b/src/renderer/hooks/useOperationQueue.tsx
+--- a/src/renderer/hooks/useOperationQueue.tsx
++++ b/src/renderer/hooks/useOperationQueue.tsx
+@@ -296,6 +296,18 @@ const INTERNAL_METHODS = new Set([
+   // stays GATED: it must see the edits the user can see, and it is a
+   // deliberate action, not a background read.
+   'list_dictionaries',
++  // The Edit text listing: the canvas's own listing pass runs it for every page
++  // of the open document, and it runs INSIDE the commit gate already (the pass
++  // awaits runCommitGate first). Gated, each call waited on the gate it was
++  // inside, so the pass never finished and the edit overlays never appeared
++  // (Autora, 0.9.379). The pass is the gate's caller, so the raw call is right
++  // for it; the method stays out of the queue for the same reason.
++  'list_text_paragraphs',
++  // Same reason for the other two the pass reads: the Edit mode's listing runs
++  // all three for every page, inside the gate. Left trackable, the pass hung on
++  // the first one and no overlay ever appeared — text or image.
++  'list_page_images',
++  'list_page_vectors',
+   'check_text',
+   'spelling_suggestions',
+   'add_user_dictionary',
 diff --git a/src/renderer/i18n.ts b/src/renderer/i18n.ts
 --- a/src/renderer/i18n.ts
 +++ b/src/renderer/i18n.ts
-@@ -14,33 +14,7 @@
+@@ -14,33 +14,7 @@ import i18next from 'i18next';
  import { initReactI18next } from 'react-i18next';
  import { foldSentences } from './lib/sentence-join';
  import enChrome from './locales/en/chrome.json';
@@ -134,7 +1311,7 @@ diff --git a/src/renderer/i18n.ts b/src/renderer/i18n.ts
  import { CHROME_STRINGS, type ChromeKey, type ChromePluralKey } from './i18n-chrome';
  import { PANEL_STRINGS, type PanelKey } from './i18n-panels';
  import { DIALOG_STRINGS, type DialogKey } from './i18n-dialogs';
-@@ -200,40 +174,15 @@
+@@ -200,40 +174,15 @@ function pseudo(catalog: Record<string,
    );
  }
  
@@ -178,7 +1355,7 @@ diff --git a/src/renderer/i18n.ts b/src/renderer/i18n.ts
      ...(import.meta.env.DEV || import.meta.env.VITE_E2E
        ? {
            qps: { chrome: pseudo(enChrome as Record<string, string>) },
-@@ -324,9 +273,28 @@
+@@ -324,9 +273,28 @@ i18next.on('languageChanged', syncDocume
  /** Switch the live UI language (the Settings panel persists the pref and
   * calls this; react-i18next re-renders every hooked component). */
  export function setAppLanguage(pref: string): void {
@@ -210,504 +1387,79 @@ diff --git a/src/renderer/i18n.ts b/src/renderer/i18n.ts
  }
  
  export default i18next;
-diff --git a/src/renderer/components/canvas/PageCell.tsx b/src/renderer/components/canvas/PageCell.tsx
---- a/src/renderer/components/canvas/PageCell.tsx
-+++ b/src/renderer/components/canvas/PageCell.tsx
-@@ -1,4 +1,6 @@
- import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-+import { getAutoraDetect, getAutoraWidth, isAutoraUi } from '../../autora-style';
-+import { beginHold, editTextAt, swallowTouchMenu, textRectAt } from '../../autora-tap';
- import { showsFormWidgets } from '../../commands/tools';
- import type { PDFDocumentProxy } from 'pdfjs-dist';
- import type { PageAnnotation, PageRef } from '../../state/types';
-@@ -1086,7 +1088,10 @@
-   ) => void;
-   onSelectPage: (docId: string, pageId: string, e?: React.MouseEvent) => void;
-   onOpenPage: (docId: string, pageId: string) => void;
--  onPageContextMenu: (docId: string, pageId: string, e: React.MouseEvent) => void;
-+  onPageContextMenu: (docId: string, pageId: string, e: React.MouseEvent, onWord?: boolean) => void;
-+  onPageHold?: (docId: string, pageId: string, at: { x: number; y: number }) => void;
-+  onPageTap?: () => void;
-+  // Autora: a finger held on the page selects it and offers the "⋯" at this point.
-   onPagePointerDown: (docId: string, pageId: string, e: React.PointerEvent<HTMLElement>) => void;
-   // Which figure the armed 'shape' mode draws (the secondary toolbar picker).
-   shapeType: ShapeType;
-@@ -1441,6 +1443,14 @@
-   // same pattern as usePageDrag — rather than React synthetic move/up through
-   // pointer capture, which proved unreliable in the WebView.
-   const [band, setBand] = useState<AnnotationRect | null>(null);
-+  // Autora: the press being timed for a hold, whether the last one held, and
-+  // when it ended (the click and menu that follow a hold are its echo).
-+  const endHold = useRef<(() => void) | null>(null);
-+  const held = useRef(false);
-+  const holdEnd = useRef(0);
-+  useEffect(() => () => endHold.current?.(), []);
-+  // Autora (phone): a redaction mark being resized by its handles (the rect shown until release).
-+  const [redactEdit, setRedactEdit] = useState<{ id: string; rect: AnnotationRect } | null>(null);
-   const bandActive = useRef(false);
-   // Cancels the in-flight band/stroke (removes window listeners, commits nothing).
-   const cancelBand = useRef<(() => void) | null>(null);
-@@ -2466,7 +2470,7 @@
-       // Flat-padded box (a horizontal line still needs a clickable body).
-       ...paddedPointsBbox(stored),
-       color: annotationColor ?? SHAPE_COLOR,
--      strokeWidth: 2,
-+      strokeWidth: getAutoraWidth('shape') ?? 2,
-       points: stored,
-     });
-   };
-@@ -2695,10 +2699,12 @@
-         const style: Pick<PageAnnotation, 'inkStyle' | 'strokeWidth' | 'opacity'> = highlighter
-           ? {
-               inkStyle: 'highlighter',
--              strokeWidth: HIGHLIGHTER_WIDTH_PT,
-+              strokeWidth: getAutoraWidth('inkhighlight') ?? HIGHLIGHTER_WIDTH_PT,
-               opacity: HIGHLIGHTER_OPACITY,
-             }
--          : {};
-+          : getAutoraWidth('ink') !== undefined
-+            ? { strokeWidth: getAutoraWidth('ink') }
-+            : {};
-         // Pen lifts within the merge window EXTEND the previous ink
-         // annotation instead of spawning a new one — a signature drawn in
-         // four strokes is ONE annotation (one /InkList with four paths),
-@@ -3223,7 +3229,21 @@
-       cancelBand.current = null;
-       endSnapGesture();
-       setBand(null);
--      if (commit && tool === 'addimage' && (latest.w <= 0.01 || latest.h <= 0.01)) {
-+      if (commit && tool === 'redact' && latest.w <= 0.01 && latest.h <= 0.01 && isAutoraUi()) {
-+        // Autora (phone): a tap on text redacts what is there, a word or the line.
-+        const hit = textRectAt(el, e.clientX, e.clientY, getAutoraDetect());
-+        if (hit) {
-+          const pr = el.getBoundingClientRect();
-+          const x = Math.max(0, (hit.left - pr.left) / pr.width);
-+          const y = Math.max(0, (hit.top - pr.top) / pr.height);
-+          onAddRedactionMark(docId, page.id, {
-+            x,
-+            y,
-+            w: Math.min(1 - x, hit.width / pr.width),
-+            h: Math.min(1 - y, hit.height / pr.height),
-+          }, page.rotation);
-+        }
-+      } else if (commit && tool === 'addimage' && (latest.w <= 0.01 || latest.h <= 0.01)) {
-         // A bare CLICK places at natural size — the rect
-         // degenerates to the click point (w=h=0) and App routes it to the
-         // engine's `at` placement instead of a drawn box.
-@@ -3277,7 +3297,7 @@
-             shapeType,
-             ...b,
-             color: annotationColor ?? SHAPE_COLOR,
--            strokeWidth: 2,
-+            strokeWidth: getAutoraWidth('shape') ?? 2,
-           });
-         } else if (tool === 'callout') {
-           // The band is the TEXT BOX; the default leader lands to its left,
-@@ -1383,4 +1383,6 @@
-   onClearNewFieldPlacement,
-   onSelectPage,
-   onOpenPage,
-+  onPageHold,
-+  onPageTap,
-   onPageContextMenu,
-@@ -3406,7 +3426,28 @@
-       onContextMenu={(e) => {
-         e.preventDefault();
-         e.stopPropagation();
-+        // Autora: a long press on a phone selects and never opens the menu
-+        // (it comes from the "⋯"); the phone's own menu is not wanted either.
-+        if (swallowTouchMenu(e, held.current || holdEnd.current > Date.now())) return;
-+        // Autora: the word under the pointer is worked out HERE, where the
-+        // run overlays are, and handed to the menu as a yes/no. The menu is
-+        // drawn outside this element, so it cannot look for itself.
-+        const cell = e.currentTarget as HTMLElement;
-+        onPageContextMenu(docId, page.id, e, editTextAt(cell, e.clientX, e.clientY) != null);
-         onPageContextMenu(docId, page.id, e);
-       }}
-+      onPointerDown={(e) => {
+diff --git a/src/renderer/index.tsx b/src/renderer/index.tsx
+--- a/src/renderer/index.tsx
++++ b/src/renderer/index.tsx
+@@ -1,3 +1,5 @@
++import { installHost } from '../autora/host';
++import { installSandbox } from '../autora/sandbox';
+ import { adoptStyleNonce } from './lib/style-nonce';
+ import React from 'react';
+ import { createRoot } from 'react-dom/client';
+@@ -9,6 +11,8 @@ import { signalFirstPaint } from './lib/
+ import { stampInitialTheme } from './lib/theme-boot';
+ import './i18n'; // Initializes i18next before anything renders a string
+ import './styles.css';
++// Autora's palette and motion, over Spectra's. Last, so it wins. See the file.
++import './autora.css';
+ 
+ // The shell CSS keys on BOTH [data-theme] and [data-backdrop], so both are
+ // stamped before the first render. Theme resolves synchronously; the backdrop
+@@ -51,6 +55,14 @@ window.addEventListener('unhandledreject
+   console.error('Unhandled promise rejection:', event.reason);
+ });
+ 
++// The browser APIs a frame without an origin does not have, before anything
++// reads them: storage, and the document pipeline's locks.
++installSandbox();
 +
-+        // A finger held here selects the page and offers the "⋯" at the
-+        // finger: the page's own gesture goes on underneath, unchanged.
-+        if (e.pointerType === 'touch' && e.button === 0) {
-+          held.current = false;
-+          endHold.current?.();
-+          endHold.current = beginHold(e, {
-+            onHold: (at) => { held.current = true; holdEnd.current = Date.now() + 700; onPageHold?.(docId, page.id, at); },
-+            onTap: () => onPageTap?.(),
-+          });
-+        }
-+        handlePointerDown(e);
-+      }}
--      onPointerDown={handlePointerDown}
-     >
-@@ -4207,7 +4231,8 @@
-       {(redactionMarks ?? []).map((m) => {
-         // Marks store the rect as drawn; a page rotated in memory since then
-         // just changes the projection (user space is unmoved by /Rotate).
--        const r = projectMarkRect(m, page.rotation);
-+        const projected = projectMarkRect(m, page.rotation);
-+        const r = redactEdit?.id === m.id ? redactEdit.rect : projected;
-         return (
-           <div
-             key={m.id}
-@@ -4220,6 +4245,50 @@
-             }}
-           >
-             <span className="page-redact-label">{tChrome('canvas.mark.redact')}</span>
-+            {isAutoraUi() && (tool === 'select' || tool === 'redact') &&
-+              (['n', 'e', 's', 'w'] as const).map((side) => (
-+                <i
-+                  key={side}
-+                  className={`autora-redact-handle is-${side}`}
-+                  data-testid={`redact-handle-${side}`}
-+                  onPointerDown={(ev) => {
-+                    // Autora (phone): drag a side to change what a tap took. The mark is replaced on release: one
-+                    // removal and one new mark, which is all Spectra's marks have ever been.
-+                    ev.stopPropagation();
-+                    ev.preventDefault();
-+                    const host = (ev.currentTarget.closest('.page-redact') as HTMLElement).offsetParent as HTMLElement;
-+                    const box = host.getBoundingClientRect();
-+                    const from = { ...projected };
-+                    const MIN = 0.004;
-+                    let now = from;
-+                    const move = (me: PointerEvent): void => {
-+                      const fx = Math.max(0, Math.min(1, (me.clientX - box.left) / box.width));
-+                      const fy = Math.max(0, Math.min(1, (me.clientY - box.top) / box.height));
-+                      const right = from.x + from.w;
-+                      const bottom = from.y + from.h;
-+                      const next = { ...from };
-+                      if (side === 'e') next.w = Math.max(MIN, fx - from.x);
-+                      if (side === 'w') { next.x = Math.min(fx, right - MIN); next.w = right - next.x; }
-+                      if (side === 's') next.h = Math.max(MIN, fy - from.y);
-+                      if (side === 'n') { next.y = Math.min(fy, bottom - MIN); next.h = bottom - next.y; }
-+                      now = next;
-+                      setRedactEdit({ id: m.id, rect: next });
-+                    };
-+                    const up = (): void => {
-+                      window.removeEventListener('pointermove', move);
-+                      window.removeEventListener('pointerup', up);
-+                      window.removeEventListener('pointercancel', up);
-+                      setRedactEdit(null);
-+                      if (now === from) return;
-+                      onRemoveRedactionMark(m.id);
-+                      onAddRedactionMark(docId, page.id, now, page.rotation);
-+                    };
-+                    window.addEventListener('pointermove', move);
-+                    window.addEventListener('pointerup', up);
-+                    window.addEventListener('pointercancel', up);
-+                  }}
-+                />
-+              ))}
-             {(tool === 'select' || tool === 'redact') && (
-               <button
-                 className="page-annot-x"
-@@ -4970,7 +5039,7 @@
-             }
-             {...(tool === 'inkhighlight'
-               ? {
--                  strokeWidth: Math.max(0.75, HIGHLIGHTER_WIDTH_PT * (pageHeight / measDispH)),
-+                  strokeWidth: Math.max(0.75, (getAutoraWidth('inkhighlight') ?? HIGHLIGHTER_WIDTH_PT) * (pageHeight / measDispH)),
-                   strokeLinecap: 'round' as const,
-                   strokeLinejoin: 'round' as const,
-                 }
-diff --git a/src/renderer/components/canvas/WorkspaceCanvasView.tsx b/src/renderer/components/canvas/WorkspaceCanvasView.tsx
---- a/src/renderer/components/canvas/WorkspaceCanvasView.tsx
-+++ b/src/renderer/components/canvas/WorkspaceCanvasView.tsx
-@@ -7,6 +7,7 @@
-   useState,
-   useSyncExternalStore,
- } from 'react';
-+import { getAutoraColor, subscribeAutoraStyle } from '../../autora-style';
- import { PermissionRefusal, capabilityBlockText, signBlock } from '../../lib/document-permission-text';
- import { useAppState, useAppDispatch, useReadAppState, useReadLinkDrafts, useSubscribeAppState } from '../../state/AppStateProvider';
- import { usePdfProxyState } from '../../hooks/usePdfProxies';
-@@ -232,6 +233,8 @@
- import { TEST_HARNESS_ENABLED, registerCanvasRedaction, registerCanvasSignature, registerCanvasCrop, registerCanvasSnapshot, registerCanvasOcr, registerCanvasSelection, registerCanvasForms, registerCanvasMerge, registerCanvasEditImages } from '../../testHarness';
- import { invokeCommand, confirmPageEditNow, registerCanvasServices, pushEscapeInterceptor } from '../../commands/context';
- import { buildPageContextMenu } from '../../lib/page-context-menu';
-+import { editTextAt } from '../../autora-tap';
-+import { AutoraMore } from '../../autora-more';
- import { ContextMenu } from '../ContextMenu';
- import type { MenuItem } from '../ContextMenu';
- import { Canvas } from './Canvas';
-@@ -924,9 +926,13 @@
-   // The detail raster is sized in device pixels. A ratio change without a
-   // re-render leaves it at the old backing resolution until the next pan.
-   useEffect(() => watchDevicePixelRatio(window, () => setRenderVersion((v) => v + 1)), []);
--  const [menu, setMenu] = useState<{ x: number; y: number; docId: string; pageId: string } | null>(
--    null,
--  );
-+  const [menu, setMenu] = useState<{
-+    x: number;
-+    y: number;
-+    docId: string;
-+    pageId: string;
-+    onWord?: boolean;
-+  } | null>(null);
-   // The armed interaction tool — ui slice too (the keymap's Escape chain and
-   // the tools.* commands drive it).
-   const tool = state.ui.tool;
-@@ -942,6 +948,17 @@
-   // (yellow highlight, dark freetext, blue ink); a pick applies to whichever
-   // tool creates the next annotation, across tool switches.
-   const [toolColor, setToolColor] = useState<string | null>(null);
-+  // Autora (phone): the finger's "⋯" on the page it picked, and where.
-+  const [more, setMore] = useState<{ x: number; y: number; docId: string; pageId: string } | null>(null);
-+  // Autora (phone): the option tray picks the colour from outside this tree.
-+  useEffect(
-+    () =>
-+      subscribeAutoraStyle(() => {
-+        const picked = getAutoraColor();
-+        if (picked !== undefined) setToolColor(picked);
-+      }),
-+    [],
-+  );
-   const [stampPreset, setStampPreset] = useState<StampPreset | null>(null);
-   // Shape mode's figure picker — the stamp-preset pattern.
-   const [shapeType, setShapeType] = useState<ShapeType>('rect');
-@@ -3912,6 +3927,7 @@
-       setSelectedVector((prev) => (prev && !liveIds.has(prev.pageId) ? null : prev));
-       setEditingText((prev) => (prev && !liveIds.has(prev.pageId) ? null : prev));
-     }
-+    (window as any).__editDbg4 = { tool, doc: !!focusedDoc, buf: !!editBuffer };
-     if (tool !== 'edit' || !focusedDoc || !editBuffer) {
-       setEditImagesByPage(NO_EDIT_IMAGES);
-       setEditVectorsByPage(NO_EDIT_VECTORS);
-@@ -3932,7 +3948,16 @@
-       }
-       if (editFetchTokenRef.current !== token) return;
-       const f = state.files.get(doc.path);
-+      (window as any).__editDbg3 = { entered: true, hasFile: !!f, hasBuffer: !!f?.buffer };
-       if (!f?.buffer) return;
-+      // Autora: the engine takes the WORKING COPY's path, not the tab's own
-+      // path — they differ (the tab names the document, the working copy is
-+      // the file the engine edits). The tab path is what `list_text_paragraphs`
-+      // was being handed, so every page came back with no runs and the Edit
-+      // text mode had nothing to open.
-+      const workingPath = f.workingPath;
-+      // TEMP DEBUG
-+      (window as any).__editDbg = { docPath: doc.path, workingPath, pages: doc.pages.length, tool };
-       const proxy = await getDocumentProxy(doc.path, f.buffer);
-       // Seed from the CURRENT listings when the context did NOT change:
-       // rebuilding from empty published a gap window per page (two engine
-@@ -3974,13 +3999,26 @@
-             box: { x: vx0, y: vy0, width: vx1 - vx0, height: vy1 - vy0 },
-             bakedRotate: p.rotate,
-           };
-+          /* Autora: the listing pass runs INSIDE the commit gate's own
-+             `runCommitGate()` (above), and `engineCall` runs the gate again —
-+             which waits on the gate it is already inside, so every call made
-+             here hangs and the pass never publishes a single overlay. The RAW
-+             call skips the gate and the file lock; the pass already holds both
-+             the gate and the page's bytes, so it is the right one here. */
-           const call = (m: string, params: Record<string, unknown>): Promise<unknown> =>
--            engineCall(m, params);
--          const placements = await fetchEditPlacements(call, f.workingPath, pageNumber, geometry);
-+            engineCallRaw(m, params);
-+          const placements = await fetchEditPlacements(call, workingPath, pageNumber, geometry);
-           if (editFetchTokenRef.current !== token) return;
--          const vectors = await fetchEditVectors(call, f.workingPath, pageNumber, geometry);
-+          const vectors = await fetchEditVectors(call, workingPath, pageNumber, geometry);
-           if (editFetchTokenRef.current !== token) return;
--          const listing = await fetchEditTextListing(call, f.workingPath, pageNumber, geometry);
-+          let listing;
-+      try {
-+        listing = await fetchEditTextListing(call, workingPath, pageNumber, geometry);
-+        (window as any).__editDbg2 = { ok: true, runs: listing?.runBoxes?.length, paras: listing?.paragraphs?.length, first: listing?.runBoxes?.[0]?.rect };
-+      } catch (e) {
-+        (window as any).__editDbg2 = { err: String((e as Error)?.message).slice(0, 200) };
-+        throw e;
-+      }
-           if (editFetchTokenRef.current !== token) return;
-           if (placements.length > 0) {
-             nextImages.set(page.id, placements);
-@@ -4059,7 +4097,7 @@
-     void runListingPass().finally(() => {
-       if (editListingPendingRef.current === token) editListingPendingRef.current = 0;
-     });
--  }, [tool, focusedDoc, editBuffer, docs, state.files, engineCall]);
-+  }, [tool, focusedDoc, editBuffer, docs, state.files, engineCallRaw]);
- 
-   // A mutation's status line (neutral notice or red error) + in-flight flag.
-   // Renderer-side failures (decode, IO) would otherwise vanish as unhandled
-@@ -4250,6 +4288,33 @@
-     [editTextByPage, editBusy],
-   );
- 
-+  /** The paragraph opener, held by ref: it is declared below this point. */
-+  const openParagraphRef = useRef<(pageId: string, index: number) => void>(() => {});
++// The window that holds this frame answers commands and relays the engine's
++// replies; nothing else works until this is listening, so it is first.
++installHost();
 +
-+  /**
-+   * Autora: open the text editor on the word at a client point — what the
-+   * page menu's "Edit text" runs. The run is found from the overlays, the way
-+   * a click on one would; the point is in client coordinates, so the page's
-+   * own box turns it into a position inside the page.
-+   */
-+  const editTextAtPoint = useCallback(
-+    (pageId: string, clientX: number, clientY: number) => {
-+      // `data-page-id` is also on the filmstrip's thumb rows, which carry no
-+      // overlays: the canvas page is the one with the `page` class.
-+      const el = document.querySelector<HTMLElement>(`[data-page-id="${CSS.escape(pageId)}"].page`);
-+      const hit = el ? editTextAt(el, clientX, clientY) : null;
-+      const testid = hit?.getAttribute('data-testid') ?? '';
-+      (window as any).__editDbg5 = { pageId, testid, found: !!hit };
-+      if (testid.startsWith('edit-para-')) {
-+        openParagraphRef.current(pageId, Number(testid.slice('edit-para-'.length)));
-+        return;
-+      }
-+      const index = testid.replace('edit-text-', '');
-+      if (index !== '') handleOpenTextEditor(pageId, Number(index));
-+    },
-+    [handleOpenTextEditor, openParagraphRef],
-+  );
-+
-   const handleSelectEditParagraph = useCallback((pageId: string, index: number) => {
-     imageReselectRef.current = null; // a user pick owns selection now
-     setEditNotice(null);
-@@ -4277,6 +4342,11 @@
-     [editTextByPage, editBusy],
-   );
+ adoptStyleNonce();
+ stampInitialTheme();
+ // The capability report is read before the first render: menus and commands
+diff --git a/src/renderer/lib/combine.ts b/src/renderer/lib/combine.ts
+--- a/src/renderer/lib/combine.ts
++++ b/src/renderer/lib/combine.ts
+@@ -12,16 +12,14 @@
+ // There is no DOM test environment here, so a
+ // rule living inside the component is a rule with no test.
  
-+  // Hand the paragraph opener to the ref the point-based opener reads.
-+  useEffect(() => {
-+    openParagraphRef.current = handleOpenParagraphEditor;
-+  }, [handleOpenParagraphEditor]);
-+
-   const handleCancelTextEdit = useCallback(() => setEditingText(null), []);
+-import { addPaths, orderSelection, type SourceKind, type SourceRow } from './create-pdf';
++import { addPaths, type SourceKind, type SourceRow } from './create-pdf';
  
-   // Split view: per-pane page reporting + activation. Each pane always
-@@ -5457,7 +5527,10 @@
-     return true;
-   };
-   useEffect(() => {
--    if (!TEST_HARNESS_ENABLED) return;
-+    // Autora: NOT gated on the test harness. The window's own "Edit text" reads
-+    // this bridge, so without it a release build lists no text runs at all and
-+    // the tool has nothing to open. Registering it costs nothing: it is a bag
-+    // of callbacks over refs.
-     registerCanvasEditImages({
-       pageIds: () => [...editImagesRef.current.keys()],
-       snapGeometryPageIds: () => [...snapGeomRef.current.keys()],
-@@ -6855,13 +6928,17 @@
-   );
- 
-   const onPageContextMenu = useCallback(
--    (docId: string, pageId: string, e: React.MouseEvent) => {
-+    (docId: string, pageId: string, e: React.MouseEvent, onWord = false) => {
-       // Right-clicking a page already in the selection keeps the whole
-       // selection (menu actions then apply to all); otherwise select just it.
-       dispatch({ type: 'UI_SELECT_PAGE', pageId, mode: 'context' });
--      setMenu({ x: e.clientX, y: e.clientY, docId, pageId });
-+      // Autora: the right-click that lands on a word arms the edit mode, so
-+      // "Edit text" is there to choose. It is the same mode the toolbar's Edit
-+      // text tile arms; nothing else about the right-click changes.
-+      if (onWord && tool !== 'edit') dispatch({ type: 'UI_SET_TOOL', tool: 'edit' });
-+      setMenu({ x: e.clientX, y: e.clientY, docId, pageId, onWord });
-     },
--    [dispatch],
-+    [dispatch, tool],
-   );
- 
-   const menuItems = useMemo((): MenuItem[] => {
-@@ -6876,6 +6953,10 @@
-       confirmPageEdit: confirmPageEditNow,
-       onOpen: onOpenPage,
-       onExtractText,
-+      // Autora: Edit text, only when the right-click landed on a word.
-+      onEditTextAt: menu.onWord ? editTextAtPoint : undefined,
-+      at: menu.onWord ? { x: menu.x, y: menu.y } : undefined,
-+      canEditTextAt: menu.onWord,
-     });
--  }, [menu, docs, selectedPageIds, dispatch, onOpenPage, onExtractText]);
-+  }, [menu, docs, selectedPageIds, dispatch, onOpenPage, onExtractText, editTextAtPoint]);
- 
-@@ -7603,9 +7603,23 @@
-       )}
- 
-       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems} onClose={() => setMenu(null)} />}
- 
-+
-+      {/* Autora: the finger's way to that menu, on what it picked. */}
-+      {more && (
-+        <AutoraMore
-+          x={more.x}
-+          y={more.y}
-+          onOpen={(at) => {
-+            const picked = more;
-+            setMore(null);
-+            const cell = document.querySelector<HTMLElement>(`[data-page-id="${picked.pageId}"]`);
-+            onPageContextMenu(picked.docId, picked.pageId, { clientX: at.x, clientY: at.y } as React.MouseEvent, cell ? editTextAt(cell, at.x, at.y) != null : false);
-+          }}
-+        />
-+      )}
-       {/* Floating controls. The tool pill and its mode OPTIONS (stamp presets,
-           annotation colour) moved to the secondary toolbar — they belong to the
-           tool. What's left is deliberately NOT tool-scoped: the view toggles,
-           and the PENDING-STATE buttons (Fill N / Redact N / Apply changes),
-           which report queued work. The canvas invariant is that pending state is
-diff --git a/src/renderer/hooks/useOperationQueue.tsx b/src/renderer/hooks/useOperationQueue.tsx
---- a/src/renderer/hooks/useOperationQueue.tsx
-+++ b/src/renderer/hooks/useOperationQueue.tsx
-@@ -296,6 +296,18 @@
-   // stays GATED: it must see the edits the user can see, and it is a
-   // deliberate action, not a background read.
-   'list_dictionaries',
-+  // The Edit text listing: the canvas's own listing pass runs it for every page
-+  // of the open document, and it runs INSIDE the commit gate already (the pass
-+  // awaits runCommitGate first). Gated, each call waited on the gate it was
-+  // inside, so the pass never finished and the edit overlays never appeared
-+  // (Autora, 0.9.379). The pass is the gate's caller, so the raw call is right
-+  // for it; the method stays out of the queue for the same reason.
-+  'list_text_paragraphs',
-+  // Same reason for the other two the pass reads: the Edit mode's listing runs
-+  // all three for every page, inside the gate. Left trackable, the pass hung on
-+  // the first one and no overlay ever appeared — text or image.
-+  'list_page_images',
-+  'list_page_vectors',
-   'check_text',
-   'spelling_suggestions',
-   'add_user_dictionary',
-diff --git a/src/renderer/lib/page-context-menu.ts b/src/renderer/lib/page-context-menu.ts
---- a/src/renderer/lib/page-context-menu.ts
-+++ b/src/renderer/lib/page-context-menu.ts
-@@ -29,11 +29,21 @@
-   onOpen: (docId: string, pageId: string) => void;
-   /** Jump to Extract Text with the page pre-selected — 1-based workspace page. */
-   onExtractText: (path: string, pageNumber: number) => void;
-+  /** Autora: open the text editor on the word nearest this point, in client
-+   * coordinates. Only offered when the canvas has the edit mode armed and the
-+   * point is over a run that can be edited. */
-+  onEditTextAt?: (pageId: string, clientX: number, clientY: number) => void;
-+  /** The client point the menu was opened at, for onEditTextAt. */
-+  at?: { x: number; y: number };
-+  /** Whether an editable run sits under `at` (decided by the canvas, which is
-+   * the only side that knows where the words are). */
-+  canEditTextAt?: boolean;
+ /**
+- * Add a picked, dropped or File Explorer batch to the list in folder name
+- * order. Every one of those sources delivers the focused item first, so the
+- * delivery order carries no user intent (`orderSelection`); the user sets
+- * the final order with the row controls before anything is written.
++ * Add a picked batch to the list, in the order it was picked. (Autora: a picked file lies in a folder of its own whose name is
++ * made up, so the folder order of `orderSelection` was any order at all.)
+  */
+ export function seedRows(rows: readonly SourceRow[], paths: readonly string[]): SourceRow[] {
+-  return addPaths(rows, orderSelection(paths));
++  return addPaths(rows, paths);
  }
  
- export function buildPageContextMenu(deps: PageMenuDeps): MenuItem[] {
-   const { docs, docId, pageId, selectedPageIds, dispatch, confirmPageEdit, onOpen, onExtractText } =
-     deps;
-+  const { onEditTextAt, at, canEditTextAt } = deps;
-   const doc = docs.find((d) => d.id === docId);
-   if (!doc) return [];
- 
-@@ -94,6 +104,18 @@
-       label: tChrome('pagemenu.open'),
-       onClick: () => onOpen(docId, pageId),
-     },
-+    // Autora: Edit text, at the word under the pointer. Offered only when the
-+    // edit mode is armed and there is a run there — a word is what a person
-+    // right-clicks, and the editor opens on it rather than on the page.
-+    ...(onEditTextAt && at
-+      ? [
-+          {
-+            label: tChrome('pagemenu.editText'),
-+            disabled: !canEditTextAt,
-+            onClick: () => onEditTextAt(pageId, at.x, at.y),
-+          },
-+        ]
-+      : []),
-     { label: '', onClick: () => {}, separator: true },
-     {
-       label: multi
+ /** Where the assembled pages go. */
+diff --git a/src/renderer/panels/LinksPanel.tsx b/src/renderer/panels/LinksPanel.tsx
+--- a/src/renderer/panels/LinksPanel.tsx
++++ b/src/renderer/panels/LinksPanel.tsx
+@@ -1,3 +1,4 @@
++import { linkName } from '../../autora/results';
+ import React, { useEffect, useCallback } from 'react';
+ import { useActiveFile } from '../hooks/useActiveFile';
+ import { useEngine } from '../hooks/useEngine';
+@@ -228,8 +229,8 @@ function LinkEditor({
+                 disabled={disabled}
+                 onClick={() => {
+                   void (async () => {
+-                    const picked = await dialog.openFiles();
+-                    if (picked.length > 0) onTarget({ ...target, path: picked[0] });
++                    const picked = await dialog.pickAnyFile();
++                    if (picked) onTarget({ ...target, path: linkName(picked) });
+                   })();
+                 }}
+               >

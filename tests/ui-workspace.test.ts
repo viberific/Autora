@@ -5,7 +5,7 @@ import path from "node:path";
 import { chromium } from "playwright-core";
 import { startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
-import { openWorkButtons, shrinkConversation } from "./ui-workspace-ready";
+import { emptySpot, openWorkButtons } from "./ui-workspace-ready";
 
 async function main() {
   const exe = CHROME;
@@ -18,11 +18,11 @@ async function main() {
   try {
     for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport);
-      // A phone's sheet retracts by its handle, a slider that drag or arrow keys move. A desktop's conversation is a window
-      // floating over the world: it never retracts, it is made small and moved aside.
+      // A phone's sheet retracts by its handle, a slider that drag or arrow keys move. A desktop's conversation is a column beside
+      // the canvas: it never retracts, and never lies over the work.
       const phone = viewport.width < 680;
       const sheet = page.getByRole("slider", { name: "Conversation size", exact: true });
-      const retract = () => (phone ? sheet.press("Home") : shrinkConversation(page));
+      const retract = async () => { if (phone) await sheet.press("Home"); };
       const show = async () => { if (phone) await sheet.press("ArrowUp"); };
       const session = await app.newSession("Spatial workspace", "build");
       await page.goto(`${app.base}/?session=${session}`);
@@ -51,11 +51,12 @@ async function main() {
       await openWorkButtons(page);
       await dock.getByRole("button", { name: "Jump to Music", exact: true }).click();
       // Music is a piece with no bar on a phone too (MD-2, DO-7): its handle carries the song's name, and F2 renames.
-      const name = music.locator(".pw-handle-name");
+      const handle = phone ? page.locator(".top .pw-handle") : music.locator(".pw-handle");
+      const name = handle.locator(".pw-handle-name");
       await name.focus();
       await name.press("F2");
-      await music.locator(".pw-handle-input").fill("My work remains in the scene");
-      await music.locator(".pw-handle-input").press("Enter");
+      await handle.locator(".pw-handle-input").fill("My work remains in the scene");
+      await handle.locator(".pw-handle-input").press("Enter");
       const nameNow = () => name.innerText();
       await music.evaluate((node) => node.setAttribute("data-kept-work", "yes"));
       app.script.push({ tools: [
@@ -70,11 +71,22 @@ async function main() {
       const todo = page.locator(".conversation-flow__todos .todo-dock");
       await todo.waitFor();
       await retract();
-      assert.equal(await thread.getAttribute("data-history-kept"), "yes", "retracting or shrinking keeps the original history viewport mounted");
+      assert.equal(await thread.getAttribute("data-history-kept"), "yes", "retracting keeps the original history viewport mounted");
       assert.equal(await todo.isVisible(), true, "TODO stays attached to the entry when chat retracts");
+      if (phone) await page.waitForTimeout(700); // at rest: what follows is one glide, from its first frame
+      await page.evaluate(`(() => { const seen = window.__covered = []; const end = performance.now() + 900; const box = (s) => document.querySelector(s).getBoundingClientRect();
+        // After each frame has been painted, so what is read is what was seen.
+        const tick = () => setTimeout(() => { seen.push(Math.round(box(".pw-dock").bottom - box(".conversation-flow").top)); if (performance.now() < end) requestAnimationFrame(tick); }); tick(); })()`);
       await show();
+      if (phone) {
+        await page.waitForTimeout(1_000);
+        const covered = await page.evaluate("window.__covered") as number[];
+        assert.ok(Math.max(...covered) <= 0, `the canvas's buttons ride up on the conversation, which never covers them (${covered.join(" ")})`);
+      }
+      await page.evaluate(`document.querySelector(".pw-jump-dock [aria-label='Show all work']").scrollIntoView({ block: "center", inline: "center" })`);
+      assert.equal(await page.evaluate(`document.querySelector(".chat-view").scrollLeft`), 0, "buttons waiting behind the edge never pull the chat aside");
       assert.equal(await page.getByRole("textbox", { name: "Ask Autora", exact: true }).count(), 1, "there is only one main entry");
-      assert.equal(await page.getByRole("separator", { name: "Resize the conversation" }).count(), 0, "there is no left chat allocation");
+      assert.equal(await page.getByRole("separator", { name: "Resize the conversation" }).count(), phone ? 0 : 1, "a desktop's conversation is a column with one edge to pull; a phone's is a sheet");
       assert.equal(await workspace.locator('[data-engine="work"]').count(), 0, "activity is contracted in conversation, not a world card");
       for (const header of await page.locator(".conversation-flow .steps-top").all()) assert.equal(await header.getAttribute("aria-expanded"), "false");
       // The canvas has no document of its own (docs/PANACEA-SPEC.md, S-D2): a board stands in as native work.
@@ -82,6 +94,7 @@ async function main() {
       await documentCard.waitFor();
       await openWorkButtons(page);
       await dock.getByRole("button", { name: "Show all work", exact: true }).click();
+      await page.waitForTimeout(500); // from the piece that had a phone's room, the camera glides out
       const allVisible = await workspace.locator(".pa-board").evaluate((node) => {
         const view = node.getBoundingClientRect();
         return Array.from(node.querySelectorAll(".pa-surface,.pw-engine")).every((work) => {
@@ -97,7 +110,14 @@ async function main() {
       assert.equal(await music.getAttribute("data-kept-work"), "yes", "jumping did not reconstruct the engine");
       assert.equal(await music.getAttribute("hidden"), null, "work is never hidden by a jump");
       const editor = documentCard.locator(".pa-brd");
-      const area = (await editor.boundingBox())!;
+      // The camera glides there: where the board is, once it has stopped (on a busy machine the press went where it had been).
+      let area = (await editor.boundingBox())!;
+      for (let i = 0, still = 0; i < 60 && still < 3; i += 1) {
+        await page.waitForTimeout(80);
+        const next = (await editor.boundingBox())!;
+        still = Math.abs(next.x - area.x) + Math.abs(next.y - area.y) + Math.abs(next.width - area.width) < 0.5 ? still + 1 : 0;
+        area = next;
+      }
       const camera = await workspace.locator(".pa-world").getAttribute("style");
       await page.mouse.dblclick(area.x + 120, area.y + 80);
       await documentCard.locator(".pa-brd-card textarea").waitFor({ timeout: 10_000 }).catch(async (err: Error) => {
@@ -131,14 +151,7 @@ async function main() {
       if (phone) await load.click();
       else {
         assert.equal(await page.locator(".top .pa-canvas-bar").getByRole("button", { name: "Load", exact: true }).count(), 0, "no Load on the screen");
-        const empty = (await page.evaluate(() => {
-          const r = document.querySelector(".pa-board")!.getBoundingClientRect();
-          for (let y = r.top + 60; y < r.bottom - 60; y += 40) for (let x = r.left + 60; x < r.right - 60; x += 40) {
-            const el = document.elementFromPoint(x, y) as HTMLElement | null;
-            if (el && el.closest(".pa-board") && !el.closest(".pa-panel, .pa-surface, .pa-summon, .pa-chrome, .pw-engine, .conversation-flow")) return { x, y };
-          }
-          return null;
-        }))!;
+        const empty = await emptySpot(page);
         await page.mouse.click(empty.x, empty.y, { button: "right" });
         await page.getByRole("menu", { name: "Board", exact: true }).getByRole("menuitem", { name: "Open a file…" }).click();
       }
@@ -149,14 +162,7 @@ async function main() {
       await fileDialog.waitFor({ state: "hidden" });
       if (phone) assert.ok(await load.evaluate((node) => document.activeElement === node), "Escape restores the Load trigger");
       // A flowchart by hand: the canvas menu's New, Think & data (S-C3a), the one way to start blank work now (S-C3b).
-      const spot = (await page.evaluate(() => {
-        const r = document.querySelector(".pa-board")!.getBoundingClientRect();
-        for (let y = r.top + 60; y < r.bottom - 60; y += 30) for (let x = r.left + 30; x < r.right - 30; x += 30) {
-          const el = document.elementFromPoint(x, y) as HTMLElement | null;
-          if (el && el.closest(".pa-board") && !el.closest(".pa-panel, .pa-surface, .pa-summon, .pa-chrome, .pw-engine, .conversation-flow, .pw-jump-dock")) return { x, y };
-        }
-        return null;
-      }))!;
+      const spot = await emptySpot(page);
       await page.evaluate(({ x, y }) => { document.elementFromPoint(x, y)!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 2 })); }, spot);
       const boardMenu = page.getByRole("menu", { name: "Board", exact: true });
       await boardMenu.getByRole("menuitem", { name: /New/ }).click();

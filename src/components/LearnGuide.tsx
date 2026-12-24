@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { LessonState } from "../lib/learn";
+import type { LessonState, LessonStep } from "../lib/learn";
 import { findTarget } from "../lib/learnTarget";
+import { raise } from "../lib/topLayer";
 import { IconX } from "./Icons";
 
 /**
@@ -32,7 +33,10 @@ export function LearnGuide({
   const reported = useRef("");
   const lessonId = state?.lesson.id ?? null;
   const index = state?.index ?? 0;
-  const step = state?.lesson.steps[index];
+  /* The lesson is read off the log again with every event, so its step is a new object each time. The same step has to stay the same one:
+     a step done while Autora was still writing was dropped with the wait it was in (below), and the lesson stood still. */
+  const words = JSON.stringify(state?.lesson.steps[index] ?? null);
+  const step = useMemo(() => JSON.parse(words) as LessonStep | null, [words]);
 
   const report = useCallback((how: "done" | "skipped" | "agent") => {
     if (!sessionId || !lessonId) return;
@@ -71,6 +75,15 @@ export function LearnGuide({
     return () => window.clearInterval(timer);
   }, [step]);
 
+  /* A control in an open menu: the menu is above everything on the page, so the ring goes above the menu. */
+  const guide = useRef<HTMLDivElement>(null);
+  const over = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    const menu = box ? target.current?.closest("[popover]") ?? null : null;
+    if (menu && menu !== over.current && guide.current) raise(guide.current);
+    over.current = menu;
+  }, [box]);
+
   // The person uses the control: the step is done once what they pressed has had a moment to open what it opens.
   useEffect(() => {
     if (!step?.target) return;
@@ -107,7 +120,7 @@ export function LearnGuide({
   })();
 
   return createPortal(
-    <div className="learn-guide" data-learn-guide="" role="region" aria-label="Lesson">
+    <div ref={guide} className="learn-guide" data-learn-guide="" role="region" aria-label="Lesson">
       {box && <i className="learn-ring" style={{ left: box.left - 4, top: box.top - 4, width: box.width + 8, height: box.height + 8 }} aria-hidden="true" />}
       <div className={`learn-card${card ? "" : " is-docked"}`} style={card ? { left: card.left, top: card.top, width: CARD.width } : undefined}>
         <div className="learn-card-head">

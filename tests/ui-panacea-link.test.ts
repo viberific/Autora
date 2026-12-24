@@ -248,7 +248,7 @@ async function main() {
       assert.equal(await deck4.getAttribute("data-link"), "over", "the deck lights: the table holds a document > slides live");
       await p4.mouse.up();
       await until("the words on the deck's new slide", async () => /Plan[\s\S]*We ship on Friday\./.test(await linkedSlide()), 30_000);
-      assert.match(await linkedSlide(), /From plan/, "its caption names the document");
+      assert.match(await linkedSlide(), /^Plan /, "the document's own heading is the slide's");
     });
     await p4.close();
 

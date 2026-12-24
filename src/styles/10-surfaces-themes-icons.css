@@ -11,21 +11,43 @@
 .page { border-left: 0; border-right: 0; }
 .shell { background: var(--s1); }
 .approvals { width: 100%; max-width: var(--read); margin: 0 auto; }
-@media (min-width: 681px) {
+@media (--not-phone) {
   .top { background: transparent; }
 }
 /* The name takes the room the header has, so a long one is read in full and the
    whole stretch is the target for switching chats; the chevron stays at its far
    end like a select's. The permissions pill sits just after it. */
-.top .session-btn { flex: 1 1 0; justify-content: flex-start; }
+.top .session-btn { flex: 1 1 0; min-width: var(--name-min, 0); justify-content: flex-start; }
 .top .session-btn svg { margin-left: auto; }
 /* The name pill takes the spare room, so the spacer has nothing to do and its two gaps would show as dead space. */
 .top .session-btn ~ .spacer { display: none; }
 /* A desktop: the chat's name is half the header and its first message fills it, so the words run the bar's length rather
    than stopping a third of the way along; the other half holds the chat's own pills, then the model and the log's dot. */
-@media (min-width: 681px) {
+@media (--not-phone) {
   .top .session-btn { flex: 0 1 50%; max-width: 50%; }
-  .top .session-btn .session-name { flex: 1 1 auto; max-width: none; }
+  .top .session-btn .session-name { flex: 1 1 auto; max-width: none; text-align: left; }
+}
+/* When the header is too full, things give way in turn (App.tsx, lib/rowfit.ts) and nothing is squeezed but the names: what has left the row
+   is hidden and still as wide as it is, so that it is known when it fits again. */
+.top > :not(.session-btn) { flex-shrink: 0; }
+.top[data-tight] [data-gives-way="1"], .top[data-tight="3"] [data-gives-way="3"] { position: absolute; visibility: hidden; }
+/* A maximised piece's name stands beside the chat's, each over what it names: the chat's ends where the piece begins (`--chat-name`,
+   measured by components/panacea/headerSlot.ts), and holds that place until nothing else can give way. With the conversation along the
+   foot the two follow each other, and the chat's is the first to be cut shorter. */
+@media (--not-phone) {
+  .top:has(.top-piece-slot > .pw-handle) .session-btn { flex: 0 var(--chat-give, 9999) var(--chat-name, auto); max-width: var(--chat-name, 30%); }
+  .top[data-tight="3"]:has(.top-piece-slot > .pw-handle) .session-btn { flex-shrink: 9999; }
+  .top[data-tight="3"] .pw-handle.is-bar .pw-handle-name { max-width: 20vw; }
+  .top:has(.top-piece-slot > .pw-handle) .chat-status { margin-left: 0; }
+}
+/* A phone's header has room for one name: that of what is in sight. The piece's, until the conversation is spread over it. */
+@media (--phone) {
+  body:not(:has(.conversation-flow.is-full)) .top:has(.top-piece-slot > .pw-handle) :is(.session-btn, .top-presence) { display: none; }
+  body:has(.conversation-flow.is-full) .top-piece-slot { display: none; }
+}
+/* No pill is drawn round it there, so the name starts at its dot and its chevron follows it, over the conversation it names. */
+@media (min-width: 1180px) {
+  .top .session-btn .session-name { flex: 0 1 auto; }
 }
 
 /* The model this chat is on and the harness log's dot, at the far end of the header's pills. */
@@ -41,16 +63,14 @@
   border: 0; border-radius: var(--r-pill); background: transparent; cursor: pointer;
 }
 .chat-health > span {
-  width: 7px; height: 7px; border-radius: var(--r-pill); background: var(--text-3); opacity: 0.6;
-  transition: background var(--dur-1) var(--ease), opacity var(--dur-1) var(--ease);
+  width: 7px; height: 7px; border-radius: var(--r-pill); background: var(--warn); box-shadow: 0 0 0 3px rgba(var(--warn-rgb), 0.2);
 }
-.chat-health.is-fresh > span { background: var(--warn); opacity: 1; box-shadow: 0 0 0 3px rgba(var(--warn-rgb), 0.2); }
 .chat-health:hover { background: var(--s2); }
 .chat-health:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 @media (min-width: 1180px) {
   .rail { background: var(--s1); border-right-color: var(--border); }
-  .rail-top { height: 52px; }
+  .rail-top { height: var(--top-h); padding-top: var(--notch); }
 }
 @media (pointer: coarse) {
   .composer-tools .btn.icon,
@@ -221,6 +241,12 @@ html[data-theme="sandstone"] {
   --on-warn: #fff;
   --danger-light: #a63a2e;
 
+  --tone-yellow: rgb(196, 142, 20);
+  --tone-green: rgb(62, 132, 84);
+  --tone-blue: rgb(48, 108, 172);
+  --tone-pink: rgb(190, 74, 112);
+  --tone-violet: rgb(116, 88, 180);
+
   --scrim: rgba(28, 27, 26, 0.38);
   --shadow-sm: 0 1px 2px rgba(64, 50, 30, 0.12), 0 2px 6px -2px rgba(64, 50, 30, 0.10);
   --shadow: 0 8px 22px -8px rgba(64, 50, 30, 0.24), 0 2px 5px rgba(64, 50, 30, 0.10);
@@ -258,7 +284,8 @@ html[data-theme="sandstone"] {
 }
 @media (forced-colors: active) {
   .is-picked, .is-selected, .pa-panel.is-selected, .pa-surface.is-selected { outline: 2px solid Highlight; outline-offset: 2px; }
-  .pa-join line, .pa-join circle, .pa-join polygon { stroke: CanvasText; fill: CanvasText; opacity: 1; }
+  .pa-join path, .pa-join circle, .pa-join polygon { stroke: CanvasText; opacity: 1; }
+  .pa-join circle, .pa-join polygon { fill: CanvasText; }
 }
 
 /* ============================================================================
@@ -315,7 +342,6 @@ html[data-theme="sandstone"] svg.ic.ic-solid {
 .ses-row > svg.ic,
 .mp-row > svg.ic,
 .rail-mem-head svg.ic,
-.sm-theme > svg.ic,
 .attach-chip.is-notebook > svg.ic,
 .msg-file.is-notebook svg.ic,
 .out-file-open svg.ic,

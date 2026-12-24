@@ -16,6 +16,10 @@ type CadState = {
   shapes?: number;
   /** This revision came from a Panacea panel, which the window has already: it takes it without moving the camera. */
   quiet?: number;
+  /** The page this revision was made on by hand (lib/page.ts): any other page with the chat open reads the work again. */
+  from?: string;
+  /** What the person called it (lib/pieceName.ts). */
+  name?: string;
 };
 
 const store = windowStore<CadState>({ open: false });

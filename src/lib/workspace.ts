@@ -50,3 +50,5 @@ export function workspaceSurface(mode: WorkspaceMode): string {
 /** The id of the place in the app's header where the canvas shows its own controls (its name, whether it is saved,
     Load, Save): App.tsx keeps the slot, PanaceaWindow draws into it, so there is one bar at the top and not two. */
 export const CANVAS_BAR_SLOT = "top-canvas-slot";
+/** And the one a maximised piece's handle stands in, after the chat's name (components/panacea/headerSlot.ts). */
+export const PIECE_BAR_SLOT = "top-piece-slot";

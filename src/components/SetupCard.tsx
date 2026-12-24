@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { IconArrow, IconCheck } from "./Icons";
 import { answerOffer, dismissNotice, fetchProactive, type Proactive } from "../lib/proactive";
 import { ago } from "../lib/ago";
 import { SubscriptionSignIn } from "./SubscriptionSignIn";
+import { readJson } from "../lib/poll";
 
 type Provider = {
   id: string;
@@ -45,8 +46,7 @@ export function SetupCard({
 
   useEffect(() => {
     let alive = true;
-    fetch("/api/settings")
-      .then((r) => r.json())
+    readJson<any>("/api/settings")
       .then((d) => {
         if (!alive || !Array.isArray(d?.catalog)) return;
         setProviders(d.catalog as Provider[]);
@@ -56,6 +56,9 @@ export function SetupCard({
   }, []);
 
   const card = providers?.find((p) => p.id === picked);
+  /* What a picked provider asks for is under the list, which on a phone is past the end of what is shown. */
+  const asks = useRef<HTMLFormElement>(null);
+  useEffect(() => { if (picked) asks.current?.scrollIntoView({ block: "nearest" }); }, [picked]);
   /** The subscription's CLI said it is signed in, here or already. */
   const [signedIn, setSignedIn] = useState(false);
   const onSignedIn = useCallback(() => setSignedIn(true), []);
@@ -143,6 +146,7 @@ export function SetupCard({
 
       {card && (
         <form
+          ref={asks}
           className="setup-form"
           onSubmit={(e) => { e.preventDefault(); if (ready && !busy) void connect(); }}
         >
@@ -278,10 +282,10 @@ export function Welcome({
   useEffect(() => {
     let alive = true;
     void fetchProactive().then((found) => { if (alive) setIdeas(found); });
-    fetch("/api/jobs").then((r) => r.json()).then((rows) => {
+    readJson<any>("/api/jobs").then((rows) => {
       if (alive && Array.isArray(rows)) setJobs(rows as JobBrief[]);
     }).catch(() => undefined);
-    fetch("/api/memory").then((r) => r.json()).then((d) => {
+    readJson<any>("/api/memory").then((d) => {
       if (!alive || !Array.isArray(d?.records)) return;
       const live = (d.records as { status: string; superseded_by: string | null }[])
         .filter((r) => !r.superseded_by);
@@ -320,7 +324,7 @@ export function Welcome({
     const session = lastRun?.session ?? job.last_session;
     threads.push({
       key: `j-${job.id}`,
-      text: `${job.name} ran ${ago(job.last_run!)} — ${failed ? "it hit a problem" : "all fine"}`,
+      text: `${job.name} ran ${ago(job.last_run!)}: ${failed ? "it hit a problem" : "all fine"}`,
       tone: failed ? "warn" : "ok",
       go: () => (session ? onOpenSession(session) : onOpenSchedules()),
     });
@@ -339,7 +343,7 @@ export function Welcome({
   if (memory.waiting > 0) {
     threads.push({
       key: "m-waiting",
-      text: `I learned ${memory.waiting} thing${memory.waiting === 1 ? "" : "s"} recently — keep or discard?`,
+      text: `I learned ${memory.waiting} thing${memory.waiting === 1 ? "" : "s"} recently. Keep or discard?`,
       tone: "warn",
       go: onOpenMind,
     });

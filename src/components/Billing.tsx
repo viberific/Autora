@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { IconCoin, IconRepeat, IconTrash } from "./Icons";
+import { day } from "../lib/ago";
 import { creditLeft, money } from "../lib/spend";
 
 type Bucket = {
@@ -189,7 +190,7 @@ export function Billing({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ provider, at }),
     })
-      .then((r) => r.json())
+      .then((r) => { if (!r.ok) throw new Error(`the server answered ${r.status}`); return r.json(); })
       .then(setUsage)
       .catch(() => setError("Couldn't undo that payment."));
   }, []);
@@ -259,7 +260,7 @@ export function Billing({
         <Tile
           label="All time"
           value={money(usage.lifetime.cost)}
-          sub={usage.since ? `since ${new Date(usage.since * 1000).toLocaleDateString()}` : "nothing yet"}
+          sub={usage.since ? `since ${day(usage.since)}` : "nothing yet"}
         />
       </div>
 
@@ -428,7 +429,7 @@ export function Billing({
                 key={day.day}
                 className={`bill-bar ${day.cost > 0 ? "has-spend" : ""}`}
                 style={{ height: `${Math.max(day.cost > 0 ? 3 : 1, (day.cost / peak) * 100)}%` }}
-                title={`${day.day} — ${money(day.cost)}`}
+                title={`${day.day}: ${money(day.cost)}`}
               />
             ))}
           </div>

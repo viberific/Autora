@@ -18,7 +18,11 @@ export type StoreOp =
   | { op: "remove"; ns: string; key: string }
   | { op: "list"; ns: string }
   | { op: "all"; ns: string }
-  | { op: "clear"; ns: string };
+  | { op: "clear"; ns: string }
+  /** The project this chat is on (server/opencut.ts, `chatProject`). */
+  | { op: "mine"; ns: string }
+  /** Captions of a sound (`value`, a WAV file), in the language named by `key`; without a sound, whether they can be had here. */
+  | { op: "captions"; ns: string; key?: string; value?: Blob };
 
 const inWindow = window.parent !== window;
 let seq = 0;
@@ -58,6 +62,10 @@ function fromMemory(req: StoreOp): unknown {
     case "clear":
       space.clear();
       return null;
+    case "mine":
+      return { id: null, wait: false };
+    case "captions":
+      return { available: false };
   }
 }
 
@@ -69,6 +77,11 @@ export async function store<T = unknown>(req: StoreOp): Promise<T> {
 /** The editor tells the window which project it has open. */
 export function announce(msg: Record<string, unknown>): void {
   if (inWindow) window.parent.postMessage({ type: "autora:opencut:state", ...msg }, location.origin);
+}
+
+/** The timeline was changed: said once the hand rests, so the piece's History has each change as it was made and not all of them as one. */
+export function announceChange(): void {
+  if (inWindow) window.parent.postMessage({ type: "autora:opencut:changed" }, location.origin);
 }
 
 /** The editor tells the window which clips are picked on the timeline (empty when none), for the agent's next briefing. */
@@ -105,6 +118,7 @@ window.addEventListener("message", (e: MessageEvent) => {
     else p.reject(new Error(String((msg.value as { message?: string } | null)?.message ?? "Autora could not do that")));
   } else if (msg.type === "autora:opencut:theme" && msg.vars && typeof msg.vars === "object") {
     for (const fn of themeListeners) fn(msg.vars as Record<string, string>);
+    document.documentElement.toggleAttribute("data-full", msg.full === true);
   } else if (msg.type === "autora:opencut:command" && typeof msg.id === "number" && typeof msg.name === "string") {
     const id = msg.id;
     const run = handler ? handler(msg.name, (msg.args ?? {}) as Record<string, unknown>) : Promise.reject(new Error("The editor is still starting"));

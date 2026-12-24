@@ -390,9 +390,9 @@ html[data-theme="sandstone"] .live-bar:not(.has-view) .live-bar-exit {
 }
 
 /* ---------------------------------------------------------------- mobile -- */
-@media (max-width: 680px) {
+@media (--phone) {
   /* ── header ── */
-  .top { padding: 0 12px; gap: 8px; }
+  .top { padding-inline: 12px; gap: 8px; }
   .badge.tokens { display: none; }
 
   /* The header is one row, and on a phone it has more claimants than width:
@@ -606,13 +606,13 @@ html[data-theme="sandstone"] .live-bar:not(.has-view) .live-bar-exit {
   padding: 16px 16px 24px; display: flex; flex-direction: column; gap: 12px;
 }
 
-/* Settings' sections: a column beside the cards on a desktop, a wrapped row of
-   pills above them on a phone. The cards stay one column at the reading width,
+/* Settings' sections: a column beside the cards on a desktop, one row of
+   pills above them on a phone, which slides sideways. The cards stay one column at the reading width,
    so the menu never pushes them narrower than they were. */
 .set-shell { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .set-nav {
-  display: flex; flex-wrap: wrap; gap: 2px; flex: 0 0 auto;
-  padding: 10px 16px 0;
+  display: flex; gap: 2px; flex: 0 0 auto; overflow-x: auto; scrollbar-width: none;
+  padding: 10px 16px 2px;
 }
 .set-nav-item {
   flex: 0 0 auto; height: 32px; padding: 0 12px; border: 0; border-radius: var(--r-pill);
@@ -626,7 +626,7 @@ html[data-theme="sandstone"] .live-bar:not(.has-view) .live-bar-exit {
 @media (min-width: 900px) {
   .set-shell.has-nav { flex-direction: row; }
   .set-shell.has-nav .set-nav {
-    flex-direction: column; flex-wrap: nowrap; gap: 1px; width: 196px;
+    flex-direction: column; gap: 1px; width: 196px;
     padding: 18px 8px 18px 16px; border-right: 1px solid var(--border);
   }
   .set-shell.has-nav .set-nav-item { height: 34px; text-align: left; padding: 0 12px; }
@@ -770,6 +770,7 @@ label + .jf-hint { margin-top: -5px; }
 }
 /* The model chosen right in the "Currently using" card: a picker button, not the grey caption beside it. */
 .set-active-row .set-active-model { flex: 0 1 300px; width: auto; min-width: 0; align-self: center; }
+@media (--phone) { .set-active-row .set-active-model { flex-basis: 100%; } }
 .set-active-row .set-active-model span { font-size: var(--fs-base); color: var(--text); overflow-wrap: normal; }
 .set-warn { margin: 9px 0 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--warn); }
 /* "How it works" and other detail folded under a one-line summary. */
@@ -783,11 +784,14 @@ label + .jf-hint { margin-top: -5px; }
 .prov-others > summary { margin-bottom: 8px; }
 .set-show-all { margin-top: 8px; }
 
-/* In place of a Save button: settings save themselves, and this says so. */
+/* In place of a Save button: settings save themselves, and this says so for a moment at the page's foot. */
 .save-state {
-  display: inline-flex; align-items: center; gap: 5px;
+  position: absolute; z-index: 5; right: 18px; bottom: calc(14px + env(safe-area-inset-bottom)); pointer-events: none;
+  display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px;
+  border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--s2); box-shadow: var(--shadow);
   font-size: var(--fs-sm); color: var(--text-3); white-space: nowrap;
 }
+.save-state:empty { display: none; }
 .save-state.is-busy { color: var(--text-2); }
 .save-state.is-done { color: var(--live); }
 
@@ -813,6 +817,7 @@ label + .jf-hint { margin-top: -5px; }
   background: rgba(var(--live-rgb), 0.13); color: var(--live);
 }
 .set-badge.is-unset { background: var(--s3); color: var(--text-2); }
+b > .set-badge { margin-left: 8px; }
 .set-note { margin: 5px 0 9px; font-size: var(--fs-xs); line-height: 1.45; color: var(--text-3); }
 .set-key-edit { display: flex; gap: 8px; align-items: center; }
 .set-key-edit input {
@@ -856,7 +861,7 @@ label + .jf-hint { margin-top: -5px; }
 .cred-check { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--text-2); }
 .cred-ok { color: var(--live); }
 
-@media (max-width: 680px) {
+@media (--phone) {
   .sched-top, .kweb-top { padding: 0 12px; gap: 8px; }
   /* A long task name must not push the close button off the row. */
   .sched-top .brand { min-width: 0; overflow: hidden; text-overflow: ellipsis;

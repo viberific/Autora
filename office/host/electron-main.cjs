@@ -181,17 +181,27 @@ const ipcMain = {
   removeHandler: (c) => { handlers.delete(c); },
   removeAllListeners: (c) => { listeners.delete(c); },
 };
+/* A file dialog cannot open here: the person is in a browser. The files a command needs are chosen there first and come with the
+   call that runs it (office/shim/hands.js, entry.ts), so its dialog answers with them, once; with none it was cancelled. */
+const { AsyncLocalStorage } = require("node:async_hooks");
+const call = new AsyncLocalStorage();
 const dialog = {
   showMessageBox: async () => ({ response: 0, checkboxChecked: false }),
   showMessageBoxSync: () => 0,
-  showOpenDialog: async () => ({ canceled: true, filePaths: [] }),
+  showOpenDialog: async () => {
+    const files = call.getStore()?.files.splice(0) ?? [];
+    return { canceled: files.length === 0, filePaths: files };
+  },
   showSaveDialog: async () => ({ canceled: true }),
   showErrorBox: noop,
 };
+/* What was copied in this document. As on a real one, a new copy takes the place of the last: a slide copied before a shape was still
+   there, and Paste gave the slide. */
 const clipboardData = { text: "", buffers: new Map() };
+const copied = (text, buffers = []) => { clipboardData.text = text; clipboardData.buffers = new Map(buffers); };
 const clipboard = {
-  readText: () => clipboardData.text, writeText: (t) => { clipboardData.text = String(t); },
-  readBuffer: (f) => clipboardData.buffers.get(f) ?? Buffer.alloc(0), writeBuffer: (f, b) => { clipboardData.buffers.set(f, Buffer.from(b)); },
+  readText: () => clipboardData.text, writeText: (t) => copied(String(t)),
+  readBuffer: (f) => clipboardData.buffers.get(f) ?? Buffer.alloc(0), writeBuffer: (f, b) => copied("", [[f, Buffer.from(b)]]),
   availableFormats: () => [...clipboardData.buffers.keys()], write: noop, clear: noop, readImage: () => image(null), readHTML: () => "",
 };
 const shell = { openExternal: async () => undefined, openPath: async () => "", showItemInFolder: noop, trashItem: async () => undefined, beep: noop };
@@ -213,5 +223,5 @@ module.exports = {
   safeStorage: { isEncryptionAvailable: () => false, encryptString: (s) => Buffer.from(String(s)), decryptString: (b) => Buffer.from(b).toString() },
   desktopCapturer: inert("desktopCapturer"), globalShortcut: inert("globalShortcut"), crashReporter: inert("crashReporter"), autoUpdater: inert("autoUpdater"),
   // The entry point's side of the wiring.
-  __handlers: handlers, __listeners: listeners, __contents: contents, __makeContents: makeContents, __runtime: rt, __settleRpc: settleRpc, __rpc: rpc,
+  __call: call, __handlers: handlers, __listeners: listeners, __contents: contents, __makeContents: makeContents, __runtime: rt, __settleRpc: settleRpc, __rpc: rpc,
 };

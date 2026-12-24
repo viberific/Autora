@@ -104,18 +104,18 @@ async function main() {
       if (!f) throw new Error("the editor's frame is not there");
       return f;
     };
-    await waitFor("the game editor", async () => (await editor().evaluate(() => document.body.innerText)).includes("Barrel"), 120_000);
+    await waitFor("the game editor", async () => page.frames().some((f) => f.url().includes("/gdevelop-editor/")) && editor().evaluate(() => !!document.querySelector("canvas")), 120_000);
 
     /** Plays the game in the window and reads the barrel's height off the title for a few seconds. */
     let lastTitle = "";
     const play = async (ms = 6000): Promise<number[]> => {
       // Play is the first icon of the game piece's menu, opened from inside the editor with the menu key.
-      for (let tries = 0; !(await page.locator('.pa-board-menu-icons button[aria-label="Play"]').count()) && tries < 120; tries++) {
+      for (let tries = 0; !(await page.locator('.pa-board-menu-icons button[data-icon="Play"]').count()) && tries < 120; tries++) {
         if (await page.locator(".pa-board-menu").count()) await page.keyboard.press("Escape");
-        else await editor().locator("body").press("Shift+F10");
+        else { await page.locator('iframe[src*="gdevelop-editor"]').focus(); await editor().locator("body").press("Shift+F10"); }
         await sleep(500);
       }
-      await page.locator('.pa-board-menu-icons button[aria-label="Play"]').click();
+      await page.locator('.pa-board-menu-icons button[data-icon="Play"]').click();
       let game: Frame | undefined;
       await waitFor("the game to start", async () => {
         game = page.frames().find((f) => /\/preview\/[0-9a-f]+\/preview\/index\.html$/.test(f.url()));

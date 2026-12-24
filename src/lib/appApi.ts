@@ -38,7 +38,7 @@ export function previewApi(sessionId: string) {
     }
   };
   return {
-    device: (device: Device) => call("POST", "/device", { device }),
+    device: (device: Device | "fit") => call("POST", "/device", { device }),
     reload: () => call("POST", "/reload"),
     close: () => call("POST", "/close"),
     at: (x: number, y: number, light = false) =>

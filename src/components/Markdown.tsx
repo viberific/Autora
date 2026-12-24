@@ -1,5 +1,7 @@
 import { Fragment, memo, useState, type ReactNode } from "react";
+import { copyText } from "../lib/clipboard";
 import { splitImages } from "../lib/images";
+import { useMore } from "../lib/more";
 import { InlineImage } from "./ImageCell";
 import { IconCheck, IconCopy } from "./Icons";
 
@@ -34,15 +36,22 @@ type Block =
   | { kind: "detail"; label: string; body: string; open: boolean }
   | { kind: "quote"; lines: string[] }
   | { kind: "list"; ordered: boolean; start: number; items: string[] }
-  | { kind: "table"; head: string[]; rows: string[][] }
+  | { kind: "table"; head: string[]; sides: Side[]; rows: string[][] }
   | { kind: "hr" };
+/** The side a table's column stands on: left when it does not say. */
+type Side = "right" | "center" | undefined;
 
 const FENCE = /^\s*(```|~~~)\s*([\w+-]*)\s*$/;
 const HEADING = /^(#{1,6})\s+(.*)$/;
 const BULLET = /^\s*[-*+]\s+(.*)$/;
 const ORDERED = /^\s*(\d{1,4})[.)]\s+(.*)$/;
 const RULE = /^\s*([-*_])(\s*\1){2,}\s*$/;
-const TABLE_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+/** How far a line is set in, a tab counting as four. */
+const inset = (line: string) => line.match(/^[ \t]*/)![0].replace(/\t/g, "    ").length;
+/** The line with that much of it taken off. */
+const outset = (line: string, by: number) => line.replace(/^[ \t]*/, (s) => " ".repeat(Math.max(0, s.replace(/\t/g, "    ").length - by)));
+const isTable = (lines: string[], i: number) => lines[i].includes("|") && i + 1 < lines.length && TABLE_SEP.test(lines[i + 1]);
+const TABLE_SEP = /^(?=.*(?:\||--))\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
 
 function parse(text: string): Block[] {
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
@@ -82,12 +91,13 @@ function parse(text: string): Block[] {
     }
     if (RULE.test(line)) { out.push({ kind: "hr" }); i += 1; continue; }
 
-    if (line.includes("|") && i + 1 < lines.length && TABLE_SEP.test(lines[i + 1])) {
+    if (isTable(lines, i)) {
       const head = cells(line);
+      const sides = cells(lines[i + 1]).map((c): Side => (!c.endsWith(":") ? undefined : c.startsWith(":") ? "center" : "right"));
       const rows: string[][] = [];
       i += 2;
       while (i < lines.length && lines[i].includes("|") && lines[i].trim()) rows.push(cells(lines[i++]));
-      out.push({ kind: "table", head, rows });
+      out.push({ kind: "table", head, sides, rows });
       continue;
     }
 
@@ -98,37 +108,60 @@ function parse(text: string): Block[] {
       continue;
     }
 
-    const bullet = line.match(BULLET);
-    const ordered = line.match(ORDERED);
-    if (bullet || ordered) {
-      const isOrdered = !bullet;
-      const items: string[] = [];
-      while (i < lines.length) {
-        const m = isOrdered ? lines[i].match(ORDERED) : lines[i].match(BULLET);
-        if (m) {
-          items.push(isOrdered ? m[2] : m[1]);
-        } else if (lines[i].trim() && /^\s{2,}/.test(lines[i]) && items.length) {
-          // A continuation line, indented under the item it belongs to.
-          items[items.length - 1] += `\n${lines[i].trim()}`;
-        } else break;
-        i += 1;
-      }
-      out.push({ kind: "list", ordered: isOrdered, start: ordered ? Number(ordered[1]) : 1, items });
+    if (BULLET.test(line) || ORDERED.test(line)) {
+      const list = readList(lines, i);
+      out.push({ kind: "list", ordered: list.ordered, start: list.start, items: list.items });
+      i = list.next;
       continue;
     }
 
     const para: string[] = [];
     while (
       i < lines.length && lines[i].trim() && !FENCE.test(lines[i]) && !HEADING.test(lines[i]) &&
-      !BULLET.test(lines[i]) && !ORDERED.test(lines[i]) && !/^\s*>/.test(lines[i]) && !RULE.test(lines[i])
+      !BULLET.test(lines[i]) && !ORDERED.test(lines[i]) && !/^\s*>/.test(lines[i]) && !RULE.test(lines[i]) && !isTable(lines, i)
     ) para.push(lines[i++]);
     out.push({ kind: "p", lines: para });
   }
   return out;
 }
 
+/**
+ * A list from line `from` on. What is set in under an item, a blank line or not between, is the item's own and is Markdown again (`blocks`):
+ * another list, a step's code, a second paragraph. Models set those in by two, three or four spaces as it comes, so anything two or more past
+ * the item's mark counts.
+ */
+function readList(lines: string[], from: number): { ordered: boolean; start: number; items: string[]; next: number } {
+  const ordered = !BULLET.test(lines[from]), MARK = ordered ? ORDERED : BULLET, left = inset(lines[from]);
+  const items: string[][] = [];
+  const isItem = (line: string) => MARK.test(line) && inset(line) < left + 2;
+  let i = from;
+  for (; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line.trim()) {
+      // Between two items, or before more of this one. Otherwise the list has ended.
+      let after = i;
+      while (after < lines.length && !lines[after].trim()) after += 1;
+      if (after === lines.length || (inset(lines[after]) < left + 2 && !isItem(lines[after]))) break;
+      if (!isItem(lines[after])) items.at(-1)!.push("");
+      i = after - 1;
+    } else if (isItem(line)) items.push([line.match(MARK)!.at(-1)!]);
+    else if (inset(line) >= left + 2) items.at(-1)!.push(line);
+    else break;
+  }
+  return {
+    ordered, start: ordered ? Number(lines[from].match(ORDERED)![1]) : 1, next: i,
+    items: items.map(([first, ...rest]) => {
+      const by = Math.min(...rest.filter((l) => l.trim()).map(inset));
+      return [first, ...rest.map((l) => outset(l, by))].join("\n");
+    }),
+  };
+}
+
+/** A row's cells. A pipe in `code`, or written `\|`, is part of its cell. */
 function cells(row: string): string[] {
-  return row.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+  const parts = row.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "").match(/(?:`[^`]*`|\\\||[^|])*(?:\||$)/g) ?? [];
+  return parts.slice(0, parts.at(-1) === "" && !parts.at(-2)?.endsWith("|") ? -1 : undefined)
+    .map((c) => c.replace(/(?<!\\)\|$/, "").trim().replace(/\\\|/g, "|"));
 }
 
 /**
@@ -141,12 +174,16 @@ function words(text: string, key: string): ReactNode[] {
   return text.split(/(?<=\s)/).map((w, i) => <span key={`${key}w${i}`} className="md-w">{w}</span>);
 }
 
-function blocks(text: string, live = false): ReactNode[] {
+/** Lines of one paragraph, each on its own. */
+const broken = (lines: string[], live: boolean) => lines.map((l, i) => <Fragment key={i}>{i > 0 && <br />}{inlineOf(l, live)}</Fragment>);
+const blocks = (text: string, live = false): ReactNode[] => drawn(parse(text), live);
+
+function drawn(all: Block[], live: boolean): ReactNode[] {
   const inline = (t: string) => inlineOf(t, live);
-  return parse(text).map((b, key) => {
+  return all.map((b, key) => {
     switch (b.kind) {
       case "p":
-        return <p key={key}>{b.lines.map((l, i) => <Fragment key={i}>{i > 0 && <br />}{inline(l)}</Fragment>)}</p>;
+        return <p key={key}>{broken(b.lines, live)}</p>;
       case "h": {
         const Tag = (`h${Math.min(b.level + 2, 6)}`) as "h3" | "h4" | "h5" | "h6";
         return <Tag key={key}>{inline(b.text)}</Tag>;
@@ -160,10 +197,11 @@ function blocks(text: string, live = false): ReactNode[] {
       case "list": {
         const items = b.items.map((item, i) => {
           const task = item.match(/^\[([ xX])\]\s+(.*)$/s);
+          if (!task) return <li key={i}>{ofItem(item, live)}</li>;
           return (
-            <li key={i} className={task ? "is-task" : undefined}>
-              {task && <span className={`md-check ${task[1] !== " " ? "on" : ""}`}>{task[1] !== " " && <IconCheck size={10} />}</span>}
-              {(task ? task[2] : item).split("\n").map((l, j) => <Fragment key={j}>{j > 0 && <br />}{inline(l)}</Fragment>)}
+            <li key={i} className="is-task">
+              <span className={`md-check ${task[1] !== " " ? "on" : ""}`}>{task[1] !== " " && <IconCheck size={10} />}</span>
+              <div className="md-task">{ofItem(task[2], live)}</div>
             </li>
           );
         });
@@ -173,19 +211,26 @@ function blocks(text: string, live = false): ReactNode[] {
       }
       case "table":
         return (
-          <div key={key} className="md-table">
+          <Wide key={key}>
             <table>
-              <thead><tr>{b.head.map((c, i) => <th key={i}>{inline(c)}</th>)}</tr></thead>
+              <thead><tr>{b.head.map((c, i) => <th key={i} data-side={b.sides[i]}>{inline(c)}</th>)}</tr></thead>
               <tbody>
-                {b.rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{inline(c)}</td>)}</tr>)}
+                {b.rows.map((r, i) => <tr key={i}>{b.head.map((_, j) => <td key={j} data-side={b.sides[j]}>{inline(r[j] ?? "")}</td>)}</tr>)}
               </tbody>
             </table>
-          </div>
+          </Wide>
         );
       case "hr":
         return <hr key={key} />;
     }
   });
+}
+
+/** What an item says: its words with no paragraph round them, then whatever else is under it. */
+function ofItem(item: string, live: boolean): ReactNode {
+  const all = parse(item), [first] = all;
+  if (first?.kind !== "p") return drawn(all, live);
+  return <>{broken(first.lines, live)}{drawn(all.slice(1), live)}</>;
 }
 
 /**
@@ -210,8 +255,14 @@ const Detail = memo(function Detail({ label, body, open, live }: { label: string
   );
 });
 
+/** A table, which scrolls sideways in its own box when it is wider than the message. */
+function Wide({ children }: { children: ReactNode }) {
+  return <div ref={useMore<HTMLDivElement>()} className="md-table">{children}</div>;
+}
+
 function CodeBlock({ lang, body }: { lang: string; body: string }) {
   const [copied, setCopied] = useState(false);
+  const box = useMore<HTMLPreElement>();
   return (
     <div className="md-code">
       <div className="md-code-top">
@@ -219,7 +270,8 @@ function CodeBlock({ lang, body }: { lang: string; body: string }) {
         <button
           className="md-copy"
           onClick={() => {
-            void navigator.clipboard?.writeText(body).then(() => {
+            void copyText(body).then((ok) => {
+              if (!ok) return;
               setCopied(true);
               window.setTimeout(() => setCopied(false), 1400);
             });
@@ -230,7 +282,7 @@ function CodeBlock({ lang, body }: { lang: string; body: string }) {
           {copied ? "copied" : "copy"}
         </button>
       </div>
-      <pre><code>{body}</code></pre>
+      <pre ref={box}><code>{body}</code></pre>
     </div>
   );
 }
@@ -238,7 +290,7 @@ function CodeBlock({ lang, body }: { lang: string; body: string }) {
 /** `code`, **bold**, *italic*, ~~strike~~, [links](url), bare links, and
     pictures wherever they were written. */
 const INLINE =
-  /(`+)([\s\S]*?[^`])\1(?!`)|\*\*([^*\n]+?)\*\*|__([^_\n]+?)__|(?<![\w*])\*(?!\s)([^*\n]+?)\*(?![\w*])|(?<!\w)_(?!\s)([^_\n]+?)_(?!\w)|~~([^~\n]+?)~~|\[([^\]\n]+)\]\(\s*<?([^()\s>]+)>?\s*\)|(https?:\/\/[^\s<>"'`)\]]+[^\s<>"'`)\].,;:!?])/g;
+  /(`+)([\s\S]*?[^`])\1(?!`)|\\([*_`[\]|~#<>$])|\*\*\*([^*\n]+?)\*\*\*|\*\*((?:[^*\n]|\*(?!\*))+?)\*\*|__([^_\n]+?)__|(?<![\w*])\*(?!\s)([^*\n]+?)\*(?![\w*])|(?<!\w)_(?!\s)([^_\n]+?)_(?!\w)|~~([^~\n]+?)~~|\[([^\]\n]+)\]\(\s*<?([^()\s>]+)>?\s*\)|(https?:\/\/[^\s<>"'`)\]]+[^\s<>"'`)\].,;:!?])/g;
 
 function inlineOf(text: string, live: boolean): ReactNode[] {
   const inline = (t: string) => inlineOf(t, live);
@@ -256,11 +308,13 @@ function inlineOf(text: string, live: boolean): ReactNode[] {
       if (start > at) out.push(plain(s.slice(at, start), `${p}t${at}`));
       const k = `${p}-${start}`;
       if (m[1]) out.push(<code key={k}>{m[2]}</code>);
-      else if (m[3] || m[4]) out.push(<strong key={k}>{inline(m[3] || m[4])}</strong>);
-      else if (m[5] || m[6]) out.push(<em key={k}>{inline(m[5] || m[6])}</em>);
-      else if (m[7]) out.push(<del key={k}>{inline(m[7])}</del>);
-      else if (m[8]) out.push(link(m[9], inline(m[8]), k));
-      else if (m[10]) out.push(link(m[10], m[10], k));
+      else if (m[3]) out.push(plain(m[3], k));
+      else if (m[4]) out.push(<strong key={k}><em>{inline(m[4])}</em></strong>);
+      else if (m[5] || m[6]) out.push(<strong key={k}>{inline(m[5] || m[6])}</strong>);
+      else if (m[7] || m[8]) out.push(<em key={k}>{inline(m[7] || m[8])}</em>);
+      else if (m[9]) out.push(<del key={k}>{inline(m[9])}</del>);
+      else if (m[10]) out.push(link(m[11], inline(m[10]), k));
+      else if (m[12]) out.push(link(m[12], m[12], k));
       at = start + m[0].length;
     }
     if (at < s.length) out.push(plain(s.slice(at), `${p}t${at}`));

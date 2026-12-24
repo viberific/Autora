@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { IconCheck, IconFile, IconFolder, IconNotebook, IconSearch, IconX } from "./Icons";
+import { IconCheck, IconFile, IconFolder, IconNotebook, IconSearch, IconUpload, IconX } from "./Icons";
 import {
   countsOf, createNotebook, fetchLibrary, fetchNotebooks, folderOfFile, isPictureMime, sizeLabel,
   type ArtifactFolder, type ArtifactInfo, type ArtifactLibrary, type Notebook,
@@ -16,7 +16,7 @@ const TAB_LABEL: Record<LibraryTab, string> = { notebooks: "Notebooks", files: "
  * file in a notebook. Portalled to the body so it sits over everything.
  */
 export function LibraryPicker({
-  tabs, title, action, exclude, allowNew = false, filter, single = false, open, extra, onPick, onClose,
+  tabs, title, action, exclude, allowNew = false, filter, single = false, open, extra, device, onPick, onClose,
 }: {
   tabs: LibraryTab[];
   title: string;
@@ -34,6 +34,8 @@ export function LibraryPicker({
   open?: { label: string; fits: (file: ArtifactInfo) => boolean; run: (file: ArtifactInfo) => void };
   /** Shown above the list, for something that is not a pick (a phone's chat: save the canvas). */
   extra?: ReactNode;
+  /** Offer a file that is on the person's own device as well: their browser's file dialog, whose choice needs no second yes. */
+  device?: { /** What it may be, as an input's `accept`. */ accept?: string; several?: boolean; onFiles: (files: File[]) => void };
   onPick: (picked: { notebooks: Notebook[]; files: ArtifactInfo[]; folders: ArtifactFolder[] }) => void;
   onClose: () => void;
 }) {
@@ -46,6 +48,7 @@ export function LibraryPicker({
   const [newTitle, setNewTitle] = useState("");
   const search = useRef<HTMLInputElement>(null);
   const modal = useRef<HTMLDivElement>(null);
+  const deviceInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     modal.current?.querySelector<HTMLButtonElement>("button")?.focus();
@@ -110,7 +113,7 @@ export function LibraryPicker({
   const confirm = () => {
     onPick({
       notebooks: (books ?? []).filter((b) => picked.includes(b.id)),
-      files: (files ?? []).filter((f) => picked.includes(f.id)),
+      files: picked.flatMap((id) => (files ?? []).filter((f) => f.id === id)), // in the order they were picked: a merge goes by it
       folders: (lib?.folders ?? []).filter((f) => picked.includes(f.id)),
     });
   };
@@ -166,7 +169,7 @@ export function LibraryPicker({
     : tab === "folders"
       ? "No folders yet. Move files into a folder on the Artifacts page, and they are here as a project."
       : filter
-        ? "Nothing saved here fits. Save something from an app, or upload a file on the Artifacts page."
+        ? device ? "Nothing saved here fits yet." : "Nothing saved here fits. Save something from an app, or upload a file on the Artifacts page."
         : "No saved files yet. Upload one on the Artifacts page, or attach one with the paperclip.";
   const shown = tab === "notebooks" ? shownBooks : tab === "folders" ? shownFolders : shownFiles;
 
@@ -221,6 +224,13 @@ export function LibraryPicker({
         <div className="modal-body lib-body" role={single ? "radiogroup" : undefined} aria-label={single ? title : undefined}>
           {error && <p className="set-warn">{error}</p>}
           {extra}
+          {device && tab === "files" && (
+            <>
+              <button type="button" className="btn ghost lib-device" onClick={() => deviceInput.current?.click()}><IconUpload size={16} /> From this device…</button>
+              <input ref={deviceInput} type="file" hidden accept={device.accept} multiple={device.several} aria-label="From this device"
+                onChange={(e) => { const chosen = [...(e.target.files ?? [])]; e.target.value = ""; if (chosen.length) device.onFiles(chosen); }} />
+            </>
+          )}
           {allowNew && tab === "notebooks" && (
             <form className="lib-new" onSubmit={(e) => { e.preventDefault(); void makeNew(); }}>
               <input

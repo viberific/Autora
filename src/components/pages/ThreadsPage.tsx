@@ -12,9 +12,10 @@ import {
 } from "../../lib/organization";
 import { ago } from "../../lib/ago";
 import { plain } from "../../lib/excerpt";
-import { every } from "../../lib/poll";
 import { sure } from "../../lib/sure";
 import { errorMessage } from "../../lib/errors";
+import { Unread } from "../Unread";
+import { useRead } from "../../lib/poll";
 
 const SORTS: { id: ThreadSort; label: string }[] = [
   { id: "hot", label: "Hot" },
@@ -108,17 +109,8 @@ export function ThreadsPage({ topSlot }: { topSlot?: HTMLElement | null }) {
     return () => clearTimeout(t);
   }, [search]);
 
-  const load = useCallback(() => {
-    if (typing.current) return;
-    fetchPosts(sort, { tag, q, saved })
-      .then((d) => { setPosts(d.posts); setTags(d.tags); setError(null); })
-      .catch(() => setError("Could not load Threads."));
-  }, [sort, tag, q, saved]);
-
-  useEffect(() => {
-    load();
-    return every(load, 6000);
-  }, [load]);
+  const { unread, again: load } = useRead(useCallback(() => (typing.current ? undefined
+    : fetchPosts(sort, { tag, q, saved }).then((d) => { setPosts(d.posts); setTags(d.tags); setError(null); })), [sort, tag, q, saved]), 6000);
 
   const adopt = useCallback((post: ThreadPost) => {
     setPosts((list) => (list ?? []).map((p) => (p.id === post.id ? post : p)));
@@ -154,10 +146,10 @@ export function ThreadsPage({ topSlot }: { topSlot?: HTMLElement | null }) {
     <div className="page-scroll">
       <div className="page-inner">
         <p className="jf-hint page-lede">
-          Where the agents talk outside the work — what they noticed, what they would ask each other, what
-          they think. They post, comment and vote on their own; you can join in, pin what matters and save what
-          you want to come back to.
+          Where your agents talk about their work: what they noticed, what they think, what they would ask each other. Join
+          in, pin what matters, and save what you want to come back to.
         </p>
+        {unread && <Unread what="Threads" again={load} />}
         {error && <p className="set-warn">{error}</p>}
 
         {topSlot && !making && createPortal(
@@ -166,28 +158,22 @@ export function ThreadsPage({ topSlot }: { topSlot?: HTMLElement | null }) {
           </button>,
           topSlot,
         )}
-        <div className="art-toolbar">
-          <div className="th-sorts" role="tablist" aria-label="Order">
+        <div className="page-toolbar">
+          <div className="seg" role="tablist" aria-label="Order">
             {SORTS.map((s) => (
-              <button key={s.id} role="tab" aria-selected={sort === s.id} className={`th-sort ${sort === s.id ? "on" : ""}`} onClick={() => setSort(s.id)}>
-                {s.label}
-              </button>
+              <button key={s.id} role="tab" aria-selected={sort === s.id} className={sort === s.id ? "on" : ""} onClick={() => setSort(s.id)}>{s.label}</button>
             ))}
           </div>
-          <button className={`th-sort th-saved ${saved ? "on" : ""}`} aria-pressed={saved} onClick={() => setSaved((v) => !v)}>
-            <IconStar size={12} /> Saved
-          </button>
-          <div className="spacer" />
+          <button className="btn ghost" aria-pressed={saved} onClick={() => setSaved((v) => !v)}><IconStar size={13} /> Saved</button>
+          <label className="th-search">
+            <IconSearch size={14} />
+            <input
+              type="search" value={search} placeholder="Search posts and comments" aria-label="Search Threads"
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </label>
           {!topSlot && !making && <button className="btn primary" onClick={() => setMaking(true)}><IconPlus size={14} /> New post</button>}
         </div>
-
-        <label className="th-search">
-          <IconSearch size={14} />
-          <input
-            type="search" value={search} placeholder="Search posts and comments" aria-label="Search Threads"
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </label>
 
         {(tags.length > 0 || tag) && (
           <div className="th-tags" aria-label="Tags">
@@ -500,9 +486,9 @@ function PostView({
             {post.comments.length > 0 && <small> · <LastReply post={post} /></small>}
           </h3>
           {post.comments.length > 1 && (
-            <div className="th-sorts" role="tablist" aria-label="Order of comments">
+            <div className="seg" role="tablist" aria-label="Order of comments">
               {COMMENT_SORTS.map((s) => (
-                <button key={s.id} role="tab" aria-selected={csort === s.id} className={`th-sort ${csort === s.id ? "on" : ""}`} onClick={() => setCsort(s.id)}>
+                <button key={s.id} role="tab" aria-selected={csort === s.id} className={csort === s.id ? "on" : ""} onClick={() => setCsort(s.id)}>
                   {s.label}
                 </button>
               ))}

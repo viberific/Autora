@@ -9,7 +9,7 @@
  */
 import assert from "node:assert/strict";
 import { officeDir } from "../server/office";
-import { startApp } from "./e2e-harness";
+import { sleep, startApp } from "./e2e-harness";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -73,6 +73,39 @@ try {
   await test("a window with no document open has nothing to rename", async () => {
     const r = await rename("Anything", "pptx");
     assert.equal(r.status, 404);
+  });
+
+  await test("a file put on the canvas and only renamed is still one file, a document and a PDF alike", async () => {
+    const files = async (session: string) => ((await app.api("GET", "/api/artifacts")).body.artifacts as { session?: string; name: string }[]).filter((f) => f.session === session).map((f) => f.name);
+    const at = (await app.api("GET", `/api/officedesk/${s}`)).body.windows[0].working as string;
+    const docx = Buffer.from(await (await fetch(`${app.base}/api/artifacts/${at}`)).arrayBuffer());
+    const { PDFDocument } = await import("@cantoo/pdf-lib");
+    const blank = await PDFDocument.create(); blank.addPage();
+    const pdf = Buffer.from(await blank.save());
+    for (const [ext, body, to] of [["docx", docx, "officedesk"], ["pdf", pdf, "pdfdesk"]] as const) {
+      const id = await app.newSession(`one ${ext}`, "build");
+      const sent = await fetch(`${app.base}/api/panacea/${id}/import?name=trip.${ext}`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: new Uint8Array(body) });
+      assert.equal(sent.status, 200, await sent.text());
+      await sleep(1_000);
+      assert.deepEqual(await files(id), [`trip.${ext}`], "opened: no second file");
+      const r = await app.api("POST", `/api/${to}/${id}/rename?kind=docx`, { name: "Autumn" });
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      await sleep(1_000);
+      assert.deepEqual(await files(id), [`Autumn.${ext}`], "renamed: the same file");
+    }
+  });
+
+  await test("a new file closed with nothing in it leaves no empty file behind; one with a name or words stays", async () => {
+    const id = await app.newSession("blanks", "build");
+    const files = async () => ((await app.api("GET", "/api/artifacts")).body.artifacts as { session?: string; name: string }[]).filter((f) => f.session === id).map((f) => f.name);
+    const begin = async () => { const r = await app.api("POST", `/api/sessions/${id}/new`, { kind: "docx", slot: 1 }); assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body.name as string; };
+    const close = () => app.api("POST", `/api/officedesk/${id}/close?kind=docx`);
+    await begin(); await close();
+    assert.deepEqual(await files(), [], "nothing was in it");
+    await begin(); const second = await begin();
+    assert.deepEqual(await files(), [second], "a new one over an empty one takes its place");
+    await app.api("POST", `/api/officedesk/${id}/rename?kind=docx`, { name: "Budget" }); await close();
+    assert.deepEqual(await files(), ["Budget.docx"], "the person gave it a name");
   });
 } finally {
   await app.stop();

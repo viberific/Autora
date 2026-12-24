@@ -34,7 +34,7 @@ Decided on 2026-12-01 unless a rule says otherwise.
 ## 2. The canvas
 
 - **S-C1. Always visible**, and nothing else at rest:
-  1. the **conversation window** (on a phone, its sheet);
+  1. the **conversation** (S-C3d; on a phone, its sheet);
   2. the **dock** at the top right (S-C1a): get to a piece, zoom out, show all work, Follow.
 
   The canvas has no undo/redo of its own: undo and redo are each window's (S-W2) and the standard keys (S-S).
@@ -42,7 +42,12 @@ Decided on 2026-12-01 unless a rule says otherwise.
   icon, its name on hover and under the pointer), which jumps the camera to it and picks it. With more it folds them into
   one **Pieces** button that opens a short, searchable list (kind icon, name, a dot when unsaved) grouped by kind; choosing
   one jumps to it and picks it. Always beside them: **Zoom out**, **Show all work**, and the **Follow** toggle (S-C4). Tidy
-  is in the canvas menu's View, not the dock (2026-12-21). On a phone the dock folds into one button until tapped (S-F1).
+  is in the canvas menu's View, not the dock (2026-12-21). On a phone's canvas the dock folds into one button until tapped
+  (S-F1), and while a piece has the room (S-F1a) it is behind the edge as below.
+  While a piece is maximised (S-W4) the dock is tucked behind the right edge, so nothing of it lies on the work: a small tab
+  there is all that shows, and it comes out when the pointer rests on the tab, on a tap, or from the keyboard, and goes back
+  when the person returns to the work. **Maximise** and **Restore**, for the piece in hand, are in it too. The person,
+  2026-12-23: "the toolbar at the top right (max, move to another thing) can tuck behind the right edge maybe."
 - **S-C2. Everything else appears only when needed and goes when it is not**: a menu while it is open, a dialog while it
   asks something, a selection's handles while something is selected, a drag's guides while dragging. The "put away" chip,
   the project strip, ghost panels, starter panels and standing instruction text do not exist (see S-A and S-X).
@@ -58,8 +63,14 @@ Decided on 2026-12-01 unless a rule says otherwise.
   New (above) is the one way to start blank work by hand, and asking the agent is the other.
 - **S-C3c. One canvas per chat.** Each chat has its own canvas, autosaved with it. **Save canvas** and **Open a file…** (a
   `.panacea.json`) are in the canvas right-click menu, not on the screen.
-- **S-C3d. The conversation window is always there on desktop**, as today: floating, movable, resizable and dockable to a
-  side; on a phone it is a sheet that retracts to its entry strip (S-F1). It does not hide while the person works.
+- **S-C3d. On a desktop the conversation is set into the left of the page**: a column from the header to the foot, always
+  there, that is not moved, closed or made into a small block. It has a width of its own, and only its right edge is pulled,
+  outwards or back, within limits. The canvas is everything to its right, so that is what a maximised piece fills (S-W4). The
+  person, 2026-12-22: "just be set into the left on desktop. And yes, expandable from the right side outwards but it should
+  have a default … when you maximize a page on the right side it fills up that area". (Until then it was a window that
+  floated over the canvas.) On a phone it is a sheet that retracts to its entry strip (S-F1). It does not hide while the
+  person works. A tablet held upright has no room for two columns: there it stands along the foot, pulled by its top edge
+  (the agent's choice, for the person to confirm).
 - **S-C4. The camera is the person's.** Follow is on by default: the camera glides to the agent's work (a new piece, or an
   edit it makes) but never while the person is typing, dragging, has a piece picked and is working in it, or has moved the
   view themselves; the Follow toggle in the dock turns it off and on. When it does not move, a small pulse on the piece's
@@ -88,6 +99,11 @@ rules, apart from light widgets (S-A3a).
   document is its paper, a spreadsheet its grid, a slide its slide, a photo its edges, a video its frame. A piece with no
   bounds (a 3D object or scene, a board, a flowchart) floats on the canvas with no edge drawn. There is no ribbon, menu bar,
   tool bar, floating tool rail or "All tools" grid; an embedded engine's own title or menu bar is hidden.
+- **S-W1a. In the dark theme a page is dark too.** "If it's dark mode, those documents should be dark mode, not blinding
+  white" (the person, 2026-12-23). A document's page and a PDF's follow Autora's theme: a dark page with light words, on
+  which colours keep their hue and photos stay as they are. Only what is seen changes: the file, a print and every export
+  keep their own colours. **Dark pages**, in the menu (a document's Page › View, a PDF's Pages), turns it off or on for all
+  of them at once, and is remembered. A slide keeps the colours its deck was designed in.
 - **S-W2. The handle (the piece's header) appears when the piece is hovered, focused or picked (tapped, on a phone), and
   goes when it is not.** It is one slim pill that floats just outside the piece's top-left corner (never over the work)
   holding, in this order: the kind's icon; the **name** (click to rename in place, Enter keeps it, Escape leaves it;
@@ -98,8 +114,9 @@ rules, apart from light widgets (S-A3a).
   photo, a table, a board) has no Open or Save in its handle: it is saved with the canvas, silently (S-W5). The node
   (S-L1) is the dots at the piece's sides, not in the handle. Beside it, a picked piece shows a thin outline with size
   handles (the bottom-right corner for bounded work; a scale handle for unbounded work). When the camera is zoomed out far
-  enough that the work is no longer readable, every piece shows its name faintly so the pieces can be told apart. The
-  person, 2026-12-21: "No UI (other than first click ui like file names or closing a doc), and saving (file you're working
+  enough that the work is no longer readable, every piece shows its name faintly so the pieces can be told apart. A
+  maximised piece has no room outside its corner, so its handle stands in the app's header meanwhile, over that corner, with
+  **Restore** before Close. The person, 2026-12-21: "No UI (other than first click ui like file names or closing a doc), and saving (file you're working
   on) / opening (a new file) should be in the header of each window."
 - **S-W3. Open, Save and Close are in the handle and also first in the piece's File group; Undo, Redo, Rename, Maximise,
   Duplicate, History, Link to… and Export are in the right-click menu** (S-M), and all are shortcuts where there is one
@@ -111,12 +128,21 @@ rules, apart from light widgets (S-A3a).
   another format). Undo and Redo act on that piece's own history.
 - **S-W4. Moving and sizing.** Drag the handle to move a piece; for bounded work its outline also moves it. On a phone a
   tap picks the piece and shows its handle, which is dragged to move; a long press opens the menu (S-M1). Double-clicking
-  the name or choosing Maximise fills the visible work area at the piece's real size; again to give it back.
+  the name or choosing Maximise fills the visible work area at the piece's real size; again to give it back. The area is all
+  of it: from the header to the foot and from the conversation to the right edge, with no strip of the canvas left at the top
+  or beside it (a photo keeps its own shape, as large as fits). It goes on filling that area when the conversation is pulled
+  wider or the window is resized, and given back it is where it was. The person, 2026-12-23: "Maxed (or focused, wherever you
+  want to call it) should fill that whole area", and of the strip above it: "When maxed, it should fill that too". On a phone
+  the piece in hand always has all the room between the header and the message box, side to side, with its handle in the
+  header (S-F1a), and Maximise gives an app the whole screen (S-F7); what a phone keeps clear for its clock and home bar is the piece's own colour.
+  The person, 2026-12-23: "See on mobile how there's a space showing the background workspace grid at the very top even with
+  the tool (app in panacea) maxed? That shouldn't be there."
 - **S-W5. Saving is silent.** Only "Saving…" and "Not saved" are ever said; never "Saved as you go" or similar.
 - **S-W6. Everything else a piece can do is in its right-click menu** (S-M): Export, Send to…, Duplicate, and every
   editing tool. Its **Autora** group holds Ask Autora, who writes (You write, a switch, S-G1) and Take control / Hand back
   (not on a photo, table or board, which the person and the agent can always both change: the person, 2026-12-12).
-- **S-W7. A maximised piece hides the others** (they stay loaded) and the dock stays usable over it.
+- **S-W7. A maximised piece hides the others** (they stay loaded) and the dock stays usable over it, from behind the right
+  edge (S-C1a).
 - **S-W8. Close always asks.** Closing anything (a piece, an empty one) asks first; a widget's × puts it away without
   asking, since Put away in the canvas menu brings it back (2026-12-21). With unsaved work: **Save /
   Don't save / Cancel**. With nothing unsaved: **Close / Cancel**. If other pieces show it through live links (S-L), the
@@ -346,6 +372,14 @@ grid or panels must be in one of these groups (S-P7). Lists marked *(draft)* sti
 
 - **S-F1.** The same rules, with long-press for right-click (S-M1). The conversation is a sheet over the foot of the canvas;
   the dock folds into one button until tapped; a piece's handle (S-W2) is shown when it is picked.
+- **S-F1a. On a phone the piece being worked on has all the room.** It reaches from the header to the message box and from
+  side to side, with nothing of the canvas behind or beside it, and its handle stands in the header. The next piece opened,
+  made or gone to in the dock has the room in its place, and one that is closed leaves it to the other. **Show all work**
+  gives the canvas, with every piece where it stands on a larger screen, and a tap on a piece there goes to it; so does a panel
+  put beside a piece, which needs the canvas until it is put away. With the keyboard up for the piece it ends above the message
+  box; writing to Autora does not change it. The person, 2026-12-23: "Do you see how some of your mobile images have the grid?
+  Like the canvas grid? Behind some of the tools, or you could call them apps if you want to. On mobile? So that needs to be
+  fixed because otherwise we're not using the real estate as much as we could."
 - **S-F2.** A menu on a phone shows the same way it does on a desktop (S-M2): the same floating menu at the long-press, with
   the same Ask field, icon rows and groups, a group opening beside it, all kept inside the part of the screen the keyboard
   leaves, and the page behind it is not dimmed. Not a sheet from the bottom: the person, 2026-12-10, "On a press and hold on
@@ -365,16 +399,23 @@ grid or panels must be in one of these groups (S-P7). Lists marked *(draft)* sti
   person, 2026-12-11: "what if I just want to move the cursor on the page on my phone to edit something", and, asked about
   handles at the ends of a pick, "Add handles".
 - **S-F6.** A document full screen on a phone is for writing: its Maximise, like Edit, opens the editor (not the pictures of
-  the pages) and gives the page the caret. There is no Autora bubble button over it, since the document's own menu asks
+  the pages) and gives the page the caret. There is no Autora button or tab over it, since the document's own menu asks
   Autora; what is said shows over the page for a few seconds and fades, Autora's replies at the bottom left and the
   person's asks at the bottom right, and both stay in the conversation. The person, 2026-12-11: "after I tap maximize, on
   mobile the page is already selected and I'm editing it", and "you can remove the floating Autora button. The right click
   kind of replaces that. However, replies should pop up from auturo on the bottom left and when text is entered to Autora in
   the right click menu, it should show on the bottom right."
-- **S-F7. The work has the room on a phone.** A piece maximised has the whole screen. With the keyboard up the app, a
+- **S-F7. The work has the room on a phone.** An app maximised has the whole screen, and Restore gives back the room of S-F1a. With the keyboard up the app, a
   maximised piece and the menu end where the keyboard starts (an iPhone lays it over the page; Android is asked to make the
-  page shorter), so nothing being worked on or typed into is under it. The conversation opened from the bubble over a
-  maximised piece takes the foot of the screen and the work moves up above it, in sight and in reach, not dimmed under it.
+  page shorter), so nothing being worked on or typed into is under it. Nothing hovers over a maximised piece: Autora is a
+  slim tab against the screen's right edge, low, where the thumb is (the person, 2026-12-23: "The Autora tab should be
+  reachable on phones. Half way up the screen makes no sense."); a finger slides it along the edge or over to the other one. A tap on it brings in the
+  header, with the piece's name, Open a file…, Save, Restore and Close, and the conversation at the foot, and the work is what
+  is between them, in sight and in reach, not dimmed under them. The tab is gone while the message box is there (the person, 2026-12-23: "Wait,
+  if the message box is there, why is there an Autora tab?"): a grip on the box (a tap, or a pull down) or a touch in the work sends the header
+  and the conversation away, and the tab is back. What is said meanwhile passes over the foot of the work as
+  over a document (S-F6). The person, 2026-12-23: "That hovering Autora button also needs to be solutioned. The positioning on
+  mobile is wrong."
   Reaching for the work (a touch on the board, or into a piece, which is usually a frame) folds the conversation to its
   strip, and over a maximised piece puts it away. The person, 2026-12-15: "the working area when something is maximized
   should be either the full screen, or if you're typing, the area NOT taken up by the keyboard/chat area", and, asked
@@ -500,3 +541,19 @@ Each step updates `server/handbook.ts` and its test (S-G4) and keeps the spec's 
   defaults (S-M2, S-M2a, S-M2b); a widget's × puts it away (S-W8, S-A3a); the canvas menu's Add piece… is New › Think &
   data › Control…, Load canvas… is Open a file… (S-C3, S-C3a); Tidy is not in the dock (S-C1a). From the person's request
   of 2026-12-21 ("I believe you are smarter than me here. Ensure consistency all around"), on `docs/PANACEA-CONSISTENCY.md`.
+- 2026-12-22: on a desktop the conversation is a full-height column set into the left of the page, with a width of its own and
+  only its right edge to pull, instead of a window floating over the canvas; a maximised piece fills everything beside it
+  (S-C1, S-C3d, S-W4). From the person's request of 2026-12-22 (quoted in S-C3d).
+- 2026-12-23: a maximised piece has the whole work area, the strip above it included (S-W4), and the dock tucks behind the
+  right edge meanwhile (S-C1a, S-W7). From the person's requests of 2026-12-23 (quoted there), who left the way to do it
+  open ("Use your best judgement", "Figure out the best way to do that"): the handle in the header with Restore on it (S-W2),
+  the tab, and Maximise in the dock are Autora's choice, for the person to change.
+- 2026-12-23: in the dark theme documents and PDFs are on dark pages (S-W1a), from the person's words that day (quoted
+  there). The switch that turns it off, and leaving slides as designed, are Autora's choice, for the person to change.
+- 2026-12-23: on a phone a maximised piece leaves nothing of the canvas in sight (S-W4), and the round Autora button that
+  floated over it is a slim tab at the edge that brings in the header and the conversation (S-F7). From the person's words that
+  day (quoted there), who left the way open ("I'll leave it to you to make sure it's good"): the tab, and Save, Restore and
+  Close in the header it brings, are Autora's choice, for the person to change.
+- 2026-12-23: on a phone the piece being worked on has all the room between the header and the message box (S-F1a, S-W4,
+  S-C1a). From the person's words that day (quoted there): that no grid shows behind a tool is theirs; the handle in the
+  header, the canvas by Show all work, and the tap on a piece there are Autora's choice, for the person to change.

@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { errorMessage } from "../../lib/errors";
+import { Unread } from "../Unread";
+import { readJson, useRead } from "../../lib/poll";
 
 /**
  * Autora as an MCP server for other apps (server/mcphost.ts): off until turned on here, and then only to the token shown
@@ -18,12 +20,7 @@ export function McpHostCard() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const load = () =>
-    fetch("/api/mcp-host")
-      .then((r) => r.json())
-      .then(setStatus)
-      .catch(() => setError("Could not load this setting."));
-  useEffect(() => { void load(); }, []);
+  const { unread, again } = useRead(useCallback(() => readJson<HostStatus>("/api/mcp-host").then(setStatus), []));
 
   const post = async (url: string, body?: unknown) => {
     setBusy(true);
@@ -37,7 +34,7 @@ export function McpHostCard() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.detail || `It did not work (${res.status}).`);
       if (typeof data.token === "string") setToken(data.token);
-      await load();
+      again();
     } catch (err) {
       setError(errorMessage(err, "It did not work."));
     } finally {
@@ -45,7 +42,7 @@ export function McpHostCard() {
     }
   };
 
-  if (!status) return error ? <p className="set-warn">{error}</p> : null;
+  if (!status) return unread ? <Unread what="Whether other apps may use Autora" again={again} /> : null;
   const address = `${window.location.origin}${status.path}`;
 
   return (
@@ -67,8 +64,8 @@ export function McpHostCard() {
         </button>
       </div>
       <p className="jf-hint">
-        Another app that speaks MCP (Claude Desktop, Cursor, another agent) can list and read your Autora files. It can
-        not change, send or run anything. Off until you turn it on, and then only with the token below.
+        Another app that speaks MCP (Claude Desktop, Cursor, another agent) can list and read your Autora files. It cannot
+        change, send or run anything. Off until you turn it on, and then only with the token below.
       </p>
       {status.enabled && (
         <>

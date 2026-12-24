@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { usePhone } from "../lib/stage";
+import { usePhone } from "../lib/screen";
 import { IconCheck } from "./Icons";
 import {
   ASK_SUGGESTIONS, ASK_WHEN_MAX, PERMISSIONS, toggleRule, hasRule, type Permissions,
@@ -128,11 +128,11 @@ export function PermissionsPill({
   const summary = permissions === "ask" && askWhen.trim() ? "Ask · custom" : current.label;
 
   return (
-    <div className="mode-pill-wrap" ref={wrap}>
+    <div className="mode-pill-wrap" ref={wrap} data-gives-way="2">
       <button
         className={`badge mode-pill m-${current.id}${open ? " open" : ""}${dot ? " is-dot" : ""}`}
         onClick={() => (open ? close() : setOpen(true))}
-        title={`Permissions for this chat: ${current.label} — press to change`}
+        title={`Permissions for this chat: ${current.label}. Press to change`}
         aria-label={`Permissions for this chat: ${current.label}`}
         aria-haspopup="menu"
         aria-expanded={open}

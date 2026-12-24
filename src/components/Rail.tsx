@@ -7,10 +7,9 @@ import {
   IconX, IconCheck, IconChevron,
 } from "./Icons";
 import {
-  COLUMNS, FONTS, ICON_SIZES, TEXT_SIZES, THEMES,
+  COLUMNS, FONTS, ICON_SIZES, TEXT_SIZES,
   type Appearance,
 } from "../lib/theme";
-import { DockPicker } from "./DockPicker";
 import { ModeSwitch } from "./ModeSwitch";
 import { ago, until } from "../lib/ago";
 import { useAutomations } from "../lib/flows/activity";
@@ -49,6 +48,21 @@ export const PAGES: { id: PageId; label: string; icon: ReactNode; group: "work" 
   { id: "analytics", label: "Usage", icon: <IconChart size={16} />, group: "setup" },
   { id: "system", label: "System", icon: <IconServer size={16} />, group: "setup" },
 ];
+
+/** The page an address asks for (?page=…): by its id, by the name it has in the sidebar, or by a name it had once. */
+export function pageFromAddress(search: string): PageId {
+  const params = new URLSearchParams(search);
+  const asked = params.get("page")?.toLowerCase();
+  // Memory was folded into the Mind; old links still land there. Skills have a page of their own again.
+  if (asked === "memory") return "mind";
+  // API Keys is a section of Settings now.
+  if (asked === "keys") return "config";
+  // Status and Logs are sections of System now.
+  if (asked === "status" || asked === "logs") return "system";
+  // Schedules and Triggers are part of Automations now, and so is Settings' Automation tab.
+  if (asked === "cron" || asked === "triggers" || (asked === "config" && params.get("tab") === "automation")) return "automations";
+  return PAGES.find((p) => p.id === asked || p.label.toLowerCase() === asked)?.id ?? "chat";
+}
 
 export const pageLabel = (id: PageId) => PAGES.find((p) => p.id === id)?.label ?? "Chat";
 
@@ -367,7 +381,7 @@ function ContextCard({ gauge }: { gauge: ContextGauge | null }) {
         <span className="rail-ctx-head">Context</span>
         {gauge ? (
           <>
-            <span className="rail-ctx-line" title={`${short(gauge.limit)} tokens — ${windowNote}`}>
+            <span className="rail-ctx-line" title={`${short(gauge.limit)} tokens, ${windowNote}`}>
               {short(gauge.used)} of {short(gauge.limit)} tokens{assumed ? " (assumed)" : ""}
             </span>
             <span className="rail-ctx-sub">
@@ -675,22 +689,6 @@ export function ThemePicker({
         7pm) and Charcoal by night.
       </p>
       <ModeSwitch appearance={appearance} onAppearance={onAppearance} variant="settings" />
-      <div className="sm-themes">
-        {THEMES.map((t) => (
-          <div
-            key={t.id}
-            className={`sm-theme sm-theme-preview ${appearance.theme === t.id ? "on" : ""}`}
-          >
-            <span className="sm-swatch" style={{ background: t.swatch[2] }}>
-              <i style={{ background: t.swatch[0] }} />
-              <i style={{ background: t.swatch[1] }} />
-            </span>
-            <span className="sm-theme-name">{t.label}</span>
-            {appearance.theme === t.id && <IconCheck size={12} />}
-          </div>
-        ))}
-      </div>
-
       <h3 className="sm-font-head">Font</h3>
       <div className="sm-fonts">
         {FONTS.map((f) => (
@@ -721,8 +719,7 @@ export function ThemePicker({
         ))}
       </div>
       <p className="jf-hint">
-        Applies to every word in the app, on all devices. The steps are close
-        together because rows with a fixed height clip past the largest.
+        Applies to every word in the app, on all devices.
       </p>
 
       <h3 className="sm-font-head">Icon size</h3>
@@ -743,7 +740,7 @@ export function ThemePicker({
         icons, or the reverse.
       </p>
 
-      <h3 className="sm-font-head">Text column</h3>
+      <h3 className="sm-font-head">Page width</h3>
       <div className="sm-fonts">
         {COLUMNS.map((c) => (
           <button
@@ -758,19 +755,6 @@ export function ThemePicker({
         ))}
       </div>
       <p className="jf-hint">{COLUMNS.find((c) => c.id === appearance.column)?.hint}.</p>
-
-      <h3 className="sm-font-head">Corner widgets</h3>
-      <p className="jf-hint">
-        Desktop only, when the window is wide enough to fit them beside the
-        text. Each is a small version of a sidebar page and links to it.
-      </p>
-      <DockPicker
-        dock={appearance.dock}
-        onPick={(slot, id) => onAppearance({
-          ...appearance,
-          dock: { ...appearance.dock, [slot]: id },
-        })}
-      />
     </section>
   );
 }

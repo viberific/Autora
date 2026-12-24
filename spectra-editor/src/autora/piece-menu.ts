@@ -1,168 +1,213 @@
 /**
- * What the PDF piece's right-click menu holds (docs/PANACEA-SPEC.md, sections 4 and 5, S-K4): its groups, its ten quick icons
- * to start with, and the launcher's matching. piece.tsx draws it; this file imports nothing from the editor, so tests can read it.
+ * What the PDF piece's right-click menu holds (docs/PANACEA-SPEC.md, sections 4 and 5, S-K4): its groups, its ten quick icons to start
+ * with, and the words each entry goes by. piece.ts runs them and src/frames/menu.ts draws them; this file is data, so tests can read it.
  *
- * The menu is the PDF's whole interface on a desktop, as Pages' is (office/shim/rail.js): no title bar, no tool bar, no grid,
- * no left-hand file panel. Its shape is Pages' shape, so a person who knows one knows the other: Ask Autora at the top with
- * the caret in it, two rows of five quick icons, and the groups under All commands.
+ * The menu is the PDF's whole interface, as a document's is: no title bar, no tool bar, no menu bar, no left-hand file panel. What
+ * Spectra's own menus offered is in the group it is about, under plain words. Left out on purpose: zoom (the wheel and two fingers,
+ * S-M10); recent files, new windows, updates and the tray, which are Autora's or a desktop program's; the exports LibreOffice makes
+ * (Word, RTF, ODT, web page), which the image does not have; and what works through whole folders of the server's disk.
  *
- * An entry id is one of four kinds:
- *   - a tool of the bar's (rail-tools.ts TOOLS: "highlight", "sign"...), run the way the bar ran it;
+ * An id is one of five kinds:
+ *   - one of Spectra's tools ("highlight", "sign"...), in TOOLS;
  *   - "@action", one of the piece's own actions, done by the window or the board (src/lib/pieceBus.ts);
- *   - "cmd:name", one of Spectra's plain commands, named in COMMAND_ENTRIES;
- *   - "panel:id", one of Spectra's side panels (Pages, Bookmarks...).
+ *   - "cmd:name", one of Spectra's plain commands, in COMMANDS;
+ *   - "panel:id", one of Spectra's side panels (Pages, Bookmarks...);
+ *   - "own:name", what piece.ts does itself.
  */
-import { TOOLS } from "./rail-tools";
+
+/** What an entry is called, drawn with (a glyph of icons.ts), found by besides its name, and the keys that do the same. */
+export interface Said { label: string; icon: string; says?: string; key?: string }
+/** A tool of Spectra's: the canvas mode it arms (`tools.<mode>`), the tool it opens (`tools.open.<id>`), or one pane of a tool (`tools.panel.<id>`). */
+export interface Tool extends Said { mode?: string; opens?: string; pane?: string }
+
+export const TOOLS: Record<string, Tool> = {
+  // Mark up
+  highlight: { label: "Highlight", icon: "highlighter", mode: "highlight", says: "hl mark" },
+  inkhighlight: { label: "Highlight by hand", icon: "brush", mode: "inkhighlight", says: "pen freehand marker" },
+  draw: { label: "Draw", icon: "pen", mode: "ink", says: "ink pen freehand" },
+  text: { label: "Text", icon: "type", mode: "freetext", says: "type write words box" },
+  shape: { label: "Shapes", icon: "shapes", mode: "shape", says: "box rectangle circle line arrow cloud" },
+  note: { label: "Note", icon: "sticky-note", mode: "note", says: "sticky comment" },
+  callout: { label: "Callout", icon: "message-square-text", mode: "callout", says: "bubble pointer" },
+  stamp: { label: "Stamps", icon: "stamp", mode: "stamp", says: "approved draft" },
+  erase: { label: "Erase", icon: "eraser", mode: "inkerase", says: "rubber remove" },
+  comments: { label: "Comments", icon: "messages-square", pane: "comments", says: "list replies" },
+  // Sign, fill, redact
+  sign: { label: "Sign", icon: "signature", mode: "stamp", says: "signature autograph initials" },
+  digitalsign: { label: "Sign with a certificate", icon: "badge-check", mode: "signature", says: "digital id" },
+  forms: { label: "Fill fields", icon: "text-cursor-input", mode: "forms", says: "form fill in" },
+  prepareform: { label: "Make a form", icon: "clipboard-list", pane: "prepareform", says: "fields tick box" },
+  redact: { label: "Redact", icon: "eye-off", mode: "redact", says: "black out hide censor" },
+  findredact: { label: "Find and redact…", icon: "text-search", pane: "search_redact", says: "every occurrence search black out names numbers" },
+  sanitize: { label: "Remove hidden information…", icon: "brush-cleaning", pane: "sanitize", says: "metadata scrub clean private" },
+  protect: { label: "Password", icon: "lock", opens: "protect", says: "protect encrypt permissions" },
+  // Insert
+  addtext: { label: "Text in the page", icon: "text-cursor", mode: "addtext", says: "add words type" },
+  addimage: { label: "Image", icon: "image", mode: "addimage", says: "picture photo add" },
+  link: { label: "Link", icon: "link", mode: "linkdraw", says: "url web address" },
+  watermark: { label: "Watermark", icon: "droplet", opens: "watermark" },
+  headerfooter: { label: "Header and footer", icon: "panel-top", opens: "headerfooter", says: "page numbers" },
+  // Pages
+  organize: { label: "Several pages…", icon: "files", opens: "organize", says: "organise organize turn delete range" },
+  optimize: { label: "Compress", icon: "shrink", opens: "optimize", says: "smaller size optimise grey" },
+  pagebox: { label: "Crop", icon: "crop", opens: "pagebox", says: "trim margins" },
+  pagelabels: { label: "Page labels", icon: "tag", opens: "pagelabels", says: "numbering roman" },
+  // Edit. On words, their paragraph is opened there and then.
+  edit: { label: "Edit text", icon: "pencil-line", mode: "edit", says: "change words" },
+  select: { label: "Select", icon: "mouse-pointer-2", says: "pointer arrow" },
+  // Tools
+  ocrclean: { label: "Clean up a scan…", icon: "scan-line", opens: "ocr", says: "straighten despeckle ocr" },
+  compare: { label: "Compare", icon: "file-diff", opens: "compare", says: "difference two files" },
+  measure: { label: "Measure", icon: "ruler", opens: "measure", says: "distance area scale" },
+  takeoff: { label: "Count", icon: "tally-5", pane: "takeoff", says: "takeoff tally" },
+  extract: { label: "Words and tables", icon: "text-select", pane: "extract_text", says: "extract text review table" },
+  accessibility: { label: "Accessibility", icon: "accessibility", opens: "accessibility", says: "tags reading order check" },
+  portfolio: { label: "Portfolio", icon: "briefcase", opens: "portfolio" },
+  printproduction: { label: "Print shop", icon: "printer-check", opens: "printproduction", says: "printer marks ink preflight pdf/x" },
+  repair: { label: "Repair", icon: "wrench", opens: "repair", says: "recover broken" },
+  actions: { label: "Steps in a row…", icon: "zap", opens: "actions", says: "guided actions batch" },
+};
+/** What Measure can measure, chosen under its entry (S-M3): Spectra's own modes. */
+export const MEASURES = [
+  { label: "Distance", mode: "measuredist" }, { label: "Around", mode: "measureperim" }, { label: "Area", mode: "measurearea" }, { label: "Set the scale", mode: "measurecal" },
+] as const;
+/** The command that runs a tool; Select puts away whatever is open. */
+export const commandOf = (t: Tool): string => (t.mode ? `tools.${t.mode}` : t.opens ? `tools.open.${t.opens}` : t.pane ? `tools.panel.${t.pane}` : "tools.close");
 
 /** The piece's own actions, as the host knows them (src/lib/pieceBus.ts PieceAction). */
-export const PIECE_ACTS: Record<string, { label: string; icon: string; key?: string }> = {
+export const PIECE_ACTS: Record<string, Said> = {
   save: { label: "Save", icon: "save", key: "Ctrl+S" },
-  load: { label: "Open a file…", icon: "folder-open" },
-  rename: { label: "Rename", icon: "pencil", key: "F2" },
-  download: { label: "Download", icon: "download" },
-  versions: { label: "History", icon: "history" },
-  duplicate: { label: "Duplicate", icon: "file-plus" },
-  control: { label: "Take control", icon: "hand" },
-  max: { label: "Maximise", icon: "maximize" },
+  load: { label: "Open a file…", icon: "folder-open", says: "load" },
   close: { label: "Close", icon: "x" },
+  versions: { label: "History", icon: "history", says: "versions earlier restore" },
+  rename: { label: "Rename", icon: "pencil", key: "F2", says: "name" },
+  duplicate: { label: "Duplicate", icon: "copy", says: "save as copy" },
+  max: { label: "Maximise", icon: "maximize", says: "full screen" },
+  download: { label: "Download", icon: "download" },
+  print: { label: "Print…", icon: "printer", key: "Ctrl+P" },
+  control: { label: "Take control", icon: "hand" },
 };
 
-/** Spectra's own commands that are not a tool of the bar's, with the words the menu gives them. */
-export const COMMAND_ENTRIES: Record<string, { label: string; icon: string; command: string; key?: string }> = {
-  undo: { label: "Undo", icon: "undo", command: "edit.undo", key: "Ctrl+Z" },
-  redo: { label: "Redo", icon: "redo", command: "edit.redo", key: "Ctrl+Y" },
-  find: { label: "Find", icon: "find", command: "edit.find", key: "Ctrl+F" },
-  selectall: { label: "Select all", icon: "select", command: "edit.selectAll", key: "Ctrl+A" },
-  copy: { label: "Copy", icon: "file-down", command: "edit.copy", key: "Ctrl+C" },
-  saveas: { label: "Save as…", icon: "file-down", command: "file.saveAs" },
-  merge: { label: "Merge files…", icon: "file-plus", command: "document.combineFiles" },
-  addpages: { label: "Pages from a file…", icon: "file-plus", command: "document.insertFromFile" },
-  blank: { label: "Blank page", icon: "file-plus", command: "document.insertBlankPage" },
-  split: { label: "Split", icon: "split", command: "tools.panel.split" },
-  rotatecw: { label: "Turn right", icon: "rotate-cw", command: "document.rotateSelectionCW" },
-  rotateccw: { label: "Turn left", icon: "rotate-ccw", command: "document.rotateSelectionCCW" },
+/** Spectra's own commands that are not tools. `is`: on while that is so (piece.ts `IS`), and the menu stays open after it. */
+export const COMMANDS: Record<string, Said & { command: string; is?: string }> = {
+  undo: { label: "Undo", icon: "undo-2", command: "edit.undo", key: "Ctrl+Z", says: "back" },
+  redo: { label: "Redo", icon: "redo-2", command: "edit.redo", key: "Ctrl+Y", says: "forward" },
+  find: { label: "Find", icon: "search", command: "edit.find", key: "Ctrl+F", says: "search" },
+  copy: { label: "Copy", icon: "copy", command: "edit.copy", key: "Ctrl+C" },
+  selectall: { label: "Select every page", icon: "square-check-big", command: "edit.selectAll", key: "Ctrl+A", says: "all" },
+  deselect: { label: "Select no pages", icon: "square-dashed", command: "edit.deselect", says: "none" },
+  merge: { label: "Merge files…", icon: "combine", command: "document.combineFiles", says: "join" },
+  split: { label: "Split", icon: "scissors", command: "tools.panel.split", says: "cut apart files" },
+  addpages: { label: "Pages from a file…", icon: "file-input", command: "document.insertFromFile", says: "insert" },
+  blank: { label: "Blank page", icon: "file-plus", command: "document.insertBlankPage", says: "empty new" },
+  exporttext: { label: "Text (.txt)…", icon: "file-text", command: "file.exportText", says: "words plain" },
+  exportexcel: { label: "Spreadsheet (.xlsx)…", icon: "file-spreadsheet", command: "file.exportExcel", says: "excel tables sheet" },
+  exportpowerpoint: { label: "Presentation (.pptx)…", icon: "presentation", command: "file.exportPowerpoint", says: "powerpoint slides" },
+  exportimages: { label: "Pictures of the pages…", icon: "images", command: "file.exportImages", says: "png jpeg tiff images" },
+  properties: { label: "Properties…", icon: "info", command: "file.properties", says: "title author fonts" },
+  preferences: { label: "Preferences…", icon: "sliders-horizontal", command: "edit.preferences", says: "settings options" },
+  present: { label: "Present", icon: "monitor-play", command: "view.presentation", says: "full screen show" },
+  rulers: { label: "Rulers", icon: "ruler", command: "view.rulers", is: "rulers" },
+  grid: { label: "Gridlines", icon: "grid-3x3", command: "view.grid", is: "grid" },
+  guides: { label: "Guides", icon: "move", command: "view.guides", is: "guides" },
+  clearguides: { label: "Clear the guides", icon: "x", command: "view.clearGuides" },
+  snapping: { label: "Snapping", icon: "magnet", command: "view.snapping", is: "snapping" },
+  readpage: { label: "This page", icon: "file", command: "view.readAloud.page", says: "read aloud speak" },
+  readon: { label: "From here to the end", icon: "book-open", command: "view.readAloud.document", says: "read aloud speak" },
+  readpause: { label: "Pause", icon: "pause", command: "view.readAloud.pause", says: "read aloud go on" },
+  readstop: { label: "Stop", icon: "square", command: "view.readAloud.stop", says: "read aloud" },
 };
 
 /** Spectra's side panels, in its order. */
-export const PANEL_ENTRIES: Record<string, { label: string; icon: string }> = {
-  pages: { label: "Pages", icon: "organize" },
-  bookmarks: { label: "Bookmarks", icon: "bookmark" },
-  search: { label: "Search", icon: "find" },
-  signatures: { label: "Signatures", icon: "sign" },
-  attachments: { label: "Attachments", icon: "clip" },
+export const PANELS: Record<string, Said> = {
+  pages: { label: "Pages", icon: "layout-grid", says: "thumbnails" },
+  bookmarks: { label: "Bookmarks", icon: "bookmark", says: "contents outline" },
+  search: { label: "Search", icon: "search" },
+  signatures: { label: "Signatures", icon: "signature" },
+  attachments: { label: "Attached files", icon: "paperclip" },
   layers: { label: "Layers", icon: "layers" },
-  tags: { label: "Tags", icon: "tag" },
-  articles: { label: "Articles", icon: "lines" },
+  tags: { label: "Tags", icon: "list-tree" },
+  articles: { label: "Articles", icon: "newspaper" },
 };
 
+/** What piece.ts does itself. */
+export const OWN: Record<string, Said> = {
+  // About the page the menu was opened on, or the pages that are selected.
+  turnright: { label: "Turn right", icon: "rotate-cw", says: "rotate" },
+  turnleft: { label: "Turn left", icon: "rotate-ccw", says: "rotate" },
+  deletepage: { label: "Delete the page", icon: "trash-2", says: "remove" },
+  allpages: { label: "All pages at once", icon: "layout-grid", says: "arrange reorder move organise organize" },
+  layout: { label: "Side by side", icon: "columns-2", says: "two pages spread single" },
+  cover: { label: "First page on its own", icon: "book", says: "cover side by side" },
+  // About the mark the menu was opened on.
+  markcolour: { label: "Colour of the mark", icon: "palette", says: "color" },
+  deletemark: { label: "Delete the mark", icon: "trash-2", says: "remove" },
+  // Whether pages are dark: said to Autora, which remembers it for every PDF and document (paper.ts, S-W1a).
+  darkpages: { label: "Dark pages", icon: "moon", says: "black white paper night" },
+  // The words in the pictures of its pages are read, and can be selected and found after (S-P7).
+  searchable: { label: "Make searchable", icon: "scan-text", says: "ocr read scan recognise text" },
+};
+
+export interface PdfGroup { name: string; icon: string; items: (string | PdfGroup)[] }
 /**
- * S-K4, the PDF's groups (the person left the final grouping to the agent's judgement): Mark up, Sign, Fill, Redact, Insert,
- * Pages, File, and the rest of what the bar and its grid had, so nothing the editor could do before is lost (S-P7). Stamps is
- * under both Mark up and Insert, as the spec lists it. File holds Undo and Redo too (S-M2b).
+ * S-K4, the PDF's groups (the person left the final grouping to the agent's judgement): Mark up, Sign, Fill, Redact, Insert, Pages, and
+ * then a document's own Edit, View and File, with what is left under Tools. Stamps is under both Mark up and Insert, as the spec has it.
  */
-export const PDF_GROUPS: { name: string; icon: string; ids: string[] }[] = [
-  { name: "Mark up", icon: "highlight", ids: ["highlight", "inkhighlight", "text", "draw", "shape", "note", "stamp", "callout", "erase", "comments"] },
-  { name: "Sign", icon: "sign", ids: ["sign", "digitalsign"] },
-  { name: "Fill", icon: "forms", ids: ["forms", "prepareform"] },
-  { name: "Redact", icon: "redact", ids: ["redact", "protect"] },
-  { name: "Insert", icon: "image", ids: ["addtext", "addimage", "stamp", "link", "watermark", "headerfooter", "cmd:blank", "cmd:addpages"] },
-  { name: "Pages", icon: "organize", ids: ["organize", "cmd:merge", "cmd:split", "optimize", "cmd:rotatecw", "cmd:rotateccw", "pagebox", "pagelabels", "compare", "repair"] },
-  { name: "Edit", icon: "edit", ids: ["edit", "select", "cmd:undo", "cmd:redo", "cmd:find", "cmd:selectall", "cmd:copy"] },
-  { name: "Panels", icon: "panel", ids: Object.keys(PANEL_ENTRIES).map((id) => `panel:${id}`) },
-  { name: "Tools", icon: "zap", ids: ["measure", "takeoff", "ocr", "snapshot", "layers", "attachments", "portfolio", "accessibility", "printproduction", "actions"] },
-  // Every piece's File order (docs/PANACEA-SPEC.md, S-W3; src/lib/panacea/fileOrder.ts): Save, Open a file…, Close; Undo, Redo,
-  // History; Rename, Duplicate, Maximise; Download, Save as, Export. Take control is Autora's (S-W6).
-  { name: "File", icon: "folder", ids: ["@save", "@load", "@close", "cmd:undo", "cmd:redo", "@versions", "@rename", "@duplicate", "@max", "@download", "cmd:saveas", "export"] },
+export const PDF_GROUPS: PdfGroup[] = [
+  { name: "Mark up", icon: "highlighter", items: ["own:markcolour", "own:deletemark", "highlight", "inkhighlight", "draw", "text", "shape", "note", "callout", "stamp", "erase", "comments"] },
+  { name: "Sign", icon: "signature", items: ["sign", "digitalsign", "panel:signatures"] },
+  { name: "Fill", icon: "text-cursor-input", items: ["forms", "prepareform"] },
+  { name: "Redact", icon: "eye-off", items: ["redact", "findredact", "sanitize", "protect"] },
+  { name: "Insert", icon: "plus", items: ["addtext", "addimage", "stamp", "link", "cmd:blank", "cmd:addpages", "headerfooter", "watermark", "panel:attachments"] },
+  { name: "Pages", icon: "file", items: ["own:turnright", "own:turnleft", "own:deletepage", "own:allpages", "organize", "cmd:merge", "cmd:split", "optimize", "pagebox", "pagelabels"] },
+  { name: "Edit", icon: "pencil-line", items: ["edit", "select", "cmd:find", "cmd:copy", "cmd:selectall", "cmd:deselect"] },
+  { name: "View", icon: "eye", items: [
+    "own:layout", "own:cover", "own:darkpages", "cmd:present",
+    { name: "Panels", icon: "panel-left", items: ["panel:pages", "panel:bookmarks", "panel:search", "panel:tags", "panel:articles"] },
+    { name: "Read aloud", icon: "volume-2", items: ["cmd:readpage", "cmd:readon", "cmd:readpause", "cmd:readstop"] },
+    "cmd:rulers", "cmd:grid", "cmd:guides", "cmd:clearguides", "cmd:snapping",
+  ] },
+  { name: "Tools", icon: "wrench", items: ["own:searchable", "ocrclean", "extract", "compare", "measure", "takeoff", "accessibility", "panel:layers", "portfolio", "printproduction", "repair", "actions", "cmd:preferences"] },
+  // Every piece's File order (S-W3; src/lib/panacea/fileOrder.ts). Take control is Autora's (S-W6).
+  { name: "File", icon: "folder", items: [
+    "@save", "@load", "@close", "cmd:undo", "cmd:redo", "@versions", "@rename", "@duplicate", "@max", "@download",
+    { name: "Export", icon: "file-output", items: ["cmd:exporttext", "cmd:exportexcel", "cmd:exportpowerpoint", "cmd:exportimages"] },
+    "@print", "cmd:properties",
+  ] },
 ];
 
 /** Autora's group after Ask Autora (S-W6): who has the PDF. */
 export const PDF_AUTORA = ["@control"];
 
 /** Undo and Redo stay in File, greyed while there is nothing to take back or put back (S-W3, S-M2b). */
-export const KEPT_GREYED = new Set(["cmd:undo", "cmd:redo"]);
-
+export const KEPT_GREYED: ReadonlySet<string> = new Set(["cmd:undo", "cmd:redo"]);
 
 /* Ten, so a fresh menu is a full grid of real commands: what a person reaches for in a PDF, then Save, Undo and Redo (S-W3). */
-export const PDF_DEFAULT = ["highlight", "text", "draw", "shape", "note", "sign", "redact", "@save", "cmd:undo", "cmd:redo"];
-export const PIN_SLOTS = 10;
+export const PDF_DEFAULT = ["highlight", "text", "draw", "shape", "note", "sign", "redact", "@save", "cmd:undo", "cmd:redo", "edit", "cmd:find"];
 
 /** Every id the groups name, once, in the order they first appear. */
 export function allIds(): string[] {
-  return [...new Set([...PDF_GROUPS.flatMap((g) => g.ids), ...PDF_AUTORA])];
+  const of = (g: PdfGroup): string[] => g.items.flatMap((it) => (typeof it === "string" ? [it] : of(it)));
+  return [...new Set([...PDF_GROUPS.flatMap(of), ...PDF_AUTORA])];
 }
 
-/** What an id is called and drawn with; null for an id that is none of the four kinds. */
-export function describe(id: string): { label: string; icon: string; color?: string; key?: string } | null {
-  if (id.startsWith("@")) return PIECE_ACTS[id.slice(1)] ?? null;
-  if (id.startsWith("cmd:")) { const c = COMMAND_ENTRIES[id.slice(4)]; return c ? { label: c.label, icon: c.icon, key: c.key } : null; }
-  if (id.startsWith("panel:")) return PANEL_ENTRIES[id.slice(6)] ?? null;
-  const t = TOOLS[id];
-  return t ? { label: t.label, icon: t.icon, color: t.color } : null;
+/** What an id is called and drawn with; null for an id that is none of the kinds. */
+export function describe(id: string): Said | null {
+  const [kind, name] = id.startsWith("@") ? ["@", id.slice(1)] : id.includes(":") ? id.split(":", 2) : ["", id];
+  const table: Record<string, Record<string, Said>> = { "@": PIECE_ACTS, cmd: COMMANDS, panel: PANELS, own: OWN, "": TOOLS };
+  return table[kind]?.[name] ?? null;
 }
 
-/**
- * The ten slots, in a fixed order: the person's pins first, then the defaults, so nothing a person has learned to hit moves
- * under their hand (the same rule as Pages'). An id that is not in the menu, or that cannot be used now, is passed over.
- */
-export function quickRow(pins: readonly string[], usable: (id: string) => boolean = () => true): { id: string; why: "pinned" | "default" }[] {
-  const out: { id: string; why: "pinned" | "default" }[] = [];
-  // A group pins as an icon that opens the menu at it, and an entry of the editor's own menus pins as itself (S-M5, PD-5).
-  const known = new Set([...allIds(), ...PDF_GROUPS.map((g) => `group:${g.name}`)]);
-  const add = (id: string, why: "pinned" | "default") => {
-    if (out.length < PIN_SLOTS && (known.has(id) || id.startsWith("menu:")) && usable(id) && !out.some((x) => x.id === id)) out.push({ id, why });
-  };
-  pins.slice(0, PIN_SLOTS).forEach((id) => add(id, "pinned"));
-  PDF_DEFAULT.forEach((id) => add(id, "default"));
-  return out;
-}
-
-/** A pin pressed on an entry: on if it was off, off if it was on; at most ten, the oldest let go first. */
-export function togglePin(pins: readonly string[], id: string): string[] {
-  return pins.includes(id) ? pins.filter((x) => x !== id) : [...pins, id].slice(-PIN_SLOTS);
-}
-
-/** The launcher's own words: a few ways of typing a command, so "sig" is Sign before a finger leaves the key. */
-export const SAYS: Record<string, string> = {
-  highlight: "highlight hl mark", text: "text type write words", draw: "draw ink pen", shape: "shape box rectangle circle arrow",
-  note: "note sticky", stamp: "stamp approved", sign: "sign signature autograph", redact: "redact blackout hide censor",
-  forms: "fill form fields", edit: "edit change text", addimage: "image picture photo", link: "link url",
-  organize: "organize organise reorder pages", optimize: "compress shrink smaller", protect: "password lock encrypt",
-  "@save": "save", "@versions": "history versions earlier restore", "@close": "close", "@rename": "rename name", "@load": "open load", "@download": "download", "@duplicate": "duplicate copy",
-  "cmd:undo": "undo z back", "cmd:redo": "redo y forward", "cmd:find": "find search f", "cmd:merge": "merge combine join",
-  "cmd:split": "split", "cmd:rotatecw": "rotate turn", "cmd:blank": "blank page", export: "export word convert",
+/** What an entry was called before 0.9.513, "menu:" and one of Spectra's commands among them, so a pin stays where the person put it. */
+export const WAS: Record<string, string> = {
+  ocr: "own:searchable", export: "group:File>Export", "@darkpages": "own:darkpages", "cmd:rotatecw": "own:turnright", "cmd:rotateccw": "own:turnleft", "cmd:saveas": "@duplicate", "group:Panels": "group:View>Panels",
+  ...Object.fromEntries(Object.entries(COMMANDS).map(([name, c]) => [`menu:${c.command}`, `cmd:${name}`])),
+  ...Object.fromEntries(Object.entries(TOOLS).map(([id, t]) => [`menu:${commandOf(t)}`, id])),
+  ...Object.fromEntries(Object.keys(PANELS).map((id) => [`menu:view.navPanel.${id}`, `panel:${id}`])),
 };
 
-/**
- * Commands whose words answer what has been typed, best first: the whole word, then a word it starts, then the label it
- * starts, then a word it merely appears in. Ties go by the id, so a single letter lands on the same command every time.
- */
-export function matchIds(q: string, pool: readonly { id: string; label: string }[], limit = 3): string[] {
-  const w = q.trim().toLowerCase();
-  if (!w) return [];
-  const score = (e: { id: string; label: string }) => {
-    const says = `${e.label.toLowerCase()} ${SAYS[e.id] ?? ""}`.split(/\s+/).filter(Boolean);
-    if (says.some((s) => s === w)) return 0;
-    if (says.some((s) => s.startsWith(w))) return 1;
-    if (e.label.toLowerCase().startsWith(w)) return 2;
-    if (says.some((s) => s.includes(w))) return 3;
-    return 9;
-  };
-  const seen = new Set<string>();
-  return pool
-    .filter((e) => (seen.has(e.id) ? false : (seen.add(e.id), true)))
-    .map((e) => ({ id: e.id, s: score(e) }))
-    .filter((x) => x.s < 9)
-    .sort((a, b) => a.s - b.s || a.id.localeCompare(b.id))
-    .slice(0, limit)
-    .map((x) => x.id);
-}
-
-/**
- * What the window last asked of the piece's menu (piece.tsx): the menu opened at a spot, and whether the person holds the
- * PDF. The menu reads and clears `menu` when it starts listening, so a right-click on the handle while the editor is still
- * drawing opens the menu once it is there instead of being lost.
- */
-export function pieceAsks(): { menu?: { x: number; y: number }; held?: boolean } {
-  const w = window as unknown as { __autoraPieceAsks?: { menu?: { x: number; y: number }; held?: boolean } };
-  return (w.__autoraPieceAsks ??= {});
+/** What the person has selected, as the agent is told it: the words, and the page they are on (null with nothing selected). */
+export function pickWords(selected: string, page: number | null): string {
+  const words = selected.replace(/\s+/g, " ").trim().slice(0, 120);
+  return words ? (page ? `"${words}" (page ${page})` : `"${words}"`) : "";
 }

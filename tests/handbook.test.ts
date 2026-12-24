@@ -5,6 +5,7 @@
  *   npx tsx tests/handbook.test.ts
  */
 import assert from "node:assert/strict";
+import { PDF_GROUPS, describe } from "../spectra-editor/src/autora/piece-menu";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -14,6 +15,7 @@ process.once("exit", () => fs.rmSync(stateDir, { recursive: true, force: true })
 process.env.AUTORA_STATE_DIR = stateDir;
 const { MANUAL_IDS, manualId, manualText, windowsOverview } = await import("../server/handbook");
 const { capabilityBriefing, runTool, findTool } = await import("../server/tools");
+const { MENU_MAP } = await import("./office-shims");
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void> | void) {
@@ -47,22 +49,31 @@ await test("Music, Video, Games and Photo say who makes the work, and how the sw
   }
 });
 
-await test("the overview puts the conversation where it is: a window floating at the bottom left on a desktop", () => {
+await test("the overview puts the conversation where it is: a column set into the left on a desktop", () => {
   const text = windowsOverview();
-  assert.match(text, /on desktop the conversation is a frosted glass window floating over it, opening at the bottom left/);
-  assert.doesNotMatch(text, /panel on the right|Retract conversation|edge tab/);
+  assert.match(text, /On a desktop the conversation is a column set into the left of the page, from the header to the foot, and the canvas has everything beside it/);
+  assert.match(text, /pulls its right edge to make it wider or narrower \(Resize the conversation/);
+  assert.match(text, /On a tablet held upright it stands along the foot of the page instead/);
+  assert.doesNotMatch(text, /panel on the right|Retract conversation|edge tab|window floating|Move conversation|bottom left with a gap/);
   // Full screen is the board's Maximise, and what it does on a phone.
   assert.match(text, /Full screen button is its Maximise/);
-  assert.match(text, /on a phone it instead takes the phone's whole screen/);
-  assert.match(text, /the conversation becomes Autora's bubble/);
+  assert.match(text, /On a phone Maximise gives an app the phone's whole screen instead/);
+  assert.match(text, /you are a slim tab at the screen's edge/);
+  assert.match(text, /the grip on the message box \(a tap, or a pull down\) or a touch on the tool sends them away/);
+  assert.match(text, /A tap on the tab brings in the top bar \(the piece's name, Open a file…, Save, Restore, Close\) and the conversation/);
+  assert.doesNotMatch(text, /bubble, a round button|onto the X at the foot/);
+  // The piece in hand has all the room there (S-F1a), and the canvas is Show all work's.
+  assert.match(text, /On a phone the piece in hand always has all the room from the top bar to the message box, edge to edge/);
+  assert.match(text, /Show all work gives the canvas with every piece on it, where a tap on a piece goes to it/);
+  assert.match(text, /With the phone on its side the open conversation is a column at its left; its right edge folds it/);
   // The work has the room on a phone (S-F7): above the conversation and the keyboard, and reaching into a piece folds the sheet.
-  assert.match(text, /with the tool moved up above it, still in sight and usable/);
+  assert.match(text, /with the tool between them, still usable/);
   assert.match(text, /end where the keyboard starts/);
   assert.match(text, /inside a piece folds the conversation sheet to its strip/);
-  assert.match(text, /onto the X at the foot of the screen/);
-  // A document full screen on a phone (S-F6): ready to type, no bubble button, what is said passes over the page.
+  assert.match(text, /A photo, table or board has no larger size than the room under the top bar; its Restore gives the canvas/);
+  // A document full screen on a phone (S-F6): ready to type, no tab, what is said passes over the page.
   assert.match(text, /A Pages document is the exception: full screen on a phone it opens the editor with the caret in the page/);
-  assert.match(text, /your replies show over the page at the bottom left and their asks at the bottom right/);
+  assert.match(text, /your replies show at the bottom left and their asks at the bottom right/);
 });
 
 await test("the browser manual says who has the browser and how it comes back", () => {
@@ -74,7 +85,7 @@ await test("the browser manual says who has the browser and how it comes back", 
 
 await test("the browser manual says a click on the page asks to take control, and Maximise gives the page the window's shape", () => {
   const browser = manualText("browser");
-  for (const needle of ["a click on the page while you have it", "Take control?", "the page takes the window's shape", "never the canvas"]) {
+  for (const needle of ["a click on the page while you have it", "Take control?", "The page takes the shape of the window it is shown in", "never the canvas"]) {
     assert.ok(browser.includes(needle), `the browser manual lacks "${needle}"`);
   }
 });
@@ -107,10 +118,17 @@ await test("every retained engine's manual identifies its integrated Panacea wor
 
 await test("the PDF manual teaches the window as it is now: the menu, values in it, tap to redact, sign", () => {
   const pdf = manualText("pdf");
-  for (const needle of ["colour wheel", "Redact N regions", "pending", "never an image", "replaces the old toolbar", "there is no tool panel on the page", "Shapes adds its figures", "On a desktop the PDF is a piece", "All commands", "Reset quick icons", "page thumbnails", "Merge, Add pages, Split"]) {
+  for (const needle of ["any other at the end of the row", "takes PDFs, pictures, Word files, sheets and decks", "Preferences is one short page", "Redact N regions", "pending", "never an image", "replaces the old toolbar", "there is no tool panel on the page", "Shapes adds its figures", "On a desktop the PDF is a piece", "All commands", "Reset quick icons", "page thumbnails", "the same menu a document has", "did not open"]) {
     assert.ok(pdf.includes(needle), `the PDF manual lacks "${needle}"`);
   }
-  assert.ok(!/menu bar of|Mark up, Fill & sign/.test(pdf), "and says nothing of the bar it replaced, except that it is replaced");
+  assert.ok(!/menu bar of|Mark up, Fill & sign|Menu bar/.test(pdf), "and says nothing of the bar it replaced, except that it is replaced");
+  // Every group and entry by the name it has in the menu (spectra-editor/src/autora/piece-menu.ts).
+  const words = pdf.toLowerCase();
+  for (const g of PDF_GROUPS) for (const it of g.items) {
+    const name = typeof it === "string" ? describe(it)!.label : it.name;
+    if (["Colour of the mark", "Clear the guides", "First page on its own", "Select no pages"].includes(name)) continue; // said another way, or beside the one that is
+    assert.ok(words.includes(name.replace(/…$/, "").toLowerCase()), `the PDF manual does not name "${name}" (${g.name})`);
+  }
 });
 
 await test("the Pages manual says a phone's full screen has one way back, the board's, and no note on how the pages are worked", () => {
@@ -128,7 +146,7 @@ await test("the Music manual teaches the piece's right-click menu and not the ba
 
 await test("the Apps manual teaches the piece's right-click menu and not the bar it replaced (MD-3)", () => {
   const app = manualText("creator");
-  for (const needle of ["no title bar, no bar of its own", "right-click menu", "What a tap does", "Phone, Tablet or Desktop size", "Saved versions…", "Take control or Hand back", "Alt with a right-click", "there is no bar"]) {
+  for (const needle of ["no title bar, no bar of its own", "right-click menu", "What a tap does", "Fit the window", "a fixed Phone, Tablet or Desktop size", "only while they select or draw", "Saved versions…", "Take control or Hand back", "Alt with a right-click", "there is no bar"]) {
     assert.ok(app.includes(needle), `the Apps manual lacks "${needle}"`);
   }
 });
@@ -143,7 +161,8 @@ await test("the Web manual teaches the browser piece's right-click menu and not 
 await test("the Games manual teaches the piece's menu, Play in the window and the rules sheet, and no tool bar", () => {
   const game = manualText("game");
   assert.ok(!/All tools|tool bar \(down|pin any tool/.test(game), "no tool bar or All tools in the Games manual");
-  for (const needle of ["no window bar and no tool bar", "right-click menu", "Add object", "Abilities", "inside the window", "Rules", "Back to the scene", "whatever is shown", "Export web game"]) {
+  for (const needle of ["no window bar and no tool bar", "right-click menu", "Add object", "Abilities", "inside the window", "Rules", "Back to the scene", "whatever is shown", "Export web game", "a finger held on it", "Search the rules…", "Preferences",
+    "A list opens beside the scene on a computer and on a phone on its side"]) {
     assert.ok(game.includes(needle), `the Games manual lacks "${needle}"`);
   }
 });
@@ -152,35 +171,56 @@ await test("the 3D manual teaches the piece's menu and not the bars, rail, pane 
   const cad = manualText("cad");
   for (const needle of ["Panacea piece with no window bar", "right-click menu", "A right-click picks what is under the pointer first", "finger held",
     "Shift+F10", "Ask Autora", "up to ten icons", "Add", "Edit", "Combine", "Shape (Size & position", "Push & pull", "Edges", "Surface (Material", "Model (Parts", "Library", "View",
-    "Send to", "File", "left out, not dimmed", "Pick several", "independent copy", "Edit inside", "its entries can be ringed"]) {
+    "Send to", "File", "left out, not dimmed", "Pick several", "independent copy", "Edit inside", "its entries can be ringed",
+    "on a handle too", "happen at once, with no question: Undo brings it back"]) {
     assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
   }
-  for (const gone of ["open All tools", "parts pane runs down", "Search by name", "round, coloured tool bar", "the Rig card", "Hair card", "Light card", "Export & file", "window's top bar"]) {
+  for (const gone of ["open All tools", "parts pane runs down", "Search by name", "round, coloured tool bar", "Clear the model…", "the Rig card", "Hair card", "Light card", "Export & file", "window's top bar"]) {
     assert.ok(!cad.includes(gone), `the 3D manual still teaches "${gone}"`);
   }
 });
 
-await test("the Office manual teaches the tool bar and not the ribbon it replaced", () => {
+await test("the Office manual teaches the one right-click menu, and none of the bars it replaced", () => {
   const office = manualText("office");
-  for (const needle of ["All tools", "no ribbon", "one group per old ribbon tab", "pin any of them", "keyboard shortcuts work", "whatever is shown"]) {
+  for (const needle of ["no title bar, no ribbon, no tool bar, no card and no status bar", "The right-click menu is where every tool is, the same menu in all three", "shortcuts work as ever"]) {
+    assert.ok(office.includes(needle), `the Office manual lacks "${needle}"`);
+  }
+  for (const gone of ["All tools", "old ribbon tab", "pin any of them", "tool bar along the bottom", "window's top bar", "Beside Save the bar has", "Learn's old", "still gives the slide editor's own menu", "at the foot of the window"]) {
+    assert.ok(!office.includes(gone), `the Office manual still says "${gone}"`);
+  }
+});
+
+/* The manual is what the agent sends people by: every group it can name is one the menu has, in the menu's order, and the ten default icons are the
+   menu's own (office/shim/menu-map.js). */
+await test("the Office manual names every group of the three menus, in their order, and their default icons", () => {
+  const office = manualText("office").replace(/\s+/g, " ");
+  const said = { docs: "Documents", sheets: "Sheets", slides: "Slides" } as const;
+  for (const kind of ["docs", "sheets", "slides"] as const) {
+    // What is under the pointer comes first, then the groups that are always there, from Text (a deck's from Slide) on.
+    const groups = MENU_MAP[kind].groups, from = groups.findIndex((g) => g.name === (kind === "slides" ? "Slide" : "Text"));
+    const always = groups.slice(from).filter((g) => g.name !== "Autora");
+    const list = always.map((g) => { const inner = (g.items as { name?: string; items?: unknown }[]).filter((i) => i.items).map((i) => i.name); return inner.length ? `${g.name} (${inner.join(", ")})` : g.name; }).join(", ");
+    assert.ok(office.includes(`${said[kind]}: ${list}.`), `${kind}: ${list}`);
+    for (const g of groups.slice(0, from)) assert.match(office, new RegExp(`only while there is such a thing[^.]*\\b${g.name}\\b`), `${kind}: ${g.name}, only while there is one`);
+  }
+});
+
+
+await test("the Office manual teaches a piece with no window: a handle, everything in its right-click menu", () => {
+  const office = manualText("office");
+  for (const needle of ["no window around it", "a slim handle", "a click renames it", "a double-click maximises the page and gives it back",
+    "two rows of five", "saying why it is there", "what the person pinned first, then the defaults", "a slot never moves when a tool is used", "is passed over",
+    "File is the same in the three: Save, Open a file…, New document", "Close always asks", "work that is not saved gets Save, Don't save and Cancel", "Reset quick icons", "It is also the search",
+    "right-click the page, All commands, Text, Highlight", "right-click and type highlight", "opens it where the entry was, and it stays until the person chooses"]) {
     assert.ok(office.includes(needle), `the Office manual lacks "${needle}"`);
   }
 });
 
-await test("the Office manual teaches Pages as a piece: no window, a handle, everything in its right-click menu", () => {
-  const office = manualText("office");
-  for (const needle of ["no window around it", "no title bar, no tool bar, no card, no status bar", "a slim handle", "a click renames it",
-    "right-click menu", "two rows of five", "saying why it is there", "Find & replace", "File (Save, Open a file…, New document, Close", "Close always asks", "work that is not saved gets Save, Don't save and Cancel", "Reset quick icons", "no zoom", "All commands",
-    "a long press opens the same floating menu at the press", "right-click the page, All commands, Text, Highlight", "one sub-menu per old ribbon tab"]) {
-    assert.ok(office.includes(needle), `the Office manual lacks "${needle}"`);
-  }
-  assert.ok(!/Pages holds those tools in a small card/.test(office), "the card it replaced is not taught");
-});
 
 await test("the Video manual teaches the piece and its menu, not the tool bar and header it replaced (MD-4)", () => {
   const video = manualText("video");
   for (const needle of ["no title bar, on a phone too", "preview and timeline are one piece", "no header, no tool bar, no strip of tabs", "right-click on a clip picks it first",
-    "with a held finger on a phone", "Clip (Split, Cut left", "Projects (New project", "Take control", "right-click the clip, Clip, Cut left", "keyboard shortcuts work"]) {
+    "with a held finger on a phone", "the timeline is at the right of the preview, not under it", "Clip (Split, Cut left", "Projects (New project", "Take control", "right-click the clip, Clip, Cut left", "keyboard shortcuts work"]) {
     assert.ok(video.includes(needle), `the Video manual lacks "${needle}"`);
   }
   for (const gone of ["All tools", "pin any of them", "round, coloured tool bar", "window's top bar"]) assert.ok(!video.includes(gone), `the Video manual still says "${gone}"`);
@@ -188,15 +228,16 @@ await test("the Video manual teaches the piece and its menu, not the tool bar an
 
 await test("the Photo manual teaches the piece's menu and not the menu bar, toolbox or tool bar it replaced (MD-7)", () => {
   const photo = manualText("photo");
-  for (const needle of ["no menu bar, no toolbox", "no window bar and no tool bar", "right-click menu", "Move and select", "Filter", "Download as a PNG", "keyboard shortcuts work", "whatever is shown"]) {
+  for (const needle of ["no menu bar, no toolbox", "no window bar and no tool bar", "right-click menu", "Move and select", "Filter", "Download as a PNG", "keyboard shortcuts work", "whatever is shown",
+    "the settings of the tool in hand", "Typeface (every one", "A finger held still opens the menu", "two fingers move and zoom", "Turn into pixels"]) {
     assert.ok(photo.includes(needle), `the Photo manual lacks "${needle}"`);
   }
-  for (const gone of ["All tools", "round, coloured tool bar", "pin any tool or command", "window's top bar"]) assert.ok(!photo.includes(gone), `the Photo manual still says "${gone}"`);
+  for (const gone of ["All tools", "round, coloured tool bar", "pin any tool or command", "window's top bar", "Type and shapes"]) assert.ok(!photo.includes(gone), `the Photo manual still says "${gone}"`);
 });
 
-await test("the Office manual says how a person makes the edits office_edit makes: the name box, the formula bar's tick, a box opened on its slide", () => {
+await test("the Office manual says how a person makes the edits office_edit makes: words typed over, a cell clicked, a box opened on its slide", () => {
   const office = manualText("office");
-  for (const needle of ["How a person makes the edits", "name box", "formula bar's tick", "box is opened on its slide", "directly"]) {
+  for (const needle of ["How a person makes the edits", "the cell is clicked, typed into and confirmed with Enter", "box is opened on its slide", "directly"]) {
     assert.ok(office.includes(needle), `the Office manual lacks "${needle}"`);
   }
 });
@@ -207,7 +248,7 @@ await test("every window's manual says where its Save is and what it keeps; the 
   };
   for (const [id, needle] of Object.entries(kept)) {
     const text = manualText(id as Parameters<typeof manualText>[0]);
-    assert.ok(text.includes("has Save") || text.includes("also has Save"), `the ${id} manual does not say it has Save`);
+    assert.ok(text.includes("has Save"), `the ${id} manual does not say it has Save`);
     assert.ok(text.includes(needle), `the ${id} manual lacks "${needle}"`);
   }
   const overview = windowsOverview();
@@ -233,7 +274,7 @@ await test("the Video manual says Panacea's Video panels drive the project, with
 
 await test("the Video manual says how a person makes the edits video_edit makes", () => {
   const v = manualText("video");
-  for (const needle of ["How a person makes the edits", "click the ruler at the cut", "drag the clip along the timeline", "Default text", "directly, at speed"]) {
+  for (const needle of ["How a person makes the edits", "click the ruler at the cut", "drag the clip along the timeline", "Add, Text: type, then click beside it", "Add to the timeline and Remove from the project", "only with a Deepgram key", "directly, at speed", "at a plain http address"]) {
     assert.ok(v.includes(needle), `the Video manual lacks "${needle}"`);
   }
 });
@@ -287,7 +328,7 @@ await test("the 3D manual teaches the command log: who did what, history_log sin
 
 await test("the Office manual teaches the workbook's and deck's command log: who did what, office_history, revert, no person-only commands", () => {
   const text = manualText("office");
-  for (const needle of ["Who did what in a workbook, a deck or a document", "office_history", "since_revision", "app says sheets, slides or pages", "just before command n", "shows in the log as a revert", "no commands that are the person's alone", "words in paragraphs in Pages"]) {
+  for (const needle of ["Who did what in a workbook, a deck or a document", "office_history", "since_revision", "app says sheets, slides or pages", "just before command n", "shows in the log as a revert", "no commands that are the person's alone", "Undo takes the last back, Go back an earlier one and all that came after it", "The same list is in the File group of a PDF, a song, a video, a picture and a 3D model", "words in paragraphs in Pages"]) {
     assert.ok(text.includes(needle), needle);
   }
 });
@@ -300,15 +341,15 @@ await test("the Office manual teaches who writes a Pages document: You write, wr
   }
 });
 
-await test("the Office manual says Sheets shows nothing on a click and its right-click menu has pins", () => {
+await test("the Office manual says where a sheet's and a deck's own things are", () => {
   const text = manualText("office");
-  for (const needle of [
-    "Sheets on a desktop shows nothing over the grid when a cell is clicked", "Its tools are the right-click menu",
-    "right-click in a Sheets cell gives the same menu as a document's", "ten quick icons in two rows of five (Bold, Italic, Underline, Cell colour",
-    "All commands holds Sheets' groups", "Rows & columns", "A sheet has no bar, on a desktop or a phone: its name is on a slim handle", "Every entry and group has a pin"]) {
+  for (const needle of ["a click on a cell shows nothing over the grid", "The defaults are, in a document, Bold", "in a sheet, Bold, Italic, Underline, Cell colour, AutoSum", "in a deck, Bold, Italic, Underline, Text colour, New slide, Layout, Present",
+    "With a picture, a chart or a shape picked they are that thing's own", "Chart, Picture or Shape in a sheet", "or of what it is also called", "its name in Word, Excel or PowerPoint included", "Every entry and group has a pin", "a right-click on a sheet's tab is about that sheet", "a right-click on a slide of the strip is about that slide, and one in words being typed is about those words",
+    "Export as images… in a deck and Download this sheet as .csv in a sheet"]) {
     assert.ok(text.includes(needle), needle);
   }
 });
+
 
 await test("the Panacea manual says a phone's long press opens a piece's menu at the press, above the keyboard (NA-8, MN-11)", () => {
   const text = manualText("panacea");
@@ -317,7 +358,7 @@ await test("the Panacea manual says a phone's long press opens a piece's menu at
 
 await test("the Panacea manual says a photo's and a table's settings come in a few groups, not a row each", () => {
   const text = manualText("panacea");
-  for (const needle of ["in a few groups", "Light (Light, Tones, Tone curve", "Filter (Filters, Category filter", "under their names one below the other"]) assert.ok(text.includes(needle), needle);
+  for (const needle of ["the same ones in the same order every time, each setting in one of them", "a photo has Light (Exposure, Contrast", "a table has Filter (words in any cell", "a board has Cards (Add a card, Tidy) and Colour"]) assert.ok(text.includes(needle), needle);
   assert.ok(!text.includes("each one of the library's panels for"), "no row for each panel");
   for (const needle of ["two rows of five at most", "used often (three times or more)", "a right-click or P on one of those icons pins it",
     "every piece's menu says All commands", "Ask Autora's field is also the menu's search", "the last row is Ask Autora"]) assert.ok(text.includes(needle), needle);
@@ -327,14 +368,6 @@ await test("the PDF manual says its menu has an Autora group beside All commands
   assert.ok(manualText("pdf").includes("beside All commands is Autora, whose Ask Autora puts the caret in the menu's own"));
 });
 
-await test("the Office manual says a right-click on a slide gives the same menu (SL-1)", () => {
-  const text = manualText("office");
-  for (const needle of ["A right-click on a slide gives that same menu too", "New slide, Layout, Present", "Download .pptx",
-    "A right-click in the slide list, or in a box being typed in, still gives the slide editor's own menu",
-    "Duplicate slide, Delete slide", "Picture, Shape, Table, Chart", "Print… and Export as images…"]) {
-    assert.ok(text.includes(needle), needle);
-  }
-});
 
 await test("the Office manual says what the person has picked reaches the briefing, so \"this\" means it", () => {
   const text = manualText("office");
@@ -345,7 +378,7 @@ await test("the Office manual says what the person has picked reaches the briefi
 
 await test("the canvas manual names the header's model chip and the harness log's dot", () => {
   const text = manualText("panacea");
-  for (const needle of ["the chat's name takes half the header", "a chip naming the model this chat is on", "turns amber when the harness log has something new"]) {
+  for (const needle of ["the chat's name takes half the header", "a chip naming the model this chat is on", "an amber dot that is there only while something in Autora went wrong"]) {
     assert.ok(text.includes(needle), needle);
   }
 });
@@ -356,7 +389,7 @@ await test("the windows overview says the dock is always there and every piece h
     assert.ok(panacea.includes(needle), needle);
   }
   const text = windowsOverview();
-  for (const needle of ["The dock is always there (Zoom out, Show all work and, on a desktop, Follow)", "Open a file… and Save for work kept as a file", "× on every piece", "one right-click menu shape, as the Panacea manual says", "A blank canvas shows no instructions", "the canvas name arrives in the app's one top header", "The canvas has no Undo; each photo, table and board has its own", "The joined table is the sheet's and read-only in the document"]) {
+  for (const needle of ["The dock is always there (Zoom out, Show all work and Follow)", "Open a file… and Save for work kept as a file", "× on every piece", "one right-click menu shape, as the Panacea manual says", "A blank canvas shows no instructions", "the canvas name arrives in the app's one top header", "The canvas has no Undo; each photo, table and board has its own", "The joined table's words are the sheet's: office_edit refuses an edit to them"]) {
     assert.ok(text.includes(needle), needle);
   }
 });
@@ -404,30 +437,12 @@ await test("the PDF, Video and Photo manuals say what the person has picked reac
   }
 });
 
-await test("the Office manual says the Slides bar follows what is picked: slide tools always, text tools only with a box picked", () => {
-  const office = manualText("office");
-  for (const needle of ["Slides does the same", "New slide, Layout and Present are always there", "only while a box or shape on the slide is picked (click it first)"]) {
-    assert.ok(office.includes(needle), `the Office manual lacks "${needle}"`);
-  }
-});
 
-await test("the Office manual says the Sheets bar follows what is picked: block tools only with a range, the essentials with a cell", () => {
-  const office = manualText("office");
-  for (const needle of ["Sheets follows what is picked the same way", "Insert row, Insert column and AutoSum are always there", "only while a block of cells is picked (a range, a column or a row, not a single cell)", "type its address in the name box"]) {
-    assert.ok(office.includes(needle), `the Office manual lacks "${needle}"`);
-  }
-});
 
-await test("the Office manual says Pages' menu keeps its ten icons in fixed slots: pins first, then the defaults", () => {
-  const office = manualText("office");
-  for (const needle of ["ten icons in two rows of five", "what the person pinned first, then the defaults", "a slot never moves when a tool is used"]) {
-    assert.ok(office.includes(needle), `the Office manual lacks "${needle}"`);
-  }
-});
 
 await test("the Office manual says a phone's long press opens the same floating menu, above the keyboard, not a sheet", () => {
   const office = manualText("office");
-  assert.ok(office.includes("a long press opens the same floating menu at the press"), "the Office manual lacks the phone's floating menu");
+  assert.ok(office.includes("a press and hold opens the same floating menu when the finger lifts"), "the Office manual lacks the phone's floating menu");
   assert.ok(office.includes("kept above the keyboard"), "the Office manual lacks that the menu stays above the keyboard");
   assert.ok(!office.includes("sheet from the bottom"), "the Office manual still says the phone menu is a sheet");
   // Picking words and moving the caret with a finger (S-F4, S-F5).
@@ -445,7 +460,7 @@ await test("the Video manual says the menu follows the work: clip entries only w
 
 await test("the Photo manual says the menu follows the picture: Undo once there is something to take back, only what can run now", () => {
   const photo = manualText("photo");
-  for (const needle of ["only what the moment needs", "Move, Select, Crop", "Deselect while something is selected", "Undo and Redo once there is something to take back", "Only commands that can run now are listed", "is the editor's own"]) {
+  for (const needle of ["only what the moment needs", "Move, Select, Crop", "pressing the icon of the tool already in hand opens them", "Undo and Redo once there is something to take back", "Only commands that can run now are listed", "is the editor's own"]) {
     assert.ok(photo.includes(needle), `the Photo manual lacks "${needle}"`);
   }
 });
@@ -456,6 +471,13 @@ await test("the PDF manual says a phone's PDF is a piece with no bar or grid: ev
     assert.ok(pdf.includes(needle), `the PDF manual lacks "${needle}"`);
   }
   for (const gone of ["The bar follows the work", "open All tools", "one floating bar", "Maximise is called Full screen"]) assert.ok(!pdf.includes(gone), `the PDF manual still says "${gone}"`);
+});
+
+await test("the PDF and document manuals say how a page is zoomed, what a finger does, and that dark pages are on the screen only (S-W1a)", () => {
+  const pdf = manualText("pdf"), office = manualText("office");
+  for (const needle of ["as wide as the piece", "two fingers zoom and move the page", "put down with a tap", "keeps the person's zoom and place", "Dark pages, in View, turns that off or on"]) assert.ok(pdf.includes(needle), `the PDF manual lacks "${needle}"`);
+  assert.ok(office.includes("In the dark theme it is a dark page with light words, on the screen only"));
+  assert.ok(!/in both themes/.test(office), "no white paper in the dark theme");
 });
 
 await test("the Music and Games manuals say the tools shown are only what the work needs", () => {
@@ -539,7 +561,7 @@ await test("the 3D manual says there is a Sphere, and that a batch cannot use an
 await test("the Panacea manual teaches the canvas as it is: no toolbar, the library and atoms, nothing on its own, a piece's menu, fading, the history", () => {
   const p = manualText("panacea");
   for (const needle of ["single workspace", "there from a chat's start", "share one camera", "no nested canvas", "right-side icons", "same dotted grid", "about twenty ready-made panels", "at most 8 controls in view", "Keep in library", "Nothing arrives on its own",
-    "right-click menu", "Right-click for tools", "Auto fix, Before and after", "there is no More panels…", "Send to", "Close (which asks)", "Rename, Duplicate, Link to…, Maximise", "then Ctrl+V or Paste on the canvas, puts a copy of it there", "the chat shows one Add button", "Not this", "put away", "right-click the grid and pick New, Think & data, Control…, or press /", "Ask Autora", "Undo and Redo", "no history bar", "It has no title", "behind More", "denser panels", "Whose choices", "Open on canvas", "the same piece menu as a photo's or a table's", "A board has no bar", "glows for a moment", "a connector's menu (a click or right-click on the line) has Direction, Label and Remove connector"]) {
+    "right-click menu", "Right-click for tools", "Auto fix, Before and after", "there is no More panels…", "Send to", "Close (which asks)", "Rename, Duplicate, Link to…, Maximise", "then Ctrl+V or Paste on the canvas, puts a copy of it there", "the chat shows one Add button", "Not this", "put away", "right-click the grid and pick New, Think & data, Control…, or press /", "always a new one", "is kept in Artifacts first", "Ask Autora", "Undo and Redo", "no history bar", "It has no title", "behind More", "denser panels", "Whose choices", "Open on canvas", "the same piece menu as a photo's or a table's", "A board has no bar", "glows for a moment", "a connector's menu (a click or right-click on the line) has Direction, Label and Delete the connector"]) {
     assert.ok(p.includes(needle), `the Panacea manual lacks "${needle}"`);
   }
 });
@@ -576,7 +598,7 @@ await test("the Panacea manual says what a right-click on the empty grid offers"
 
 await test("the Pages manual says the menu is small, at the pointer, with Ask Autora on top and no zoom in it", () => {
   const text = manualText("office");
-  for (const needle of ["opens a small menu at the pointer", "not dimmed", "At its very top is Ask Autora", "Zoom is not in the menu", "Ctrl+= and Ctrl+-", "no scroll bar", "not steps of ten", "keeps the zoom the person chose"]) {
+  for (const needle of ["It is a small menu at the pointer", "not dimmed", "Ask Autora, a field with the caret in it", "Zoom is not in the menu", "Ctrl+= and Ctrl+-", "no scroll bar", "not steps of ten", "keeps the zoom the person chose"]) {
     assert.ok(text.includes(needle), needle);
   }
   assert.ok(!text.includes("Zoom in, Zoom out, Zoom…"), "the zoom entries are gone from Page");
@@ -602,7 +624,7 @@ await test("the Pages manual says # opens Ask Autora at the caret, ready to send
 await test("the Panacea manual teaches boards: cards, links, questions, the panel, and whose words they are", () => {
   const p = manualText("panacea");
   for (const needle of ["Boards.", "panacea_surface board:", "panacea_look board:", "panacea_board", "Autora asks", "drag from the dot", "Answer", "Tidy",
-    "Ask me questions", "(op ask: a question, ending with ?", "may not add, rewrite or remove their cards", "Markdown outline"]) {
+    "Ask me questions", "Colour, Connect to and Delete the card", "a switch in its menu's Autora group", "(op ask: a question, ending with ?", "may not add, rewrite or remove their cards", "Markdown outline"]) {
     assert.ok(p.includes(needle), `the Panacea manual lacks "${needle}"`);
   }
 });
@@ -632,7 +654,7 @@ await test("the Panacea manual says how a person works the canvas", () => {
 
 await test("the PDF manual says how a person makes a mark, and that pdf_edit works on the file at once", () => {
   const pdf = manualText("pdf");
-  for (const needle of ["How a person makes a mark", "Fill N fields", "Ctrl+S", "works on the file at once", "accept or decline"]) {
+  for (const needle of ["How a person makes a mark", "A form needs no tool", "Fill N fields", "works on the file at once", "accept or decline"]) {
     assert.ok(pdf.includes(needle), `the PDF manual lacks "${needle}"`);
   }
 });
@@ -641,13 +663,20 @@ await test("the Office manual says how Pages' bold, italic and underline are put
   assert.ok(manualText("office").includes("bold, italic or underline put on or taken off words"));
 });
 
+await test("the PDF manual says marks are kept as they are made, where exports go, and how a file is picked", () => {
+  const pdf = manualText("pdf");
+  for (const needle of ["about a second after it is made", "Undo still takes it back", "waits for Save", "is kept in Artifacts, several files as one zip", "From this device…", "lent to the editor, not kept"]) {
+    assert.ok(pdf.includes(needle), `the PDF manual lacks "${needle}"`);
+  }
+});
+
 await test("the PDF manual says an item over several pages is one item", () => {
   assert.ok(manualText("pdf").includes("is one item"));
 });
 
 await test("the Video manual says the fields a title is typed into, and that the edits are made directly", () => {
   const video = manualText("video");
-  for (const needle of ["Properties panel's own", "Extract audio", "seek (click the ruler)", "directly, at speed"]) {
+  for (const needle of ["a double click on a title on the preview", "With a title picked, Text stands at the top", "Extract audio", "seek (click the ruler)", "directly, at speed"]) {
     assert.ok(video.includes(needle), `the Video manual lacks "${needle}"`);
   }
 });
@@ -693,7 +722,7 @@ await test("a tool finds its window's manual, and a tool with no window finds no
 
 await test("the overview every turn explains the layout and points at the manuals", async () => {
   const overview = windowsOverview();
-  for (const needle of ["Panacea is the main area", "frosted glass window floating", "bottom left", "Move conversation", "Resize conversation", "pulled onto that side", "canvas from its start", "Show the work buttons", "drag a line from one onto another window", "without a message", "no wrench or capability chooser", "icon dock on the canvas's right edge", "stay mounted", "manual jump", "Follow", "tool_manual", "Shell commands", "Show all work", "Ask Autora bar", "bottom sheet", "left half", "Canvas only", "A little (the default", "at Half or above", "TODO", "contracted by default"]) {
+  for (const needle of ["Panacea is the main area", "column set into the left", "Resize the conversation", "goes on filling it when the conversation is pulled wider", "its handle is in the header, with Restore", "the dock is behind the right edge (Show the work buttons)", "canvas from its start", "Show the work buttons", "drag a line from one onto another window", "without a message", "no wrench or capability chooser", "icon dock on the canvas's right edge", "stay mounted", "manual jump", "Follow", "tool_manual", "Shell commands", "Show all work", "Ask Autora bar", "bottom sheet", "left half", "Canvas only", "A little (the default", "at Half or above", "TODO", "contracted by default"]) {
     assert.ok(overview.includes(needle), `the overview lacks ${needle}`);
   }
   assert.doesNotMatch(overview, /x on its tab|Autora Terminal|Working on/);
@@ -743,12 +772,12 @@ await test("the browser manual says the person's copy and paste reach their own 
 
 await test("the Panacea manual says a dropped file opens where it is let go and no dropped file goes without a word", () => {
   const text = manualText("panacea");
-  for (const needle of ["opens where it was let go", "moved to that spot", "One drop opens at most four files", "named in a note"]) assert.ok(text.includes(needle), needle);
+  for (const needle of ["opens where it was let go", "at that spot (the nearest free one when another piece is there", "put into the open one, or opened in its place, leaves that piece where it is", "One drop opens at most four files", "named in a note"]) assert.ok(text.includes(needle), needle);
 });
 
 await test("the Panacea manual says a board's and a flowchart's exports run straight from the menu, without asking Autora", () => {
   const text = manualText("panacea");
-  for (const needle of ["a board or a flowchart: Tidy, Export Markdown, Export SVG)", "save the file to the project straight away without asking you", "resizing the window closes it", "keyboard coming up does not"]) assert.ok(text.includes(needle), needle);
+  for (const needle of ["a table: Filter, Sort, Rename, Duplicate, Link to…, Maximise, Export CSV", "save the file to the project straight away without asking you", "resizing the window closes it", "keyboard coming up does not"]) assert.ok(text.includes(needle), needle);
 });
 
 await test("the manuals say saving is silent: a tick, and only Saving… and Not saved in words (S-W5)", () => {
@@ -758,7 +787,7 @@ await test("the manuals say saving is silent: a tick, and only Saving… and Not
 
 await test("the overview teaches joins: what one does, that it keeps to its document, and that panacea_look lists the links", () => {
   const text = windowsOverview();
-  for (const needle of ["joins them: the sheet's table shows in the document and follows the sheet", "another file opened in the Documents window is not written into", "panacea_look lists the joins", "faint at rest and come to full strength", "The Spreadsheets piece has the side dots too", "a small grouped-dots icon at its middle and no words", "white dot at the middle of each of its four sides", "Link to… in a piece's File menu", "starts link mode", "On a phone this is the way to link", "What goes into what is one table: live now, Spreadsheets into Documents, Spreadsheets into Presentations, Spreadsheets into a board,", "Images into Documents, Images into Presentations, Images into Documents (PDF), Images into a board, Documents into Presentations, Documents into a board", "on a page of its own at the end of the PDF", "puts its table on a slide of its own", "agreed but not built yet", "a photo into Documents"]) assert.ok(text.includes(needle), needle);
+  for (const needle of ["joins them: the sheet's table shows in the document and follows the sheet", "another file opened in the Documents window is not written into", "panacea_look lists the joins", "faint at rest and come to full strength", "The Spreadsheets piece has the side dots too", "a small grouped-dots icon at its middle and no words", "white dot at the middle of each side", "Link to… in a piece's File menu", "starts link mode", "On a phone this is the way to link", "What goes into what is one table: live now, Spreadsheets into Documents, Spreadsheets into Presentations, Spreadsheets into a board,", "Images into Documents, Images into Presentations, Images into Documents (PDF), Images into a board, Documents into Presentations, Documents into a board", "on a page of its own at the end of the PDF", "puts its table on a slide of its own", "agreed but not built yet", "a photo into Documents"]) assert.ok(text.includes(needle), needle);
 });
 
 await test("the handbook says a canvas piece has no frame and its grip shows only when pointed at (NA-1)", () => {
@@ -781,15 +810,15 @@ await test("the handbook no longer says pieces move by a title bar, Pages has a 
 });
 await test("the Sheets menu opens from the keyboard and lets formatting keys through", () => {
   const o = manualText("office");
-  assert.ok(o.includes("the menu key or Shift+F10 opens the same menu at the picked cell"));
+  assert.ok(o.includes("the menu key or Shift+F10 opens it at the caret or the picked cell"));
+  assert.ok(o.includes("Escape twice and then Tab goes on to what is next"));
   assert.ok(o.includes("A deck has the same switch (Autora, You write, in its menu"));
   // Sheets and Slides lose their bars (S-K2, S-K3; Brian's answers 9 and 10).
-  assert.ok(o.includes("formula bar (with the name box) shows only while a cell is being edited"));
-  assert.ok(o.includes("its notes pane is put away when it opens, and Notes in its menu brings it back"));
-  assert.ok(o.includes("Ctrl+B, Ctrl+I, Ctrl+U, Ctrl+Z and Ctrl+Y still reach the sheet"));
+  assert.ok(o.includes("formula bar (with the name box) shows only while a cell is being edited, slim, over that cell"));
+  assert.ok(o.includes("the notes pane is put away when it opens, and Notes, in Slide, brings it back"));
+  assert.ok(o.includes("with the menu open and nothing typed they still reach the work"));
   assert.ok(o.includes("Ctrl+S is the menu's Save"));
   assert.ok(!o.includes("Formatting, Data, Formula and Autora"), "the older Sheets menu is not described");
-  assert.ok(o.includes("The sheet zooms with Ctrl+wheel, a pinch, Ctrl+= and Ctrl+-."));
 });
 
 await test("a PDF's menu leaves out what does not apply rather than greying it (PD-6)", () => {
@@ -803,7 +832,7 @@ await test("panels no longer dim or go when the work moves on (CV-21)", () => {
 });
 
 await test("in Pages Ctrl+S is the menu's Save (PC-9)", () => {
-  assert.ok(manualText("office").includes("In Pages, Ctrl+S is that same Save."));
+  assert.ok(manualText("office").includes("Ctrl+S is the menu's Save"));
 });
 
 await test("pins and earlier asks survive a reload in the same browser (MN-2)", () => {
@@ -842,17 +871,16 @@ await test("the Panacea manual carries the canvas's details the overview leaves 
 await test("the Office manual says Font, Font size, colours and Line spacing are controls inside the menu (MN-3, S-M3)", () => {
   const office = manualText("office");
   assert.ok(manualText("pdf").includes("Picking any of them arms the tool with it at once and the menu stays open"), "the PDF manual");
-  for (const needle of ["has its control right under it", "Font size a stepper", "Text colour and Highlight a row of swatches", "Line spacing a choice of 1.0 to 3.0"]) assert.ok(office.includes(needle), needle);
+  for (const needle of ["its comments open in a pane beside the page", "has its control right under it", "Font size is a stepper", "Text colour, Highlight and Cell colour a row of swatches", "One with choices (Font, Line spacing, Margins, Borders, Layout) opens them beside it"]) assert.ok(office.includes(needle), needle);
   // The other live links (LK-3): a photo into Documents or Presentations, a document's words onto a slide.
-  for (const needle of ["Autora Photo linked into Documents", "puts the document's first paragraphs on a slide of their own", "is put back from the source a moment later", "becomes a live card on it", "a double-click on it goes to the piece", "also offers Link B2:D9 to…", "follows its cells when rows or columns go in above them", "keeps its last table if the cells are deleted"]) assert.ok(windowsOverview().includes(needle), needle);
-  // Sheets has the same values in its menu (MN-3).
-  for (const needle of ["In Text, Font is a list of fonts and Font size a stepper", "like Cell's Cell colour, is a row of swatches", "File also has Link B2:D9 to…"]) assert.ok(office.includes(needle), needle);
+  for (const needle of ["Autora Photo linked into Documents", "puts the document's first paragraphs on a slide of their own", "are the source's too", "becomes a live card on it", "a double-click on it goes to the piece", "also offers Link B2:D9 to…", "follows its cells when rows or columns go in above them", "keeps its last table if the cells are deleted"]) assert.ok(windowsOverview().includes(needle), needle);
+  assert.ok(office.includes("File also has Link B2:D9 to…"), "a part of a sheet links on its own");
 });
 
 await test("the manuals say a phone's document, sheet, deck and song have no bar, only the handle and the menu (DO-7)", () => {
   const all = [manualText("office"), manualText("studio")].join(" ");
-  assert.ok(all.includes("On a phone a document, sheet or deck has no window bar either"));
-  assert.ok(all.includes("and Page view, which goes back from the editor to the pictures"));
+  assert.ok(all.includes("a piece with no window around it (docs/PANACEA-SPEC.md), on a phone too"));
+  assert.ok(all.includes("Page view, in File, goes back from the editor to the pictures"));
   assert.ok(all.includes("On a phone Music has no bar either"));
   assert.ok(!all.includes("keeps its bar"), "no manual says a phone keeps a bar");
   assert.ok(!all.includes("Maximise is called Full screen"));
@@ -875,13 +903,13 @@ await test("the Panacea manual lists New's four groups (S-C3a, CV-8)", () => {
 
 await test("Video's side panels show only when asked for, and Transitions and Adjustment are left out (S-X2, S-M6)", () => {
   const o = manualText("video");
-  for (const n of ["no side panels until asked for", "Properties opens the picked clip's properties at the right", "Transitions and Adjustment are left out", "Delete, Properties), Timeline"]) assert.ok(o.includes(n), n);
+  for (const n of ["no side panels until asked for", "Properties opens the picked clip's properties at the right", "Transitions and Adjustment are left out", "Delete, Properties, and with a keyframe picked"]) assert.ok(o.includes(n), n);
   for (const stale of ["the assets panel at the left, the preview, the properties at the right", "Properties on a phone)", "Effects, Transitions, Captions, Adjustment)"]) assert.ok(!o.includes(stale), stale);
 });
 
 await test("Music's tracks and clips are renamed from the right-click menu, with no ⋯ menu or name bar of their own (S-M1, S-X2)", () => {
   const o = manualText("studio");
-  for (const n of ["Rename, Duplicate track, Clear clips, Delete track)", "Instrument (the picked track's instrument as chips", "Clip (Split at the playhead, Rename, Duplicate", "no ⋯ beside a track, no bar over the piano roll", "the menu's File also has Save (and Ctrl+S)"]) assert.ok(o.includes(n), n);
+  for (const n of ["Rename, Duplicate track, Clear clips, Delete track)", "Instrument (the picked track's instrument as chips", "Clip (Split at the playhead, or Split in half when the playhead is not in the clip, Rename, Duplicate", "a drum part with hits has no Instrument", "for drums it is Step length", "no ⋯ beside a track, no bar over the piano roll", "the menu's File also has Save (and Ctrl+S)"]) assert.ok(o.includes(n), n);
   for (const stale of ["named in the piano roll's name field", "a track's menu (Duplicate", "the window's top bar (beside the song's name"]) assert.ok(!o.includes(stale), stale);
 });
 
@@ -898,14 +926,13 @@ await test("Ctrl+S in 3D is the window's Save (S-S1, PC-10)", () => {
 
 await test("several picked pieces move together and share one menu (S-C5a, CV-13)", () => {
   const text = manualText("panacea");
-  assert.ok(text.includes("one menu for all of them (Duplicate each, Line up, Remove, asked once"));
+  assert.ok(text.includes("one menu for all of them (Copy, Cut and Duplicate when they are all photos, tables and boards, then Tidy, Align by their left or top edges, and Close, asked once"));
 });
 
 await test("a sheet and a deck have no bar on a desktop; Rename and Close are in their menus (answers 9 and 10)", () => {
   const text = manualText("office");
-  assert.ok(text.includes("On a desktop a sheet and a deck are pieces with no bar"));
-  assert.ok(text.includes("New presentation and Download .pptx"));
-  assert.ok(text.includes("spreadsheet, Close, Undo, Redo, History, Rename"), "Rename and Close are in File, in the one order");
+  assert.ok(text.includes("no tool bar, no card and no status bar on any of them"));
+  assert.ok(text.includes("New document (or spreadsheet, presentation), Close, Undo, Redo, History, Rename"), "Rename and Close are in File, in the one order");
 });
 
 await test("an editor that never comes up says the file did not open, with Reload", () => {

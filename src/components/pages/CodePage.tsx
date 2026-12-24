@@ -3,16 +3,17 @@ import { createPortal } from "react-dom";
 import { codeApi, CodeApiError, type CodeEntry, type CodeProject, type Match } from "../../lib/code/api";
 import { hashCode, lineAt, setValue, type Lang, type Value } from "../../lib/code/model";
 import { LANG_NAMES, languageOf, translate } from "../../lib/code/translate";
-import { every } from "../../lib/poll";
 import { sure } from "../../lib/sure";
 import { CodeEditor, type CodeEditorHandle } from "../code/CodeEditor";
 import { EnglishPane, type EnglishActions, type Range } from "../code/EnglishPane";
 import { FileTree } from "../code/FileTree";
 import { SitePane, type Picked } from "../code/SitePane";
 import { IconMessage, IconPlus, IconRotateCcw, IconRotateCw, IconSearch, IconX } from "../Icons";
-import { usePhone } from "../../lib/stage";
+import { usePhone } from "../../lib/screen";
 /* The page's own styles, in its chunk rather than the first download (src/styles.css says why that is safe). */
 import "../../styles/22-code-page.css";
+import { Unread } from "../Unread";
+import { every, useRead } from "../../lib/poll";
 
 type Pane = "files" | "code" | "english" | "app";
 type Status = "saved" | "unsaved" | "saving" | "conflict" | "error";
@@ -82,12 +83,11 @@ export function CodePage({ topSlot, onAskChat }: {
   // ---- projects and files
 
   const loadProjects = useCallback(async () => {
-    const list = await codeApi.projects().catch(() => null);
-    if (!list) return;
+    const list = await codeApi.projects();
     setProjects(list);
     setProject((p) => (p && list.some((x) => x.name === p) ? p : list[0]?.name ?? null));
   }, []);
-  useEffect(() => { void loadProjects(); }, [loadProjects]);
+  const { unread, again } = useRead(loadProjects);
 
   const loadTree = useCallback(async () => {
     const p = where.current.project;
@@ -408,11 +408,12 @@ export function CodePage({ topSlot, onAskChat }: {
     topSlot,
   );
 
+  if (unread) return <div className="cp-page is-blank">{top}<Unread what="Your projects" again={again} /></div>;
   if (projects && !projects.length && !making) {
     return (
       <div className="cp-page is-blank">
         {top}
-        <NewProject first onMade={(p) => { setMaking(false); void loadProjects().then(() => { setProject(p.name); setPath(null); }); }} onClose={() => undefined} />
+        <NewProject first onMade={(p) => { setMaking(false); void loadProjects().catch(() => undefined).then(() => { setProject(p.name); setPath(null); }); }} onClose={() => undefined} />
       </div>
     );
   }
@@ -498,7 +499,7 @@ export function CodePage({ topSlot, onAskChat }: {
       {making && (
         <div className="cp-sheet-scrim" onClick={() => setMaking(false)}>
           <div className="cp-sheet" role="dialog" aria-label="New project" onClick={(e) => e.stopPropagation()}>
-            <NewProject onMade={(p) => { setMaking(false); flush(); void loadProjects().then(() => { setProject(p.name); setPath(null); setFiles([]); }); }} onClose={() => setMaking(false)} />
+            <NewProject onMade={(p) => { setMaking(false); flush(); void loadProjects().catch(() => undefined).then(() => { setProject(p.name); setPath(null); setFiles([]); }); }} onClose={() => setMaking(false)} />
           </div>
         </div>
       )}

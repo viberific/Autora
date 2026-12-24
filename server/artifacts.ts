@@ -145,6 +145,8 @@ export function saveArtifact(input: {
   /** The person's Save in a window: a copy kept that the next Save of the
       same name in the same folder replaces, whoever made the one there. */
   keep?: boolean;
+  /** The file this one takes the place of (a piece's own, server/piecefile.ts), whatever it is called. */
+  over?: string;
 }): Artifact {
   if (input.data.byteLength > MAX_ARTIFACT_BYTES) {
     throw new Error(`Too large: artifacts are capped at ${MAX_ARTIFACT_BYTES / 1024 / 1024} MB.`);
@@ -168,7 +170,9 @@ export function saveArtifact(input: {
   // points at the thing. Only in the same folder: two projects each with a
   // report.pdf have two reports. Uploads are exempt -- two files with one name
   // can be two different files, and neither is ours to overwrite.
-  const at = input.keep
+  const at = input.over
+    ? list.findIndex((a) => a.id === input.over)
+    : input.keep
     ? list.findIndex((a) => a.name === name && placeKey(a) === placeKey({ session: input.session }))
     : input.origin === "agent" ? indexOfSame(list, name, input.session) : -1;
   fs.mkdirSync(DIR, { recursive: true, mode: 0o700 });
@@ -201,6 +205,16 @@ function indexOfSame(list: Artifact[], name: string, session?: string): number {
 export function sameArtifact(name: string, session?: string): Artifact | null {
   const list = load();
   return list[indexOfSame(list, cleanName(name), session)] ?? null;
+}
+
+/** `title.ext`, or `title 2.ext` and so on: a name no file has yet in the folder a save from this chat would land in. */
+export function freeArtifactName(title: string, ext: string, session?: string): string {
+  const here = placeKey({ session });
+  const used = new Set(load().filter((a) => placeKey(a) === here).map((a) => a.name.toLowerCase()));
+  for (let n = 1; ; n++) {
+    const name = cleanName(`${title}${n === 1 ? "" : ` ${n}`}.${ext}`);
+    if (!used.has(name.toLowerCase())) return name;
+  }
 }
 
 /** Put a file in a folder by hand, or with null back in its chat's. */

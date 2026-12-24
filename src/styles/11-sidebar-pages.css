@@ -188,24 +188,6 @@
 .rail-act-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
 .rail-act-when { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
 .sm-font-head { margin-top: 18px !important; }
-.sm-themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px; }
-.sm-theme {
-  display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: var(--r-sm);
-  border: 1px solid transparent; background: none; cursor: pointer;
-  color: var(--text-2); font: inherit; font-size: var(--fs-sm); text-align: left;
-}
-.sm-theme:hover { background: var(--s3); color: var(--text); }
-.sm-theme.on { border-color: var(--accent-line); background: var(--accent-soft); color: var(--text); }
-.sm-theme > svg { margin-left: auto; color: var(--accent); }
-.sm-swatch {
-  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 3px;
-  padding: 4px 5px; border-radius: var(--r-sm); border: 1px solid var(--border-strong);
-}
-.sm-swatch i { width: 10px; height: 10px; border-radius: 50%; }
-.sm-theme-name { flex: 1; min-width: 0; }
-/* The two stones are previews, not choices: the mode switch above is the choice. */
-.sm-theme-preview { cursor: default; }
-.sm-theme-preview:hover { background: none; color: var(--text-2); }
 
 /* Dark / light / auto. The header's compact three-icon toggle (top right) and
    the same control as rows in Settings -> Appearance. */
@@ -283,7 +265,7 @@
 .rail.is-drawer {
   width: min(320px, 86vw); height: 100%; box-shadow: var(--shadow-lg);
   border-right: 1px solid var(--border-strong);
-  padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
   animation: drawer-in var(--dur-2) var(--ease) both;
 }
 @keyframes drawer-in { from { transform: translateX(-100%); } to { transform: none; } }
@@ -297,9 +279,7 @@
   .rail-act-row { padding: 10px 12px; font-size: var(--fs-base); }
   .rail-mem-ask .btn { height: 32px; padding: 0 12px; font-size: var(--fs-base); }
   .rail-icon-btn { width: 38px; height: 38px; }
-  .sm-theme { padding: 10px 10px; font-size: var(--fs-md); }
   .sm-font { padding: 11px 8px; font-size: var(--fs-md); }
-  .sm-dock-head, .sm-dock-w { padding: 11px 9px; font-size: var(--fs-base); }
 }
 
 /* The phone's drawer: nine pages, the context ring, what it remembers, the
@@ -344,7 +324,7 @@
   width: 100%; max-width: var(--read); margin: 0 auto; padding: 20px 22px 40px;
   display: flex; flex-direction: column; gap: 14px;
 }
-@media (max-width: 680px) { .page-inner { padding: 14px 12px 28px; } }
+@media (--phone) { .page-inner { padding: 14px 12px 28px; } }
 
 .stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
 .stat-grid.is-compact { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
@@ -363,7 +343,7 @@ button.stat-card:hover { border-color: var(--accent-line); transform: translateY
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .stat-value.is-bad { color: var(--danger); }
-.stat-sub { font-size: var(--fs-sm); color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stat-sub { font-size: var(--fs-sm); color: var(--text-3); overflow-wrap: anywhere; }
 .stat-sub.is-warn { color: var(--warn); }
 .stat-sub.is-live { color: var(--live); }
 .status-sessions { display: grid; gap: 2px; }
@@ -371,6 +351,7 @@ button.stat-card:hover { border-color: var(--accent-line); transform: translateY
 .page-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .page-lede { margin: 0; }
 .page-toolbar .page-lede { flex: 1 1 320px; }
+.page-toolbar .btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent-line); }
 .page-search, .page-select {
   height: 36px; padding: 0 12px; border-radius: var(--r-pill); min-width: 0;
   background: var(--s2); border: 1px solid var(--border); color: var(--text);
@@ -396,13 +377,10 @@ button.stat-card:hover { border-color: var(--accent-line); transform: translateY
   .sched-top .seg { min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
   .sched-top .seg::-webkit-scrollbar { display: none; }
   .sched-top .seg button { padding: 0 9px; font-size: var(--fs-sm); flex: 0 0 auto; }
-  /* "Changes save automatically" is a sentence the tabs need the room for;
-     "Saving…" and "Saved" are short, and still said. */
-  .sched-top .save-state:not(.is-busy):not(.is-done) { display: none; }
 }
 /* On a phone a page's tabs span the column, edge to edge with the cards under
    them, instead of a pill stopping short on the right that read as off-centre. */
-@media (max-width: 680px) {
+@media (--phone) {
   .sched.is-embedded .sched-top .seg, .system-tabs .seg { flex: 1 1 auto; display: flex; }
   .sched.is-embedded .sched-top .seg button, .system-tabs .seg button { flex: 1 0 auto; }
 }
@@ -430,7 +408,7 @@ button.stat-card:hover { border-color: var(--accent-line); transform: translateY
 }
 .ses-dot.is-busy { background: var(--live); animation: halo 1.2s ease-out infinite; }
 .ses-dot.is-idle { background: var(--text-3); }
-@media (max-width: 680px) {
+@media (--phone) {
   .ses-item { flex-wrap: wrap; }
   .ses-acts { margin-left: auto; }
 }
@@ -459,7 +437,7 @@ button.stat-card:hover { border-color: var(--accent-line); transform: translateY
 }
 .log-comp:hover { text-decoration: underline; }
 .log-msg { color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
-@media (max-width: 680px) {
+@media (--phone) {
   .log-line { grid-template-columns: 58px minmax(0, 1fr); row-gap: 0; }
   .log-level { display: none; }
   .log-comp { grid-column: 2; }
@@ -502,15 +480,15 @@ button.stat-card:hover { border-color: var(--accent-line); transform: translateY
 .sched.is-embedded .sched-top {
   height: auto; min-height: 0; padding: 12px 22px; background: none; border-bottom: 0;
 }
-.sched.is-embedded .sched-top:not(:has(.btn, .seg, .save-state)) { display: none; }
+.sched.is-embedded .sched-top:not(:has(.btn, .seg)) { display: none; }
 .kweb.is-embedded .kweb-top { height: auto; min-height: 58px; }
-@media (max-width: 680px) { .sched.is-embedded .sched-top { padding: 10px 12px 0; } }
+@media (--phone) { .sched.is-embedded .sched-top { padding: 10px 12px 0; } }
 /* As a page, the column lines up with every other page's (.page-inner): its
    left edge under the page's name in the header, the same width, and the
    scrollbar still at the window's edge. The 840px sheet column centred on its
    own made Schedules, Triggers, Settings and Usage start further in than the
    title above them and every other page. */
-@media (min-width: 681px) {
+@media (--not-phone) {
   .sched.is-embedded {
     --page-gutter: max(22px, calc((100% - var(--read)) / 2 + 22px));
   }
@@ -523,18 +501,19 @@ button.stat-card:hover { border-color: var(--accent-line); transform: translateY
     max-width: none; width: auto; margin-left: var(--page-gutter); margin-right: var(--page-gutter);
   }
 }
-@media (max-width: 680px) { .sched.is-embedded .sched-body { padding: 14px 12px 28px; } }
-@media (max-width: 680px) {
+@media (--phone) { .sched.is-embedded .sched-body { padding: 14px 12px 28px; } }
+@media (--phone) {
   /* At this width the header is already busy: the button keeps the plus and
      drops the words, and stays where the eye expects the action. */
   .top-action-word { display: none; }
   .top-action-slot .btn { padding: 0 11px; }
 }
-@media (max-width: 680px) {
+@media (--phone) {
   .stat-grid, .stat-grid.is-compact { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .stat-card { padding: 11px 12px; }
   .stat-value { font-size: var(--fs-2xl); }
-  .stat-sub { white-space: normal; font-size: var(--fs-xs); }
+  .stat-sub { font-size: var(--fs-xs); }
+  .page-toolbar .page-lede, .page-toolbar > .page-search { flex-basis: 100%; }
   .logs-toolbar { gap: 8px; }
   .logs-toolbar .seg { flex: 1 1 100%; justify-content: space-between; }
   .logs-toolbar .page-select { flex: 1 1 40%; }

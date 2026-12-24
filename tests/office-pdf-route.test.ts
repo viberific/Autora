@@ -18,7 +18,7 @@ function test(name: string, fn: () => void) {
 
 test("the window's Save as PDF asks for a route the desk has", () => {
   const win = read("src/components/OfficeWindow.tsx");
-  assert.match(win, /case "pdf":\s*\n\s*void fetch\(api\("\/pdf"\), \{ method: "POST" \}\)/);
+  assert.match(win, /case "pdf":\s*\n\s*void writtenRef\.current\(\)\.then\(\(\) => fetch\(api\("\/pdf"\), \{ method: "POST" \}\)\)/, "once the last words are in the file");
   const desk = read("server/officedesk.ts");
   assert.match(desk, /app\.post\("\/api\/officedesk\/:session\/pdf"/);
 });

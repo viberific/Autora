@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { IconCheck } from "./Icons";
 import { WORK_MODES, type WorkMode } from "../lib/modes";
-import { usePhone } from "../lib/stage";
+import { usePhone } from "../lib/screen";
 
 /**
  * How the agent goes about the work -- Build, Plan or Agent -- in the message
@@ -77,7 +77,7 @@ export function ModeSelect({
   const iconOnly = phone || compact;
 
   return (
-    <div className="mode-sel-wrap" ref={wrap}>
+    <div className="mode-sel-wrap" ref={wrap} data-gives-way="1">
       <button
         type="button"
         className={`mode-sel-pill m-${mode}${open ? " open" : ""}${iconOnly ? " is-icon" : ""}`}

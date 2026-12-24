@@ -1,5 +1,5 @@
 /**
- * The few browser APIs a frame without its own origin does not have.
+ * The few browser APIs a frame without its own origin does not have. (What a plain http address leaves out as well is plain.ts.)
  *
  * The editor runs sandboxed, with no origin, because it renders PDFs from
  * anywhere and must not be able to reach the app or its API. That costs it
@@ -16,6 +16,7 @@
  * when they are there (the standalone development page, and any host that
  * grants an origin).
  */
+import { installPlain } from "./plain";
 import { installStorage } from "./storage";
 
 type LockMode = "exclusive" | "shared";
@@ -108,4 +109,5 @@ function installLocks(): void {
 export function installSandbox(): void {
   installStorage();
   installLocks();
+  installPlain();
 }

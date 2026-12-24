@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { PICK_FRESH_MS, PICK_MAX, pickText, rememberPick, tidyPick } from "../server/picked";
-import { pickWords } from "../spectra-editor/src/autora/rail-need";
+import { pickWords } from "../spectra-editor/src/autora/piece-menu";
 
 function test(name: string, fn: () => void) {
   try { fn(); console.log(`  ok  ${name}`); } catch (err) { console.error(`  FAIL ${name}`); throw err; }

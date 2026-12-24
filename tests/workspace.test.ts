@@ -177,6 +177,13 @@ test("queued panel reveals settle once instead of multiplying an in-flight glide
   assert.equal(revealWorkView(first, panels, { width: 0, height: 0 }), first);
 });
 
+test("a piece as wide as a phone's screen allows is brought in with the phone's own margins, not flush with an edge", () => {
+  const phone = { width: 390, height: 640 };
+  const view = revealWorkView({ x: 0, y: 0, zoom: 1 }, [{ x: 200, y: 100, w: 374, h: 128 }], phone, 8);
+  assert.deepEqual([200 - view.x, view.x + phone.width - 574], [8, 8], "as much room on its left as on its right");
+  assert.equal(revealWorkView(view, [{ x: 200, y: 100, w: 374, h: 128 }], phone, 8), view, "and it stays there");
+});
+
 test("engine-local input/cursor coordinates include the shared camera's scale and translation", () => {
   for (const zoom of [0.1, 0.3, 1, 2]) {
     const point = scaledFramePoint({ left: -2700, top: 125, width: 960 * zoom, height: 720 * zoom },
@@ -194,26 +201,24 @@ test("off-camera mounted work cannot qualify for Visible hand work", () => {
   assert.equal(workRectVisible({ left: 500, top: 150, width: 800, height: 600 }, viewport), true);
 });
 
-test("the room for work keeps clear of the work rail on whichever side of the canvas it stands", () => {
+test("the room for work is the canvas less the handle's strip and the dock's side, or the whole width while the dock is out of the way", () => {
   const rect = (left: number, top: number, width: number, height: number) =>
     ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top }) as DOMRect;
-  const board = { getBoundingClientRect: () => rect(436, 52, 1004, 848), querySelectorAll: () => [] } as unknown as Element;
-  const withRail = (rail: DOMRect | null) => {
+  const board = { getBoundingClientRect: () => rect(500, 52, 940, 848) } as unknown as Element;
+  /** What stands on the canvas, by a word of the selector it is found with. */
+  const room = (on: Record<string, DOMRect>) => {
     (globalThis as any).document = {
-      querySelector: (q: string) => (q.includes("work-navigation") && rail ? { getBoundingClientRect: () => rail } : null),
+      querySelector: (q: string) => { const it = Object.keys(on).find((word) => q.includes(word)); return it ? { getBoundingClientRect: () => on[it] } : null; },
     };
     try { return workViewport(board); } finally { delete (globalThis as any).document; }
   };
-  // A desktop: the conversation on the left, the rail just right of it, on the canvas's left edge.
-  const desk = withRail(rect(452, 100, 50, 776));
-  assert.equal(desk.left, 510);
-  assert.equal(desk.width, 1440 - 510);
-  // A phone: the rail along the right edge.
-  const phone = withRail(rect(1380, 100, 50, 300));
-  assert.equal(phone.left, 436);
-  assert.equal(phone.width, 1372 - 436);
-  // No rail: the whole board.
-  assert.equal(withRail(null).width, 1004);
+  // The conversation is beside the canvas, not on it: only the dock, along the right side, is.
+  assert.deepEqual(room({ "work-navigation": rect(1374, 68, 50, 130) }), { left: 500, top: 96, width: 866, height: 804 });
+  // A piece is maximised: the dock is behind the right edge, and takes nothing.
+  assert.deepEqual(room({ "work-navigation": rect(1440, 68, 50, 180) }), { left: 500, top: 96, width: 940, height: 804 });
+  // A phone: the dock is one small button until it is tapped, and the conversation is a sheet over the foot of the canvas.
+  assert.deepEqual(room({ "is-sheet": rect(508, 760, 924, 132), "work-navigation": rect(1380, 60, 50, 50) }), { left: 500, top: 96, width: 940, height: 656 });
+  assert.deepEqual(room({}), { left: 500, top: 96, width: 940, height: 804 });
 });
 
 test("fitted work grows with a wide screen, up to a ceiling, and never past real size on a laptop", () => {

@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ansiToLines, ansiToText } from "../lib/ansi";
+import { copyText } from "../lib/clipboard";
 import { IconCheck, IconChevron, IconTerminal, IconX } from "./Icons";
 
 /** Lines shown before the card folds the middle away. Long enough to read a
@@ -87,10 +88,7 @@ export function TerminalCell({
         {durationMs !== null && <em className="cell-at">{ms(durationMs)}</em>}
         <button
           className="cell-act"
-          onClick={() => {
-            void navigator.clipboard?.writeText(ansiToText(output)).then(
-              () => setCopied(true), () => undefined);
-          }}
+          onClick={() => { void copyText(ansiToText(output)).then((ok) => { if (ok) setCopied(true); }); }}
           title="Copy output"
         >
           {copied ? "copied" : "copy"}

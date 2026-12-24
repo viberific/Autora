@@ -119,7 +119,7 @@ async function main() {
       await menu.waitFor({ timeout: 5_000 });
       const label = await menu.locator(".pa-board-menu-list[role=menu]").first().getAttribute("aria-label");
       assert.match(label ?? "", /Block/, `the menu is about the picked shape: ${label}`);
-      const icons = await menu.locator(".pa-board-menu-icons > button").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label")));
+      const icons = await menu.locator(".pa-board-menu-icons > button").evaluateAll((bs) => bs.map((b) => b.getAttribute("data-icon")));
       assert.ok(icons.includes("Move") && icons.includes("Material"), `icons for one shape: ${icons.join(", ")}`);
       assert.ok(icons.length <= 10, "ten at most");
       const r = (await menu.boundingBox())!;
@@ -161,7 +161,7 @@ async function main() {
       const view = await under("View");
       for (const want of ["Fit everything", "Front", "Top", "See through"]) assert.ok(view.includes(want), `View has ${want}`);
       const file = await under("File");
-      for (const want of ["Save", "Rename", "Open a file…", "Export STL (3D printing)", "Clear the model…", "Maximise", "Close"]) assert.ok(file.includes(want), `File has ${want}: ${file.join(", ")}`);
+      for (const want of ["Save", "Rename", "Open a file…", "Export STL (3D printing)", "Clear the model", "Maximise", "Close"]) assert.ok(file.includes(want), `File has ${want}: ${file.join(", ")}`);
     });
 
     await test("Material's controls are in the menu, and a change there changes the shape at once (S-M3)", async () => {
@@ -170,7 +170,7 @@ async function main() {
       const at = await canvasCentre(f);
       await page.mouse.click(at.x, at.y, { button: "right" });
       await menu.waitFor({ timeout: 5_000 });
-      await menu.locator(".pa-board-menu-icons > button[aria-label=Material]").click();
+      await menu.locator(".pa-board-menu-icons > button[data-icon=Material]").click();
       const panel = menu.locator(".pa-board-menu-controls");
       await panel.waitFor({ timeout: 5_000 });
       assert.ok(await panel.getByRole("radio", { name: "Metal" }).count(), "the finishes");
@@ -231,6 +231,27 @@ async function main() {
       assert.ok(pinned.some((t) => t.startsWith("Front (Pinned)")), `pinned: ${pinned.join(", ")}`);
       await shut();
     });
+
+    await test("Delete and Clear the model do it at once, and one Undo brings it back: no question for what can be undone", async () => {
+      const before = (await doc()).bodies.length;
+      const c = await canvasCentre(f);
+      await page.mouse.click(c.x, c.y);
+      await sleep(400);
+      await page.keyboard.press("Delete");
+      await waitFor("the shape to go", async () => (await doc()).bodies.length < before);
+      await waitFor("the notice", async () => (await f.getByRole("status").innerText()).includes("Undo brings it back"));
+      await page.keyboard.press("Control+z");
+      await waitFor("the shape to be back", async () => (await doc()).bodies.length === before);
+      await page.mouse.click(c.x, c.y, { button: "right" });
+      await menu.waitFor({ timeout: 5_000 });
+      await under("File");
+      await menu.locator(`${OPEN_PANEL} [role=menuitem]`).filter({ hasText: "Clear the model" }).click();
+      await waitFor("the model to be empty", async () => (await doc()).bodies.length === 0);
+      await f.locator("canvas").first().focus().catch(() => undefined);
+      await page.keyboard.press("Control+z");
+      await waitFor("the model to be back", async () => (await doc()).bodies.length === before);
+      assert.equal(await f.getByRole("alertdialog").count(), 0);
+    });
     await page.close();
 
     await test("on a phone it is a piece too, and a finger held still on the shape opens its menu (S-X7, MD-8)", async () => {
@@ -260,6 +281,19 @@ async function main() {
       })();
       assert.ok(edit.some((t) => t.startsWith("Pick several")), "a phone picks several from the menu, not by holding");
       await shot(phone, "5-phone-menu");
+      // The picked shape has its arrow, dots and ring now: a finger held still on one of those opens the menu as well.
+      const away = async () => { for (let i = 0; i < 3 && (await pmenu.count()); i++) { await phone.keyboard.press("Escape"); await sleep(150); } };
+      const height = (await doc()).bodies[0];
+      for (const up of [0.03, 0.06, 0.09, 0.12]) {
+        await away();
+        const y = at.y + at.height * (0.5 - up);
+        assert.equal(await phone.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.tagName, [point[0]!.x, y]), "IFRAME");
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...point[0]!, y }] });
+        await sleep(650);
+        assert.equal(await pmenu.count(), 1, `held ${Math.round(up * 100)}% above the middle`);
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      }
+      assert.deepEqual((await doc()).bodies[0], height, "and nothing was pulled by it");
       await ctx.close();
     });
   } finally {

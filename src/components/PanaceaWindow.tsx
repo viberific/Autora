@@ -1,19 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { CANVAS_BAR_SLOT } from "../lib/workspace";
+import { SAID_AFTER, useLasting } from "../lib/lasting";
+import { useHeaderSlot } from "./panacea/headerSlot";
 import type { Value } from "../lib/panacea/atoms";
 import type { DocMode } from "../lib/panacea/oldDoc";
 import { boardMarkdown, boardSvg, createBoard, tidy, type BoardState } from "../lib/panacea/board";
 import { estimateHeight, fade, nearestFree, refocus, removeSurface, restore, setValue, surfaceParams, uid, valueAt, valueProblem, type Canvas, type Panel, type Surface } from "../lib/panacea/canvas";
-import { KINDS, type SurfaceKind } from "../lib/panacea/kinds";
+import { KINDS } from "../lib/panacea/kinds";
 import type { Recipe } from "../lib/panacea/library";
 import { BUILTINS } from "../lib/panacea/library";
 import { treeLive } from "../lib/panacea/wiring";
 import { densityOf, newProfile, normalizeProfile, noteUse, preferredSide, usageKey, type Profile } from "../lib/panacea/profile";
 import { bindsOf, parseBind, type Node } from "../lib/panacea/recipe";
-import { addSurfaceTo, copySurfaceTo, placeRecipe, type SurfaceInput } from "../lib/panacea/rules";
-import { filteredRows, looksTabular, splitDelimited, tableCsv, tableFrom } from "../lib/panacea/surfaces";
+import { addSurfaceTo, placeRecipe, type SurfaceInput } from "../lib/panacea/rules";
+import { filteredRows, tableCsv } from "../lib/panacea/surfaces";
 import { onPanaceaCommand } from "../lib/panacea";
+import { asPage } from "../lib/page";
 import { Board, type BoardHandle, type NewFileKind } from "./panacea/Board";
 import { LibraryPicker } from "./LibraryPicker";
 
@@ -26,6 +29,8 @@ import { autoSettings, renderFull } from "./panacea/imagegl";
 import type { PanelActions } from "./panacea/PanelCard";
 import { pictureOf } from "./panacea/Surfaces";
 import { useCanvas } from "./panacea/useCanvas";
+import { usePieceClipboard } from "./panacea/usePieceClipboard";
+import { usePieceFiles } from "./panacea/usePieceFiles";
 import { isAppBind, useAppValues, wantedApps } from "./panacea/useAppValues";
 import { MODEL_PART, isModelBind } from "../lib/panacea/apps/model";
 import { GAME_OBJECT, isGameBind } from "../lib/panacea/apps/game";
@@ -37,15 +42,15 @@ import { loadable, type LoadApp } from "../lib/loadable";
 import type { ArtifactInfo } from "../lib/notebooks";
 import { keepRoute } from "../lib/panacea/flows";
 import { openRoute, startSentence, type NewEntry } from "../lib/panacea/newWork";
-import { placeWindow, windowTitle } from "../lib/panacea/windows";
-import { dropSplit, dropSpot } from "../lib/panacea/drop";
+import { windowTitle } from "../lib/panacea/windows";
 import { PANACEA_LOADED, offerKeep } from "../lib/panaceaBridge";
 import { IconX } from "./Icons";
-import { usePhone } from "../lib/stage";
+import { usePhone } from "../lib/screen";
 import type { HostedWork } from "../lib/workspaceScene";
-import { pieceKey, WORKSPACE_MODES, workspaceMode, type NativeWorkspaceActions, type PieceKey, type WorkspaceMode } from "../lib/workspace";
-import { sure, sureOfThree, sureOr } from "../lib/sure";
+import { WORKSPACE_MODES, workspaceMode, type NativeWorkspaceActions, type PieceKey, type WorkspaceMode } from "../lib/workspace";
 import type { MutableRefObject } from "react";
+import { UNSENT, sendWords } from "../lib/sendWords";
+import { readJson } from "../lib/poll";
 
 const show = (v: Value | undefined) => {
   const s = JSON.stringify(v ?? null);
@@ -67,14 +72,15 @@ const pickOf = (bind: string) => (isModelBind(bind) ? MODEL_PART : isVideoBind(b
 /** Whether a canvas's name says nothing the header does not already: the chat's own title, or the name a new chat starts with. */
 const sameName = (name: string, chat: string | undefined) => { const n = name.trim(); return !n || n === (chat ?? "").trim() || n === "New Session" || n === "Canvas"; };
 
-/** What Ctrl+C on a piece puts on the clipboard: a mark naming the piece, which Ctrl+V on the canvas reads back. */
-const copyMark = (s: Surface) => `autora-piece:${s.id}`;
+/* The canvas shows that the keys are on it (S-Y3) when Tab brought them, and not each time a menu opened with the mouse gives them back:
+   the browser's own :focus-visible counts that too, after typing in the menu. */
+const byTab = (e: { key: string; target: EventTarget; currentTarget: HTMLElement }) => { if (e.key === "Tab" && e.target === e.currentTarget) e.currentTarget.dataset.tabbed = ""; };
+const notByTab = (e: { currentTarget: HTMLElement }) => { delete e.currentTarget.dataset.tabbed; };
 
-export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene, followTarget, onJump, onCloseWork, navigationHost, nativeActions, following, followWaiting, onFollow }: {
+export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, followTarget, onJump, onCloseWork, navigationHost, nativeActions, following, followWaiting, onFollow }: {
   sessionId: string;
   hosted?: readonly HostedWork[];
   nativeOpen?: boolean;
-  scene?: MutableRefObject<BoardHandle | null>;
   followTarget?: WorkspaceMode | null;
   onJump?: (mode: WorkspaceMode) => void;
   onCloseWork?: (key: PieceKey) => void;
@@ -128,12 +134,12 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
   }, []);
 
   const loadLibrary = useCallback(async () => {
-    const got = (await fetch("/api/panacea/library").then((r) => r.json()).catch(() => null)) as { recipes?: Recipe[] } | null;
+    const got = (await readJson<any>("/api/panacea/library").catch(() => null)) as { recipes?: Recipe[] } | null;
     if (got?.recipes?.length) setRecipes(got.recipes);
   }, []);
   useEffect(() => {
     void loadLibrary();
-    void fetch("/api/panacea/profile").then((r) => r.json()).then((b: { profile?: unknown }) => { setProfile(normalizeProfile(b?.profile)); setProfileRead(true); }).catch(() => undefined);
+    void readJson<any>("/api/panacea/profile").then((b: { profile?: unknown }) => { setProfile(normalizeProfile(b?.profile)); setProfileRead(true); }).catch(() => undefined);
   }, [loadLibrary]);
   // The agent may have composed something new: the picker should find it.
   useEffect(() => { void loadLibrary(); }, [canvas.panels.length, loadLibrary]);
@@ -152,10 +158,8 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     await fetch(`${base}/activity`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, ...extra }) }).catch(() => null);
   }, [base, saveNow]);
 
-  const sendPrompt = useCallback((text: string) => {
-    void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) })
-      .then((r) => { if (!r.ok) setProblem(`The message was not sent (${r.status}). Try again from the conversation.`); })
-      .catch(() => setProblem("Could not send the message. Check the connection and try again."));
+  const sendPrompt = useCallback((text: string, words = text) => {
+    void sendWords(sessionId, text, { words }).then((ok) => { if (!ok) setProblem(UNSENT); });
   }, [sessionId]);
 
   // ----------------------------------------------------------- the api --
@@ -226,7 +230,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
       const fresh = surfaceParams(s.kind, s.table);
       edit((d) => {
         const t = d.surfaces.find((x) => x.id === s.id)!;
-        for (const [k, v] of Object.entries(fresh)) if (param === "reset" ? k !== "compare" : k.startsWith("filter.") || k === "search") t.params[k] = v;
+        for (const [k, v] of Object.entries(fresh)) if (param === "reset" ? k !== "compare" : k.startsWith("filter.") || k === "search") setValue(d, `@${t.id}.${k}`, v);
       }, param === "reset" ? `Reset ${s.title}` : `Cleared filters on ${s.title}`);
       void tell(`${param === "reset" ? "reset" : "cleared the filters on"} ${s.title}`);
     } else if (param === "tidy") {
@@ -293,7 +297,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
 
   const ask = useCallback((text: string, panel: Panel) => {
     const vals = [...new Set(bindsOf(panel.tree))].map((b) => `${b}=${show(valueAt(live.current, b))}`).join(", ");
-    sendPrompt(`${text}${vals ? `\n\n(From the Panacea panel "${panel.title}": ${vals}.)` : ""}`);
+    sendPrompt(`${text}${vals ? `\n\n(From the Panacea panel "${panel.title}": ${vals}.)` : ""}`, text);
   }, [live, sendPrompt]);
 
   const expand = useCallback((panel: Panel, open: boolean) => {
@@ -435,7 +439,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     let placed: Panel | null = null;
     edit((d) => {
       // Where the person asked for it, or the free spot nearest there: it never lands on top of something.
-      const spot = nearestFree(d, recipe.w, estimateHeight(recipe.tree, recipe.w), { x: at.x + recipe.w / 2, y: at.y + 40 });
+      const spot = nearestFree(d, recipe.w, estimateHeight(recipe.tree, recipe.w), { x: at.x + recipe.w / 2, y: at.y + 40 }, "panel");
       const p = placeRecipe(d, recipe, { at: spot, by: "person", why: "You added it.", side: preferredSide(profile) });
       if ("error" in p) setProblem(p.error);
       else placed = p;
@@ -488,80 +492,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     else void tell(`added ${KINDS[input.kind].noun.replace(/^an? /, "the ")} ${input.name}`);
   }, [edit, tell]);
 
-  const onFiles = useCallback((files: File[], at: { x: number; y: number }) => {
-    void (async () => {
-      let added = false;
-      /* Every file is opened or named, never dropped without a word (S-C7): a big drop opens the first few and says which it left. */
-      const { take, note } = dropSplit(files);
-      const problems: string[] = [];
-      for (const [i, f] of take.entries()) {
-        try {
-          const request = (how: "" | "replace" | "insert" | "beside" = "") => fetch(`${base}/import?name=${encodeURIComponent(f.name)}${how ? `&${how}=true` : ""}`, { method: "POST", headers: { "Content-Type": f.type || "application/octet-stream" }, body: f });
-          type Imported = { kind?: SurfaceKind | "engine" | "canvas"; engine?: string; artifact?: string; name?: string; px?: { w: number; h: number } | null; table?: SurfaceInput["table"]; doc?: SurfaceInput["doc"]; error?: string; replaceRequired?: boolean; canInsert?: boolean; canBeside?: boolean; slot?: number };
-          let res = await request();
-          let body = await res.json().catch(() => null) as Imported | null;
-          /* A document dropped on the open one (answer 5, S-C7): put this one in at its end, open it in a piece of its own beside
-             it (CV-16, one window per file), or open it in place of that one. */
-          if (res.status === 409 && body?.replaceRequired && body.canInsert && body.canBeside) {
-            const how = await sureOfThree(`There is already a document open in Documents. Put ${f.name} in at its end, open it beside that one, or open it in its place (save a copy first if you want to keep it)?`, "Insert", "Open beside", "Replace");
-            if (how === "cancel") continue;
-            if (how === "yes" || how === "other") {
-              res = await request(how === "yes" ? "insert" : "beside");
-              body = await res.json().catch(() => null) as Imported | null;
-            }
-          } else if (res.status === 409 && body?.replaceRequired && body.canInsert) {
-            const how = await sureOr(`There is already a document open in Documents. Put ${f.name} in at its end, or open it in place of that one (save a copy first if you want to keep it)?`, "Insert", "Replace");
-            if (how === "cancel") continue;
-            if (how === "yes") {
-              res = await request("insert");
-              body = await res.json().catch(() => null) as Imported | null;
-            }
-          }
-          if (res.status === 409 && body?.replaceRequired) {
-            if (!body.canInsert && !(await sure(`${body.error ?? "This replaces open work."} Save a copy first if you want to keep it.`, "Replace work"))) continue;
-            res = body.artifact
-              ? await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/load`, {
-                method: "POST", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ app: "panacea", artifact: body.artifact, replace: true, ...(body.engine ? { engine: body.engine } : {}) }),
-              })
-              : await request("replace");
-            body = await res.json().catch(() => null) as Imported | null;
-          }
-          if (!res.ok || !body?.kind) throw new Error(body?.error ?? `Autora answered ${res.status}`);
-          if (body.kind === "engine") {
-            const mode = workspaceMode(body.engine ?? "");
-            if (!mode || mode === "panacea") throw new Error("The imported file did not identify a supported work surface.");
-            // The app's window goes where the file was let go, as a native piece does (S-C7). A phone's window is the screen. A
-            // document opened beside another is its own piece (`engine:pages~2`, CV-16).
-            const id = `engine:${pieceKey(mode, body.slot ?? 1)}`;
-            if (!phone) edit((d) => { placeWindow(d.windows ?? (d.windows = []), id, dropSpot(at, i), { front: true }); }, `Put ${f.name} where it was dropped`);
-            board.current?.jump(id);
-            onJump?.(mode);
-            continue;
-          }
-          if (body.kind === "canvas") {
-            await refresh();
-            requestAnimationFrame(() => board.current?.fit());
-            continue;
-          }
-          if (!nativeOpen) {
-            const open = await fetch(`${base}/open`, { method: "POST" });
-            if (!open.ok) throw new Error("The native surface could not be opened.");
-            await refresh();
-          }
-          addSurface({ kind: body.kind, name: body.name ?? f.name, artifact: body.artifact, px: body.px, table: body.table, doc: body.doc, at: dropSpot(at, i) });
-          added = true;
-        } catch (err) {
-          problems.push(`${f.name}: ${err instanceof Error ? err.message : String(err)}`);
-        }
-      }
-      if (note) problems.push(note);
-      if (problems.length) setProblem(problems.join(" "));
-      /* What the drop brings with it (the chart, the filter, the offered panel) arrives a moment later and may sit past the
-         edge: frame it all once, because the person just asked for this. */
-      if (added) window.setTimeout(() => board.current?.fit(), 900);
-    })();
-  }, [base, addSurface, refresh, nativeOpen, onJump, sessionId, edit, phone]);
+  const onFiles = usePieceFiles({ base, sessionId, phone, nativeOpen, live, board, edit, addSurface, refresh, onJump, onProblem: setProblem });
   const loaded = useCallback(async (result: { kind?: string; engine?: string }) => {
     if (result.kind === "engine") {
       const mode = workspaceMode(result.engine ?? "");
@@ -604,19 +535,21 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     if (!route) return;
     void (async () => {
       const res = await fetch(route, { method: "POST" });
-      const body = await res.json().catch(() => ({})) as { error?: string };
+      const body = await res.json().catch(() => ({})) as { error?: string; kept?: string };
       if (!res.ok) throw new Error(body.error ?? `Autora answered ${res.status}`);
+      if (body.kept) flash(`The one that was here is in Artifacts as “${body.kept.replace(/(\.[a-z]+)+$/i, "")}”.`);
       onJump?.(entry.mode);
       for (let i = 0; i < 20; i += 1) {
         await new Promise((r) => setTimeout(r, 150));
         if (document.querySelector(`.pw-engine[data-work="engine:${entry.mode}"]`)) { board.current?.jump(`engine:${entry.mode}`); break; }
       }
     })().catch((err: unknown) => setProblem(`${entry.label} was not opened: ${err instanceof Error ? err.message : String(err)}`));
-  }, [sessionId, onJump]);
+  }, [sessionId, onJump, flash]);
   const [opening, setOpening] = useState(false);
   const openFile = useCallback(() => setOpening(true), []);
   const closeOpening = useCallback(() => setOpening(false), []);
   const openFilter = useCallback((f: ArtifactInfo) => loadable("panacea", f), []);
+  const openDevice = useMemo(() => ({ several: true, onFiles: (files: File[]) => { setOpening(false); onFiles(files, board.current?.middle() ?? { x: 0, y: 0 }); } }), [onFiles]);
   const openPicked = useCallback((file: ArtifactInfo) => {
     setOpening(false);
     void (async () => {
@@ -625,44 +558,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     })().catch((err: unknown) => setProblem(err instanceof Error ? err.message : String(err)));
   }, [sessionId, loaded]);
 
-  /* A piece copied or cut with Ctrl+C or Ctrl+X (S-S1, S-S3): kept here, with a mark on the clipboard that says which, so
-     Ctrl+V or the canvas menu's Paste puts a copy of it where it is pasted. */
-  const copied = useRef<Surface | null>(null);
-  const duplicateSurface = useCallback((s: Surface, at?: { x: number; y: number }) => {
-    let err: string | null = null;
-    edit((d) => { const made = copySurfaceTo(d, s, at); if ("error" in made) err = made.error; }, `Copied ${s.title}`);
-    if (err) setProblem(err);
-    else void tell(`made a copy of ${s.title}`);
-  }, [edit, tell]);
-  const copyPiece = useCallback((cut: boolean) => {
-    const s = live.current.surfaces.find((x) => x.id === live.current.focus);
-    if (!s) return false;
-    copied.current = JSON.parse(JSON.stringify(s)) as Surface;
-    void navigator.clipboard?.writeText?.(copyMark(s)).catch(() => undefined);
-    if (cut) {
-      edit((d) => { removeSurface(d, s.id); }, `Cut ${s.title}`);
-      void tell(`cut ${s.title} from the canvas`);
-    }
-    return true;
-  }, [edit, tell, live]);
-
-  const onPaste = useCallback((text: string, at: { x: number; y: number }) => {
-    const held = copied.current;
-    if (held && text.trim() === copyMark(held)) { duplicateSurface(held, at); return; }
-    // Rows (most lines split the same way by tabs, commas or semicolons) are a table; anything else is words, and
-    // lands as a page that is the person's to write on.
-    const table = looksTabular(text) ? tableFrom(splitDelimited(text)) : null;
-    if (table) { addSurface({ kind: "data", name: "Pasted table", title: "Pasted table", table, at }); return; }
-    /* Plain words keep their lines: a document reads its text as Markdown, where a single line break is only a space, so
-       pasted notes ran together as one paragraph. Text that is Markdown already (headings, lists, code) is left as it is.
-       The page is called by its first line, as a person would call it. */
-    const plain = text.trim().replace(/\r\n?/g, "\n");
-    const marked = /^(\s*([-*+]|\d+[.)])\s+|#{1,6}\s+|```|>\s)/m.test(plain);
-    const first = plain.split("\n")[0]!.replace(/^#{1,6}\s+/, "").trim();
-    const title = (first && first.length <= 48 ? first : "Pasted text").replace(/[\\/:*?"<>|]+/g, "-");
-    // Words are a document, and documents are Pages (docs/PANACEA-SPEC.md, S-S3): they go in as Markdown and open there.
-    onFiles([new File([marked ? plain : plain.replace(/\n+/g, "\n\n")], `${title}.md`, { type: "text/markdown" })], at);
-  }, [addSurface, onFiles, duplicateSurface]);
+  const { duplicateSurface, copyPieces, onPaste, pasteHere } = usePieceClipboard({ live, edit, tell, say: flash, onProblem: setProblem, addSurface, onFiles });
 
   const onRemoveSurface = useCallback((s: Surface) => {
     edit((d) => { removeSurface(d, s.id); }, `Removed ${s.title}`);
@@ -691,7 +587,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
 
   const onSurfaceSize = useCallback((s: Surface, px: { w: number; h: number }) => {
     if (s.px?.w === px.w && s.px?.h === px.h) return;
-    quietly((d) => { const t = d.surfaces.find((x) => x.id === s.id); if (t) t.px = px; });
+    quietly((d) => { const t = d.surfaces.find((x) => x.id === s.id); if (t) { t.px = px; KINDS[t.kind].settle?.(t); } });
   }, [quietly]);
 
   const onMoved = useCallback((panel: Panel, box: { x: number; y: number; w: number }) => {
@@ -707,7 +603,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     if (!sessionId || !nativeOpen) return;
     const off = onPanaceaCommand((cmd) => {
       void (async () => {
-        const claim = (await fetch(`${base}/claim?id=${encodeURIComponent(cmd.id)}`, { method: "POST" }).then((r) => r.json()).catch(() => null)) as { won?: boolean } | null;
+        const claim = (await fetch(`${base}/claim?id=${encodeURIComponent(cmd.id)}`, { method: "POST", headers: asPage }).then((r) => r.json()).catch(() => null)) as { won?: boolean } | null;
         if (!claim?.won) return;
         const reply = (ok: boolean, value: unknown) =>
           fetch(`${base}/reply`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: cmd.id, ok, value }) }).catch(() => undefined);
@@ -768,7 +664,10 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
     // Ctrl+Z is the piece's being worked on (decision 3): the canvas itself has no undo.
     if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); const at = live.current.focus; if (at) { if (e.shiftKey) doc.redoPiece(at); else doc.undoPiece(at); } }
     else if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); const at = live.current.focus; if (at) doc.redoPiece(at); }
-    else if (mod && (e.key.toLowerCase() === "c" || e.key.toLowerCase() === "x") && !window.getSelection()?.toString()) { if (copyPiece(e.key.toLowerCase() === "x")) e.preventDefault(); }
+    else if (mod && (e.key.toLowerCase() === "c" || e.key.toLowerCase() === "x") && !window.getSelection()?.toString()) {
+      const several = board.current?.picked() ?? [], at = live.current.focus;
+      if (copyPieces(several.length > 1 ? several : at ? [at] : [], e.key.toLowerCase() === "x")) e.preventDefault();
+    }
     // Ctrl+D makes a copy of the piece being worked on, as the menu's Duplicate does (S-S1). A piece that took the key for
     // its own Duplicate (Music's clip) has already said so.
     else if (mod && e.key.toLowerCase() === "d" && !e.shiftKey) {
@@ -802,17 +701,9 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
   }, [loaded]);
   useEffect(() => offerKeep(nativeOpen && doc.ready ? keep : null), [keep, nativeOpen, doc.ready]);
 
-  /* Where the canvas's controls are shown: the slot in the app's header. Found once it is in the page (the header is
-     drawn before this window, but a window can outlive a header that is redrawn). */
-  const [barHost, setBarHost] = useState<HTMLElement | null>(null);
-  useEffect(() => {
-    const find = () => setBarHost(document.getElementById(CANVAS_BAR_SLOT));
-    find();
-    const watch = new MutationObserver(find);
-    const header = document.querySelector(".top");
-    if (header) watch.observe(header, { childList: true });
-    return () => watch.disconnect();
-  }, []);
+  /* Where the canvas's controls are shown: the slot in the app's header. */
+  const barHost = useHeaderSlot(CANVAS_BAR_SLOT);
+  const saving = useLasting(doc.save === "saving", SAID_AFTER);
   const note = doc.notice ?? problem;
   /* The bar (canvas name, and Saving… or Not saved when there is that to say) is for native work. Save canvas and Load
      canvas… are in the canvas menu, not on it (S-C3c). With none on the canvas it has nothing to say,
@@ -824,7 +715,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
   return (
     <PanaceaCtx.Provider value={api}>
       <div ref={root} className="pa-window" data-density={densityOf(displayProfile, focusedKind)} data-surface-kind={focusedKind ?? "none"}
-        tabIndex={0} onKeyDown={onKey} aria-label="Panacea"
+        tabIndex={0} onKeyDown={onKey} onKeyUp={byTab} onBlur={notByTab} onPointerDown={notByTab} aria-label="Panacea"
         onPointerDownCapture={() => setPointerBusy(true)}
         onFocusCapture={(e) => { if ((e.target as HTMLElement).closest("input,textarea,[contenteditable='true']")) setFieldBusy(true); }}
         onBlurCapture={(e) => { if (!(e.relatedTarget as HTMLElement | null)?.closest?.("input,textarea,[contenteditable='true']")) setFieldBusy(false); }}>
@@ -837,7 +728,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
             {nativeOpen && <input className={`st-song-name${sameName(canvas.name, barHost.dataset.chat) ? " is-same" : ""}`} value={canvas.name} size={Math.max(4, canvas.name.length + 1)} maxLength={80} aria-label="Canvas name"
               title="The canvas's name" disabled={!doc.ready}
               onChange={(e) => { const name = e.target.value; edit((d) => { d.name = name; }, "Renamed the canvas", "name"); }} />}
-            {nativeOpen && <span className={`pdf-bar-note st-save is-${doc.save}`}>{!doc.ready ? doc.notice ? "Not loaded" : "Opening the canvas…" : doc.save === "saving" ? "Saving…" : doc.save === "error" ? "Not saved" : ""}</span>}
+            {nativeOpen && <span className={`pdf-bar-note st-save is-${doc.save}`}>{!doc.ready ? doc.notice ? "Not loaded" : "Opening the canvas…" : saving ? "Saving…" : doc.save === "error" ? "Not saved" : ""}</span>}
           </div>, barHost)}
         {note && (
           <div className="pdf-problem" role="status">
@@ -860,8 +751,11 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
           onFocus={onFocus}
           onFiles={onFiles} onLink={link} onJoined={joined}
           onPaste={onPaste}
+          onPasteHere={pasteHere}
           onRemoveSurface={onRemoveSurface}
           onDuplicateSurface={duplicateSurface}
+          onCopySurfaces={copyPieces}
+          onSay={flash}
           onSurfaceSize={onSurfaceSize}
           history={history}
           putAway={putAway}
@@ -869,7 +763,6 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
           onHinted={onHinted}
           onMoved={onMoved}
           handle={board}
-          scene={scene}
           hosted={hosted}
           ready={hosted.length > 0 || !nativeOpen || doc.ready}
           followTarget={followTarget}
@@ -897,7 +790,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, scene
           {toast && <div className="pa-toast pa-chrome" role="status">{toast}</div>}
         </Board>
         {opening && (
-          <LibraryPicker tabs={["files"]} title="Open a file" action="Open" filter={openFilter} single onClose={closeOpening}
+          <LibraryPicker tabs={["files"]} title="Open a file" action="Open" filter={openFilter} single device={openDevice} onClose={closeOpening}
             onPick={(picked) => { if (picked.files[0]) openPicked(picked.files[0]); }} />
         )}
       </div>

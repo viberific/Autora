@@ -68,3 +68,10 @@ export function describePhotoChange(before: Reading | undefined, after: Reading 
   if (lines.length > MAX_LINES) return [...lines.slice(0, MAX_LINES), `and ${lines.length - MAX_LINES} more`];
   return lines;
 }
+
+/** What the agent's commands did, for the person: the layers they changed, or what they are called when only the picture's own paint did. */
+export function photoStepsPlainly(ids: string[], changed: string[]): string {
+  if (changed.length !== 1 || changed[0] !== "changed the picture") return changed.join("; ");
+  const names = [...new Set(ids.map((id) => (id.split(".").pop() ?? id).replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]/g, " ").toLowerCase()))];
+  return `changed the picture: ${names.slice(0, 4).join(", ")}${names.length > 4 ? ` and ${names.length - 4} more` : ""}`;
+}

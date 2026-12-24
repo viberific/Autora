@@ -94,11 +94,18 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   (`checkEngineFile`) and becomes the document (`personSaved`); the agent's edit is
   written there and handed to the open editor where it stands (`reloadLive`: a deck is read
   again and the page told `slides:deck-changed`, which keeps the slide it was on; a
-  workbook is queued again and nudged to open it), and only if that fails is the frame
-  remounted (its key follows `loadRev`). `settle()` runs before every Office tool so the person's last edit has
+  workbook is queued again and nudged to open it, on the sheet, cell and scroll it was on: `viewNow`,
+  `office/patches/0025-sheets-autora-stay-in-place.patch`), and only if that fails is the frame
+  remounted (its key follows `loadRev`). Going back in History and a live link's update go the same way. `settle()` runs before every Office tool so the person's last edit has
   reached the file. The person's changes are told to the agent once in words made by
-  comparing text (`describeChange` for paragraphs and slide text, `describeCells` for
-  cells). One surface, `"office"`, for presence and Take control (`touched`, held), as
+  comparing text (`describeChange` for paragraphs and, with `"deck"`, slide text, told by its slide; `describeCells` for
+  cells). The same words are its **History** (S-G7), one list for every piece: each desk keeps its own log
+  (`commandlog.ts`) and hands it, with its way back, to `server/piecehistory.ts` (`keepsHistory`), which has the one address
+  (`GET`/`POST /api/history/:session/:piece?slot=`) and puts a command into words for a person (`plainly`: a command's own `plain`,
+  else its summary without the agent's asides). `src/lib/pieceHistory.ts` `showHistory` opens it from a File menu and
+  `components/HistoryList.tsx` (mounted once in `App.tsx`) draws it. A new kind with a log registers there and gives `fileGroup` a
+  `history`; a game keeps no log and has none. Trap: a desk without a page at work on it (Video) must say when a change came to rest
+  (`autora:opencut:changed` to `POST /api/opencut/changed`), or the list is behind. One surface, `"office"`, for presence and Take control (`touched`, held), as
   for the PDF. **On a phone** the window is not the editor but `components/OfficePages.tsx`:
   pictures of the pages (`officepages.ts`: the editor's PDF, drawn by pdf.js, kept per
   session by a hash of the file's bytes -- the last two -- with each run of text and
@@ -121,8 +128,10 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   becomes that chat's (`claimArtifact`); the agent's same-name rewrite in `saveArtifact` is per folder (`placeKey`),
   so two projects keep two report.pdf; the person moves files and chats and renames or removes folders,
   `/api/folders*` in `routes/artifacts.ts`), every window's Save (in each piece's menu, with `keptAs` from `SaveButton.tsx`; Photo, 3D,
-  Games and Music `POST /api/<window>/:session/keep` keep a copy in Artifacts with `keepCopy`, named after the chat
-  and replaced by the next Save; Pages/Sheets/Slides send the editor its own Ctrl+S, then `/api/officedesk/:session/keep`
+  Games and Music `POST /api/<window>/:session/keep` write the piece's own file in Artifacts (`savePiece` in `piecefile.ts`: called what
+  the person renamed the piece to, else after the chat; the next Save writes it again, and it never writes over another piece's file);
+  New for those four is `open?new=1`, which keeps the work there in Artifacts first (`keepBefore`, a picture with its layers as
+  `.pcraft`) and then starts blank (`startOver`); `POST /api/pieces/:session/name` is Rename, kept on the server (`lib/pieceName.ts`); Pages/Sheets/Slides send the editor its own Ctrl+S, then `/api/officedesk/:session/keep`
   writes the artifact now and keeps a "Saved by you" version; PDF presses Spectra's Save (`autora:spectra:save` in
   `spectra-editor/src/autora/host.ts`); Video runs the editor's `save` command; none of them starts a turn), `agents.ts` (the Organization page's roster: each agent's task, when to call it,
   who it reports to and which agents follow it, stored as `agents.json`; the lead,
@@ -621,14 +630,23 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   (`MENU_HOLD_MS`), Shift+F10 or the menu key picks what is under the pointer (`menuAt` in ModelViewer3D) and, after React has
   drawn that pick, posts `menu`; while it is open each change posts `menu-update`. `CadWindow` draws it with `BoardMenu`
   (`pins="cad"`; an icon with `opens` opens a panel), its panels with `MenuControls` (which posts `set`, a file as its bytes),
-  and adds File's own entries (Save, Rename, Link to…, Open a file…, Maximise, Close). The handle's name is kept in
-  localStorage (the model has none). On a phone the menu is drawn over the page, since the chat's sheet covers the board.
+  and adds File's own entries (Save, Rename, Link to…, Open a file…, Maximise, Close). The handle's name is kept by
+  `server/piecefile.ts` (the model has none). On a phone the menu is drawn over the page, since the chat's sheet covers the board.
   Modes that outlast the menu (Sculpting, a Groom brush, Show the bones) are switches in their panels. Tests:
   `tests/ui-cad-piece.test.ts`, `tests/ui-cad-parts.test.ts`. The patch is to be applied to the 3D-Modeling repository, or the
   next sync loses it.
   **What is picked** (`autora-3d/src/embed.ts`, `App.tsx`, `autora-3d/patches/pick.patch`, applied after the others): the shapes, face or edges picked are sent up in words (`picked`), `CadWindow` posts them to `/api/cad/:session/pick`, and `cadPickNote` tells the agent on its next turn while the pick is fresh (S-G2, AG-2). The patch is to be applied to the 3D-Modeling repository, or the next sync loses it.
 
+  **Theme** (`autora-3d/src/embed.ts` `wearTheme`, `index.css`, `main.tsx`, `components/ModelViewer3D.tsx`,
+  `autora-3d/patches/theme.patch`, applied after the others): the modeller is light when Autora is and dark when it is, live.
+  `CadWindow` sends its colours with `scheme` (and puts the scheme in the frame's address, for the first paint only); every
+  colour step the interface uses is mapped in `THEME_MAP`, so a new class with an unmapped step needs an entry there. In the
+  scene the outlines, handles, floor grid and fog read the same custom properties as they are drawn (`accent()`,
+  `backdropColor()`), and `restyle` draws them again when the theme changes. The patch is to be applied to the 3D-Modeling
+  repository, or the next sync loses it. Test: `tests/ui-editor-theme.test.ts`.
   **Ctrl+S** (`autora-3d/src/App.tsx`, `embed.ts`, `autora-3d/patches/save-key.patch`, applied after the others): Ctrl+S never opens the browser's Save dialog; inside Autora it posts `save` and `CadWindow` presses its bar's Save (S-S1, PC-10). The patch is to be applied to the 3D-Modeling repository, or the next sync loses it.
+  **Kept on leaving** (`autora-3d/src/embed.ts`, `autora-3d/patches/flush.patch`, applied after the others): a change waits out a quarter second before it is sent; asked with `flush` it is sent at once and answered with `flushed`, for a Save and for `beforeLeaving` (`src/lib/frameFlush.ts`, Images answers the same). The patch is to be applied to the 3D-Modeling repository, or the next sync loses it.
+  **Nothing asks first that Undo brings back** (`autora-3d/src/App.tsx`, `autora/piece.ts`, `components/ModelViewer3D.tsx`, `index.css`, `autora-3d/patches/undo.patch`, applied after the flush patch): Delete, Cut and Clear the model do it at once and the notice says Undo brings it back (S-W8 is about Close only); notices are in plain words and wrap on a phone. A finger held still on a handle (arrow, dot, ring) lets the drag go and opens the menu, as on the shape (`GIZMO_HOLD_SLOP_PX`: past 3 px it is a drag). Tests: `tests/ui-cad-piece.test.ts`.
   **Sight and generation mode** (`autora-3d/src/utils/look.ts`, `utils/figures.ts`, `autora-3d/patches/sight.patch`, applied after the sphere patch): `scene_view` (`lookAt`) draws the model as text for a model that cannot see pictures (DeepSeek takes no images): orthographic views (front, back, left, right, top) at ONE scale (the longest side fills `width` columns, a row is two columns tall), z-buffered, each cell shaded by depth (`@ # + -`) or lettered by shape, heights down the left, centred so the middle column is the model's middle; `from`/`to` draw only a slice of heights. It also writes out what a glance would catch (`findings`): a shape whose surface came apart into islands (welded connected components), a piece that touches nothing (box contact from the ground up, generous, so a reported float is real), a model off the ground, and how mirror-alike the front view is. `server/caddesk.ts` sends it as plain text (`lookText`), not JSON, so the lines arrive as lines. `sculpt_figure` (`figure()`) blocks out a biped (in head heights: realistic 7.5, stylized 5.5, chibi 3), quadruped, bird or fish from a size and proportion multipliers as named blend parts (both sides written out, not `mirror`, which would copy the centre parts too) and makes it with `sculptBlend`; the reply lists the parts and landmarks to change. `sculpt_blend` `replace: id` makes a mesh shape again in place (`remadeSurface`: id, name, colour, finish, group kept), the refinement loop's step. **The gate**: `cad_sculpt_figure` is in the person-only `generate3d` set (`server/toolload.ts` `personOnly`: brought in only by the person's words, `GENERATE_3D_WORDS` minus `unless` for "help me make..."; not by `tools_enable`, a call, the index or AUTORA_ALL_TOOLS) and `runCadTool` refuses it, in a `cad_batch` too, unless `mayGenerate` (the chat has that set). The 3D manual's "Generating a model" is the procedure (block out, look, fix in rounds, detail, finish). Test: `tests/sight-3d.test.ts`. The patch is to be applied to the 3D-Modeling repository, or the next sync loses it.
   **Sculpting by hand** (`autora-3d/src/utils/sculpt.ts`, `autora-3d/patches/sculpt.patch`, applied after the organic patch): the Sculpt tool (`SculptPanel` in `TopBar.tsx`, `sculpt` prop of `ModelViewer3D`) is the *person's* brush on a mesh shape: Grab, Build/Carve, Smooth, Flatten, size, strength, mirror, Finer surface. `SculptMesh` welds vertices that share a place, so seams do not tear; a stroke edits a plain preview geometry live and the viewer hands back ONE `onUpdateBody` on release (one undo step, via `onDragStateChange`). `bodySignature` includes the mesh object so the shape is rebuilt. The agent deliberately has no brush tool (the shaping is the person's; see the Core principle in CLAUDE.md). The person's stroke is a command (`sculpt_apply`, authority `person`: `ToolSpec.authority`, refused to the agent in `execute` and not in `cadSPECS`). **The command layer** (`autora-3d/src/core/commands.ts`, `engine.ts`, `autora-3d/patches/commands.patch`): `Engine.execute` logs every non-read call as a `CommandRecord` (name, who, ok, changed, revision, a short summary, and the model before and after, which is its inverse); a change the window sends (`setDoc(doc, "person")`) is logged as `person_edit`, described from the difference (`describeEdit`); `revertTo(n)` puts the model back as a new change; `onCommand` feeds `server/caddesk.ts`, which emits each as a `cad.command` event through `emitEvent()`, serves `GET /api/cad/:session/commands` and `POST /api/cad/:session/revert`, and the agent reads it with `cad_history_log`. Tests: `tests/commands-3d.test.ts` and the e2e case in `tests/e2e-cad.test.ts`. Test: `tests/sculpt-brush.test.ts`; verified in a real browser by a scratch Playwright run (stroke changes the mesh, one undo restores it).
   **Surfaces, hair and light** (`autora-3d/src/utils/surface.ts`, `utils/hair.ts`, `components/surfaceLook.ts`, `components/SurfacePanels.tsx`,
@@ -675,7 +693,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   to `/deliver`, which saves the artifact). The window says it can take commands with `/ready`; a command to a window that never
   does fails after 20 s with a message rather than hanging. Editing: the agent's tools change a copy of the song and `commit()` it
   (`by: "agent"`, `rev++`); the person's edits are saved by `useSong.ts` (`PUT /doc` with the `rev` they last saw: **409 when the
-  agent has changed the song since**, so a save never undoes the agent's work unseen; the window then loads theirs and says so).
+  agent has changed the song since**, so a save never undoes the agent's work unseen; the window then puts the two changes together).
   The window loads the agent's change, lights the clips it touched (`touched()`), and puts the old song on its own undo stack, so
   Ctrl+Z takes any agent change back. While a note is being dragged
   (`hold`) an agent change waits for the pointer. `focus` (the clip
@@ -694,29 +712,44 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   sound, an agent change lights up and undoes).
 - `server/panacea.ts`, `server/specs/panacea.ts`, `src/lib/panacea/`, `src/components/PanaceaWindow.tsx` + `src/components/panacea/`,
   `server/projectbook.ts`: **Panacea**, the single workspace (design and plan: `docs/PANACEA.md`).
-  `src/components/PanaceaWorkspace.tsx` hosts the scene and has no bar of its own in the app: Follow and the Learn switch sit in `App.tsx`'s header (`.top-work`), and Capabilities is the wrench by the message box.
+  `src/components/PanaceaWorkspace.tsx` hosts the scene and has no bar of its own in the app: Follow and the Learn switch sit in `App.tsx`'s header (`.top-work`), and blank work starts from New in the canvas's right-click menu. It draws one `PanaceaWindow` per chat (`key={sessionId}`): a canvas, its camera and what was put away belong to one chat, and kept across two they showed the next chat's work off screen and saved the last one's as its own (`tests/ui-chat-switch.test.ts`).
   There is no mode selector or exclusive pane: `panacea/Board.tsx` renders every native surface and hosted engine card under
   one world transform. `workspaceScene.ts` gives hosted contents stable identities even when other work is inserted.
   The viewport-level right icon dock jumps the camera, Zoom out is anchored, and Show all work fits native/engine bounds together.
-  All engine surfaces stay mounted and no jump hides one. `panacea/workspace-camera.ts` owns the checked camera math;
+  All engine surfaces stay mounted and no jump hides one. The whole scene comes up when the chat is first shown, or when a turn runs (`canvasUp` in `App.tsx`), so a page opened by its address does not load the last chat's editors. `panacea/workspace-camera.ts` owns the checked camera math;
   `frameCoordinates.ts` applies the camera scale to engine cursor reports and prevents off-camera hand consumers claiming work.
   `src/lib/workspace.ts` maps capability ids to their context and phone file-kind aliases. Retained Office, PDF, video, music,
   3D, game, photo, app and browser engines run inside that shell alongside the native Canvas; their models, APIs, hand-work
-  handlers and sandboxing are not replaced. `panacea/ConversationFlow.tsx` hosts the original Thread and composer docked beside the scene
-  (on desktop a glass window floating over the world, at the bottom left by default, as tall as its content up to the height it was given, moved by the Move button in its top-left corner, sized by the pull in its top-right,
-  pulled onto the left or right side within `FLOAT_SNAP` and held there, its place and size remembered via `panacea/chatLayout.ts`
-  (`defaultFloat`, `clampFloat`, `magnet`, `resizeFloat`); the work rail and the board's bottom row step aside for a window held to a
-  side (`--flow-held-right`, `--flow-clear-*`), and `frameCoordinates.ts` keeps the camera's work clear of it; a glass sheet floating over the foot of the canvas on a
+  handlers and sandboxing are not replaced. `panacea/ConversationFlow.tsx` hosts the original Thread and composer beside the scene
+  (on a desktop a column of the page, `.is-docked`, set into its left from the header to the foot (S-C3d): `flex-basis` `--flow-size`, the width the person pulled its seam to (`ResizeHandle`, `CHAT` in `lib/panes.ts`, kept per browser) or 22% of the page between 360 and 480 px; with no room for two
+  columns, a window under 1180 px that is taller than wide (`useAtFoot`), it stands along the foot, `.is-at-foot`, and its height is pulled. Nothing on it may filter, transform, contain or clip: a maximised card in the thread is `position: fixed`; a glass sheet floating over the foot of the canvas on a
   phone at four heights (its strip; a little, 36%, the default and where a tap on the strip opens it; half; full: `sheetHeights` and `.is-low`, 0.9.489), moved by swipes on its left half only, which never scroll (every move there is claimed from the first), the right half only scrolling the list; it always lies over a canvas that keeps its size (`data-gliding` while it moves, so only the sheet is laid out per frame; when it settles it sends
-  `SHEET_MOVED` and sets `--flow-sheet-h`, and the board frames the work again in the room above it). It keeps complete history mounted when a phone's sheet is retracted (canvas only; the desktop window never retracts) and
-  attaches TODO above the entry. `lib/frameCoordinates.ts` subtracts the entry and rail only where they overlap the board.
+  `SHEET_MOVED` and sets `--flow-sheet-h`, and the board frames the work again in the room above it). It keeps complete history mounted when a phone's sheet is retracted (canvas only; a desktop's column never retracts) and
+  attaches TODO above the entry. `lib/frameCoordinates.ts` `workViewport()` is the room work is framed and opened in: the board less the strip a piece's handle stands in and, while the dock stands at the side, less the dock's band.
+  **A maximised piece** (S-W4, `Canvas.full`, set with `fillRoom` in `canvas.ts`; one at a time) keeps its own place and size: `useFilled.ts` draws it over the whole board, edge to edge (a photo in its own shape, as large as fits), measured with a `ResizeObserver`, so it goes on filling it as the conversation is
+  pulled, the menu folds or the window is resized, and forgetting `full` is all that Restore does. A jump, a piece the person opens and Autora's own new piece take that room instead (`bringIn` in `Board.tsx`), and Show all work gives it back; Follow never takes away a piece the person maximised (`theirs`).
+  Nothing of the canvas stands over it: its handle is drawn in the app's header (`headerSlot.ts` finds the slot, `PIECE_BAR_SLOT` in `lib/workspace.ts`, and keeps the chat's name clear of the piece's corner; `PieceHandle.tsx` `bar`; a drag from there still takes the piece out, which is why
+  `followPointer.ts` follows a press whose element leaves the page), and the dock (`WorkDock.tsx`) is tucked behind the right edge with a tab. An editor's frame hears the pointer instead of the page, so a clear pane (`.pw-dock-away`) catches its first move over the work and puts the dock back.
+  **The header gives way in steps** (`lib/rowfit.ts` `useRowFit`): it holds more than a narrow window has room for, so what matters least goes first, one step at a time (`data-gives-way="n"`; the theme switch and the cost, then the pills' words, then the model's name), worked out from the real widths, never from fixed breakpoints. Two separate measurements that each switch
+  something in one row can trade places for ever (React stops the page at its update limit): keep it one ladder. `lib/lasting.ts` says "Saving…" only for a save that lasts, as each small change saves and the word would push the row about.
+  A canvas from before 0.9.513 kept the size it filled and the box it had (`was`): `readWindows` and `filledBefore` read it as it was meant. On a phone the piece in hand fills the room between the header and the message box without being asked (S-F1a, `tests/ui-phone-fill.test.ts`): that is `filledHere`, this page's alone, so a computer with the same chat open does not follow it, and Maximise is the takeover on top of it (S-F7; `fills` is either, `isMaxed` only the takeover for an app).
+  What a phone is, is one question in `src/lib/screen.ts` (`SCREENS`; `@media (--phone)` is written out by the `autora-screens` step in `vite.config.ts`, so a stylesheet read without the build has no phone in it). A phone held on its side is still one (`--sideways`, `useSideways()`, `tests/ui-phone-side.test.ts`): the open conversation is a column at the left (`.is-beside`, its width told to the board as `--flow-side-w`) and covers nothing, folded it is one row, and while the keyboard is up for the work the header and that row step aside (`19-phone-tools.css`). It goes by the screen's size, not the page's, so a tablet with its keyboard up stays a tablet.
+  `phoneRoom` (`lib/frameCoordinates.ts`) measures the room with the sheet folded and the keyboard down and keeps it, so a conversation opened over the work or a keyboard up for the message box resizes no editor. A live or pinned panel needs the canvas beside its piece, so `alone()` is false until it is put away. On the canvas several pieces are drawn at the size kept with them, one alone at the phone's. Tests: `tests/ui-maximise.test.ts` (the header at every width too), `tests/ui-chat-column.test.ts`.
+  **Where a piece goes and how large.** `openingSize.ts` is the size an app's piece opens at (whole, with its handle, in the room there is; a page no wider than it grows, a deck in its slide's shape); `placeFor`, `nearestFree` (`canvas.ts`), `freePlace`, `tidy` (`windows.ts`) and `dropBox` (`drop.ts`) keep `HANDLE_ROOM` (`grid.ts`) free over a piece for its
+  handle, so nothing lands on its neighbour's. Zoomed far out (`.pa-board.is-far`) a piece at rest is just its name, and the one pointed at or worked on comes over the one above it (`tests/ui-panacea-far.test.ts`).
+  **Live links.** `src/lib/panacea/joins.ts` names a link and `accepts.ts` says which pairs there are; the server writes the receiver's file:
+  `server/officejoin.ts` (a sheet's table into a document or deck), `joinedslide.ts`, `linkedwork.ts` (a photo, a document's words), `linkedpdf.ts`. The
+  words are the source's and are put back when changed; how they look, their size and their place are the person's, so a new version is written into
+  the table, box or picture that is there (`keeplook.ts`), and afresh only when that cannot be done. Values read as the sheet shows them
+  (`cellformat.ts`). A file is rewritten only when the words differ, or an editor's own save would start the next one. The line between two pieces is
+  drawn by `src/lib/panacea/linkLine.ts`, sized to the gap it is in.
   `src/lib/steps.ts` contracts all tool/output/file activity in chat and lifts nested browser questions/permissions out of folds;
-  there is no Activity work card or left chat column. The native canvas model is pure and shared
+  there is no Activity work card. The native canvas model is pure and shared
   (`src/lib/panacea/`: no DOM or Node types, imported by the server and the page): `atoms.ts` (the pieces), `recipe.ts` (the
   rulebook `checkTree`, `fingerprint`, `generalize`), `kinds.ts` (the registry of surface kinds: each kind's parameters,
-  actions, size and words; **a new kind is a new entry there**, and `Record<SurfaceKind, ...>` in the window
+  actions, size, shape (`box`) and words; **a new kind is a new entry there**, and `Record<SurfaceKind, ...>` in the window
   and server names what else must learn of it; plan: `docs/PANACEA-ENGINE.md`), `surfaces.ts` (what the image and data each
-  publish, tables: `tableFrom`, `filteredRows`, `aggregate`), `canvas.ts` (the document, `normalizeCanvas`, placement `placeFor` / `nearestFree`, `refocus` /
+  publish, tables: `tableFrom`, `filteredRows`, `aggregate`; a cell keeps what was written, `cellWriter`: 007, 12%, $900, a word among numbers; `tableName` calls a pasted one by its columns), `canvas.ts` (the document, `normalizeCanvas`, placement `placeFor` / `nearestFree`, `refocus` /
   `fade` / `restore`, values), `library.ts` (180 built-in recipes, `instantiate`, `searchLibrary`), `oldDoc.ts` (reads a native document left on an older canvas, to turn it into Markdown for Pages; the document engine was removed on 2026-12-12), `board.ts` (the board: cards, links, Autora's questions, who writes, tidy and the Markdown outline; pure; drawn by `components/panacea/BoardView.tsx`; `tests/panacea-board.test.ts`), `rules.ts` (
   `addSurfaceTo` (a surface arrives alone, S-A1), `placeRecipe` / `placeComposed`), `profile.ts` (what is learned; the project strip and its phases were removed on 2026-12-12, S-X5: plans live in the chat's to-do list). One canvas
   per chat lives in `panacea.ts` (`panacea-<session>.json`, removed with the chat; `forgetSession` calls `dropPanacea`); the library
@@ -727,12 +760,22 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   file kept as an artifact and read), `/deliver` (PNG, JPEG, SVG or CSV from the window), `/keep` (Save), and the library and
   profile routes. Traps: the image is drawn by WebGL in the page (`imagegl.ts`), so only the window can render an export; a
   chart's SVG is written with its colours inlined (`standaloneSvg`); a native piece's controls are in its right-click menu
-  (`SurfaceMenu.tsx`), whose groups render the library's panels with a transient panel (marked touched, so no /use learning); the board never scrolls (it pans by its view;
+  (`SurfaceMenu.tsx`), whose groups come from `pieceControls.ts` (`controlGroups`, each parameter in one place) and are drawn with a transient panel (marked touched, so no /use learning);
+  **the page's menus** (`BoardMenu.tsx`, and the picker `Summon.tsx`) stand in the browser's top layer (`topLayer.ts`: `popover="manual"`, so no `z-index` or clipping of a piece, the header or the conversation is over them; a raised element's containing block is the window, `Floating.tsx` places it over its host). `menuPointer.ts` tells a pointer the person moved from
+  one the menu came up under: only a moved one lights a row, and a group opens after a rest of 90 ms, or 280 ms while another is open, so crossing rows on the way to a group's entries does not close it. The keys that work in it are `data-keys`; a quick icon is found by `data-icon` (its accessible name also says why it is there, S-M2b) (`tests/ui-menu-pointer.test.ts`);
+  the dock's Pieces list (`DockPieces.tsx`, over four pieces) and anything else that opens out of the dock is drawn on the page itself, since the dock scrolls and would cut it off; the board never scrolls (it pans by its view;
   `onScroll` resets), or a `scrollIntoView` would shift its chrome; a panel's height is estimated before it is drawn
   (`estimateHeight`), and the board pans to show a new panel measured as drawn. `projectbook.ts` keeps each project folder's
   notebook (a note per chat, written at the end of a turn in `server.ts`; attached with the folder in the message route).
   **The capability table** (`server/capabilities.ts`, `tests/capabilities.test.ts`): the seven hosted editors as data. Add an editor by adding a row, and the test names every other table that is not yet in step (the family in `toolload.ts`, the manual in `handbook.ts`, `loadable()`, the workspace mode, the desk).
   **The window handshake** (`server/handshake.ts`, `tests/handshake.test.ts`): `createHandshake()` is what every editor uses to hand a call to its window: `offer` (push with an id, again every `resendMs` until claimed; `claimMs` for "nobody took it", `replyMs` from the claim, `totalMs` from the offer; a timeout is a made-up reply, `UNTAKEN` or an error), `claim` (the first to ask wins once; `info` goes back with it), `reply` / `fail` (the window's answer; Music, Panacea and Video accept one that was not claimed first, `unclaimed: true`), `cancelAll` (the window or chat closed). Used by `caddesk.ts`, `photodesk.ts`, `pdfhand.ts`, `officehand.ts` (the `*/hand/claim` and `*/hand/reply` routes) and `studio.ts`, `panacea.ts`, `opencut.ts` (`command()`). A new editor's server half is `createHandshake()` plus its two routes.
+  **When no window came up** (`server/windowseen.ts`, `tests/windowseen.test.ts`): Music, Video and the canvas do some steps in the person's browser and wait with `waitStarted`. It tells a page whose editor did not start (a fault, logged) from a chat open in no browser, as in a scheduled task: not waited out, not logged, and the agent is told to do the rest and leave that part for them.
+  With the chat open on several pages `claim` takes the asking page's id: the page that did the last call, or that the person worked on last (`prefer`), has 900 ms before another may take one, so a run of steps is done in one editor and not half in each.
+  **One chat on several pages** (a phone and a computer, two tabs: `src/lib/page.ts`, `server/frompage.ts`, `tests/frompage.test.ts`, `tests/ui-two-pages.test.ts`, one case for each kind of piece): every page holds the whole canvas, song, model, picture, game, video or document and saves it whole, so a page that did not follow wrote its old copy over the other's work. A page has an id (`pageId`), sent with every save and claim (`asPage`, or `?page=` in a frame's address). The server signs the change with it (`sign`, just before the commit), the window's state carries it (`from`), and every other page reads the document again (`madeElsewhere`). A save says which revision it was made from; one that would undo another page's work, or Autora's, is refused (`stale`, 409 with `why`) and the window says whose change is there instead (`overtaken`). A page sends what it was in the middle of before it follows, so that is refused and said and not dropped in silence. Revisions of the canvas, Music, 3D, Images and Games are kept on disk with the document (`revToKeep`, `keptRev`), so a page open across a restart (every update is one) goes on from where it was; the first change after a start skips a thousand (`nextRev`, `moveOn`), because a page may hold one the server had not written when it fell. Video's and Office's start at the clock. What each does of its own: Video compares projects without what only the view changes (`src/lib/opencutWork.ts`) and follows in place (`opencut-editor/src/autora/follow.ts`); a deck is shared live in its engine, a workbook is not (`server/officeengine.ts`); each page's PDF editor has its own working copy and hears only the answers to its own requests, which every page numbers from 1 (`server/spectra.ts`), and is opened again once the other page pauses (`src/lib/pause.ts`). A new piece that saves whole needs all of it, and a case in `ui-two-pages` and in `ui-offline`.
+  **Two changes made at once are both kept** (`src/lib/together.ts`, `tests/together.test.ts`) for the canvas, a song, a 3D model and a game: a page keeps the document as it was at the revision it knows (`agreed`; in Games `baseline`), and when its save is refused, or the document moves on while something here is not sent yet, it reads theirs, puts both changes on what both began with and saves that. Things in a list are told apart by id (a game's by uuid or name). Only where both changed the same value does the other's stand, and only then is it said. A game is opened again only once the hands have been still for a moment (`HANDS_MS` in `bridge.js`), and theirs is first written as the editor writes a game (`asWrittenHere`), or every default it fills in would look like a change. Pictures and videos cannot be put together like this: theirs is taken, and it is said.
+  **No connection** (`src/lib/away.ts`, `tests/ui-offline.test.ts`, one case for each kind of piece): a window's saves go through `useAway`, which sends each again until Autora answers, always with what is newest by then, and says "Not saved yet" on the handle after 2.5 s; an answer that is not Autora's (a proxy's 502 while it restarts) counts as none. Games does the same inside its frame (`through` in `AutoraStorageProvider`). A call that must not be done twice goes with a name, and is answered once (`server/once.ts`: Office and the PDF). In a test, a bare helper page is `/api/artifacts`: any address Autora does not know is the app, with the last chat's editors open behind it.
+  **Autora is stopped** (every update; `server/stopping.ts`, `server/later.ts`, `tests/later.test.ts`): from the first moment a change is answered 503 in plain words, which a page takes for "nobody there" and sends again to the Autora that comes up; before, one taken in the seconds of closing down was answered as kept and went with the process. What had arrived is finished, each deck with changes its file has not is saved (`saveOfficeEngines`), and every write that waits a moment is made (`writeWaiting`). A new delayed write goes in a `Later`, not a bare `setTimeout`, or a restart loses it.
+  **The caret is the person's** (`src/frames/caret.js`, `tests/ui-caret.test.ts`, one case for each kind of piece): a frame takes it only while it has it, or as the person presses in it. Games and Images focused their page as they opened and the PDF as it was drawn anew, which took it out of the message box in the middle of a sentence. The script runs before those three editors' own; what an editor asked for meanwhile gets the focus when the window gives the frame its own (`frame.focus()`, as a menu closes). So a window that wants the caret inside its frame says so with `frame.focus()` and does not count on the editor. Documents, Sheets, Slides, 3D and Video never take it by themselves; the test says if a change makes one do so.
   **Old native documents** (`src/lib/panacea/oldDoc.ts`): the native document is gone (S-X10, decision 2 of 2026-12-12). A canvas saved with one still holds its ProseMirror tree; `retireDocuments` in `server/panacea.ts` turns it into Markdown with `toMarkdown` the first time the canvas is read, keeps it in Artifacts and opens it in Pages. Test: the retire case in `tests/panacea.test.ts`.
 - `spectra-editor/`: Spectra-PDF's renderer (github.com/jasonulbright/Spectra-PDF), the PDF window's
   editor, built by `spectra-editor/vite.config.ts` into `dist/spectra-editor/`. **Its source is not in
@@ -751,12 +794,45 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   no sandbox and be the parent it obeys (`tests/editorframes.test.ts`, the same for the video and Office editors). Only English is in the
   page; the other locales are files fetched on demand (`locale-loaders.ts`), and the metadata worker is
   built without them. `npm run typecheck` checks the renderer and the shim together.
+  The pages' size (`DocumentView.tsx` in the overlay, on `src/autora/column.ts` and `zoom.ts`): every row is as wide as the column, a page on its
+  side too, and the column as wide as its piece until the person zooms (wheel, trackpad, two fingers, keys). `zoom.ts` lays out with `flushSync` and
+  sets the scroll in the same frame, so what is under the pointer stays. It says the place to the page (`autora:spectra:view`), and `SpectraWindow`
+  gives it to the next frame when a reload is of the same document (`Desk.doc` in `server/pdfdesk.ts`: a changed file has another name). The sharp
+  picture over a page is laid out in shares of the page, half a window more than is seen, and drawn again when a scroll comes to rest outside it
+  (`onRest`). `fingers.ts`: one finger scrolls unless the tool in hand is drawn by dragging (`data-finger`, `touch-action` in `autora.css`), a tool
+  put down by a press waits for the tap, a second finger or an opening menu lets go of what the first began. Tests: `pdf-column`, `ui-pdf-zoom`.
+  Dark pages (S-W1a): `src/lib/scheme.ts` says the theme, `src/lib/darkPages.ts` whether pages are dark (the theme, until the person's switch),
+  sent to the frames as `--autora-pages`. `src/lib/darkPaper.ts` is what dark paper is: one colour (`--dark-paper`), a change of colours that keeps the
+  hue, photos drawn back as they are, a page dark of its own left alone. It is used by the PDF editor (`spectra-editor/src/autora/paper.ts`, hooked in
+  `raster.ts`; marks laid over a page go through the same change as an SVG filter, `#autora-dark-ink`) and by the server for a phone's pictures of
+  pages (`server/pdfrender.ts` `{dark}`, kept as `<n>.dark.jpg` by `officepages.ts`, asked for with `?paper=dark`; not for a deck). It must stay
+  self-contained: the server runs it as text in its own page. Tests: `dark-paper`, `ui-dark-pages`.
   Saving, as the port answers it (`server/spectra/commands.ts`): `save_as` is Save (the working copy over the document);
   `publish_page_commit` / `abort_page_commit` / `acknowledge_page_commit` are Spectra's page-commit transaction
   (`src-tauri/src/page_commit.rs`: stage over working copy with a snapshot, all or none; "Apply changes" and "Fill N fields"
   stop dead without a `committed` reply), and a commit of the document's working copy is reported to the desk, so it follows
   the editor as the person works. Only writes to the document itself count as a save (`isShown`): the editor writes scratch
   files too. `documentPath()` is the file the desk last handed over (`entry.file`), not the first PDF in the folder.
+  An applied change goes into the document's own file too, not only to the desk, or the window opened again showed the older one.
+  **Saved as you go** is `spectra-editor/src/autora/keep.ts`: marks, notes and page changes live in the renderer's memory until its
+  Save, and that Save drops its undo steps, so it is never pressed for the person. A second after the last change `keep.ts` builds
+  the document as it stands (`planCommit`, `buildCommitBytes`) and writes it, leaving the renderer's state alone. A signed PDF or
+  one opened with a password is not written that way (`autora:spectra:kept {ok: false}`: "Not saved", and Save asks). Once the agent
+  has changed the PDF, a window that has not opened it again may not write (`superseded` in `server/spectra.ts`).
+  **Files in and out** (`server/spectra/handover.ts`): Spectra asks a desktop's file dialogs for a place to write. The answer is a
+  fresh folder under the window's own (`promiseFile`, `promiseFolder`), and what a command leaves there once it has worked is kept
+  in Artifacts (`step`, `ctx.keep`; several files as one zip) and named to the window (`autora:kept`). A window is one document's:
+  what Spectra would open as a second tab goes the same way (`keep_results`, `src/autora/results.ts`), and its start page (Home) and
+  "No documents open" are never drawn in a piece (`overlay/renderer/autora.css`, `NoPages`): a file that does not open is said by the
+  window around it, with why and another try (`ownOpened`, `.pdf-missing.is-over`; `tests/ui-pdf-open.test.ts`). Its "choose a file" commands
+  are answered by the page, not the server: `src/lib/pdfPicks.ts` is the table, `usePdfPicks.tsx` the picker, and
+  `POST /api/spectra/pick` lends the editor the file, from Artifacts or the device (`picked/`, cleared with the window); a Word file,
+  sheet or deck picked for its pages (`pages` in the table, `&as=pages`) is laid out by `officerender.ts` first. **What it says**: every string of
+  its catalogue goes through `src/autora/in-words.ts` (sentence case, one spelling, panes called as their menu entry, `OURS` for the
+  rest), with `wording.ts` over it for what was about a desktop; `tests/pdf-words.test.ts` holds both to the catalogue. **Preferences** is
+  Autora's own page (`src/autora/preferences.tsx`) of the settings that do something here. Its log of
+  operations is replaced by one line for slow or failed work (`src/autora/operations.tsx`). Ghostscript and Tesseract are in the
+  image for its engine; LibreOffice (560 MB) is not.
   Search with `--glob '!spectra-editor/**'` unless the task is about it.
 - `opencut-editor/` + `server/opencut.ts`: **Autora Video**, OpenCut's editor (github.com/opencut-app/opencut-classic, MIT) in
   a window beside the chat. The linked `opencut-app/OpenCut` is mid-rewrite and has no editor yet, so the pin
@@ -779,20 +855,24 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   **Traps:** (1) the iframe `src` must never change while it is mounted (it reloads, and loses a command in flight);
   (2) `ready` is said once a *project* is loaded, not when the page is up; a window that mounts sets the server's
   flag false first, and an up window says it again every 5 s (`readyAt`, good for 15 s), so a server that restarted
-  knows at once; which chats have the window open, on which project, is kept in `opencut/windows.json` for the same
-  reason (forgetting it took the editor down and opened a new empty project); a start that fails says why
+  knows at once; which chats have the window open, and the project each chat is on (also with the window put away), is kept in
+  `opencut/windows.json` for the same reason (forgetting it took the editor down and opened a new empty project). **A chat's video is
+  its own** (S-C3): the frame asks which project it is to open (the `mine` op, `chatProject`) and starts a blank one when there is none
+  yet, never the one touched last in another chat; the first page to ask makes it and any other page of the chat waits for that one;
+  `open?new=1` (New > Video) starts afresh, and a blank project nobody used is not started over (`src/autora/blank.ts`); a start that fails says why
   (`trouble` in `bridge.ts`, from the overlay's `editor-provider.tsx` and `start()`), the window shows it and a command
   fails at once with it; a frame not up after 30 s is loaded once more; a command waits up to 90 s for a start, and the
-  `video_*` tools are capped at 150 s; the GPU is waited on 6 s at most (overlay `services/renderer/gpu-renderer.ts`:
-  on some machines (a mini PC with no graphics card) the adapter request never answers, and the editor hung on "Loading
-  project..."; a machine that did not answer is remembered in the editor's preferences, `autora-no-gpu`, and not waited
-  on again, and a browser with no `navigator.gpu` does not wait at all; the "open OpenCut in Chrome" banner is gone
-  from the overlay `page.tsx`); `PUT /api/opencut/file` streams the clip to disk (it used `express.raw`, which held
-  the whole file in RAM and took small servers down); the project list
-  that picks the first project is asked again rather than read as empty; (3) a command can arrive in two tabs: `/api/opencut/claim` makes one of them do it, and the
+  `video_*` tools are capped at 150 s; the adapter request is waited on 6 s at most (overlay `services/renderer/gpu-renderer.ts`:
+  on some machines, a mini PC with no graphics card for one, it never answers): then `navigator.gpu` is taken away and the wasm engine
+  starts on WebGL; such a machine is remembered in the editor's preferences, `autora-no-gpu`, and starts on WebGL at once. **The engine
+  itself is always waited for**: a preview that asks for its canvas before it is up throws, and React drops the whole editor (it was a
+  blank window for everybody on such a machine, and for anybody whose engine lost that race). With neither, the preview says so in its
+  place. The "open OpenCut in Chrome" banner is gone from the overlay `page.tsx`; `PUT /api/opencut/file` streams the clip to disk (it used `express.raw`, which held
+  the whole file in RAM and took small servers down); an unanswered
+  question about the chat's project is asked again rather than read as "none"; (3) a command can arrive in two tabs: `/api/opencut/claim` makes one of them do it (the one worked on last), and the
   server sends an unclaimed one again every 1.5 s; (4) theme: the window reads Autora's tokens off its own page and
-  posts them (`--a-*`), so a different theme here is a different one there; (5) automatic captions are removed (they
-  download a model from Hugging Face); (6) saved exports are capped at the artifact limit (50 MB), the editor's own
+  posts them (`--a-*`), so a different theme here is a different one there; (5) OpenCut's own automatic captions are replaced
+  (they download a model from Hugging Face; see Captions below); (6) saved exports are capped at the artifact limit (50 MB), the editor's own
   Export button downloads without one.
   **The agent can use every part of the editor, two ways.** Typed commands, against `EditorCore` (`commands.ts` for the
   cut, `features.ts` for the rest: stickers, shapes, effect layers, subtitles, effects, masks, keyframes, speed, tracks,
@@ -815,6 +895,36 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   so Windows checkouts preserve the same exact patch contract): `data-element-id` and `data-track-id` on the timeline so a clip can be found on screen,
   and the wasm renderer's `effect_pass_groups` (an effect layer failed every frame without it). One whole-file overlay
   fixes a bug at the pin: stickers registered with the wrong call and every one failed (`overlay/web/stickers/`).
+  **Text and Blur** (`src/autora/title.ts`) have no panel: `addTitle` and `addBlur` put one at the playhead and pick it, and a title opens
+  its words to be typed over (`Typing`; OpenCut's own inline editing, reached through the `MARKS` on `preview-interaction-controller.ts`); one
+  left without words is taken away. **Anything drawn on the picture must be read back**, and the frame has no origin, so a picture of the
+  editor's own is loaded with `crossOrigin="anonymous"` (`sticker-node.ts` in `MARKS`; the server allows it): without that a flag on the
+  timeline stopped the wasm renderer for good. With no WebGPU everything drawn by that renderer shares one canvas, the video's preview, so
+  nothing else on the page may use it (the background's blur tiles are plain CSS now; OpenCut's drew their stock photo over the video).
+  A file of the project has its own entries (`media:add`, `media:remove` in `piece.tsx`), asked for on its tile (`data-media-id`).
+  Delete project (`deleteProject` in the overlay's `editor-header.tsx`) leaves the open project first: with it gone from under them the parts crashed.
+  **Sounds** (`server/sounds.ts`): searched on Openverse (Freesound's effects, CC0, public domain or credit only), each file fetched from
+  Freesound's own host by the server, checked to be an MP3 and kept (`sounds/` beside the settings, 200 MB, the oldest go).
+  **Captions**: the frame mixes the timeline's sound and hands it to the window, which posts it to `/api/opencut/captions`; `captionsFrom` in
+  `server/dictation.ts` has Deepgram write it down (the microphone's key) and cuts it into lines. Without a key the panel offers only a subtitle file.
+  **Typefaces** (`server/fonts.ts`, for Video and Images): the 1,900 names and their pictures are the editor's own (`font-atlas.json` and
+  `font-chunk-N.avif`, built into `dist/opencut-editor/fonts`, a name cut out of a sheet as a mask); a face is fetched from Google Fonts by the
+  server the first time it is picked, by its name alone, checked to be a font and kept in `settings/fonts` (`/autora-fonts/<family>/<style>.ttf`,
+  the only address the frames may ask, as both have a policy of their own origin). `components/panacea/Typefaces.tsx` is the list in both menus
+  (a control's kind `typeface`). A title's look is `src/autora/title.ts`: its controls go with the menu, a change comes back as
+  `autora:opencut:title`. In a frame with no origin a sheet's address must be relative (`./fonts/`), or its rows are blank.
+  **Without WebCodecs** (`http://umbrel.local`, and any page that is not a secure context, has no `VideoDecoder`, `VideoEncoder`,
+  `AudioDecoder` or `AudioEncoder`, so every clip was black and no export was made). `import ... from "mediabunny"` is
+  `src/autora/shims/mediabunny.ts`, the library with its two readers swapped where the browser lacks the decoder; the library itself
+  is `mediabunny-itself`. What stands in is in `src/autora/plain/`: `frames.ts` (pictures from a hidden `<video>`, which plays beside the editor and is kept there by its speed: it is moved on when far behind, waits when far ahead, and never goes back unless the editor did; once the editor stands still the preview draws the exact picture, `owes()`; "seeked" comes before
+  the picture can be drawn, so it waits for `requestVideoFrameCallback`), `sound.ts` (`decodeAudioData` over the clip's sound copied
+  out whole), `record.ts` (the export through `MediaRecorder`, no faster than it plays, then written again with every picture at its
+  exact time). AAC is encoded by `@mediabunny/aac-encoder` wherever the browser cannot (its version is the library's, exactly).
+  `tests/ui-video-plain.test.ts` opens the editor at `http://umbrel.local` and checks an export picture by picture.
+  **One canvas is the preview and every picture taken** (the wasm compositor's): `overlay/web/services/renderer/canvas-renderer.ts`
+  draws in turn, a taker copies its picture inside its turn (`read`), and what the person had on the screen is drawn again after.
+  **A new project is made, opened, then loaded again**, which empties its files and reads them back: `ready` and every command
+  wait for `whenArrived` (`shims/navigation.ts`), or a clip brought in meanwhile lost its file (`tests/ui-video-early.test.ts`).
   `npm run typecheck` checks only Autora's files in it (`scripts/typecheck-opencut-editor.mjs`): at the pin a few
   of OpenCut's own do not typecheck. Search with `--glob '!opencut-editor/**'` unless the task is about it.
 - `gdevelop-editor/` + `server/gamedesk.ts`: **Autora Games**, GDevelop's editor (github.com/4ian/GDevelop, MIT; its name and
@@ -837,8 +947,8 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   `game_import`, the person's own files (the "File(s) from your device" chooser uploads to `/api/game/:s/assets`) or a URL.
   **The game** is one project file per chat (`game-<session>.json` in the state directory, `Saved`): GDevelop's own JSON, so
   everything the editor can do is in it. `GET/PUT /api/game/:session/project`; every change bumps `rev` and records `by`; a `PUT`
-  carries `ifRev` and a stale one is refused with 409 (the agent's change wins over the last second of the person's: the editor takes
-  the newer game, see `Autora/bridge.js`). The editor saves by itself ~1.2 s after a change (`bridge.js` watches `hasUnsavedChanges`
+  carries `ifRev` and a stale one is refused with 409 (the editor then puts its own change and the newer game together, see
+  `Autora/bridge.js`). The editor saves by itself ~1.2 s after a change (`bridge.js` watches `hasUnsavedChanges`
   that a patch exposes as `window.__autoraEditor`) and reloads the game the agent changed without reloading the page
   (`openFromFileMetadataWithStorageProvider`). The window (`GameWindow.tsx`, `lib/gamedesk.ts`) is a frame of this origin: its address
   carries the chat and Autora's colours (`?autora=&theme=`, mapped onto the Deep Blue theme in `overlay/.../DeepBlueTheme/index.js`),
@@ -861,13 +971,24 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   not the editor's origin, so the editor's debugger and hot reload do not reach it (a preview is a fresh run); (2) a patch whose `find`
   moved breaks the build on purpose; (3) incognito chats have no game window (it keeps its game on disk); (4) the window opens on the
   agent's first edit, not on a read; (5) the Docker build needs the network for `libGD`, the checkout and `GDJS`'s own install.
-  **A piece with a menu (0.9.505, MD-5).** No window bar and no tool bar (`game` in Board's `WINDOWLESS` and `PHONE_WINDOWLESS`):
+  **A piece with a menu (0.9.505, MD-5).** No window bar and no tool bar (`game` in Board's `WINDOWLESS`):
   every tool is in the shared `BoardMenu`, built in `GameWindow.tsx` (`buildMenu`) from the editor's state. A right-click on
-  the scene's canvas or the menu key in the frame sends `{autoraGame:true, menu:{x,y}}` (rail.js; the editor's own menus on its
+  the scene's canvas or the menu key in the frame (the canvas is a keyboard stop, `patches.mjs`) sends `{autoraGame:true, menu:{x,y}}` (rail.js; the editor's own menus on its
   lists and the rules sheet stay); the handle's menu is `pieceAction("game","menu")`.
   Each entry is a command id sent as `{autoraGameCmd:'run', id}` and run by `overlay/.../Autora/rail.js` with the
   editor's own members (`__autoraEditor.rail`, patched in by `patches.mjs`); state comes back as
-  `{autoraGame:true, rail}` every 400 ms when changed. GDevelop's tab strip, toolbar and project button are hidden
+  `{autoraGame:true, rail}` every 400 ms when changed (`covered` says a dialog or the drawer is open: "Back to the scene" waits). A
+  finger held on the scene opens the same menu (`sceneMenu`, called by the scene editor's own long touch), and lifting it presses nothing.
+  The scene opens fitted, and again on a change of its own size (a panel, Maximise, a phone turned) until the person zooms or moves it (`fitScene`).
+  On a phone a list is a sheet and the scene has the room above it; where there is no height for one (a phone on its side) it stands beside the scene (`widthBeside`, patched into `SwipeableDrawerEditorsDisplay`). A game of several scenes opens as its first, not with GDevelop's drawer over it (S-A1). **Traps:** `hands()` is handed over anew at
+  every render: ask it again after a wait, a kept one still says the old page is up; the engine's `.tsx` files need GDevelop's root
+  `tsconfig.json` (the preparation copies it and fails without it: the scene in 3D and its debugger make their elements with `h`, not
+  React); the theme's colours are written for a dark ground, so `DeepBlueTheme` turns every near-white one into Autora's text colour in
+  the light theme. Preferences shows only the settings in `WORKS_HERE` (`patches.mjs`), and saving says nothing (S-W5).
+  **Words:** the engine's events are *rules* to the person, external events and layouts *Shared rules* and *Shared layouts*, resources
+  *Pictures & sounds*. `overlay/.../Autora/words.js` puts every English message of the editor and of the engine's core through that on its way in
+  (`GDI18nProvider`, wired by `patches.mjs`), so a sentence is never edited where it stands; `tests/game-words.test.ts` reads all of them.
+  GDevelop's tab strip, toolbar and project button are hidden
   by `autora.css` under `html.autora-rail-ui`. Play runs in the window: the overlay `BrowserPreviewWindow.js`
   returns an iframe's window as the preview window. The Asset Store is gone from the Add object dialog, the effects
   dialog and the resource picker (patches), since it cannot load offline.
@@ -908,7 +1029,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   the agent's change (`rev` up, `by: "agent"`) reloads it; the person's edits come back as `changed` ~0.7 s after they stop (the overlay
   watches the active document's revision, exports it to `.pcraft` and sends it) -> `PUT` (checked by opening it in the command line, so a
   malformed file is refused) and marked `by: "person"`. A file saved or exported in the editor (`write` in `web.rs`) is sent as `file` and
-  offered as a download by the window, since a frame cannot start one. **In Panacea (0.9.505)** the window is a windowless piece (`?piece=1`): the overlay draws no bar (`piece_frame` instead of `rail_bar`); a right-click on the picture, outside a transform, Pen or polygon gesture, quiets the editor's own canvas menus and sends `menu` (the tool in use, the open sheet, Undo and Redo, the selection, and every tool, sheet and command that can run now), which `PhotoWindow.tsx` groups into the shared `BoardMenu`; a pick goes back as `run` with the id. Sheets (Layers, Brush settings, Colour) draw over the picture with their own Close. Ctrl+S in the frame is the piece's Save (caught on the frame's window before the editor sees it, PC-10); downloads are in File › Download. **Traps:** (1) the synced picture is the *active* document, and a
+  offered as a download by the window, since a frame cannot start one. **In Panacea (0.9.505)** the window is a windowless piece (`?piece=1`): the overlay draws no bar (`piece_frame` instead of `rail_bar`); a right-click on the picture, outside a transform, Pen or polygon gesture, quiets the editor's own canvas menus and sends `menu` (the tool in use, the open sheet, Undo and Redo, the selection, and every tool, sheet and command that can run now), which `PhotoWindow.tsx` groups into the shared `BoardMenu`; a pick goes back as `run` with the id. The menu comes with the settings of the tool in hand (`photo/overlay/tools.rs` `look`, built into the editor's UI crate as `type_tool::autora`); `lib/photoTools.ts` says which each tool has and in which words, a change goes back as `set`, and the frame says them again (`tools`) while the menu is open. `lib/photoMenu.ts` puts every tool and command in its group. The Layers sheet draws over the picture with its own Close. **Fingers** (`fingers` in `autora.rs`): one is the tool's until it rests 450 ms (the menu) or a second joins it (move and zoom); then `tools::aside()` keeps the canvas from the tool until all are lifted, and what the tool had begun is dropped. A press on a text, shape or fill layer asks "Turn into pixels" (`rasterize_prompt.rs`, in our words): for a finger only once it has painted (`tools::ask_later`), or the question would lie under every hold. A press reaches the editor as `pointerdown` before `touchstart` says it is a finger, so `landing` is kept too; a finger that rests sends nothing, so `piece_frame` asks for the frame its hold is due in (what is asked in the raw input hook is dropped as the frame begins). **Dialogs** larger than the piece are drawn smaller, whole (`tools::dialog_fit`, a layer transform): on a phone their Cancel was past the edge. A press with Text gives a caret and writes nothing (PhotoCraft's "Lorem Ipsum" is patched to nothing), and words only begun (`tools::begun`) are left out of what is kept. While the menu is open a glass (`.photo-glass`) lies over the frame, and for a moment after, so the press that puts the menu away is not a dab of the brush. In every editor, a frame takes no finger while a menu is open (`18-panacea.css`): the page would never hear of the tap. Ctrl+S in the frame is the piece's Save (caught on the frame's window before the editor sees it, PC-10); downloads are in File › Download. **Traps:** (1) the synced picture is the *active* document, and a
   load replaces every open document, so the agent's edit closes anything else the person had open in the editor; (2) an agent edit while
   the person is mid-stroke reloads over it, so the manual says to leave the editor alone while they hold it; (3) the editor's own
   preferences use the frame's `localStorage`, shared by all chats; (4) incognito chats have no photo window (it keeps its picture on disk);
@@ -933,22 +1054,89 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
 - A frame that does not start: `lib/bootWatch.ts` says so after 25 s (PDF and video windows), and the PDF frame forwards
   its uncaught errors (`autora:spectra:error`). Its build puts a `Map.getOrInsert*` polyfill in front of every chunk,
   workers included (`polyfillFirst` in `spectra-editor/vite.config.ts`): pdf.js needs it and older browsers lack it.
+- **The office editors' menu.** Documents, Sheets and Slides have no bar of any kind, on a desktop or a phone: everything GenOffice can do is in
+  one right-click menu, drawn in the frame in the look of the page's own (`BoardMenu`; docs/PANACEA-SPEC.md, sections 4 and 5). The scripts are in
+  `office/shim/`, put into each editor's page in the order of `shims.json` (`office/vite/editor.mjs`):
+  - `menu-map.js` is the data: which group each of GenOffice's commands is in, under plain words, with the default icons. `at` is a command's
+    ribbon tab and its name there, `own` an entry of the editor's own right-click menu. A command the map does not know lands in a last group,
+    More, and `tests/ui-office-menu-map.test.ts` opens the real editors and fails while anything is in it. After the pin or a patch changes the
+    ribbon, that test says what to add. `tab` and `hush` say what a group is there for: something picked, or anything but it. A sheet has a tab
+    for a chart only, so `rail.js` answers `on a picture`, `on a shape` and `on a thing` for what stands on it. `first` is the quick icons of
+    what is picked, before Save, Undo and Redo. The editor's own pencil and × on a sheet's things are hidden (`sheets.js`); Delete presses the ×.
+  - `ribbon.js` works the editor unseen. Each time the menu opens it opens every ribbon tab once and reads its controls (`read`), and asks the
+    editor for its own right-click menu at the spot (`readOwn`), so an entry is there when the editor offers it and not otherwise. A command
+    presses the editor's own button (`press`: some act on the mousedown). What it opens (a grid of sizes, a dialog) is shown where the entry
+    was: the ribbon is laid out there, unseen, and what appears in it is seen (`watch`, `data-autora-open`). Its drop-downs are read and drawn
+    as the menu's own choices (`listOf`, `choose`). Which tab is open is always read, never remembered. All of it goes through one queue (`turn`).
+  - The menu itself, its panels, field, icons, pins, keys and values, is `src/frames/menu.ts` and `menu.css`: one for Documents,
+    Sheets, Slides and the PDF editor. Office's pages take it as a script that `office/shims.mjs` makes of it (`window.__autoraPieceMenu`);
+    the PDF editor imports it. Change it there and both change; tests drive it through `office/shim/rail.js` (`docmenu`) and the PDF (`ui-pdfwindow`).
+    Its search tries the words as typed first; when they name nothing, `src/frames/words.ts` says what else they may be called (image is Picture, a
+    plural, color), for this menu and the canvas's (`src/lib/panacea/menuSearch.ts`). A word only one entry goes by is its `says`, or `ALSO` in `menu-map.js`.
+  - `rail.js` says what is in the menu and when it opens, keeps the piece bare (the ribbon out of sight, no status bar, side panes floating over the
+    work; Find stands beside one), lets the keyboard out (Escape twice, then Tab: Tab alone is the document's) and does the piece's own actions (Save, Close...) by asking the page (op `piece`). Sheets' formula bar follows the cell being edited.
+  - `touch.js` is a finger: a hold on what is drawn (a sheet, a slide), and picking words in a document. How long a finger was held is read off
+    the events, since a busy editor hears the press and the lift together. A finger that did not move on the caret's handle (a box as wide as a
+    finger, over the words below) is passed through to those words. Giving the page the caret sets the editor's own caret first: loading leaves it
+    at the end, and ProseMirror takes a caret that turns up at the very start for the browser's slip and scrolls back to its own. `ask.js` is the box `#` and `/` open. `hands.js` is what a desktop app leaves to its host: choosing a file, handing one back,
+    printing, the clipboard, a link; the page's half is `src/lib/officeHands.ts` and, for files a command needs (Picture…, Merge workbooks…),
+    `POST /api/officedesk/:session/file` and `server/officefiles.ts`. A browser that refuses the clipboard is said so, with Ctrl+V. `docs.js`, `sheets.js` and `slides.js` are each editor's stand-in for Electron.
+  - Patches (`office/patches/`): 0004 and 0005 (Autora's menu in place of the editors'), 0006 (the commands that were only in Univer's menus, and what is picked:
+    `window.__autoraSheet`), 0007 (a page fits its piece), 0008 (a deck prints in a browser), 0009 (Paste in the menu goes the way of Ctrl+V), 0010 (a row or
+    column command acts on every one picked), 0011 (colours the person chose stay theirs in the dark), 0012 (decimals step from what is shown, a column widens
+    for a number, the pressed state of buttons), 0013 (a list's bullets where the Symbol font is missing), 0014 (a dark page is the one dark paper),
+    0015 (an editor saves when `autora:save` asks it to: GenOffice's own clock is half a minute),
+    0016 (no balloons beside the page while the comments pane, which stands there, is open), 0017 (a chart drawn on white goes dark with
+    the sheet, on the screen only: each colour is written `light-dark(the file's, the dark one)`, so what is printed keeps the file's; and
+    no tip on a picked chart), 0018 (the engine tells a chart's axes apart by how they cross, since openpyxl says "left" of both; its test
+    runs with `cargo test --release visuals` in the crate, not with ours). A CSS rule that reaches a chart must not hold a comma inside
+    `:is()`: the print page takes rules apart at their commas (tests/ui-office-chart.test.ts). 0019 (the grid's selection and Univer's own
+    panes in Autora's accent, which light and dark have one each of; they were a green of their own), 0020 (every word the editors and
+    the grid's panes say: `packages/i18n/src/in-words.ts` puts labels in sentence case, names dialogs as the menu entry that opens them and
+    says refusals plainly, by the string's name; `apps/sheets/.../autora-words.ts` does the same for Univer's packs. The tool bars keep their
+    makers' spelling, "color" and "center", because `ribbon.js` makes a command's id from it; `__autoraMenuSay` spells a list's choices).
+    A command also answers to that id's words in the menu's search (`was`), which is its name in Word, Excel and PowerPoint.
+    0021 (the lists of styles show a style's ink turned as the dark page turns it),
+    0022 (a PDF is printed from the page preview's sheets, the pages the window shows: the direct print left the parting to the browser, which
+    lost breaks inside a paragraph and had no margins between pages; the sheets hold only the blocks near them from 3,000 on, not 150,000),
+    0023 (a new document takes the caret only where the keys already are in it: it asked for it on every frame for ten seconds),
+    0024 (a slide is fitted inside the margins the stage has, which `rail.js` sets, not inside ones written down).
+  - A dialog of the editors is drawn by rules in `rail.js`: what they left to the browser has a plain look of no weight (`:where`), so any rule of
+    theirs wins; on a phone each is as wide as the screen at most, scrolls inside and keeps its buttons at its foot; Escape presses the Cancel of
+    one that never listened for it. `ink.js` turns a logo or an icon in dark ink on a clear ground light on a dark page or sheet, on the
+    screen only (`tests/office-ink.test.ts` has which pictures count).
+  - Trap: an editor may take the caret a frame after a right-click, or late from its opening (a frame that was not drawn hears of it at the
+    first press): the menu gives it back for its first moments (`show` in `src/frames/menu.ts`), or what is typed goes into the page.
+  - Saving as you go (S-W5): `common.js` `atWork` asks for a save when the work has rested about two seconds (longer where a save takes
+    long), when the page is hidden and for the window's Save. What takes the work out of the window (Download, Save as PDF, another chat, Close: `closeWork.ts`) waits for the
+    last of it: `written()` in `OfficeWindow.tsx`, and `src/lib/leaving.ts`, which every window that holds work uses
+    (3D and Images ask their frame with `flush`, `src/lib/frameFlush.ts`; Video runs its `keep` command, and each agent command there is written before it is
+    answered; Music, the canvas, Video, 3D and Images also write when the page is hidden, `alsoHidden`). Test: `tests/ui-kept.test.ts`. A download is
+    the file as it is now (`/api/officedesk/:session/data`, `/api/pdfdesk/:session/file`), never a kept copy of an artifact.
+  - One file until it changes (`tests/officedesk.test.ts`, `tests/office-rename.test.ts`): a file opened from Artifacts or put on the canvas gets no
+    second artifact until its bytes differ (`untouched` in `officedesk.ts`; `working` is null and `source` names it); a rename names that file. A blank
+    file closed with nothing in it and no name takes its artifact with it (`dropBlank`).
+  - A document has one zoom, GenOffice's own, worked through its slider by `docs.js`: the page fits its piece until the person zooms.
+  - An editor that breaks (a throw while drawing empties the page) tells the page (`broke`), which starts it again on the file as last saved, once a minute at most.
+  - The engines behind Slides and Sheets are `server/officeengine.ts`: one process per open file, a view in it for each page of Autora that has it on screen, and a file of its own that is watched
+    and becomes the window's document. One that falls over is started again by the next thing done, the file as last kept; twice within a minute it says so (`falls`).
+    What was asked of it as it went is asked of the next one (`reached`, `EngineGone`), and a page's older workbook sessions are answered by the new one's (`sessionHere`). A write to a program that has
+    just gone fails with EPIPE, which ends the whole server when nobody listens: every `child.send` has a callback and every child's `stdin` an `error` listener (`tests/engine-falls.test.ts`). While the page has
+    no connection its calls are held and sent again under the same name (`src/lib/away.ts`), and answered once (`server/once.ts`; `tests/ui-offline.test.ts`). An engine nobody asks anything of for 15 minutes is stopped (`AUTORA_OFFICE_IDLE_MS` in a test) while its pages stay open; every call says which revision the page
+    holds (`body`), and a page that comes back has the file opened again in the new engine before its call is done (`wake`; a workbook's calls still name the session of the old one, and are given the
+    new). Before, everything typed after such a pause was lost without a word: `tests/ui-office-idle.test.ts`. The engine tells a workbook's page to open it again through the editor's own menu channel,
+    so `sheets.js` must pass `onMenuAction` on as well as answer it, or a change Autora makes is in the file and not on the screen (`tests/ui-office-engines.test.ts` reads the grid).
+    A deck lives in its engine, seconds ahead of its file: bringing a page up to date hands it the live deck (`reload(…, live)`), and only when someone else changed it (`missed`). Reading the file there undid the last seconds at every connection that went and came back (`tests/deck-catches-up.test.ts`). The document's revision is kept through a restart (`keptRev`), so a page open across one is not "behind".
+    **A save leaves Undo alone** (`tests/ui-undo-saved.test.ts`): Documents used to read each saved file back in place of the document, which cleared Undo at every pause; while there is something to undo it now only writes, and what is unsaved is what is not as last written (`keptAsWritten`, patch 0026). In Slides what Undo or Redo brings back counts as unsaved (0027).
+  - Traps. A shim is inlined in a page, so it must not hold a literal page tag (`</script>`, `<head>`): `hands.js` puts its tags together. After a change to a shim alone
+    a full `npm run build:office` is still what builds it. Konva (the slide) takes two presses of any button within 400 ms for a double click; ProseMirror hears of a new pick
+    a moment late, so the menu tells it to look. The document autosaves on `blur`: never send one to close something.
+  - Tests: `tests/office-piece.ts` opens a real document, sheet or deck and works its menu with a mouse or a finger (`ui-office-*`, `ui-slides-menu`); `tests/office-shims.ts`
+    runs the shims in a stand-in page (`pages-piece-menu`, `docmenu`, `office-menu-map`). A phone is tested at one pixel to a pixel: a sandboxed frame is not told of any other.
 - The rest of the phone's tools: Pages/Sheets/Slides on a phone are two views. Pinned, the pictures of the pages (`OfficePages`:
-  tap text to point at it, the message to the agent carries it). The pencil in the window's bar opens the phone's editor, full
-  screen. On a desktop and a phone alike the editors wear the tool bar (docs/TOOL-RAIL.md): `office/shim/rail.js` (plus `rail-icons.js`,
-  Lucide's glyphs, generated; injected into the editor page in place of the old `phone.js`) closes the ribbon to a height of nothing, never
-  removes it (Sheets lays out in rows and moves every row up when one goes), and draws round coloured tools (down the right, or along the
-  bottom with `?phone=1`) and an All tools grid. Every ribbon command is a tool: the common ones are listed in `rail.js` (`TOOLS`: colour per
-  verb, `phone`/`desktop` marks for the bar), and the rest are read from the ribbon itself once the editor is up (`scan()` opens each tab once,
-  unseen) and listed under the name of their tab. A tool presses the editor's own button, found by the start of the name it carries (`data-tip`,
-  `aria-label`, `title`), with the press a hand makes (`press()`: some buttons act on mousedown); `data-linked` marks the ones found, which
-  `ui-office-phone` and `ui-office-rail` check. A command that opens a drop-down has the (unseen) ribbon laid out at a fixed place beside the
-  bar while it runs (`html.rail-ribbon`), so the drop-down opens there, and its popovers are shown. A side pane
-  (Styles, Comments, Navigation, the Slides format pane) floats over the work area beside the bar and never pushes
-  the page sideways (CSS in `rail.js`). The editors keep their own keyboard shortcuts
-  (the rail takes no keys but Escape) and the bar's tooltips say them. Pins live in the page's storage, which a frame with no origin has only for
-  the session. The ribbon's AI group ("Autora" on Home) is gone on every screen (`office/shim/common.js`). The window's bar loses the cursor
-  switch and the versions pill, and "Page view" is an icon. The browser's toolbar on a phone is back, reload, the address, hand-over, drag and
+  tap text to point at it, the message to the agent carries it); a tap opens the phone's editor (`?phone=1`), full
+  screen, and Page view in its menu goes back. A new file with nothing in it (`begun` in the window's state, `windowOf` in
+  `officedesk.ts`) opens in the editor at once. Slides' list is a row along the foot of an upright phone (`rail.js`). The browser's toolbar on a phone is back, reload, the address, hand-over, drag and
   enlarge (CSS in `styles.css`). Autora Photo wears the tool bar (docs/TOOL-RAIL.md) in Rust, in
   `photo/overlay/autora.rs` (the `rail_*` functions): on a desktop and on a phone (`?phone=1`) the editor shows the
   picture alone (`screen_mode = "fullScreen"`, forced each frame in `rail_pump`: no menu bar, toolbox, options bar,
@@ -977,8 +1165,8 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   the 2D/3D switch, the project manager, the preview menu), leaving the scene, what is in it, undo, save and Play, with GDevelop's own
   bottom tab bar; people do not build whole games on a phone, and the agent has the rest. The editor is rebuilt (`npm run build`) for it.
   Browser (`ScreencastCell.tsx`, `usePhone`): no window bar, tabs only when there is more than one, Enlarge goes straight to full
-  screen (not the taller inline step), full screen opens magnified (the page is 1280px wide; at the width of a phone it is a
-  thumbnail) with one button that steps Fit, 2, 3 and 4 times, and `.cell.shot.is-max` is raised above the app's header like the other full-screen windows
+  screen (not the taller inline step), full screen from the chat opens magnified (a page 1280px wide is a thumbnail there; on the canvas the
+  page has the phone's own width) with one button that steps Fit, 2, 3 and 4 times, and `.cell.shot.is-max` is raised above the app's header like the other full-screen windows
   (the toolbar had been underneath it). Tests: `ui-game`, `ui-browser-phone`.
 - One look across the windows on a phone (`styles.css`, "Tool windows on a phone"): `--pt-bar` 48px, `--pt-hit` 40px, `--pt-r` 12px.
   Every window's bar (`.pdf-bar`, `.app-bar`, the browser's) is the name and 40px soft-square buttons; text pills are for
@@ -990,32 +1178,22 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   and 12px, not a pill or a circle. Test: `ui-pdfwindow` measures the bar.
 - Paired-down tools on a phone: a phone gets the same files in an editor arranged for a thumb, never a second
   implementation, and the desktop is untouched. The window adds `&phone=1` to the editor frame's URL (`SpectraWindow`,
-  `OpenCutWindow`). PDF: `spectra-editor/src/autora/rail.tsx` is the PDF window's whole interface, on a phone and on a desktop
-  (docs/TOOL-RAIL.md is the spec; `rail-tools.ts` is every tool once, with its colour, glyph and Spectra command). The window
-  always opens it as a piece (`piece=1`): then none of the bar, grid, trays or top bar below is drawn; `PieceMenu` (`piece.tsx`) is the
-  whole interface and a tool's colours, thickness, figure and Redact's A word / A line are rows under its entry (`valueRow`, the
-  values in `tool-values.ts`; `armValues` gives a tool the values it last had when it is armed). The rest of this describes the
-  non-piece path. It puts Spectra's
-  menu bar, toolbar and tab strip away (`html.autora-rail-ui`, plus `autora-phone` or `autora-desktop`) and mounts: a bar of round,
-  coloured tools (along the bottom on a phone, down the right on a desktop; it shows as many as fit and never scrolls; a phone shows
-  `PHONE_DEFAULT`, a desktop the person's pins, starting from `DESKTOP_DEFAULT`, kept in `localStorage` as `autora-pdf-pins`), a grid
-  button that opens every tool in a centred modal (a pin on each tile on a desktop), a tray for the open tool (a one-row strip above
-  the bar on a phone, a card beside it on a desktop; Highlight, Pen highlight, Text, Draw, Shapes, Note and Callout: three colours, a
-  wheel and, for Draw, Shapes and Pen highlight, a thickness slider; Shapes steps through the figures with one button on a phone and
-  shows all seven on a desktop; Redact has A word / A line), and, on a desktop only, the left side: Spectra's nav
-  pane with its own icon strip put away, a file menu of nine tiles (Open, Save, Save as, Merge =
-  `document.combineFiles`, Add pages, Split, Compress, Password, Export) and a row of buttons that switch its panel
-  (Pages, Bookmarks, Search, Signatures, Attachments, Layers, Tags, Articles) put at the top of the pane by a portal
-  (`LeftPanel` in rail.tsx), with Spectra's own Pages thumbnails below; the pane is opened once and a button in the
-  top bar shows or hides it; and a slim bar along the top: the menu (Spectra's own menu tree,
-  `commands/menus.ts`, as an accordion), Undo, Redo and Find. Every button calls Spectra's `invokeCommand`; the colour and
-  thickness go through `spectra-editor/overlay/renderer/autora-style.ts` (which the canvas view and `PageCell` read, and which
-  answers "no preference" until the menu or a tray sets something). `autora-tap.ts` answers a Redact tap or click from the page's text layer,
-  and `PageCell` turns it into Spectra's own redaction mark and gives the mark a handle on each side; the edits to Spectra's files are in
-  `overlay/renderer.patch`. Sign is Spectra's stamp mode with only the saved signatures showing (`html.autora-signing`), and its dialog
-  has no image door. A tool with no tray (Stamps, Measure...) keeps Spectra's own strip (restyled: a card beside the bar on a
-  desktop); a tool with a pane (Protect, Compress...) opens it as the dock's window in the middle on a desktop and as a sheet on a
-  phone. The agent has every tool regardless of what is shown, and its manual (`server/handbook.ts`) describes this window. Pinned (a frame under 520px tall) it is
+  `OpenCutWindow`). PDF: the right-click menu is the whole interface, on a phone
+  and on a desktop (docs/PANACEA-SPEC.md, S-K4). `piece-menu.ts` is the data (every tool, command, panel and group once, with its
+  words, its glyph and the Spectra command it runs; `icons.ts` has the glyphs, Lucide's), `piece.ts` says when the menu opens and
+  what an entry is now (left out while Spectra's own `isCommandEnabled` says no), and the menu itself is the one every framed
+  editor has, `src/frames/menu.ts` (below). A tool's colours, thickness, figure and Redact's A word / A line are under its entry;
+  `tool-values.ts` keeps them and gives a tool what it last had when it is armed, through
+  `spectra-editor/overlay/renderer/autora-style.ts`, which the canvas view and `PageCell` read. Spectra's menu bar, tool bar, tab
+  strip and status bar are put away (`html.autora-piece`, `autora.css`); a tool's pane (Password, Compress...) stands beside the
+  pages, on a phone over their lower part, and what is left of its strip and its "Redact N regions" float over the page.
+  `autora-tap.ts` answers a Redact tap or click from the page's text layer, and `PageCell` turns it into Spectra's own redaction
+  mark with a handle on each side. Sign is Spectra's stamp mode with only the signatures showing (`html.autora-signing`): it starts
+  with one in hand, a signature just saved is in hand at once, and they are kept in this browser only (`SpectraWindow.tsx`,
+  `signatures`). The three hands of a typed one are fetched by `scripts/build-spectra.mjs`, as Spectra's own script pins them, and
+  read through `ownFont` in `server/spectra/commands.ts`. A form's boxes are live with nothing in hand (`FORM_WIDGET_MODES`), and
+  their answers are put in the file by `keep.ts` (`overlay/renderer/autora-forms.ts` hands them over), and the page is then drawn from the new file: `samebox.ts` gives the new box the caret and what was typed meanwhile (with a finger nothing is put in before the person is out of the box: the keyboard would go down with it). The edits to Spectra's files
+  are in `overlay/renderer.patch`. The agent has every tool regardless of what is shown, and its manual (`server/handbook.ts`) describes this window. Pinned (a frame under 520px tall) it is
   for looking only. Video is a piece (MD-4; the window adds `&piece=1`): no header and no tool bar on a desktop or a phone, its
   preview and timeline one piece. `opencut-editor/src/autora/piece.tsx` (`VideoPiece`) lists the menu's entries from the same
   tools the bar had (`useVideoTools` in rail.tsx, plus the header's projects menu and Export) and sends them out with
@@ -1028,14 +1206,14 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   and `src/rail.css`, with `--s1`... named from the editor's `--a-*` tokens in
   `autora.css`) into the editor; a tool runs one of OpenCut's own actions (`invokeAction`, the keyboard shortcuts'
   registry), opens an assets-panel tab (`useAssetsPanelStore`) or flips a timeline switch; the overlay of
-  `panels/assets/index.tsx` has no tab strip and the overlay of `timeline-toolbar.tsx` keeps only curves, scenes and
-  the zoom slider (`zoomApi` is how the bar zooms); the overlay of `timeline/components/layout.ts` makes the
+  `panels/assets/index.tsx` has no tab strip and the timeline no tool bar (its scenes and the ease between keyframes are
+  entries of the menu, `src/autora/piece.tsx`; its zoom is the wheel's, two fingers' and Ctrl+= and Ctrl+-'s); the overlay of `timeline/components/layout.ts` makes the
   track-switch column 38px on a phone, and the overlay of `timeline/components/index.tsx` gives each track on a
   phone one button (its type icon) that a tap steps through on, muted and hidden (`PhoneTrackMenu`), in place of
   three icons. Video, before that: `opencut-editor/overlay/web/app/editor/[project_id]/page.tsx` is a whole-file
   copy of OpenCut's
-  page with a `PhoneLayout` (preview, timeline, Media and Edit sheets over the timeline slot, Export beside them, no header row)
-  and an overlay of `timeline/components/timeline-toolbar.tsx` whose phone branch is six buttons; keep it in step with the
+  page with a `PhoneLayout` (preview, timeline, Media and Edit sheets over the timeline slot, Export beside them, no header row;
+  `useShare` stacks the two, stands them side by side on a phone held on its side, and leaves the timeline out only where there is no room for it); keep it in step with the
   pin's page, which never moves. Pages, Sheets and Slides were already pictures of the pages with tap-to-point
   (`OfficePages`), and Autora 3D was already built for touch (its own bottom bar). The bar at the top of every window on
   a phone is the name and round icon buttons (`TakeControl`, download, full screen), not text pills. Games are not
@@ -1053,15 +1231,21 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
 - The room for the work on a phone (S-F7, 0.9.489). The keyboard: `index.html`'s viewport asks Android to make the page
   shorter (`interactive-widget=resizes-content`); an iPhone lays it over the page, so `lib/keyboard.ts` (started in
   `main.tsx`) measures it from `visualViewport` and sets `--kb` and `html[data-keyboard]`, which size `#root`, a takeover
-  (`.pw-engine.is-takeover`) and the bubble's layer to what is left (`styles.css`). The bubble's conversation over a
-  takeover sets the takeover's `bottom` to `--flow-sheet-h`, so the work moves up instead of being dimmed. Reaching for the
+  (`.pw-engine.is-takeover`) and the room of Autora's tab to what is left (`styles/16-pdf-window.css`). **Autora's tab** (`components/AutoraTab.tsx`,
+  `lib/edgeTab.ts`; `App.tsx` `asked`) stands at the edge of a takeover (Rename in the tool's menu shows the name alone, over the top of the work, while it is typed: `.pw-handle.is-renaming`): a tap puts `.is-asked` on the chat's view, the header is shown
+  with the piece's handle in it (`headerSlot.ts`, as on a desktop) and the takeover runs from `--top-h` to `--flow-sheet-h`, so the work is between
+  the header and the conversation instead of dimmed under them. The tab is not drawn meanwhile: the sheet has its grip (`ConversationFlow`
+  `onPutAway`, `.has-grip`), and a tap on it, a pull down or a touch in the work takes `.is-asked` off. What is said meanwhile is `DocBubbles.tsx`. **The clock and the home bar**
+  (opened from a home screen the page lies under them): `--notch` is in `--top-h`, so the header is that much taller, and a takeover pads itself and
+  paints the padding `--tool-top` / `--tool-foot`. An editor must not keep them clear again: GDevelop's is told 0 (`Autora/autora.css`). Reaching for the
   work folds the sheet (`App.tsx`), and `lib/reach.ts` counts a touch inside a piece's frame too: such a touch never reaches
   the page, which sees only its window's `blur` with the frame as `document.activeElement`. It counts only with the page's user
   activation live (a tap in a frame activates its ancestors), so a frame that focuses itself as it loads folds nothing. Test: `tests/ui-phone-room.test.ts`.
 - `src/`: the React client. `App.tsx` holds the session and stream; on a desktop the
-  menu, the conversation and the window beside it are three panes whose seams drag
-  (`components/ResizeHandle.tsx`, widths and "menu folded away" kept per browser by
-  `lib/panes.ts`, applied as `--rail-w` / `--chat-w`);
+  menu, the conversation and the canvas are three panes, the first two sized by their seams
+  (`components/ResizeHandle.tsx`; widths and "menu folded to icons" kept per browser by
+  `lib/panes.ts`, applied as `--rail-w` / `--flow-size`; read one with `usePane(name)`, never the whole
+  set, or every pixel of a pull draws the app again);
   `lib/derive.ts` folds the event log into what the thread shows;
   `components/` renders it.
 - Keeping long threads fast (measured: a 150-turn thread went from 100% CPU
@@ -1292,8 +1476,15 @@ browser, pictures by default until R7 is measured on an Umbrel box and a phone).
   page's fields once scrolling stops. A part is taken back when a picture sent after it is on the screen (`Frame` `onShown`), or
   after `LANDED_MS` when none comes (past the page's end). It used to wait 150 ms for the page to go quiet on every step and queue
   each step behind the last: 210-310 ms a step, a few moves a second. Test: `scrollahead.test.ts`, `ui-browser-phone.test.ts`.
-- **Not yet** (each is a phase in the intent): the server's viewport still is the agent's 1280x800 (R1.5: the copy is scaled
-  like the picture, not reflowed to the pane); every iframe is a picture region (R5.1, R5.2); R7's figures are not measured yet,
+- **The page takes the shape of its window** (R1.5; `lib/pageRoom.ts`, `server/pageviews.ts`, `LiveBrowser.fitRoom`), the browser's and the app window's
+  alike: each window says its room with its view (`room: {w, h}` in the same lease), worked out by `roomFor`: under 800 wide the
+  window's own width, else 1280, and as tall as the window's shape makes it. The server lays the page out at the newest room among the live
+  leases, and at the usual 1280x800 when there is none, so a phone gets the page's phone layout and the agent works on that same page
+  (a read of it says when it is narrow). A page narrower than 800 is drawn at two dots to a pixel: Chrome's screencast always comes at one, so
+  the sharp still sent once the page settles carries it (`still`), and the frames that still causes are held and dropped when nothing
+  changed. With the keyboard up the room is shorter and the field being typed in is scrolled into it. The app's View menu has Fit
+  the window (default) and the fixed Phone, Tablet and Desktop sizes. Tests: `ui-page-room.test.ts`, `ui-app.test.ts`.
+- **Not yet** (each is a phase in the intent): every iframe is a picture region (R5.1, R5.2); R7's figures are not measured yet,
   the readout (Show the copy's readout) is there to measure them; the copy is not the default (phase 5).
 - Tests: `mirror.test.ts` (cleaning, tokens, masking, and a real Chromium: snapshot, change, rect, scroll, canvas region,
   fallback, a `__pwned` probe in the sandboxed frame, no request from the viewer to the site); `ui-browser-mirror.test.ts` (the

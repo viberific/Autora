@@ -5,8 +5,8 @@
  * says nothing at all when there are fifty of them. Drawing page one costs a
  * browser, so each picture is drawn once and kept on disk beside the artifact,
  * where a reload can send it straight back. Office files have no picture to
- * draw; instead the first few lines of what they actually say are read out of
- * them for the page to show as text.
+ * draw; instead the first few lines of what they actually say, or a sheet's
+ * first cells, are read out of them for the page to show.
  *
  * Nothing here throws at the caller: a file that cannot be drawn answers null
  * and the page falls back to a plain tile. Whatever is wrong with the renderer
@@ -20,6 +20,8 @@ import { unzipCapped } from "./unzip";
 import { readArtifact, type Artifact } from "./artifacts";
 import { rendererMissing, withBrowserContext, withPdf } from "./pdfrender";
 import { stateDir } from "./state";
+import { sheetTable } from "./officejoin";
+import { splitDelimited } from "../src/lib/panacea/surfaces";
 import { writeAtomic } from "./fsx";
 
 const DIR = path.join(stateDir(), "thumbs");
@@ -33,8 +35,8 @@ const RENDERER_TTL = 60_000;
 /** How many drawings may run at once; a page of files asks for many. */
 const PARALLEL = 2;
 
-/** id -> the file it draws to, or null when it cannot be drawn. */
-const drawn = new Map<string, string | null>();
+/** id -> the file it draws to, or null when it cannot be drawn, and when the artifact it was drawn of was written. */
+const drawn = new Map<string, { file: string | null; ts: number }>();
 /** id -> the drawing in flight, so two cards for one file draw it once. */
 const going = new Map<string, Promise<string | null>>();
 /** The last answer to "is there anything here that can draw?". */
@@ -76,7 +78,7 @@ async function whyNotDrawn(): Promise<string | null> {
     Answers with the file on disk, or null when this kind has no picture. */
 export function thumbOf(a: Artifact): Promise<string | null> {
   const ready = drawn.get(a.id);
-  if (ready !== undefined) return Promise.resolve(ready);
+  if (ready?.ts === a.ts) return Promise.resolve(ready.file);
   const flight = going.get(a.id);
   if (flight) return flight;
   const run = slot(() => draw(a)).finally(() => going.delete(a.id));
@@ -86,27 +88,21 @@ export function thumbOf(a: Artifact): Promise<string | null> {
 
 async function draw(a: Artifact): Promise<string | null> {
   const file = fileFor(a.id);
-  if (fs.existsSync(file) && fs.statSync(file).size > 0) {
-    drawn.set(a.id, file);
-    return file;
-  }
+  const is = (to: string | null) => { drawn.set(a.id, { file: to, ts: a.ts }); return to; };
+  // A picture older than the file is of the file as it was: it keeps its id when it is written again.
+  const kept = fs.statSync(file, { throwIfNoEntry: false });
+  if (kept && kept.size > 0 && kept.mtimeMs >= a.ts) return is(file);
   const picture =
     a.mime.startsWith("image/") ? "picture"
       : a.mime === "application/pdf" ? "pdf"
         : null;
-  if (!picture || a.size > MAX_SOURCE) {
-    drawn.set(a.id, null);
-    return null;
-  }
+  if (!picture || a.size > MAX_SOURCE) return is(null);
   if (await whyNotDrawn()) {
     // Not remembered as un-drawable: the renderer may come back.
     return null;
   }
   const data = readArtifact(a.id);
-  if (!data) {
-    drawn.set(a.id, null);
-    return null;
-  }
+  if (!data) return is(null);
   let shot: Buffer;
   try {
     shot = picture === "pdf" ? await drawPdf(data) : await drawPicture(data, a.mime);
@@ -116,8 +112,7 @@ async function draw(a: Artifact): Promise<string | null> {
   }
   if (!shot?.byteLength) return null;
   writeAtomic(file, shot);
-  drawn.set(a.id, file);
-  return file;
+  return is(file);
 }
 
 /** A picture, drawn to fill the card's box exactly (the interesting middle
@@ -167,7 +162,7 @@ async function drawPdf(data: Buffer): Promise<Buffer> {
 
 /* ---------------------------------------------------------------- text ---- */
 
-type Preview = { kind: string; lines: string[] };
+type Preview = { kind: string; lines: string[]; /** A sheet's first cells, as it shows them. */ rows?: string[][] };
 
 /** A word for what a file is, for the badge on a card with no picture. */
 function kindOf(a: Artifact): string {
@@ -178,6 +173,10 @@ function kindOf(a: Artifact): string {
 
 const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+
+const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+/** As much of a sheet as a card has room for. */
+const ROWS = 6, COLUMNS = 4;
 
 const isText = (mime: string) =>
   mime.startsWith("text/") || /^(application\/(json|xml|x-yaml|javascript)|image\/svg\+xml)/.test(mime);
@@ -191,6 +190,12 @@ export function previewOf(a: Artifact): Preview | null {
     if (!data) return null;
     const lines = a.mime === DOCX ? docxLines(data) : pptxLines(data);
     return lines.length ? { kind: kindOf(a), lines } : null;
+  }
+  if (a.mime === XLSX || /\.csv$/i.test(a.name)) {
+    const data = readArtifact(a.id);
+    const rows = !data ? [] : a.mime === XLSX ? sheetTable(data)?.rows ?? [] : splitDelimited(data.subarray(0, 24_000).toString("utf8"));
+    const first = rows.slice(0, ROWS).map((r) => r.slice(0, COLUMNS).map((c) => c.slice(0, 40)));
+    return first.length ? { kind: kindOf(a), lines: [], rows: first } : null;
   }
   if (!isText(a.mime)) return null;
   const data = readArtifact(a.id);
@@ -223,7 +228,9 @@ const entities = (s: string) =>
 function docxLines(data: Buffer): string[] {
   const xml = entry(data, "word/document.xml");
   if (!xml) return [];
-  return textOf(xml.replace(/<\/w:p>/g, "\n"), /<[^>]+>/g);
+  // Not a field's own code (a table of contents' "TOC \\o"), nor words struck out, nor a shape's words a second time.
+  const said = xml.replace(/<w:(instrText|delText)\b[^>]*>[\s\S]*?<\/w:\1>|<mc:Fallback>[\s\S]*?<\/mc:Fallback>/g, "");
+  return textOf(said.replace(/<\/w:p>/g, "\n"), /<[^>]+>/g);
 }
 
 /** The first slide's text out of a .pptx: its title, usually. */
@@ -244,7 +251,8 @@ function entry(data: Buffer, name: string): string | null {
 }
 
 function textOf(xml: string, tags: RegExp): string[] {
-  return entities(xml.replace(tags, " "))
+  // A word can be in pieces (one letter of it bold): only a tab or a line's break is a space.
+  return entities(xml.replace(/<(?:w:tab|w:br|a:br)\b[^>]*>/g, " ").replace(tags, ""))
     .replace(/\r/g, "")
     .split("\n")
     .map((line) => line.replace(/\s+/g, " ").trim())

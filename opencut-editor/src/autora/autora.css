@@ -95,6 +95,29 @@
   --border: var(--a-border);
 }
 
+/* Maximised, the editor has its whole area (docs/PANACEA-SPEC.md, S-W4): the panels run to its edges, and what is between two of them is
+   the one line there. */
+:root[data-full] .panel { border-color: transparent; border-radius: 0; }
+/* On a phone it has that from the start (S-F1a). */
+[data-autora-phone] { background: var(--a-border); }
+[data-autora-phone] .panel { border-color: transparent; border-radius: 0; }
+
+/* A finger has no hover to bring a tile's "+" out with: there the whole tile is the button, and the "+" in its corner says so. */
+@media (hover: none) {
+  .group button.group-hover\:opacity-100 { opacity: 1; inset: 0; width: 100%; height: 100%; background: none; border: 0; box-shadow: none; }
+  .group button.group-hover\:opacity-100 svg {
+    position: absolute; right: 0.25rem; bottom: 0.25rem; width: 1.25rem; height: 1.25rem; padding: 0.15rem;
+    background: var(--a-s1); border: 1px solid var(--a-border-strong); border-radius: 0.375rem;
+  }
+}
+
+/* The shapes are white, as they are on the video: on a ground of their own, or the light theme does not show them. */
+.group div:has(> img[src^="data:"]) { background: color-mix(in srgb, #808080 45%, var(--a-s1)); }
+
+/* A red button is Autora's (.btn.danger): tinted, its words in the red, so they can be read in either theme. */
+button.bg-destructive { background: color-mix(in srgb, var(--a-danger) 14%, transparent); color: var(--a-danger); border: 1px solid color-mix(in srgb, var(--a-danger) 40%, transparent); }
+button.bg-destructive:hover { background: color-mix(in srgb, var(--a-danger) 24%, transparent); }
+
 @theme inline {
   --font-sans: var(--a-sans);
   --font-mono: var(--a-mono);
@@ -151,3 +174,9 @@ body,
 /* A phone's timeline: the track switches (mute, show) sit side by side, or two high, in a narrow column (overlay layout.ts), not in a third of the screen. */
 [data-autora-phone] .group > .justify-end { padding: 0 1px !important; gap: 2px !important; justify-content: center !important; flex-wrap: wrap; align-content: center; }
 [data-autora-phone] .group > .justify-end svg { width: 15px; height: 15px; }
+
+/* The editor's short notices, in the theme's colours like Autora's own. */
+[data-sonner-toaster] [data-sonner-toast][data-styled] {
+  background: var(--a-s1); color: var(--a-text); border: 1px solid var(--a-border-strong); border-radius: 0.625rem;
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled] [data-description] { color: var(--a-text-2); }

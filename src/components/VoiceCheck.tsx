@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { recognitionAvailable, secureOrigin, speechEngine } from "../lib/voice";
+import { readJson } from "../lib/poll";
 
 /**
  * What the speech engine is actually doing, in words.
@@ -29,8 +30,7 @@ export function VoiceCheck() {
   >(null);
 
   useEffect(() => {
-    fetch("/api/origin")
-      .then((r) => r.json())
+    readJson<any>("/api/origin")
       .then((d) => {
         setVersion(typeof d?.version === "string" ? d.version : null);
         setSecure({
@@ -64,7 +64,7 @@ export function VoiceCheck() {
 
     const Engine = speechEngine();
     if (!Engine) {
-      log("no recognition engine in this browser — nothing to test");
+      log("this browser cannot recognise speech, so there is nothing to test");
       return;
     }
 
@@ -155,7 +155,7 @@ export function VoiceCheck() {
       {version && (
         <p className="jf-hint set-version">
           Server version <b>{version}</b>. If that is older than the release you
-          just installed, this page is a cached copy — pull down to reload, or
+          just installed, this page is a cached copy. Pull down to reload, or
           clear this site&apos;s data once.
         </p>
       )}

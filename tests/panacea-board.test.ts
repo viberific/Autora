@@ -164,6 +164,22 @@ await test("Duplicate, and Copy then Paste, make a whole copy beside it that is 
   copy.surface.board!.cards[0]!.text = "changed";
   assert.notEqual(c.surfaces[0]!.board!.cards[0]!.text, "changed", "the copy is its own");
   assert.equal(c.focus, copy.surface.id);
+  // A second copy, and a copy of the copy, are told apart by a number rather than "copy copy".
+  const again = copySurfaceTo(c, made.surface), of = copySurfaceTo(c, copy.surface);
+  assert.ok(!("error" in again) && !("error" in of));
+  assert.deepEqual([again.surface.title, of.surface.title], ["Plot copy 2", "Plot copy 3"]);
+});
+
+await test("a piece cut and pasted back keeps its name, as a file that is moved does (S-S3)", () => {
+  const { b } = sample();
+  const c = newCanvas();
+  const made = addSurfaceTo(c, { kind: "board", name: "Plot", board: b });
+  assert.ok(!("error" in made));
+  const cut = JSON.parse(JSON.stringify(made.surface)) as typeof made.surface;
+  c.surfaces = [];
+  const back = copySurfaceTo(c, cut, { x: 500, y: 300 }, true);
+  assert.ok(!("error" in back));
+  assert.equal(back.surface.title, "Plot");
 });
 
 // --------------------------------------------------------------- the tools --

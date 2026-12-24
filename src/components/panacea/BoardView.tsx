@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { every } from "../../lib/poll";
 import type { Surface } from "../../lib/panacea/canvas";
-import { addCard, boardBounds, boardPoint, cardHeight, cardShape, connectorPoints, DIRECTIONS, editCard, editLink, freeSpot, linkCards, linkDirection, linkLabelPoint, moveCard, removeCard, SHAPES, shapePath, unlink, type BoardState, type Card } from "../../lib/panacea/board";
+import { addCard, boardBounds, boardPoint, cardHeight, cardShape, connectorPoints, DIRECTION_NAME, DIRECTIONS, editCard, editLink, freeSpot, linkCards, linkDirection, linkLabelPoint, moveCard, removeCard, SHAPE_NAME, SHAPES, shapePath, unlink, type BoardState, type Card } from "../../lib/panacea/board";
 import { BoardMenu } from "./BoardMenu";
-import { IconMoreH, IconPlus, IconTrash, IconX } from "../Icons";
+import { IconMoreH, IconPlus, IconTrash, IconX, IconArrowRight, IconEdit, IconLink, IconOrg, IconPalette } from "../Icons";
+import { CARD_COLOURS } from "../../lib/panacea/pieceControls";
 import { useHoldToSelect } from "../../lib/touchSelect";
 import { usePanacea } from "./context";
 import { toMarkdown } from "../../lib/panacea/oldDoc";
+import { cellWriter } from "../../lib/panacea/surfaces";
+import { sendWords } from "../../lib/sendWords";
 import "./BoardView.css";
 
 /** A card's middle, for drawing a link to it; its height as last measured. */
@@ -37,8 +40,8 @@ function LiveBody({ live }: { live: string }) {
   let shown: LiveShown | null | undefined = fetched;
   if (surface?.kind === "image" && surface.artifact) shown = { picture: `/api/artifacts/${encodeURIComponent(surface.artifact)}` };
   else if (surface?.kind === "data" && surface.table) {
-    const t = surface.table;
-    shown = { rows: [t.columns.slice(0, 5).map((c) => c.name), ...t.rows.slice(0, 5).map((r) => r.slice(0, 5).map((v) => (v === null ? "" : String(v))))] };
+    const t = surface.table, write = t.columns.slice(0, 5).map((_, i) => cellWriter(t, i));
+    shown = { rows: [t.columns.slice(0, 5).map((c) => c.name), ...t.rows.slice(0, 5).map((r) => r.slice(0, 5).map((v, i) => write[i]!(v)))] };
   } else if (surface?.kind === "doc" && surface.doc) {
     shown = { lines: toMarkdown(surface.doc.json).split("\n").map((l) => l.replace(/^[#>*\-\s]+/, "").trim()).filter(Boolean).slice(0, 5) };
   }
@@ -52,6 +55,11 @@ function LiveBody({ live }: { live: string }) {
   }
   return <div className="pa-brd-live-lines">{(shown.lines ?? []).map((l, i) => <p key={i}>{l}</p>)}</div>;
 }
+
+/** How each board on the canvas starts a card of the person's, for its right-click menu: the board opens it for typing, as a
+    double-click on it does. */
+const adders = new Map<string, () => void>();
+export const addCardOn = (board: string) => adders.get(board)?.();
 
 /**
  * A board surface: cards anywhere on it, links between them, Autora's questions as cards of their own. Double-click the
@@ -122,6 +130,12 @@ export function BoardView({ surface }: { surface: Surface }) {
     },
   });
 
+  const add = useRef(() => {});
+  useEffect(() => {
+    adders.set(surface.id, () => add.current());
+    return () => { adders.delete(surface.id); };
+  }, [surface.id]);
+
   if (!board) return <div className="pa-chart-empty">This board's cards are gone.</div>;
   const link = board.selLink;
   const flow = board.diagram === "flowchart";
@@ -159,6 +173,8 @@ export function BoardView({ surface }: { surface: Surface }) {
     write(next, linkTo ? "Answered a question" : "Added a card");
     setEditing({ id: made.card.id, text: "", fresh: true });
   };
+
+  add.current = () => newCard(freeSpot(board));
 
   const finish = (keep: boolean) => {
     if (!editing) return;
@@ -362,28 +378,38 @@ export function BoardView({ surface }: { surface: Surface }) {
           </div>
           {/* The picked card's menu, at its "⋯" and clear of the card (a finger's way to what a right-click does). It is the
               shared piece menu (BoardMenu, MN-1): Ask Autora at its top, the same keys and the same way of going away. */}
-          {menu && !menu.line && board.cards.some((c) => c.id === menu.id) && (
-            <BoardMenu
-              x={menu.x} y={menu.y} label="Card" onClose={closeMenu} pins="card"
-              ask={(words) => {
-                const card = board.cards.find((c) => c.id === menu.id)?.text.trim().slice(0, 400) ?? "";
-                void fetch(`/api/sessions/${encodeURIComponent(api.sessionId)}/message`, {
-                  method: "POST", headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ text: `[Autora board, ${surface.title}] ${words.slice(0, 4000)}${card ? `\n<selection>\n${card}\n</selection>` : ""}` }),
-                }).catch(() => undefined);
-              }}
-              items={[
-                { label: "Write in it", act: () => setEditing({ id: menu.id, text: board.cards.find((c) => c.id === menu.id)?.text ?? "", fresh: false }) },
-                { label: flow ? "Add a node" : "Add a card", icon: <IconPlus size={14} />, act: () => { const by = board.cards.find((c) => c.id === menu.id); newCard(freeSpot(board, by ? { x: by.x, y: by.y } : null)); } },
-                // A node's shape and its links are the node's own settings, in its menu, not on a bar (NA-7).
-                ...(flow ? [
-                  { label: "Shape", items: SHAPES.map((shape) => ({ label: shape === cardShape(board, board.cards.find((c) => c.id === menu.id)!) ? `${shape} (now)` : shape, act: () => take(editCard(board, menu.id, { shape }), "Changed node shape") })) },
-                  ...(board.cards.length > 1 ? [{ label: "Connect to", items: board.cards.filter((c) => c.id !== menu.id).slice(0, 24).map((c) => ({ label: (c.text || "Empty").slice(0, 40), act: () => { const result = linkCards(board, menu.id, c.id, "", surface.params.direction); take(typeof result === "string" ? result : result.board, "Connected nodes"); } })) }] : []),
-                ] : []),
-                { label: "Take it away", icon: <IconTrash size={14} />, keys: "Delete", act: () => take(removeCard(board, menu.id), "Took away a card") },
-              ]}
-            />
-          )}
+          {menu && !menu.line && (() => {
+            const c = board.cards.find((x) => x.id === menu.id);
+            if (!c) return null;
+            const thing = flow ? "node" : "card";
+            const others = board.cards.filter((x) => x.id !== c.id).slice(0, 24);
+            return (
+              <BoardMenu
+                x={menu.x} y={menu.y} label="Card" onClose={closeMenu} pins="card"
+                ask={(words) => {
+                  const card = c.text.trim().slice(0, 400);
+                  void sendWords(api.sessionId, `[Autora board, ${surface.title}] ${words.slice(0, 4000)}${card ? `\n<selection>\n${card}\n</selection>` : ""}`, { words });
+                }}
+                items={[
+                  // Autora's question is answered, not written in; a live card is written in its own piece (S-L3).
+                  ...(c.ask ? [{ label: "Answer", icon: <IconEdit size={15} />, act: () => newCard({ x: c.x + c.w + 24, y: c.y }, c.id) }]
+                    : c.live ? [{ label: "Go to its piece", icon: <IconArrowRight size={15} />, act: () => api.goTo(c.live!) }]
+                    : [{ label: "Write in it", icon: <IconEdit size={15} />, act: () => setEditing({ id: c.id, text: c.text, fresh: false }) }]),
+                  { label: `Add a ${thing}`, icon: <IconPlus size={15} />, act: () => newCard(freeSpot(board, { x: c.x, y: c.y })) },
+                  // Its colour, a node's shape and its links are its own settings, in its menu, not on a bar (NA-7).
+                  ...(!c.ask ? [{ label: "Colour", icon: <IconPalette size={15} />, items: CARD_COLOURS.map((t) => ({
+                    label: t.label, on: t.value === c.tone, icon: <i className="pa-tone" style={{ background: t.color }} />, act: () => take(editCard(board, c.id, { tone: t.value }), `Coloured a ${thing}`),
+                  })) }] : []),
+                  ...(flow ? [{ label: "Shape", icon: <IconOrg size={15} />, items: SHAPES.map((shape) => ({ label: SHAPE_NAME[shape], on: shape === cardShape(board, c), act: () => take(editCard(board, c.id, { shape }), "Changed node shape") })) }] : []),
+                  ...(others.length ? [{ label: "Connect to", icon: <IconLink size={15} />, items: others.map((x) => ({ label: (x.text || "Empty").slice(0, 40), act: () => {
+                    const result = linkCards(board, c.id, x.id, "", surface.params.direction);
+                    take(typeof result === "string" ? result : result.board, `Connected ${thing}s`);
+                  } })) }] : []),
+                  { label: `Delete the ${thing}`, icon: <IconTrash size={15} />, sep: true, keys: "Delete", act: () => take(removeCard(board, c.id), `Took away a ${thing}`) },
+                ]}
+              />
+            );
+          })()}
           {/* A connector's own menu: its direction, its label and taking it away (NA-2). */}
           {menu?.line && (() => {
             const l = board.links.find((x) => x.id === menu.id);
@@ -393,8 +419,8 @@ export function BoardView({ surface }: { surface: Surface }) {
               <BoardMenu
                 x={menu.x} y={menu.y} label="Connector" onClose={closeMenu} pins="connector"
                 items={[
-                  { label: "Direction", items: DIRECTIONS.map((d) => ({ label: d === now ? `${d} (now)` : d, act: () => take(editLink(board, l.id, { direction: d }), "Changed connector direction") })) },
-                  { label: "Label", controls: () => (
+                  { label: "Direction", icon: <IconArrowRight size={15} />, items: DIRECTIONS.map((d) => ({ label: DIRECTION_NAME[d], on: d === now, act: () => take(editLink(board, l.id, { direction: d }), "Changed connector direction") })) },
+                  { label: "Label", icon: <IconEdit size={15} />, controls: () => (
                     <label className="pa-brd-field">
                       <input className="pa-input" aria-label="Connector label" maxLength={40} defaultValue={l.label}
                         onBlur={(e) => { if (e.target.value !== l.label) take(editLink(board, l.id, { label: e.target.value }), "Changed connector label"); }}
@@ -402,7 +428,7 @@ export function BoardView({ surface }: { surface: Surface }) {
                       {!flow && <span className="pa-note">Links group ideas; they don't make a sequence.</span>}
                     </label>
                   ) },
-                  { label: "Remove connector", icon: <IconTrash size={14} />, keys: "Delete", act: () => take(unlink(board, l.id), "Removed connector") },
+                  { label: "Delete the connector", icon: <IconTrash size={15} />, keys: "Delete", act: () => take(unlink(board, l.id), "Removed connector") },
                 ]}
               />
             );

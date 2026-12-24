@@ -56,9 +56,13 @@ await test("the agent may take back only what it made itself", () => {
 
 const S = "studiolog1";
 const app = express();
+const { historyRoutes } = await import("../server/piecehistory");
+historyRoutes(app, { exists: (id) => id === S });
 studio.studioRoutes(app, { exists: (id) => id === S, incognito: () => false, off: () => false, push: () => undefined });
 const server = app.listen(0);
 const base = `http://127.0.0.1:${(server.address() as { port: number }).port}/api/studio/${S}`;
+/** The piece's History (server/piecehistory.ts). */
+const history = `http://127.0.0.1:${(server.address() as { port: number }).port}/api/history/${S}/studio`;
 const events: Array<{ who: string; name: string; n: number }> = [];
 studio.onStudioCommand((_s, c) => events.push({ who: c.who, name: c.name, n: c.n }));
 const run = (name: string, args: Record<string, unknown> = {}) => studio.runStudioTool(S, name, args);
@@ -133,7 +137,7 @@ try {
   });
 
   await test("the person goes back to before any command through the route; unknown or malformed ones are refused", async () => {
-    const post = (body: unknown) => fetch(`${base}/commands/revert`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const post = (body: unknown) => fetch(history, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     assert.equal((await post({ n: 3 })).status, 200);
     const song = (await doc()).doc;
     assert.equal(song.tracks.find((t) => t.name === "Tune")!.volume, m.newTrack(song, "lead").volume, "back to before their dragging");
@@ -141,8 +145,8 @@ try {
     assert.deepEqual([last.name, last.who], ["revert", "person"]);
     assert.equal((await post({ n: 999 })).status, 404);
     assert.equal((await post({ n: "x" })).status, 400);
-    const listed = (await (await fetch(`${base}/commands`)).json()) as { commands: unknown[] };
-    assert.equal(listed.commands.length, log().length);
+    const listed = (await (await fetch(history)).json()) as { rows: unknown[] };
+    assert.equal(listed.rows.length, log().length);
   });
 
   await test("studio_history is looking when it reads and a change when it reverts, and has a spec", () => {

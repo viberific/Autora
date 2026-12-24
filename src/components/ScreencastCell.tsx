@@ -1,9 +1,10 @@
-import { EngineFrame, useWindowFull } from "../lib/fullscreen";
+import { useWindowFull } from "../lib/fullscreen";
+import { usePageRoom, useViewLease } from "../lib/pageRoom";
 import { holdSurface, useCollab } from "../lib/collab";
-import { usePhone } from "../lib/stage";
+import { usePhone } from "../lib/screen";
 import { TakeControl } from "./TakeControl";
 import {
-  Children, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState,
+  Children, useCallback, useEffect, useLayoutEffect, useRef, useState,
   type CSSProperties, type ReactNode,
 } from "react";
 import type { Shot } from "../lib/derive";
@@ -20,19 +21,17 @@ import { createPortal } from "react-dom";
 import { autoraGroup, fileGroup } from "./panacea/pieceMenu";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
 import { onPieceAction, setPieceStatus } from "../lib/pieceBus";
-import {
-  IconArrowLeft, IconArrowRight, IconChevron, IconGlobe, IconMaximize, IconMinimize, IconMonitor, IconMousePointer,
-  IconDownload, IconHand, IconList, IconMenu, IconMinus, IconPlus, IconRotateCcw, IconSearch, IconStar, IconStop, IconX,
-} from "./Icons";
+import { UNSENT, sendWords } from "../lib/sendWords";
+import { IconArrowLeft, IconArrowRight, IconChevron, IconGlobe, IconMaximize, IconMinimize, IconMonitor,
+  IconMousePointer, IconDownload, IconHand, IconList, IconMenu, IconMinus, IconPlus, IconRotateCcw, IconSearch,
+  IconStar, IconStop, IconX, IconClock, IconPlug, IconReload } from "./Icons";
 
-/** The viewport the browser harness captures, unless a maximised window has given the page its own shape (then each
+/** The viewport the browser harness captures, unless the window has given the page its own shape (then each
     frame says the size: `pageSize`). Frame pixels map 1:1 to page pixels, so a click at 640,400 is the middle of the
     picture. */
 const VIEWPORT = { w: 1280, h: 800 };
 /** What a press on the page says while the agent has it. */
 const TAKE_ASK = "The agent is using the browser. Take control?";
-/** How tall a page a maximised window may ask for, at the page's usual width (the server holds it to 240..2560). */
-const FILL_H = { min: 480, max: 2560 };
 
 /**
  * A stretch of screen work -- a page, or the relayed desktop -- kept where it
@@ -112,8 +111,9 @@ export function ScreencastCell({
   /** How much bigger than the card the picture is drawn. A page of small
       type on a phone is unreadable at fit; this is the magnifier. */
   const [zoom, setZoom] = useState(1);
-  /* Full screen on a phone opens magnified: at the page's width a 1280px page is a thumbnail. Leaving puts it back. */
-  useEffect(() => { if (onPhone) setZoom(max ? 2 : 1); }, [max, onPhone]);
+  /* Full screen on a phone opens magnified: at the page's width a 1280px page is a thumbnail. Leaving puts it back. A piece's
+     page is the phone's own size, with nothing to magnify. */
+  useEffect(() => { if (onPhone) setZoom(max && !piece ? 2 : 1); }, [max, onPhone, piece]);
   /** Dragging the page with a finger rather than scrolling it: what a
       slider, a canvas or a map needs on a touch screen. A mouse drags
       without it -- there is nothing else for a mouse drag here to mean. */
@@ -228,17 +228,10 @@ export function ScreencastCell({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId]);
 
-  // Which view this window shows the page in, said to the server when it opens and every 15 seconds: while every
-  // window is on a live copy, the server's Chrome stops encoding pictures.
-  useEffect(() => {
-    if (!tellsView) return;
-    const say = (body: Record<string, unknown>) => fetch(`/api/sessions/${sessionId}/browser/view`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ viewer: VIEWER_ID, ...body }),
-    }).catch(() => undefined);
-    void say({ mode: view });
-    const timer = window.setInterval(() => void say({ mode: view }), 15_000);
-    return () => { window.clearInterval(timer); void say({ mode: "none" }); };
-  }, [tellsView, view, sessionId]);
+  /* The page takes the shape of its window (lib/pageRoom.ts): the piece on the canvas, or a maximised card. The phone's card in
+     the conversation, whose full screen is a magnifier, leaves it as it is. */
+  const room = usePageRoom(stageRef, tellsView && (piece || (max && !onPhone)));
+  useViewLease(tellsView, `/api/sessions/${sessionId}/browser/view`, VIEWER_ID, view, room);
   const onMirrorReady = useCallback((ready: boolean) => setMirrorReady(ready), []);
   const onMirrorUnhealthy = useCallback((reason: string) => {
     void fetch(`/api/sessions/${sessionId}/browser/view`, {
@@ -251,52 +244,6 @@ export function ScreencastCell({
   const retryMirror = () => void fetch(`/api/sessions/${sessionId}/browser/view`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ viewer: VIEWER_ID, mode: "mirror", retry: true }),
   }).catch(() => undefined);
-
-  /* A maximised window fills the room there is for work, so the page takes the window's shape: as wide as ever, so it lays
-     out as it does on a desktop, and as tall as the window is for that width. A page held at 1280x800 sat letterboxed
-     in a maximised window with wide bands around it. Given back, the page is 1280x800 again.
-     Only the window that shows the live page asks, and not on a phone, whose full screen is a magnifier. */
-  const frame = useContext(EngineFrame);
-  const fills = tellsView && !onPhone && (piece ? !!frame?.full : max);
-  const askedSize = useRef<string | null>(null);
-  useEffect(() => {
-    const ask = (w: number, h: number) => {
-      const key = `${w}x${h}`;
-      if (askedSize.current === key) return;
-      askedSize.current = key;
-      void send("size", { width: w, height: h });
-    };
-    if (!fills) {
-      if (askedSize.current && askedSize.current !== `${VIEWPORT.w}x${VIEWPORT.h}`) ask(VIEWPORT.w, VIEWPORT.h);
-      return;
-    }
-    const stage = stageRef.current;
-    if (!stage) return;
-    let timer = 0;
-    const measure = () => {
-      window.clearTimeout(timer);
-      // After the window has settled: a resize per frame of the board's move would re-lay the page out each time.
-      timer = window.setTimeout(() => {
-        const cs = getComputedStyle(stage);
-        const w = stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-        const h = stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-        if (w < 100 || h < 100) return;
-        ask(VIEWPORT.w, Math.round(Math.min(FILL_H.max, Math.max(FILL_H.min, (VIEWPORT.w * h) / w))));
-      }, 250);
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(stage);
-    return () => { window.clearTimeout(timer); ro.disconnect(); };
-  }, [fills, send]);
-  // The window going away gives the page its usual shape back.
-  useEffect(() => () => {
-    if (askedSize.current && askedSize.current !== `${VIEWPORT.w}x${VIEWPORT.h}`) {
-      void fetch(`/api/sessions/${sessionId}/browser/size`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ width: VIEWPORT.w, height: VIEWPORT.h }),
-      }).catch(() => undefined);
-    }
-  }, [sessionId]);
 
   /** Keystrokes are gathered for a moment and sent as one: a request per
       character made a fast typist wait on a round trip for every letter. */
@@ -329,8 +276,8 @@ export function ScreencastCell({
     return next;
   };
 
-  /** The page's own size: the copy says it on its box; the pictures say it with each frame (a maximised window gives the
-      page its shape, see the effect on `fills`). */
+  /** The page's own size: the copy says it on its box; the pictures say it with each frame (the page takes its window's
+      shape, see `room`). */
   const feedSize = useRef(VIEWPORT);
   useLayoutEffect(() => { if (feed?.w && feed?.h) feedSize.current = { w: feed.w, h: feed.h }; }, [feed]);
   const pageSize = (page: HTMLElement | null): { w: number; h: number } => {
@@ -442,11 +389,11 @@ export function ScreencastCell({
     const el = stageRef.current;
     if (!el || !canUse) return;
     const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) return; // A pinch is the board's.
       e.preventDefault();
-      /* The page's alone: nothing behind it (the board, the conversation) takes it too. A pinch (Ctrl+wheel) is still the
-         board's. The picture is not moved ahead of a wheel (lib/scrollAhead.ts): it waits for the page. */
-      if (!e.ctrlKey && !e.metaKey) e.stopPropagation();
-      else return;
+      /* The page's alone: nothing behind it (the board, the conversation) takes it too. The picture is not moved ahead of a
+         wheel (lib/scrollAhead.ts): it waits for the page. */
+      e.stopPropagation();
       // A line or a page of wheel is turned into pixels, as the page's own scrolling would.
       const unit = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? feedSize.current.h : 1;
       queueScroll(e.deltaX * unit, e.deltaY * unit, false);
@@ -803,10 +750,8 @@ export function ScreencastCell({
      S-P7). A right-click on the page opens it; with Alt held the page gets its own right-click (links, copy). A finger held
      still opens it on a phone (S-M1). */
   const askAutora = (text: string) => {
-    void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: `${text}\n\n(About the page ${url ?? ""} in the browser.)` }),
-    }).then((r) => { if (!r.ok) setNudge({ text: "That did not reach Autora. Try again." }); }).catch(() => setNudge({ text: "That did not reach Autora. Try again." }));
+    void sendWords(sessionId, `${text}\n\n(About the page ${url ?? ""} in the browser.)`, { words: text })
+      .then((ok) => { if (!ok) setNudge({ text: UNSENT }); });
   };
   /** The menu, built as it opens from how the browser is now (S-M6: what does not apply is left out). */
   const buildMenu = (): { icons: BoardMenuIcon[]; items: BoardMenuItem[] } => {
@@ -820,7 +765,7 @@ export function ScreencastCell({
     const icons: BoardMenuIcon[] = canUse ? [
       { label: "Back", icon: <IconArrowLeft size={16} />, act: () => void send("back", {}), why: "A default for the web" },
       { label: "Forward", icon: <IconArrowRight size={16} />, act: () => void send("forward", {}), why: "A default for the web" },
-      { label: "Reload", icon: <IconRotateCcw size={16} />, act: () => void send("reload", {}), why: "A default for the web" },
+      { label: "Reload", icon: <IconReload size={16} />, act: () => void send("reload", {}), why: "A default for the web" },
       ...(markable ? [{ label: marked ? "Remove bookmark" : "Bookmark this page", icon: <IconStar size={16} />, on: marked, act: mark, why: "A default for the web" }] : []),
       { label: "Find on page", icon: <IconSearch size={16} />, act: () => setPanel("find"), why: "A default for the web" },
       { label: "New tab", icon: <IconPlus size={16} />, act: () => void send("tabs", { action: "new" }), why: "A default for the web" },
@@ -830,7 +775,7 @@ export function ScreencastCell({
         { label: "Page", icon: <IconGlobe size={15} />, items: [
           { label: "Back", icon: <IconArrowLeft size={15} />, act: run(() => void send("back", {})) },
           { label: "Forward", icon: <IconArrowRight size={15} />, act: run(() => void send("forward", {})) },
-          { label: "Reload", icon: <IconRotateCcw size={15} />, act: run(() => void send("reload", {})) },
+          { label: "Reload", icon: <IconReload size={15} />, act: run(() => void send("reload", {})) },
           { label: "Find on page", icon: <IconSearch size={15} />, act: run(() => setPanel("find")) },
           ...(markable ? [{ label: marked ? "Remove bookmark" : "Bookmark this page", icon: <IconStar size={15} />, act: run(mark) }] : []),
         ] },
@@ -858,14 +803,14 @@ export function ScreencastCell({
         ...(canUse && !mirrorShown ? [{ label: dragMode ? "A finger scrolls the page" : "A finger drags on the page", icon: <IconMousePointer size={15} />, act: run(() => setDragMode((v) => !v)) }] : []),
         { label: view === "mirror" ? "Picture mode" : "Live copy (preview)", icon: <IconGlobe size={15} />, act: run(() => setBrowserView(view === "mirror" ? "picture" : "mirror")) },
         ...(view === "mirror" ? [{ label: readout ? "Hide the copy's readout" : "Show the copy's readout", icon: <IconMonitor size={15} />, act: run(() => setMirrorReadout(!readout)) }] : []),
-        ...(fellBack ? [{ label: "Try the live copy again", icon: <IconRotateCcw size={15} />, act: run(retryMirror) }] : []),
+        ...(fellBack ? [{ label: "Try the live copy again", icon: <IconReload size={15} />, act: run(retryMirror) }] : []),
       ] },
       ...(toolbar ? [{ label: "Browser", icon: <IconMenu size={15} />, items: [
         { label: "Bookmarks", icon: <IconStar size={15} />, act: run(() => setPanel("bookmarks")) },
-        { label: "History", icon: <IconRotateCcw size={15} />, act: run(() => setPanel("history")) },
+        { label: "History", icon: <IconClock size={15} />, act: run(() => setPanel("history")) },
         { label: "Downloads", icon: <IconDownload size={15} />, act: run(() => setPanel("downloads")) },
         { label: "Developer tools", icon: <IconMonitor size={15} />, act: run(() => setPanel("devtools")) },
-        { label: "Extensions", icon: <IconPlus size={15} />, act: run(() => setPanel("extensions")) },
+        { label: "Extensions", icon: <IconPlug size={15} />, act: run(() => setPanel("extensions")) },
       ] }] : []),
     ];
     // The one File group (S-W3); Take control and Stop are Autora's (S-W6).
@@ -1036,8 +981,8 @@ export function ScreencastCell({
             aria-pressed={dragMode}
             aria-label="Drag on the page"
             title={dragMode
-              ? "Dragging with a finger — tap to scroll again"
-              : "Drag on the page — a slider, a canvas, a map"}
+              ? "Dragging with a finger. Tap to scroll again"
+              : "Drag on the page: a slider, a canvas, a map"}
           >
             <IconMousePointer size={15} />
           </button>
@@ -1048,7 +993,7 @@ export function ScreencastCell({
           <button
             className="shot-tool shot-zoom-cycle"
             onClick={() => setZoom((z) => (z >= 4 ? 1 : z < 2 ? 2 : z + 1))}
-            aria-label={`${zoom === 1 ? "Whole page" : `${zoom} times`} — tap to change the size`}
+            aria-label={`${zoom === 1 ? "Whole page" : `${zoom} times`}. Tap to change the size`}
             title="Change the size of the page"
           >
             {zoom === 1 ? "Fit" : `${zoom}×`}
@@ -1067,7 +1012,7 @@ export function ScreencastCell({
               className="shot-zoom-at"
               onClick={() => setZoom(1)}
               title="Back to fit"
-              aria-label={`${Math.round(zoom * 100)} percent — tap to fit`}
+              aria-label={`${Math.round(zoom * 100)}  percent. Tap to fit`}
             >
               {Math.round(zoom * 100)}%
             </button>
@@ -1157,7 +1102,7 @@ export function ScreencastCell({
       {staged && (
         <div
           ref={stageRef}
-          className={`shot-stage ${big ? "is-big" : ""} ${watching ? "is-watching" : ""} ${
+          className={`shot-stage ${piece ? "is-fitted" : ""} ${big ? "is-big" : ""} ${watching ? "is-watching" : ""} ${
             canUse ? "is-usable" : ""} ${canUse && (dragScrollsPage || dragMode) ? "is-dragging-page" : ""} ${
             driving && watching ? "is-locked" : ""} ${zoom > 1 ? "is-zoomed" : ""}`}
           style={zoom > 1 ? ({ "--zoom": zoom } as CSSProperties) : undefined}

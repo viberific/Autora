@@ -44,12 +44,6 @@ export const FONTS = ["inter", "system", "rounded", "mono"] as const;
 const TEXT_SIZES = ["small", "default", "large", "largest"] as const;
 const ICON_SIZES = TEXT_SIZES;
 const COLUMNS = ["comfort", "wide", "fill"] as const;
-/** Which of the app's pages a pinned corner widget shows. */
-const DOCK_WIDGETS = [
-  "none", "system", "usage", "schedules", "mind",
-  "artifacts", "sessions", "integrations", "settings",
-] as const;
-const DOCK_SLOTS = ["tl", "tr", "bl", "br"] as const;
 interface Appearance {
   theme: (typeof THEMES)[number];
   /** dark, light or auto (the default). Auto follows the device's own scheme. */
@@ -58,7 +52,6 @@ interface Appearance {
   text: (typeof TEXT_SIZES)[number];
   icons: (typeof ICON_SIZES)[number];
   column: (typeof COLUMNS)[number];
-  dock: Record<(typeof DOCK_SLOTS)[number], (typeof DOCK_WIDGETS)[number]>;
 }
 
 /**
@@ -493,14 +486,6 @@ export function mergeAppearance(into: Appearance, patch: any): Appearance {
   if ((TEXT_SIZES as readonly string[]).includes(patch.text)) into.text = patch.text;
   if ((ICON_SIZES as readonly string[]).includes(patch.icons)) into.icons = patch.icons;
   if ((COLUMNS as readonly string[]).includes(patch.column)) into.column = patch.column;
-  // The corners arrive as a part, so what is not mentioned stays as it was:
-  // one slot can be cleared without disturbing the other three.
-  if (patch.dock && typeof patch.dock === "object") {
-    for (const slot of DOCK_SLOTS) {
-      const pick = patch.dock[slot];
-      if ((DOCK_WIDGETS as readonly string[]).includes(pick)) into.dock[slot] = pick;
-    }
-  }
   return into;
 }
 
@@ -603,7 +588,6 @@ function blank(): PersistedState {
     mcpServers: [],
     appearance: {
       theme: "charcoal", mode: "auto", font: "inter", text: "default", icons: "default", column: "comfort",
-      dock: { tl: "none", tr: "none", bl: "none", br: "none" },
     },
     speech: { ...DEFAULT_SPEECH },
     captcha: { ...DEFAULT_CAPTCHA, backends: [...DEFAULT_CAPTCHA.backends] },
@@ -1509,7 +1493,7 @@ function resolveOnce(opts: { prefer?: string; pin?: { provider: string; model: s
         ? `Automatic does not choose a router (routing on top of routing). ${routers
             .map((id) => providerSpec(id)?.label ?? id)
             .join(" and ")} is connected — pick a model on it in Settings, or add a key for a direct vendor.`
-        : "No provider is connected yet. Add an API key for one.";
+        : "No provider is connected yet. Add an API key for one, or sign in to a subscription.";
       return {
         provider: "",
         model: "",

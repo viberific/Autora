@@ -344,6 +344,8 @@ export const themes = {
         itemModified: _onProjectItemModified,
         // The scene or events editor the person is looking at (null on any other tab).
         activeTab: () => getCurrentTabForPane(state.editorTabs, 'center'),
+        openGlobalSearch,
+        openPreferences: () => openPreferencesDialog(true),
       },
     };
   });
@@ -464,5 +466,573 @@ import {
         square
         style={{ ...styles.container, display: 'none' }}
       >`,
+  },
+  // ---- A scene opens as the scene alone, like the Video window's preview: its lists and properties open from the menu when they are
+  // wanted (docs/PANACEA-SPEC.md). A layout the person made is kept; GDevelop's own first one, which it had stored unasked, is not. ----
+  {
+    file: SRC + "SceneEditor/MosaicEditorsDisplay/index.js",
+    find: `const initialMosaicEditorNodes = {`,
+    replace: `const chosenLayout = (stored: any): any =>
+  stored && JSON.stringify(stored) !== JSON.stringify(gdevelopsLayout) ? stored : null;
+const gdevelopsLayout = {`,
+  },
+  {
+    file: SRC + "SceneEditor/MosaicEditorsDisplay/index.js",
+    find: `          getDefaultEditorMosaicNode('scene-editor') || initialMosaicEditorNodes`,
+    replace: `          chosenLayout(getDefaultEditorMosaicNode('scene-editor')) || 'instances-editor'`,
+  },
+  // The layout is remembered at once, not two seconds after: the agent's edit reopens the project (Autora/bridge.js), and a list opened just
+  // before it was shut again.
+  {
+    file: SRC + "UI/EditorMosaic/index.js",
+    find: `        onPersistNodes(stripSourceReferences(hidableMosaicNode));
+      }
+    }, 2000);`,
+    replace: `        onPersistNodes(stripSourceReferences(hidableMosaicNode));
+      }
+    }, 100);`,
+  },
+  // A pane beside the scene opens as wide as what it says (264 px), whatever the piece's own width: a fifth of a small piece cut its words.
+  {
+    file: SRC + "UI/EditorMosaic/NodesHandling.js",
+    find: `const BOUNDARY_LEFT_FIRST = 20; // Left boundary: left = 20%, rest = 80%
+const BOUNDARY_RIGHT_FIRST = 75; // Right boundary: rest being 80%, right will be visually: 80*(100%-75%) = 20%`,
+    replace: `const PANE = 264;
+const paneShare = (beside: number): number =>
+  Math.min(50, (100 * PANE) / Math.max(1, window.innerWidth - beside));`,
+  },
+  // The one at the right is measured in what the one at the left leaves: it keeps its width when that one opens.
+  {
+    file: SRC + "UI/EditorMosaic/NodesHandling.js",
+    find: `    if (!hadLeft) leftSplit = BOUNDARY_LEFT_FIRST; // first time left appears`,
+    replace: `    if (!hadLeft) {
+      leftSplit = paneShare(0);
+      if (rightStack && rightSplit != null)
+        rightSplit = Math.max(50, 100 - (100 - rightSplit) / (1 - leftSplit / 100));
+    }`,
+  },
+  {
+    file: SRC + "UI/EditorMosaic/NodesHandling.js",
+    find: `BOUNDARY_LEFT_FIRST`,
+    replace: `paneShare(0)`,
+    all: true,
+  },
+  {
+    file: SRC + "UI/EditorMosaic/NodesHandling.js",
+    find: `BOUNDARY_RIGHT_FIRST; // first`,
+    replace: `100 - paneShare(leftStack ? PANE : 0); // first`,
+  },
+  {
+    file: SRC + "UI/EditorMosaic/NodesHandling.js",
+    find: `BOUNDARY_RIGHT_FIRST`,
+    replace: `100 - paneShare(0)`,
+    all: true,
+  },
+  // ---- A scene's own menu is the piece's (docs/PANACEA-SPEC.md, S-M1), however it was asked for: a right-click, or a finger held on
+  // it, which the scene reads itself and answered with this menu, whose entry under the finger was pressed as it lifted. ----
+  {
+    file: SRC + "SceneEditor/index.js",
+    find: `    if (this.contextMenu) {
+      this.contextMenu.open(x, y, {`,
+    replace: `    if (this.contextMenu && !sceneMenu(x, y)) {
+      this.contextMenu.open(x, y, {`,
+  },
+  {
+    file: SRC + "SceneEditor/index.js",
+    find: `import { type LastSelectionType } from './EditorsDisplay.flow';`,
+    replace: `import { type LastSelectionType } from './EditorsDisplay.flow';
+import { sceneMenu } from '../Autora/rail';`,
+  },
+  // As long as in every other piece.
+  {
+    file: SRC + "InstancesEditor/LongTouchHandler.js",
+    find: `const delay = 600; // ms`,
+    replace: `const delay = 450; // ms`,
+  },
+  // ---- What the piece says or holds itself is not said twice ----
+  // Saving is silent (S-W5): the piece's own handle says "Saving…" when it lasts, and "Not saved".
+  {
+    file: SRC + "MainFrame/index.js",
+    find: `_replaceSnackMessage(i18n._(t\`Project properly saved\`));`,
+    replace: `_closeSnackMessage();`,
+    all: true,
+  },
+  {
+    file: SRC + "MainFrame/index.js",
+    find: `      _showSnackMessage(i18n._(t\`Saving...\`), null);`,
+    replace: ``,
+  },
+  {
+    file: SRC + "MainFrame/index.js",
+    find: `              _replaceSnackMessage(i18n._(t\`Saving...\`), null),`,
+    replace: `              _closeSnackMessage(),`,
+  },
+  // The drawer's File, View and Help: Save and Export are the piece's menu's, as are its search and preferences now, and the rest
+  // are links to GDevelop's own pages and shop.
+  {
+    file: SRC + "ProjectManager/index.js",
+    find: `            {!shouldHideMainMenu && (
+              <ProjectManagerMainMenu`,
+    replace: `            {/* Autora: in the piece's menu. */ !window.__autoraEditor && !shouldHideMainMenu && (
+              <ProjectManagerMainMenu`,
+  },
+  // Each panel is named as the entry that opens it.
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/index.js",
+    find: `  properties: <Trans>Instance properties</Trans>,
+  'object-groups-list': <Trans>Objects groups</Trans>,
+  'instances-list': <Trans>Instances</Trans>,`,
+    replace: `  properties: <Trans>Properties</Trans>,
+  'object-groups-list': <Trans>Object groups</Trans>,
+  'instances-list': <Trans>What is on the scene</Trans>,`,
+  },
+  {
+    file: SRC + "SceneEditor/MosaicEditorsDisplay/index.js",
+    find: "t`Instances List`",
+    replace: "t`What is on the scene`",
+  },
+  {
+    file: SRC + "SceneEditor/MosaicEditorsDisplay/index.js",
+    find: "t`Object Groups`",
+    replace: "t`Object groups`",
+  },
+  // ---- A phone on its side has no height for a sheet along the foot (two rows of it, over half of the scene): there the panel stands
+  // beside the scene, with the whole height and a cross of its own. On one held upright the scene has the room above the sheet. ----
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/index.js",
+    find: `const noop = () => {};`,
+    replace: `const noop = () => {};
+
+/** The width of a panel standing beside the scene, 0 where it is a sheet along the foot. */
+const widthBeside = (width: number, height: number): number =>
+  height < 500 && width >= 520 && width > height * 1.3
+    ? Math.min(340, Math.max(240, Math.round(width * 0.4)))
+    : 0;
+/** A half open sheet's share of the height (SwipeableDrawer.js). */
+const SHEET = 0.42;`,
+  },
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/index.js",
+    find: `        {({ width, height }) => (
+          <div style={styles.container}>`,
+    replace: `        {({ width: fullWidth, height }) => {
+          const panelWidth = widthBeside(fullWidth, height);
+          const width =
+            drawerOpeningState === 'closed' ? fullWidth : fullWidth - panelWidth;
+          const sceneHeight =
+            drawerOpeningState === 'halfOpen' && !panelWidth
+              ? height - Math.round(height * SHEET)
+              : height;
+          return (
+          <div style={{ ...styles.container, width: width || '100%', flex: 'none' }}>`,
+  },
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/index.js",
+    find: `                  height={height}
+                  width={width}`,
+    replace: `                  height={sceneHeight}
+                  width={width}`,
+  },
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/index.js",
+    find: `                  marginBottom={bottomContainerHeight}`,
+    replace: `                  marginBottom={panelWidth ? 0 : bottomContainerHeight}`,
+  },
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/index.js",
+    find: `              style={styles.bottomContainer}`,
+    replace: `              style={
+                panelWidth
+                  ? { ...styles.bottomContainer, right: 0, width: panelWidth }
+                  : styles.bottomContainer
+              }`,
+  },
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/index.js",
+    find: `                maxHeight={height}`,
+    replace: `                maxHeight={height}
+                beside={panelWidth > 0}`,
+  },
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/index.js",
+    find: `          </div>
+        )}
+      </FullSizeMeasurer>`,
+    replace: `          </div>
+          );
+        }}
+      </FullSizeMeasurer>`,
+  },
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/SwipeableDrawer.js",
+    find: `import useSwipeGesture from './UseSwipeGesture';`,
+    replace: `import useSwipeGesture from './UseSwipeGesture';
+import IconButton from '../../UI/IconButton';
+import Cross from '../../UI/CustomSvgIcons/Cross';`,
+  },
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/SwipeableDrawer.js",
+    find: `  containerRef: {| current: ?HTMLDivElement |},
+  controls: ?React.Node,`,
+    replace: `  containerRef: {| current: ?HTMLDivElement |},
+  controls: ?React.Node,
+  beside: boolean,`,
+  },
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/SwipeableDrawer.js",
+    find: `        backgroundColor: getBackgroundColor(gdevelopTheme, 'light'),
+      }}
+      onClick={props.onClick}
+      onTouchStart={onTouchStart}
+      onTouchEnd={onTouchEnd}
+      onTouchMove={onTouchMove}
+    >
+      <ColumnStackLayout noMargin>
+        <div style={styles.topBarHandleContainer}>`,
+    replace: `        backgroundColor: getBackgroundColor(gdevelopTheme, 'light'),
+        ...(props.beside ? { borderRadius: 0 } : {}),
+      }}
+      onClick={props.beside ? undefined : props.onClick}
+      onTouchStart={props.beside ? undefined : onTouchStart}
+      onTouchEnd={props.beside ? undefined : onTouchEnd}
+      onTouchMove={props.beside ? undefined : onTouchMove}
+    >
+      <ColumnStackLayout noMargin>
+        <div
+          style={{
+            ...styles.topBarHandleContainer,
+            ...(props.beside ? { display: 'none' } : {}),
+          }}
+        >`,
+  },
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/SwipeableDrawer.js",
+    find: `            justifyContent={props.controls ? 'space-between' : 'flex-start'}`,
+    replace: `            justifyContent={
+              props.controls || props.beside ? 'space-between' : 'flex-start'
+            }`,
+  },
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/SwipeableDrawer.js",
+    find: `            {props.controls}
+          </Line>`,
+    replace: `            {props.controls}
+            {props.beside && (
+              <IconButton
+                size="small"
+                aria-label="Close the panel"
+                onClick={props.onClick}
+              >
+                <Cross />
+              </IconButton>
+            )}
+          </Line>`,
+  },
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/SwipeableDrawer.js",
+    find: `  topBarControls?: ?React.Node,
+|};`,
+    replace: `  topBarControls?: ?React.Node,
+  beside: boolean,
+|};`,
+  },
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/SwipeableDrawer.js",
+    find: `      ? 0
+      : openingState === 'halfOpen'`,
+    replace: `      ? 0
+      : props.beside
+      ? props.maxHeight
+      : openingState === 'halfOpen'`,
+  },
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/SwipeableDrawer.js",
+    find: `        animation: animationOpeningState
+          ?`,
+    replace: `        animation: animationOpeningState && !props.beside
+          ?`,
+  },
+  {
+    file: SRC + "SceneEditor/SwipeableDrawerEditorsDisplay/SwipeableDrawer.js",
+    find: `        controls={props.topBarControls}`,
+    replace: `        controls={props.topBarControls}
+        beside={props.beside}`,
+  },
+  // A game with more than one scene opened with its drawer over the scene, unasked. Its scenes are in the menu, under Scenes.
+  {
+    file: SRC + "MainFrame/index.js",
+    find: `      if (currentProject.getLayoutsCount() > 1) {
+        openProjectManager(true);
+      } else {
+        openProjectManager(false);
+      }`,
+    replace: `      openProjectManager(false);`,
+  },
+  // ---- Export: short and true. It makes a .zip, not a folder, and on a phone on its side its button was below the fold, under a row of
+  // other companies' logos. ----
+  {
+    file: SRC + "ExportAndShare/GenericExporters/HTML5Export.js",
+    find: `            This will export your game to a folder. You can then upload it on a
+            website/game hosting service and share it on marketplaces and gaming
+            portals like CrazyGames, Poki, Game Jolt, itch.io, Newgrounds...`,
+    replace: `            The whole game as a web page, in a .zip: for a website of your own or
+            a place for games such as itch.io.`,
+  },
+  {
+    file: SRC + "ExportAndShare/GenericExporters/HTML5Export.js",
+    find: `      <Line justifyContent="center">
+        <ItchIo color="secondary" style={iconStyle} />
+        <GameJolt color="secondary" style={iconStyle} />
+        <Poki color="secondary" style={iconStyle} />
+        <CrazyGames color="secondary" style={iconStyle} />
+        <NewsGround color="secondary" style={iconStyle} />
+      </Line>
+    </Column>`,
+    replace: `    </Column>`,
+  },
+  {
+    file: SRC + "ExportAndShare/GenericExporters/HTML5Export.js",
+    find: `import ItchIo from '../../UI/CustomSvgIcons/ItchIo';
+import GameJolt from '../../UI/CustomSvgIcons/GameJolt';
+import Poki from '../../UI/CustomSvgIcons/Poki';
+import CrazyGames from '../../UI/CustomSvgIcons/CrazyGames';
+import NewsGround from '../../UI/CustomSvgIcons/NewsGround';
+import { useResponsiveWindowSize } from '../../UI/Responsive/ResponsiveWindowMeasurer';
+`,
+    replace: ``,
+  },
+  {
+    file: SRC + "ExportAndShare/GenericExporters/HTML5Export.js",
+    find: `const getIconStyle = ({ isMobile }: {| isMobile: boolean |}) => {
+  return {
+    height: isMobile ? 30 : 48,
+    width: isMobile ? 30 : 48,
+    margin: 10,
+  };
+};
+
+`,
+    replace: ``,
+  },
+  {
+    file: SRC + "ExportAndShare/GenericExporters/HTML5Export.js",
+    find: `  const { isMobile } = useResponsiveWindowSize();
+  const iconStyle = getIconStyle({ isMobile });
+`,
+    replace: ``,
+  },
+  {
+    file: SRC + "ExportAndShare/GenericExporters/HTML5Export.js",
+    find: `<Trans>Export as a HTML5 game</Trans>`,
+    replace: `<Trans>Make the .zip</Trans>`,
+  },
+  {
+    file: SRC + "ExportAndShare/GenericExporters/HTML5Export.js",
+    find: `<Trans>Exporting...</Trans>`,
+    replace: `<Trans>Making it…</Trans>`,
+  },
+  {
+    file: SRC + "ExportAndShare/GenericExporters/HTML5Export.js",
+    find: `      <Text>
+        <Trans>
+          You can now upload the game to a web hosting service to play it.
+        </Trans>
+      </Text>
+`,
+    replace: ``,
+  },
+  {
+    file: SRC + "ExportAndShare/GenericExporters/HTML5Export.js",
+    find: `            Your game won't work if you open the index.html file on your
+            computer. You must upload it to a web hosting platform (Itch.io,
+            Poki, CrazyGames etc...) or a web server to run it.`,
+    replace: `            It plays once it is on a website. Opened as a file on a computer it
+            stays blank.`,
+  },
+  {
+    file: SRC + "ExportAndShare/BrowserExporters/BrowserHTML5Export.js",
+    find: `<Trans>Download the exported game</Trans>`,
+    replace: `<Trans>Download the .zip</Trans>`,
+  },
+  // ---- What the engine calls events are the game's rules everywhere: one place says so for every line (Autora/words.js). ----
+  {
+    file: SRC + "Utils/i18n/GDI18nProvider.js",
+    find: `import { getTranslationFunction } from './getTranslationFunction';`,
+    replace: `import { getTranslationFunction } from './getTranslationFunction';
+import { coreInAutorasWords, inAutorasWords } from '../../Autora/words';`,
+  },
+  {
+    file: SRC + "Utils/i18n/GDI18nProvider.js",
+    find: `          ...editorCatalog.messages,`,
+    replace: `          ...inAutorasWords(editorCatalog.messages),`,
+  },
+  {
+    file: SRC + "Utils/i18n/GDI18nProvider.js",
+    find: `gd.getTranslation = getTranslationFunction(i18n);`,
+    replace: `gd.getTranslation = coreInAutorasWords(getTranslationFunction(i18n));`,
+  },
+  // ---- Search: it looks through the rules (GDevelop's event sheets), so it says so, and its page starts as its field alone. ----
+  {
+    file: SRC + "MainFrame/EditorContainers/GlobalSearch/GlobalEventsSearchEditor.js",
+    find: `t\`Search in all event sheets...\``,
+    replace: `t\`Search the rules of every scene\``,
+  },
+  {
+    file: SRC + "MainFrame/EditorContainers/GlobalSearch/GlobalEventsSearchEditor.js",
+    find: `                <div style={styles.emptyStateContainer}>
+                  <SearchIcon style={styles.emptyStateIcon} />
+                  <Text noMargin align="center" color="secondary">
+                    <Trans>
+                      Enter a query and press Search to find matches across all
+                      event sheets in your project.
+                    </Trans>
+                  </Text>
+                </div>
+              ) :`,
+    replace: `                <div />
+              ) :`,
+  },
+  {
+    file: SRC + "MainFrame/EditorContainers/GlobalSearch/GlobalEventsSearchEditor.js",
+    find: `Found 1 match in 1 event sheet<`,
+    replace: `Found 1 match<`,
+  },
+  {
+    file: SRC + "MainFrame/EditorContainers/GlobalSearch/GlobalEventsSearchEditor.js",
+    find: `Found 1 match in {groups.length} event sheets`,
+    replace: `Found 1 match in {groups.length} places`,
+  },
+  {
+    file: SRC + "MainFrame/EditorContainers/GlobalSearch/GlobalEventsSearchEditor.js",
+    find: `matches in 1 event sheet
+`,
+    replace: `matches in 1 place
+`,
+  },
+  {
+    file: SRC + "MainFrame/EditorContainers/GlobalSearch/GlobalEventsSearchEditor.js",
+    find: `                                {groups.length} event sheets
+`,
+    replace: `                                {groups.length} places
+`,
+  },
+  // ---- Pictures & sounds: the files first, and what one of them is beside them, or under them on a phone. GDevelop gave two thirds
+  // of the room to a pane that says nothing until a file is picked. ----
+  {
+    file: SRC + "ResourcesEditor/index.js",
+    find: `  direction: 'row',
+  first: 'properties',
+  second: 'resources-list',
+  splitPercentage: 66,`,
+    replace: `  direction: window.innerWidth < 600 ? 'column' : 'row',
+  first: 'resources-list',
+  second: 'properties',
+  splitPercentage: 60,`,
+  },
+  // ---- Preferences: what does something here. The rest is GDevelop's own business (its updates, its language and theme, its account,
+  // its help, its developers), or the piece's (saving). ----
+  {
+    file: SRC + "MainFrame/Preferences/PreferencesDialog.js",
+    find: `  const getSectionContent = (
+    sectionName: PreferencesSectionName
+  ): SectionContent => {
+`,
+    replace: `  const getSectionContent = (
+    sectionName: PreferencesSectionName
+  ): SectionContent => {
+    const all = allOfSection(sectionName);
+    const settings = all.settings.filter(({ id }) => WORKS_HERE.includes(id));
+    return settings.length ? { ...all, settings } : { settings };
+  };
+  const allOfSection = (sectionName: PreferencesSectionName): SectionContent => {
+`,
+  },
+  {
+    file: SRC + "MainFrame/Preferences/PreferencesDialog.js",
+    find: `const sections: Array<PreferencesSection> = [`,
+    replace: `const WORKS_HERE = [
+  'scene-editor-layout',
+  'resources-editor-layout',
+  'extension-editor-layout',
+  'backdrop-click-behavior',
+  'events-sheet-object-thumbnails',
+  'events-sheet-assignment-operators',
+  'events-sheet-indent-scale',
+  'events-sheet-escape-key-behavior',
+  'deprecated-instruction-warning',
+  'show-js-type-error',
+  'open-diagnostic-report-automatically',
+  'block-preview-on-diagnostic-errors',
+  'show-basic-profiling-counters',
+  'use-3d-editor',
+];
+
+const sections: Array<PreferencesSection> = [`,
+  },
+  {
+    file: SRC + "MainFrame/Preferences/PreferencesDialog.js",
+    find: "label: t`Previews & Saves`,",
+    replace: "label: t`Playing it`,",
+  },
+  {
+    file: SRC + "MainFrame/Preferences/PreferencesDialog.js",
+    find: `        currentTab === 'preferences' && !isMobile ? (`,
+    replace: `        false ? (`,
+  },
+  {
+    file: SRC + "SceneEditor/InstanceOrObjectPropertiesEditorContainer.js",
+    find: `            <Trans>Instance properties</Trans>`,
+    replace: `            <Trans>Properties</Trans>`,
+  },
+  // ---- The whole screen of the game in view, whatever room there is for it (a phone's): GDevelop's zoom to start with goes by the
+  // game's size alone, and "to fit the content" did nothing in a scene with nothing in it yet. ----
+  {
+    file: SRC + "InstancesEditor/index.js",
+    find: `    const areaRectangle = this._getAreaRectangle();
+    this.setZoomFactor(
+      getRecommendedInitialZoomFactor(
+        Math.max(areaRectangle.width(), areaRectangle.height())
+      )
+    );
+    this.scrollTo(areaRectangle.centerX(), areaRectangle.centerY());`,
+    replace: `    this.fitViewToRectangle(this._getAreaRectangle(), { adaptZoom: true });`,
+  },
+  {
+    file: SRC + "InstancesEditor/index.js",
+    find: `import {
+  getRecommendedInitialZoomFactor,
+  type InstancesEditorSettings,
+} from './InstancesEditorSettings';`,
+    replace: `import { type InstancesEditorSettings } from './InstancesEditorSettings';`,
+  },
+  {
+    file: SRC + "InstancesEditor/index.js",
+    find: `    if (contentAABB) this.fitViewToRectangle(contentAABB, { adaptZoom: true });
+  };`,
+    replace: `    this.fitViewToRectangle(contentAABB || this._getAreaRectangle(), { adaptZoom: true });
+  };`,
+  },
+  // The scene in 3D has the scene's room: this left space for the tabs and the tool bar, which are not there.
+  {
+    file: SRC + "EmbeddedGame/EmbeddedGameFrame.js",
+    find: `        top: 38 + 40, // Height of the tabs + toolbar.`,
+    replace: `        top: 0,`,
+  },
+  // The scene is a stop for the keyboard, with a name and the ring in autora.css (S-Y1, S-Y3): the editor's only one was the preview's
+  // frame, empty behind it.
+  { file: SRC + "InstancesEditor/index.js", find: `    this.pixiRenderer.view.style.outline = 'none';\n`, replace: `` },
+  {
+    file: SRC + "InstancesEditor/index.js",
+    find: `    this.pixiRenderer.view.setAttribute('tabIndex', -1);`,
+    replace: `    this.pixiRenderer.view.setAttribute('tabIndex', 0);
+    this.pixiRenderer.view.setAttribute('role', 'application');
+    this.pixiRenderer.view.setAttribute('aria-label', 'Scene');`,
+  },
+  {
+    file: SRC + "EmbeddedGame/EmbeddedGameFrame.js",
+    find: `          tabIndex={0}
+          // Listened on the iframe itself`,
+    replace: `          tabIndex={previewIndexHtmlLocation ? 0 : -1}
+          // Listened on the iframe itself`,
   },
 ];

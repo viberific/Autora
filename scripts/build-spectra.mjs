@@ -11,6 +11,7 @@
  * dist/spectra-engine/ gets the layout server/spectra/engine.ts expects:
  *   src/engine/          the engine package, imported as `engine`
  *   resources/icc/       the ICC colour profiles it converts and soft-proofs with
+ *   resources/fonts/     the handwriting a typed signature can be in (open licences, beside them)
  *   venv/                its dependencies, where pythonBin looks first
  *
  * The engine is Python, so nothing has to be compiled here: the package is
@@ -25,6 +26,7 @@
  * app works; a machine with no network still builds the rest of the image.
  */
 import { spawnSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { checkout as checkoutPin, pin, root, src } from "./spectra-checkout.mjs";
@@ -83,7 +85,29 @@ const PACKAGES = [
   "asn1crypto",
   "cryptography",
   "tzdata",
+  // Export to Excel and to PowerPoint, spelling, shaping (Arabic, Indic scripts) in edited words, HEIC pictures, and signing services on the web.
+  "openpyxl",
+  "python-pptx",
+  "spylls",
+  "uharfbuzz",
+  "pi-heif",
+  "requests",
 ];
+
+/** What it imports and does without: a hardware token's driver, which no container has. */
+const WITHOUT = ["pkcs11"];
+
+/** Every package the engine's own files import, wherever in a file, that this interpreter cannot find. Most are asked for only when a tool
+ *  is used, so an engine that starts can still have none of its exports: Excel and PowerPoint were missing that way. */
+const MISSING = `
+import ast, importlib.util, pathlib, sys
+names = set()
+for file in pathlib.Path(sys.argv[1]).rglob("*.py"):
+    for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import): names.update(a.name.split(".")[0] for a in node.names)
+        elif isinstance(node, ast.ImportFrom) and not node.level and node.module: names.add(node.module.split(".")[0])
+print(" ".join(sorted(n for n in names - sys.stdlib_module_names - {"engine"} if importlib.util.find_spec(n) is None)))
+`;
 
 const log = (m) => console.log(`[spectra] ${m}`);
 function run(cmd, args, opts = {}) {
@@ -106,6 +130,30 @@ function copy(from, to) {
     recursive: true,
     filter: (p) => !p.split(path.sep).includes("__pycache__") && !p.endsWith(".pyc"),
   });
+}
+
+/** The handwriting Spectra ships for typed signatures: named, pinned and hashed by the pinned commit's own script, and fetched as that does. */
+async function signatureFonts() {
+  const script = fs.readFileSync(path.join(src, "scripts", "sync-signature-fonts.sh"), "utf8");
+  const commit = /^COMMIT="([0-9a-f]{40})"/m.exec(script)?.[1];
+  const wanted = [...script.matchAll(/^(?:WANTED=")?([\w-]+\/[\w.-]+)\t([\w.-]+)\t([0-9a-f]{64})/gm)];
+  if (!commit || !wanted.length) throw new Error("scripts/sync-signature-fonts.sh does not name its fonts as it did");
+  const dir = path.join(out, "resources", "fonts");
+  fs.mkdirSync(dir, { recursive: true });
+  const holds = (file, sha) => fs.existsSync(file) && crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex") === sha;
+  for (const [, upstream, name, sha] of wanted) {
+    const file = path.join(dir, name), url = `https://raw.githubusercontent.com/google/fonts/${commit}/ofl/${upstream}`;
+    if (holds(file, sha)) continue;
+    // curl when there is one, because it goes by the machine's proxy settings; node's fetch (the image's builder has no curl) when there is not.
+    const curl = spawnSync("curl", ["-fsSL", "--retry", "5", "--retry-all-errors", "--retry-delay", "2", "-o", file, url], { stdio: "inherit" });
+    for (let left = 3; curl.error && !holds(file, sha) && left; left--) {
+      const res = await fetch(url).catch(() => null);
+      if (res?.ok) fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+      else await new Promise((r) => setTimeout(r, 5000));
+    }
+    if (!holds(file, sha)) { fs.rmSync(file, { force: true }); throw new Error(`${url} did not arrive as pinned`); }
+  }
+  log(`handwriting for typed signatures (${wanted.length} files)`);
 }
 
 function python() {
@@ -136,10 +184,15 @@ if (!depsOnly) {
   const icc = path.join(src, "vendor", "icc");
   if (fs.existsSync(icc)) {
     copy(icc, path.join(out, "resources", "icc"));
+    // sRGB has a place of its own there (scripts/bundle-icc.sh), where PDF/A looks for it; without it no PDF/A could be made.
+    const srgb = path.join(out, "resources", "icc", "srgb");
+    fs.mkdirSync(srgb, { recursive: true });
+    for (const name of ["sRGB2014.icc", "ICC-Profile-Terms.txt"]) if (fs.existsSync(path.join(icc, name))) fs.copyFileSync(path.join(icc, name), path.join(srgb, name));
     log(`ICC profiles copied (${fs.readdirSync(path.join(out, "resources", "icc")).length})`);
   } else {
     log("no vendor/icc in this commit: colour conversions that need a profile will say so");
   }
+  await signatureFonts();
 }
 
 if (!installDeps) {
@@ -213,6 +266,8 @@ if (!installDeps) {
       throw new Error(`${python} could not import the engine's dependencies (${imports.status ?? imports.signal})`);
     }
     if (!fs.existsSync(core)) throw new Error(`pikepdf is not in the venv: ${core} is missing`);
+    const missing = runOut(python, ["-c", MISSING, path.join(out, "src", "engine")]).split(" ").filter((name) => name && !WITHOUT.includes(name));
+    if (missing.length) throw new Error(`the engine imports what it is not given: ${missing.join(", ")} (add it to PACKAGES)`);
     if (machine && elfMachine(core) !== machine) {
       throw new Error(`the venv holds ${elfMachine(core)} pikepdf for an ${machine} image: the wheel is the wrong arch`);
     };

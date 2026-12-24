@@ -69,10 +69,14 @@ async function main() {
       await app.restart();
       const state = (await app.api("GET", `/api/studio/${s}`)).body;
       assert.equal(state.open, true);
-      assert.ok(state.rev > before, "a window left open across a restart finds a newer revision, not an older one");
+      assert.equal(state.rev, before, "a window left open across a restart is still up to date, and its next change is taken");
       const { body } = await app.api("GET", `/api/studio/${s}/doc`);
       assert.equal(body.doc.tracks[0].name, "Wurli");
       assert.equal(body.doc.bpm, 84);
+      const saved = await app.api("PUT", `/api/studio/${s}/doc`, { doc: { ...body.doc, bpm: 85 }, rev: before });
+      assert.equal(saved.status, 200);
+      assert.ok(saved.body.rev > before, "and what comes next is newer than anything it has");
+      await app.api("PUT", `/api/studio/${s}/doc`, { doc: body.doc, rev: saved.body.rev });
     });
 
     await test("Plan mode reads the song but does not change it", async () => {

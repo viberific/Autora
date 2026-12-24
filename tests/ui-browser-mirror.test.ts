@@ -106,6 +106,22 @@ async function main() {
       await page.waitForTimeout(500);
     });
 
+    await test("Ctrl+wheel over the copy zooms the canvas about the pointer, as over the canvas itself, and not the browser's page", async () => {
+      const piece = page.locator(".pw-engine").first();
+      const was = (await piece.boundingBox())!, at = { x: was.x + was.width / 2, y: was.y + was.height / 2 };
+      // Listened to from the page: nothing runs inside the copy.
+      await page.evaluate(() => {
+        for (const f of document.querySelectorAll<HTMLIFrameElement>(".mirror-wrap iframe")) f.contentDocument?.addEventListener("wheel", (e) => { (window as unknown as { __kept: boolean }).__kept = e.defaultPrevented; });
+      });
+      const wheel = async (dy: number) => { await page.mouse.move(at.x, at.y); await page.keyboard.down("Control"); await page.mouse.wheel(0, dy); await page.keyboard.up("Control"); await page.waitForTimeout(500); };
+      await wheel(120);
+      const now = (await piece.boundingBox())!;
+      assert.ok(now.width < was.width * 0.85, `${was.width} -> ${now.width}`);
+      assert.ok(Math.abs(now.x + now.width / 2 - at.x) < 4 && Math.abs(now.y + now.height / 2 - at.y) < 4, `about the pointer: ${JSON.stringify({ was, now })}`);
+      assert.equal(await page.evaluate(() => (window as unknown as { __kept: boolean }).__kept), true, "the browser's page is not zoomed");
+      await wheel(-120);
+    });
+
     await test("a click in the copy reaches the real page, and its change comes back", async () => {
       await c().click("#btn");
       await c().waitForSelector("#added", { timeout: 10_000 });

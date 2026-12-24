@@ -42,10 +42,17 @@ interface Pending {
   stop: () => void;
   /** Runs when a window claims it: the reply clock starts there. */
   onClaim?: () => void;
+  /** When it was offered. */
+  at: number;
 }
+
+/** How long a call is kept for the page that did the last one, or that the person worked on last. Shorter than a resend: then any page may have it. */
+const KEPT_FOR_MS = 900;
 
 export function createHandshake() {
   const pending = new Map<string, Pending>();
+  /** The page a chat's calls go to first, when it is open on several (a phone and a computer): what one step brought in, the next one uses. */
+  const favourite = new Map<string, string>();
   let push: (session: string, message: Record<string, unknown>) => void = () => undefined;
 
   return {
@@ -63,6 +70,7 @@ export function createHandshake() {
         const entry: Pending = {
           session,
           claimed: false,
+          at: Date.now(),
           info: o.info,
           resolve: (r) => { entry.stop(); resolve(r as Taken<R>); },
           reject: (e) => { entry.stop(); reject(e); },
@@ -93,13 +101,25 @@ export function createHandshake() {
       });
     },
 
-    /** A window asks to do call `id`: the first to ask wins, once. `info` is what the offer said to hand it. */
-    claim(session: string, id: string): { won: boolean; info?: unknown } {
+    /**
+     * A window asks to do call `id`: the first to ask wins, once. `info` is what the offer said to hand it. With the chat open on several
+     * pages (`page` says which one asks), the one that did the last call has it first, and another only when that one has not taken it by
+     * the next push: a run of steps is done in one editor, not half in each.
+     */
+    claim(session: string, id: string, page: string | null = null): { won: boolean; info?: unknown } {
       const p = pending.get(id);
       if (!p || p.session !== session || p.claimed) return { won: false };
+      const first = favourite.get(session);
+      if (page && first && first !== page && Date.now() - p.at < KEPT_FOR_MS) return { won: false };
+      if (page) favourite.set(session, page);
       p.claimed = true;
       p.onClaim?.();
       return { won: true, info: p.info };
+    },
+
+    /** The person worked on this page: the next calls go to it, not to one lying open elsewhere. */
+    prefer(session: string, page: string | null) {
+      if (page) favourite.set(session, page);
     },
 
     /**
@@ -123,6 +143,7 @@ export function createHandshake() {
 
     /** The window closed or the chat is gone: everything waiting on it ends. */
     cancelAll(session: string, why: string) {
+      favourite.delete(session);
       for (const [, p] of [...pending]) if (p.session === session) p.reject(new Error(why));
     },
 

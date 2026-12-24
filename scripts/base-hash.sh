@@ -15,12 +15,18 @@
 # What is in the hash, and why:
 #   Dockerfile.base                    where those stages are written
 #   package.json, package-lock.json    the app's own dependencies (not its version)
-#   <editor>/package-lock.json         the four editors' dependencies
+#   <editor>/package.json and lock     the four editors' dependencies
+#   gdevelop-editor/patches            put on its dependencies as they are installed
 #   office/PIN.json, photo/PIN.json    the commits the two Rust programs build from
+#   photo/overlay, caret.js            Autora's own part of the picture editor, which
+#                                      is compiled into it in the base
+#   build-office.mjs, build-photo.mjs  how the two are built
 #
-# What is deliberately not: any source file. src/, server/, office/shim/ and the
-# editors' own code are copied in by the release build, not the base, so
-# changing them must not force a base rebuild.
+# That is every file Dockerfile.base copies, and tests/dockerfiles.test.ts holds
+# the two together: one left out here would go into every later release as it was
+# the first time. What is deliberately not here is every other source file: src/,
+# server/, office/shim/ and the other editors' own code are copied in by the
+# release build, not the base, so changing them must not force a base rebuild.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -28,13 +34,21 @@ files=(
   Dockerfile.base
   package.json
   package-lock.json
+  spectra-editor/package.json
   spectra-editor/package-lock.json
+  opencut-editor/package.json
   opencut-editor/package-lock.json
+  gdevelop-editor/package.json
   gdevelop-editor/package-lock.json
+  autora-3d/package.json
   autora-3d/package-lock.json
   office/PIN.json
-  photo/PIN.json
+  scripts/build-office.mjs
+  scripts/build-photo.mjs
+  src/frames/caret.js
 )
+# Whole folders, in an order that does not depend on the machine's language.
+while IFS= read -r f; do files+=("$f"); done < <(find photo gdevelop-editor/patches -type f | LC_ALL=C sort)
 
 for f in "${files[@]}"; do
   if [ ! -f "$f" ]; then

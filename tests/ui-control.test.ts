@@ -72,7 +72,7 @@ async function main() {
       app.decide = (req) => guard(req) ?? (n++ === 0 ? { tools: [{ name: "pdf_edit", args: { file, add: [{ type: "text", text: "Signed", page: 1, x: 30, y: 100, size: 14 }] } }] } : { text: "Done." });
       await app.turn(s, "sign it", 60_000);
       await page.waitForSelector(".pdf-window", { timeout: 15_000 });
-      // On a desktop the PDF is a piece with no window bar: Take control is in its menu's Autora group (spectra-editor/src/autora/piece.tsx).
+      // On a desktop the PDF is a piece with no window bar: Take control is in its menu's Autora group (spectra-editor/src/autora/piece.ts).
       await page.waitForSelector('.pw-engine[data-engine="pdf"] .pw-handle', { timeout: 15_000 });
       await pressIn(await openPdfAutora(await openPdfMenu(page)), "#autora-pmenu .pm-panel[data-depth='1'] [data-entry='@control']");
       for (let i = 0; i < 30 && !(await held()).includes("pdf"); i++) await sleep(100);

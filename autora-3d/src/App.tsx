@@ -32,7 +32,6 @@ import LeftPane, { type PaneTab } from './components/LeftPane';
 import TopBar, { sculptable } from './components/TopBar';
 import { DEFAULT_BRUSH, type Brush } from './utils/sculpt';
 import { DEFAULT_GROOM, type GroomBrush } from './utils/hair';
-import ConfirmDeleteModal from './components/ConfirmDeleteModal';
 import { useHistory } from './hooks/useHistory';
 import * as rigOps from './core/rigOps';
 import { moveBoneHead } from './utils/rig';
@@ -213,7 +212,6 @@ export default function App() {
   const [moveOn, setMoveOn] = useState(false);
 
   /** Shapes waiting on the "Delete?" confirmation. */
-  const [confirmDeleteIds, setConfirmDeleteIds] = useState<string[] | null>(null);
   /** The open Repeat: ghost copies stay editable on the shape until it is finished or cancelled. */
   const [repeat, setRepeat] = useState<RepeatSession | null>(null);
 
@@ -405,7 +403,7 @@ export default function App() {
       setSelectedBodyIds(grown);
       setSelectedBodyId(id);
       // The second shape is the moment grouping becomes possible: say how, once.
-      if (selectedBodyIds.length === 1 && grown.length > 1) notify('Two shapes selected. Press G (or Group) to make them one object.');
+      if (selectedBodyIds.length === 1 && grown.length > 1) notify('Two shapes picked. Group makes them one object.');
     }
   };
 
@@ -425,10 +423,6 @@ export default function App() {
     },
     [setDocRaw]
   );
-
-  const requestDelete = (targets: string[] = selectedBodyIds) => {
-    if (targets.length) setConfirmDeleteIds(targets);
-  };
 
   const moveSelection = (dx: number, dy: number, dz: number, angle = 0) => {
     const b = selectionBounds(selectedBodies);
@@ -469,12 +463,12 @@ export default function App() {
     if (updates) setBodies((prev) => prev.map((b) => (b.id === face.bodyId ? { ...b, ...updates } : b)));
   };
 
+  /* Not asked about first: it is one step to undo, and the notice says so. */
   const handleDeleteSelected = (targets: string[] = selectedBodyIds) => {
     if (!targets.length) return;
     const label = targets.length === 1 ? bodies.find((b) => b.id === targets[0])?.name ?? 'shape' : `${new Set(targets).size} shapes`;
     // A shape takes the copies of its live repeat with it.
-    if (runOp((d) => ops.deleteShapes(d, { ids: targets }))) notify(`Deleted ${label}. Press ⌘Z to undo.`);
-    setConfirmDeleteIds(null);
+    if (runOp((d) => ops.deleteShapes(d, { ids: targets }))) notify(`Deleted ${label}. Undo brings ${targets.length === 1 ? 'it' : 'them'} back.`);
   };
 
   const handleCloneBody = (id: string) => {
@@ -498,6 +492,8 @@ export default function App() {
    * Subtract: the shape you picked last is cut out of the others. Only the part that overlaps in height is cut,
    * so a short cutter leaves slabs above and below it (kept as one group).
    */
+  /** How another shape joins the picked ones, in the words of what the person has in hand. */
+  const ADDING = piece ? (phone ? 'Pick several, under Edit' : 'Shift-click, or Pick several') : 'press and hold a shape to add it';
   const WALL_NOTE = 'Shapes drawn on a wall can be moved, resized, pulled out and repeated, but not joined or cut yet.';
   const hasWallShape = (ids: string[]) => bodies.some((b) => ids.includes(b.id) && b.frame);
 
@@ -508,7 +504,7 @@ export default function App() {
     }
     const last = bodies.find((b) => b.id === selectedBodyId);
     if (selectedBodyIds.length < 2 || !last) {
-      notify(`Select 2+ shapes first: ${piece ? 'Shift-click a shape (or Pick several) to add it' : 'press and hold a shape to add it'}. The last one you pick is cut out of the others.`);
+      notify(`Pick two shapes or more first (${ADDING}). The one picked last is cut out of the others.`);
       return;
     }
     // The shape picked last (and anything grouped with it) is the cutter.
@@ -527,7 +523,7 @@ export default function App() {
     setIsolatedIds((prev) => (prev ? prev.filter((id) => !cutterIds.includes(id)) : prev));
     if (out.created.length) selectMany(out.created);
     else selectOnly(null);
-    notify(`Subtracted ${cutterIds.length === 1 ? `“${last.name}”` : 'the last pick'} from ${targets.length === 1 ? `“${targets[0].name}”` : `${targets.length} shapes`}. ⌘Z undoes.`);
+    notify(`Subtracted ${cutterIds.length === 1 ? `“${last.name}”` : 'the last pick'} from ${targets.length === 1 ? `“${targets[0].name}”` : `${targets.length} shapes`}. Undo brings it back.`);
   };
 
   /** Rounds every vertical corner of a body to the same radius. */
@@ -571,7 +567,7 @@ export default function App() {
 
   const handleGroupSelected = () => {
     if (selectedBodyIds.length < 2) {
-      notify('Select at least two shapes to group (Shift-click to add).');
+      notify(`Pick two shapes or more to group (${ADDING}).`);
       return;
     }
     if (runOp((d, ids) => ops.groupShapes(d, ids, { ids: selectedBodyIds }))) notify(`Grouped ${selectedBodyIds.length} shapes. They now select and move together.`);
@@ -689,7 +685,7 @@ export default function App() {
       return;
     }
     if (selectedBodyIds.length < 2) {
-      notify(`Select at least two shapes to join (${piece ? 'Shift-click a shape, or Pick several, to add it' : 'press and hold a shape to add it'}).`);
+      notify(`Pick two shapes or more to join (${ADDING}).`);
       return;
     }
     const gone = new Set(selectedBodyIds);
@@ -743,7 +739,7 @@ export default function App() {
         return;
       }
       selectMany(out.created);
-      notify('Cut. ⌘Z undoes it.');
+      notify('Cut. Undo brings it back.');
       return;
     }
     bodyCounter.current += 1;
@@ -799,13 +795,11 @@ export default function App() {
   };
 
   const handleClearWorkspace = () => {
-    if (window.confirm('Remove every shape and start from an empty workspace?')) {
-      setDoc({ bodies: [], groups: [], repeats: [], rig: undefined });
-      setBoneId(null);
-      selectOnly(null);
-      setIsolatedIds(null);
-      notify('Workspace cleared. Press ⌘Z to bring it back.');
-    }
+    setDoc({ bodies: [], groups: [], repeats: [], rig: undefined });
+    setBoneId(null);
+    selectOnly(null);
+    setIsolatedIds(null);
+    notify('The model is cleared. Undo brings it back.');
   };
 
   const handleLoadDemo = () => {
@@ -832,7 +826,7 @@ export default function App() {
       notify('Showing everything.');
     } else if (selectedBodyIds.length) {
       isolate(selectedBodyIds);
-      notify('Isolated. Press I again to show everything.');
+      notify('The others are out of sight. Show everything brings them back.');
     } else {
       notify('Select a shape to isolate it.');
     }
@@ -884,7 +878,6 @@ export default function App() {
     if (key === 'escape') {
       // One step back each time: close dialogs, drop edge picks, deselect, show everything.
       if (openMenu) setOpenMenu(null);
-      else if (confirmDeleteIds) setConfirmDeleteIds(null);
       else if (draw) setDraw(null);
       else if (repeat) setRepeat(null);
       else if (selectedEdges.length) setSelectedEdges([]);
@@ -894,7 +887,6 @@ export default function App() {
       else if (isolatedIds) isolate(null);
       return;
     }
-    if (confirmDeleteIds) return;
     if (draw) {
       if (key === 'enter') {
         e.preventDefault();
@@ -947,7 +939,7 @@ export default function App() {
       case 'backspace':
         e.preventDefault();
         if (selectedEdges.length) handleEdgeChange(selectedEdges, { size: 0 });
-        else requestDelete();
+        else handleDeleteSelected();
         break;
     }
   };
@@ -984,7 +976,7 @@ export default function App() {
     selectedBodyIds,
     onSelectBody: handleSelectBody,
     onUpdateBody: handleUpdateBody,
-    onDeleteBody: (id: string) => requestDelete([id]),
+    onDeleteBody: (id: string) => handleDeleteSelected([id]),
     onCloneBody: handleCloneBody,
     onClearWorkspace: handleClearWorkspace,
     onLoadDemo: handleLoadDemo,
@@ -1062,7 +1054,7 @@ export default function App() {
     onLook: (patch) => void runOp((d) => ops.setLook(d, patch)),
     onFiner: () => {
       const only = selectedBodies.length === 1 ? selectedBodies[0] : null;
-      if (only && runOp((d) => ops.smoothShape(d, { id: only.id, subdivide: 1, passes: 0 }))) notify('Surface made finer. Press ⌘Z to undo.');
+      if (only && runOp((d) => ops.smoothShape(d, { id: only.id, subdivide: 1, passes: 0 }))) notify('Surface made finer.');
     },
     canUndo: history.canUndo,
     canRedo: history.canRedo,
@@ -1123,7 +1115,7 @@ export default function App() {
     repeated: selectedBodyIds.some((id) => repeats.some((l) => l.bodyId === id)),
     onBreakRepeat: handleBreakRepeat,
     onPattern: handleOpenRepeat,
-    onDelete: () => requestDelete(),
+    onDelete: () => handleDeleteSelected(),
   };
 
   // ---- Autora's piece: the menu the window draws (autora/piece.ts) --------------------------------------------------------
@@ -1360,7 +1352,7 @@ export default function App() {
                   className="px-3.5 py-2 rounded-xl bg-slate-950/95 backdrop-blur border border-white/10 shadow-xl text-[13px] text-slate-100 flex items-center gap-2 max-w-full"
                 >
                   <Info size={14} className="text-accent-400 shrink-0" />
-                  <span className="truncate">{toast}</span>
+                  <span className="min-w-0 text-balance">{toast}</span>
                 </motion.div>
               )}
             </AnimatePresence>
@@ -1373,22 +1365,6 @@ export default function App() {
       </div>
 
       {!piece && <Rail {...railProps} />}
-
-      <AnimatePresence>
-        {confirmDeleteIds && (
-          <ConfirmDeleteModal
-            key="delete"
-            names={(() => {
-              const picked = confirmDeleteIds.map((id) => bodies.find((b) => b.id === id)).filter((b): b is Body3D => !!b);
-              const gid = picked[0]?.groupId;
-              const oneJoined = !!gid && picked.every((b) => b.groupId === gid) && !!groups.find((g) => g.id === gid)?.joined;
-              return oneJoined ? [picked[0].name] : picked.map((b) => b.name);
-            })()}
-            onConfirm={() => handleDeleteSelected(confirmDeleteIds)}
-            onCancel={() => setConfirmDeleteIds(null)}
-          />
-        )}
-      </AnimatePresence>
     </div>
   );
 }

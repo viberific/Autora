@@ -131,7 +131,7 @@ export const IconVideo = ({ size = 16, className }: Props) => (
   </svg>
 );
 
-/** Nothing pinned, drawn rather than spelled: the fourth corner widget. */
+/** A minus. */
 export const IconMinus = ({ size = 16, className }: Props) => (
   <svg {...base(size)} className={ic(className)}>
     <path d="M6.5 12h11" />
@@ -375,6 +375,20 @@ export const IconCopy = ({ size = 16, className }: Props) => (
   </svg>
 );
 
+export const IconCopyPlus = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}>
+    <path d="M15 12v6M12 15h6" />
+    <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+    <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+  </svg>
+);
+
+export const IconHeadphones = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}>
+    <path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3" />
+  </svg>
+);
+
 export const IconLink = ({ size = 16, className }: Props) => (
   <svg {...base(size)} className={ic(className)}>
     <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
@@ -468,6 +482,14 @@ export const IconTidy = ({ size = 16, className }: Props) => (
   </svg>
 );
 
+/** Lucide's "fullscreen": the work, in a frame round all of it. */
+export const IconFrame = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}>
+    <path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2" />
+    <rect width="10" height="8" x="7" y="8" rx="1" />
+  </svg>
+);
+
 export const IconMinimize = ({ size = 16, className }: Props) => (
   <svg {...base(size)} className={ic(className)}>
     <path d="M19.5 9.5h-5v-5M4.5 14.5h5v5M14.5 9.5l6-6M9.5 14.5l-6 6" />
@@ -515,6 +537,40 @@ export const IconScissors = ({ size = 16, className }: Props) => (
     <circle cx="6" cy="6" r="3" />
     <circle cx="6" cy="18" r="3" />
     <path d="M20 4 8.12 15.88M14.47 14.48 20 20M8.12 8.12 12 12" />
+  </svg>
+);
+
+/** Lucide's arrow-left-to-line and arrow-right-to-line: everything before, or after, this moment goes. */
+export const IconCutLeft = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}>
+    <path d="M3 19V5m10 1-6 6 6 6M7 12h14" />
+  </svg>
+);
+export const IconCutRight = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}>
+    <path d="M17 12H3m8 6 6-6-6-6m10-1v14" />
+  </svg>
+);
+
+/** Lucide's chart-gantt: a timeline. */
+export const IconTimeline = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}>
+    <path d="M3 3v16a2 2 0 0 0 2 2h16M10 6h8M8 11h7M12 16h6" />
+  </svg>
+);
+
+/** Lucide's shapes: things to draw. */
+export const IconShapes = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}>
+    <path d="M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z" />
+    <rect x="3" y="14" width="7" height="7" rx="1" /><circle cx="17.5" cy="17.5" r="3.5" />
+  </svg>
+);
+
+/** Lucide's type: words, a title. */
+export const IconTitle = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}>
+    <path d="M12 4v16M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2M9 20h6" />
   </svg>
 );
 
@@ -734,4 +790,79 @@ export const IconBulb = ({ size = 16, className }: Props) => (
     <path d="M9 18h6" />
     <path d="M10 22h4" />
   </svg>
+);
+
+/* The menus' own glyphs (Lucide's crop, funnel, arrow-down-up, blend, layers, brush, eraser, square-dashed, align-start-vertical,
+   align-start-horizontal, refresh-cw, app-window and info): one drawing for one meaning, so Crop is not a pair of scissors. */
+export const IconCrop = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}><path d="M6 2v14a2 2 0 0 0 2 2h14" /><path d="M18 22V8a2 2 0 0 0-2-2H2" /></svg>
+);
+
+export const IconFilter = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}><path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z" /></svg>
+);
+
+export const IconSort = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}><path d="m3 16 4 4 4-4" /><path d="M7 20V4" /><path d="m21 8-4-4-4 4" /><path d="M17 4v16" /></svg>
+);
+
+export const IconLooks = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}><circle cx="9" cy="9" r="7" /><circle cx="15" cy="15" r="7" /></svg>
+);
+
+/** A film's scenes. */
+export const IconScenes = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}>
+    <path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z" /><path d="m6.2 5.3 3.1 3.9" /><path d="m12.4 3.4 3.1 4" />
+    <path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
+  </svg>
+);
+
+export const IconLayers = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}>
+    <path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" />
+    <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" />
+    <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
+  </svg>
+);
+
+export const IconBrush = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}>
+    <path d="m11 10 3 3" /><path d="M6.5 21A3.5 3.5 0 1 0 3 17.5a2.62 2.62 0 0 1-.708 1.792A1 1 0 0 0 3 21z" />
+    <path d="M9.969 17.031 21.378 5.624a1 1 0 0 0-3.002-3.002L6.967 14.031" />
+  </svg>
+);
+
+export const IconEraser = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}>
+    <path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21" /><path d="m5.082 11.09 8.828 8.828" />
+  </svg>
+);
+
+export const IconSelect = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}>
+    <path d="M5 3a2 2 0 0 0-2 2M19 3a2 2 0 0 1 2 2M21 19a2 2 0 0 1-2 2M5 21a2 2 0 0 1-2-2M9 3h1M9 21h1M14 3h1M14 21h1M3 9v1M21 9v1M3 14v1M21 14v1" />
+  </svg>
+);
+
+export const IconAlign = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}><rect width="9" height="6" x="6" y="14" rx="2" /><rect width="16" height="6" x="6" y="4" rx="2" /><path d="M2 2v20" /></svg>
+);
+
+export const IconReload = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}>
+    <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /><path d="M8 16H3v5" />
+  </svg>
+);
+
+export const IconApp = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}><rect x="2" y="4" width="20" height="16" rx="2" /><path d="M10 4v4" /><path d="M2 8h20" /><path d="M6 4v4" /></svg>
+);
+
+export const IconAlignTop = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}><rect width="6" height="16" x="4" y="6" rx="2" /><rect width="6" height="9" x="14" y="6" rx="2" /><path d="M22 2H2" /></svg>
+);
+
+export const IconInfo = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}><circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" /></svg>
 );

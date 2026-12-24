@@ -24,6 +24,12 @@
   };
   const consumeHeadlessExport = api.consumeHeadlessExport;
 
+  // What is typed into a cell goes through a hidden, empty field. A browser that lays the page out while it is out of sight (the workbook
+  // is off to the side of the canvas) gives that field no height, and a field with no height gets no caret: every key was lost.
+  const field = document.createElement("style");
+  field.textContent = '[data-u-comp="editor"] { min-height: 1.25em; }';
+  document.head.append(field);
+
   const over = {
     consumeHeadlessExport: async () => {
       const out = await consumeHeadlessExport();
@@ -32,8 +38,9 @@
       while ((!opened || Date.now() - lastIpc < 1000 || Date.now() - openedAt < 1700) && Date.now() - started < 120000) await new Promise((r) => setTimeout(r, 250));
       return out;
     },
-    // Every Autora theme is dark; the editor has a dark theme of its own.
-    getTheme: async () => "dark",
+    // The grid is painted from the editor's own light or dark, not from a token: it follows Autora's, live (common.js).
+    getTheme: () => window.__autora.scheme(),
+    onThemeChanged: (fn) => window.__autora.onScheme(fn),
     getLanguage: async () => "en",
     getAutoSaveDefault: async () => ({ on: true, updatedAt: 1 }),
     // The assistant is Autora's agent: the editor's own AI panel stays shut.
@@ -56,6 +63,62 @@
       catch (e) { throw new Error(String((e && e.message) || e)); }
     };
   }
+  // What the editor asks of a desktop: printing (the sheet laid out as pages already), a file out, a cell's link.
+  const hands = window.__autoraHands;
+  if (hands) {
+    // The commands of a desktop's menu bar: the editor listens for them, and the right-click menu gives them (rail.js).
+    const menu = new Set(), engineSays = api.onMenuAction;
+    // The engine speaks to them too: a workbook changed by Autora, or on another page, is opened again by its "open".
+    over.onMenuAction = (fn) => { const off = engineSays(fn); menu.add(fn); return () => { off(); menu.delete(fn); }; };
+    window.__autoraMenu = (action) => { for (const fn of menu) fn(action); };
+    over.printWorkbook = async (job) => {
+      // Tabloid is the one size CSS has no name for.
+      const paper = job.pageSize === "Tabloid" ? (job.landscape ? "17in 11in" : "11in 17in")
+        : typeof job.pageSize === "string" ? `${job.pageSize} ${job.landscape ? "landscape" : "portrait"}`
+        : (job.landscape ? [job.pageSize.height, job.pageSize.width] : [job.pageSize.width, job.pageSize.height]).map((n) => `${n}in`).join(" ");
+      const m = job.margins;
+      await hands.print(job.html, `@page { size: ${paper}; margin: ${m.top}in ${m.right}in ${m.bottom}in ${m.left}in; } body { zoom: ${job.scale}; print-color-adjust: exact; -webkit-print-color-adjust: exact; }`);
+      return { ok: true };
+    };
+    over.exportCsv = async (job) => {
+      // With the mark that has Excel read it as what it is, accents and all. One sheet of several goes by its own name too.
+      await hands.give([{ name: `{name}${job.activeSheetName ? ` - ${job.activeSheetName}` : ""}.csv`, blob: new Blob(["\ufeff", job.content], { type: "text/csv" }) }]);
+      return { canceled: false, path: job.fileName };
+    };
+    over.openExternal = async (url) => { await host("link", { url }); };
+    if (hands.canRead) {
+      /* Rows copied from another program come as plain text. Ctrl+V reads them as cells and the editor's other ways of pasting as the
+         words of one cell, so they are given the table that Ctrl+V makes of them. */
+      const clip = navigator.clipboard, read = clip.read;
+      const plain = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const asCells = async (item) => {
+        if (item.types.includes("text/html") || !item.types.includes("text/plain")) return item;
+        const text = (await (await item.getType("text/plain")).text()).replace(/\r?\n$/, "");
+        if (!/[\n\t]/.test(text)) return item;
+        const table = `<table>${text.split(/\r?\n/).map((row) => `<tr>${row.split("\t").map((cell) => `<td>${plain(cell)}</td>`).join("")}</tr>`).join("")}</table>`;
+        return { types: ["text/html", ...item.types], getType: async (type) => (type === "text/html" ? new Blob([table], { type }) : item.getType(type)) };
+      };
+      clip.read = async () => Promise.all((await read()).map(asCells));
+      /* Paste in the menu is Ctrl+V: the clipboard is handed to the grid as that key hands it. The editor's own command put a picture
+         where the workbook does not save it. */
+      window.__autoraPaste = async () => {
+        const data = new DataTransfer();
+        try {
+          for (const item of await clip.read()) for (const type of item.types) {
+            const blob = await item.getType(type);
+            if (type.startsWith("image/")) data.items.add(new File([blob], `picture.${type.slice(6)}`, { type }));
+            else data.setData(type, await blob.text());
+          }
+        } catch { return; /* the person has been told (hands.js) */ }
+        // The grid types and pastes through an editor of its own that nobody sees; the formula bar has one too.
+        const at = document.activeElement;
+        const grid = at && at.matches("[data-u-comp='editor']") ? at : document.getElementById("__editor___INTERNAL_EDITOR__DOCS_NORMAL");
+        if (!grid) return;
+        grid.focus({ preventScroll: true }); // the menu had it, and the grid takes a paste only while it has the keys
+        grid.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+      };
+    }
+  }
   for (const [k, v] of Object.entries(over)) api[k] = v;
 
   // ---- the Autora look: this app's own shades -----------------------------------------
@@ -72,8 +135,8 @@
   --ribbon-hover: var(--autora-s2, #151824) !important;
   --ribbon-active: var(--autora-s4, #252a3b) !important;
   --focus: rgba(var(--autora-accent-rgb, 110, 91, 255), 0.35) !important;
-  --shadow-panel: 0 20px 48px -12px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4) !important;
-  --shadow-modal: 0 20px 48px -12px rgba(0, 0, 0, 0.7) !important;
+  --shadow-panel: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4)) !important;
+  --shadow-modal: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7)) !important;
   --sheets-error: var(--autora-danger, #fb7185) !important;
   --sheets-ai-error: var(--autora-danger, #fb7185) !important;
   --sheets-ai-error-border: rgba(var(--autora-danger-rgb, 251, 113, 133), 0.45) !important;
@@ -81,7 +144,7 @@
   --sheets-notice-border: rgba(var(--autora-accent-rgb, 110, 91, 255), 0.35) !important;
   --sheets-statusbar-bg: var(--autora-s1, #0e1016) !important;
   --sheets-statusbar-border: var(--autora-s3, #1d2130) !important;
-  --sheets-statusbar-hover: rgba(255, 255, 255, 0.05) !important;
+  --sheets-statusbar-hover: rgba(var(--autora-line-rgb, 255, 255, 255), 0.05) !important;
   --sheets-zoom-slider: var(--autora-s4, #252a3b) !important;
   --sheets-focus-ring: rgba(var(--autora-accent-rgb, 110, 91, 255), 0.45) !important;
   --sheets-shimmer-base: var(--autora-text-3, #7a8297) !important;
@@ -90,38 +153,31 @@
   --sheets-chip-bg: var(--autora-s3, #1d2130) !important;
   --sheets-member-bg: var(--autora-s3, #1d2130) !important;
   --sheets-member-ink: var(--autora-text-2, #98a1b6) !important;
-  /* the data-validation prompt is chrome, not paper: Autora's violet, not Office's olive */
-  --sheets-validation-prompt-bg: #221d3a !important;
-  --sheets-validation-prompt-border: #3b3560 !important;
+  /* the data-validation prompt is chrome, not paper: Autora's surface, not Office's olive */
+  --sheets-validation-prompt-bg: var(--autora-s2, #221d3a) !important;
+  --sheets-validation-prompt-border: var(--autora-s4, #3b3560) !important;
   --sheets-validation-prompt-ink: var(--autora-text, #edeff5) !important;
-  --sheets-validation-prompt-shadow: 0 20px 48px -12px rgba(0, 0, 0, 0.7) !important;
-  --sheets-toast-bg: rgba(37, 42, 59, 0.96) !important;
+  --sheets-validation-prompt-shadow: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7)) !important;
+  --sheets-toast-bg: var(--autora-s3, rgba(37, 42, 59, 0.96)) !important;
   --sheets-toast-error-bg: rgba(180, 60, 85, 0.96) !important;
   --sheets-toast-ink: var(--autora-text, #edeff5) !important;
   --sheets-toast-ok: var(--autora-live, #34d399) !important;
-  --sheets-shadow-drop: 0 20px 48px -12px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4) !important;
-  --sheets-shadow-menu: 0 20px 48px -12px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4) !important;
-  --sheets-shadow-pane: 0 20px 48px -12px rgba(0, 0, 0, 0.7) !important;
-  --sheets-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.5) !important;
-  --sheets-shadow-chart: 0 4px 16px -4px rgba(0, 0, 0, 0.5) !important;
-  --sheets-shadow-copilot: 0 20px 48px -12px rgba(0, 0, 0, 0.7) !important;
-  --sheets-shadow-badge: 0 4px 16px -4px rgba(0, 0, 0, 0.5) !important;
-  --sheets-shadow-slicer: 0 20px 48px -12px rgba(0, 0, 0, 0.7) !important;
-  --sheets-shadow-toast: 0 20px 48px -12px rgba(0, 0, 0, 0.7) !important;
-  --sheets-shadow-composer: 0 20px 48px -12px rgba(0, 0, 0, 0.7) !important;
+  --sheets-shadow-drop: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4)) !important;
+  --sheets-shadow-menu: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4)) !important;
+  --sheets-shadow-pane: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7)) !important;
+  --sheets-shadow-card: var(--autora-shadow, 0 1px 3px rgba(0, 0, 0, 0.5)) !important;
+  --sheets-shadow-chart: var(--autora-shadow, 0 4px 16px -4px rgba(0, 0, 0, 0.5)) !important;
+  --sheets-shadow-copilot: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7)) !important;
+  --sheets-shadow-badge: var(--autora-shadow, 0 4px 16px -4px rgba(0, 0, 0, 0.5)) !important;
+  --sheets-shadow-slicer: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7)) !important;
+  --sheets-shadow-toast: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7)) !important;
+  --sheets-shadow-composer: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7)) !important;
 }
+/* The pencil on every chart and the × under what is picked: both are in the menu (menu-map.js, Chart, Picture and Shape), whose Delete
+   presses this ×, so it is out of sight and still there. A double click opens the chart's editor as before. */
+.chart-edit-button { display: none !important; }
+.shape-delete-button { visibility: hidden !important; }
 `);
 
-  if (framed) {
-    let last = 0;
-    const touch = () => {
-      const now = Date.now();
-      if (now - last < 4000) return;
-      last = now;
-      void host("presence", {}).catch(() => undefined);
-    };
-    document.addEventListener("input", (e) => { if (e.isTrusted) touch(); }, true);
-    document.addEventListener("keydown", (e) => { if (e.isTrusted) touch(); }, true);
-    document.addEventListener("pointerdown", (e) => { if (e.isTrusted) touch(); }, true);
-  }
+  window.__autora.atWork("input", "keydown", "pointerdown");
 })();

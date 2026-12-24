@@ -399,6 +399,26 @@ test("a subscription whose sign-in was refused carries the sign-in under its lin
   assert.deepEqual(cells.map((c) => (c.kind === "note" ? c.signin ?? null : "?")), [signin, signin, null]);
 });
 
+test("a tool the model made up is a step among the steps; a page that could not be opened is still said", () => {
+  const ev = (seq: number, kind: string, payload: Record<string, any>, span: string | null = null): AutoraEvent =>
+    ({ seq, ts: 1_700_000_000 + seq, kind, actor: "agent", span, payload, blob: null });
+  const cellsOf = (error: Record<string, any>) => derive([
+    ev(1, Kind.SessionStarted, { title: "t" }),
+    ev(2, Kind.UserMessage, { text: "hi" }),
+    ev(3, Kind.ToolCall, { name: "terminal", args: { command: "ls" } }, "a"),
+    ev(4, Kind.ToolResult, { ok: true, preview: "", duration_ms: 3 }, "a"),
+    ev(5, Kind.ToolCall, { name: "write_file", args: { path: "a.md" } }, "b"),
+    ev(6, Kind.ToolError, error, "b"),
+    ev(7, Kind.AgentText, { text: "Done." }),
+    ev(8, Kind.AgentDone, {}),
+  ]).buckets.flatMap((b) => b.cells);
+  const slip = cellsOf({ error: 'There is no tool called "write_file".', fault: { kind: "model", reason: "it named a tool that does not exist" } });
+  assert.deepEqual(slip.filter((c) => c.kind === "note"), [], "no alarm in the conversation");
+  assert.deepEqual(turnItems(slip).filter((i) => i.kind === "steps").map((i) => (i.kind === "steps" ? i.cells.length : 0)), [2], "one line of two steps");
+  const broke = cellsOf({ error: "The page did not open." }).filter((c) => c.kind === "note");
+  assert.equal(broke.length, 1);
+});
+
 test("an agent holding the chat writes the replies after it took the chat, and none once it is taken off", () => {
   const ev = (seq: number, kind: string, payload: Record<string, any>): AutoraEvent =>
     ({ seq, ts: 1_700_000_000 + seq, kind, actor: "agent", span: null, payload, blob: null });

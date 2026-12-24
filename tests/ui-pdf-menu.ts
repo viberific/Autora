@@ -1,5 +1,5 @@
 /**
- * The PDF piece's menu, driven as a person drives it on a desktop (spectra-editor/src/autora/piece.tsx): a right-click on the
+ * The PDF piece's menu, driven as a person drives it on a desktop (spectra-editor/src/autora/piece.ts): a right-click on the
  * piece's handle on the board opens the menu inside the editor's frame; All commands, then a group, then an entry.
  *
  * The presses inside the frame are delivered to the control itself: Playwright's hit test through the board's scaled frame
@@ -22,6 +22,11 @@ export const pressIn = (frame: Frame, selector: string) => frame.locator(selecto
 
 /** Opens the PDF's menu from its handle on the board, and gives the frame it opened in. */
 export async function openPdfMenu(page: Page): Promise<Frame> {
+  // The handle shows while the pointer is on the piece. A mouse that is only put down in the editor's frame tells the page nothing (a real
+  // one does), so it travels in over the piece's edge.
+  const piece = (await page.locator('.pw-engine[data-engine="pdf"]').first().boundingBox())!;
+  await page.mouse.move(piece.x + piece.width / 2, piece.y - 20);
+  await page.mouse.move(piece.x + piece.width / 2, piece.y + 60, { steps: 20 });
   await page.locator('.pw-engine[data-engine="pdf"] .pw-handle-name').first().click({ button: "right" });
   const frame = await pdfEditor(page);
   await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='0']", { timeout: 10_000 });
@@ -50,4 +55,26 @@ export async function openPdfAutora(frame: Frame): Promise<Frame> {
 export async function pdfMenuEntry(page: Page, entry: string, group = "File"): Promise<void> {
   const frame = await openPdfGroup(await openPdfMenu(page), group);
   await pressIn(frame, `#autora-pmenu .pm-panel[data-depth='2'] [data-entry='${entry}']`);
+}
+
+/** Picks an entry (`cmd:exporttext`, `watermark`, `own:turnright`) wherever the menu keeps it, by its id there (piece-menu.ts): gives the frame. */
+export async function pdfCommand(page: Page, id: string): Promise<Frame> {
+  const frame = await openPdfMenu(page);
+  const found = await frame.evaluate(async (want) => {
+    const nap = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const dig = async (depth: number): Promise<boolean> => {
+      const hit = [...document.querySelectorAll<HTMLButtonElement>("#autora-pmenu [data-entry]")].find((b) => b.dataset.entry === want);
+      if (hit) { hit.click(); return !hit.disabled; }
+      const panel = `#autora-pmenu .pm-panel[data-depth='${depth}'] .pm-group`;
+      for (const name of [...document.querySelectorAll<HTMLElement>(panel)].map((g) => g.dataset.group!)) {
+        document.querySelector<HTMLElement>(`${panel}[data-group="${name}"]`)?.click();
+        await nap(60);
+        if (await dig(depth + 1)) return true;
+      }
+      return false;
+    };
+    return dig(0);
+  }, id);
+  if (!found) throw new Error(`the PDF's menu has no ${id}, or it is off`);
+  return frame;
 }

@@ -1,0 +1,70 @@
+diff --git a/apps/sheets/src/renderer/App.tsx b/apps/sheets/src/renderer/App.tsx
+index c077b0e..51af3fe 100644
+--- a/apps/sheets/src/renderer/App.tsx
++++ b/apps/sheets/src/renderer/App.tsx
+@@ -1663,6 +1663,56 @@ export function App({
+     installFilterRangeOutlineSuppression(runtime)
+     loadSnapshotIntoUniver(runtime, initialSnapshot, 'new-workbook', 'Untitled')
+     univerRef.current = runtime
++    /* Autora: Univer's own menus are off (its right-click menu is Autora's), and these are the commands that were only there: the
++       sheets themselves, and rows and columns to hide and to show again (office/shim/rail.js). */
++    ;(window as unknown as Record<string, unknown>).__autoraSheet = {
++      run: (id: string, params: object) => runtime.univerAPI.executeCommand(id, params),
++      /** The sheets, which one is open, the rows and columns of the cells picked, and what is hidden: among those, or else anywhere.
++          `has`: what some commands need, and are not offered without (a pivot table, a filter in use, a formula in the cell). */
++      state: () => {
++        const book = runtime.univerAPI.getActiveWorkbook()
++        const sheet = book?.getActiveSheet()
++        if (!book || !sheet) return null
++        const sheets = book
++          .getSheets()
++          .map((s) => ({ id: s.getSheetId(), name: s.getSheetName(), hidden: s.isSheetHidden() }))
++        const grid = sheet.getSheet()
++        const endRow = grid.getRowCount() - 1
++        const endColumn = grid.getColumnCount() - 1
++        const picks = (sheet.getSelection()?.getActiveRangeList() ?? []).map((r) => r.getRange())
++        const rows = picks.map((r) => ({ ...r, startColumn: 0, endColumn, rangeType: 1 }))
++        const cols = picks.map((r) => ({ ...r, startRow: 0, endRow, rangeType: 2 }))
++        const hiddenRows = rows.flatMap((r) => grid.getHiddenRows(r.startRow, r.endRow))
++        const hiddenCols = cols.flatMap((r) => grid.getHiddenCols(r.startColumn, r.endColumn))
++        const files = lazyWorkbookRef.current?.file.sheets ?? []
++        const filter = sheet.getFilter()
++        const filterRange = filter?.getRange().getRange()
++        const filterColumns = filterRange
++          ? Array.from(
++              { length: filterRange.endColumn - filterRange.startColumn + 1 },
++              (_, i) => filterRange.startColumn + i,
++            )
++          : []
++        return {
++          unitId: book.getId(),
++          sheets,
++          seen: sheets.filter((s) => !s.hidden),
++          on: sheet.getSheetId(),
++          // Every row or every column picked is a pick of the other kind: hiding them all would leave nothing to pick again.
++          rows: rows.every((r) => r.startRow > 0 || r.endRow < endRow) ? rows : [],
++          cols: cols.every((r) => r.startColumn > 0 || r.endColumn < endColumn) ? cols : [],
++          hiddenRows: hiddenRows.length ? hiddenRows : grid.getHiddenRows(0, endRow),
++          hiddenCols: hiddenCols.length ? hiddenCols : grid.getHiddenCols(0, endColumn),
++          has: {
++            pivots: files.some((s) => s.pivotTables.length > 0),
++            pivotsHere: files.some((s) => s.id === sheet.getSheetId() && s.pivotTables.length > 0),
++            pivot: isSelectionInPivotImpl(pivotContext()),
++            filtered: filterColumns.some((c) => filter?.getColumnFilterCriteria(c)),
++            formula: Boolean(sheet.getActiveRange()?.getFormula()),
++          },
++        }
++      },
++    }
+     // The hidden spare can have a canvas/editor before Univer finishes booting.
+     // Expose its lifecycle readiness only to explicitly enabled e2e drivers.
+     if ((window as unknown as Record<string, unknown>).__genofficeDebugHooks === true) {
+@@ -1966,6 +2016,8 @@ export function App({
+     // any, then lands in the journal). Reported on open/close only — never per
+     // keystroke.
+     const syncCellEditorPending = (): void => {
++      // Autora: the formula bar is on the screen only while a cell is edited (office/shim/rail.js).
++      window.dispatchEvent(new CustomEvent('autora:sheet-edit', { detail: editingCellRef.current }))
+       const state = lazyWorkbookRef.current
+       window.desktopApi?.notifyPendingEdits?.(
+         pendingEditsForClose(state ? journalSize(state.editJournal) : 0, editingCellRef.current),

@@ -1,0 +1,78 @@
+diff --git a/apps/docs/src/renderer/App.tsx b/apps/docs/src/renderer/App.tsx
+index dfd91a5..31e49cc 100644
+--- a/apps/docs/src/renderer/App.tsx
++++ b/apps/docs/src/renderer/App.tsx
+@@ -2874,16 +2874,24 @@ export function App() {
+     [comments, revisionDisplay],
+   )
+ 
++  // Autora: the widest page there is, so a landscape page among upright ones is seen whole too
++  const widestPage = useMemo(
++    () => Math.max(section?.pageWidth ?? 0, ...sections.map((s) => s.settings.pageWidth)),
++    [section, sections],
++  )
++
+   /** Uncapped width-fit ratio (%) from the scroller's measured size */
+   const rawFitWidth = useCallback(() => {
+     if (!section) return null
+     const scroller = document.querySelector('.editor-scroll')
+     if (!scroller) return null
+-    return ((scroller.clientWidth - 48) / (twipsToPx(section.pageWidth) + markupExtra)) * 100
+-  }, [section, markupExtra])
++    // Autora: a document in its piece is its paper, edge to edge, so there is no room kept beside the page
++    return (scroller.clientWidth / (twipsToPx(widestPage) + markupExtra)) * 100
++  }, [section, widestPage, markupExtra])
+ 
+-  /** Last auto-fit: if current zoom still equals its value → "fit mode", re-fit on size changes */
+-  const lastFitRef = useRef<{ mode: ZoomFitMode; value: number } | null>(null)
++  /** Last auto-fit: if current zoom still equals its value → "fit mode", re-fit on size changes.
++      Autora: a document opens fitted to the width of its piece, and follows it until the person zooms */
++  const lastFitRef = useRef<{ mode: ZoomFitMode; value: number } | null>({ mode: 'width', value: 100 })
+   const zoomLiveRef = useRef(zoom)
+   useEffect(() => {
+     zoomLiveRef.current = zoom
+@@ -2895,24 +2903,28 @@ export function App() {
+       if (!section) return null
+       const scroller = document.querySelector('.editor-scroll')
+       if (!scroller) return null
+-      const pad = 48
++      const pad = 0
+       const wFit =
+-        ((scroller.clientWidth - pad) / (twipsToPx(section.pageWidth) + markupExtra)) * 100
++        ((scroller.clientWidth - pad) / (twipsToPx(widestPage) + markupExtra)) * 100
++      // Autora: exactly the width, so no seam shows beside the page; on a wide window no larger than reads well
++      if (mode === 'width') return clampDocsZoom(Math.min(125, Math.floor(wFit * 100) / 100))
+       const hFit = ((scroller.clientHeight - pad) / twipsToPx(section.pageHeight)) * 100
+       const textW = twipsToPx(section.pageWidth - section.marginLeft - section.marginRight)
+       const tFit = ((scroller.clientWidth - pad) / (textW + markupExtra)) * 100
+       // whole page = the entire page visible, so it must fit both dimensions;
+       // floor, not round: rounding up would push the page past the pane edge
+-      const next = mode === 'width' ? wFit : mode === 'text' ? tFit : Math.min(wFit, hFit)
++      const next = mode === 'text' ? tFit : Math.min(wFit, hFit)
+       return clampDocsZoom(Math.floor(next))
+     },
+-    [section, markupExtra],
++    [section, widestPage, markupExtra],
+   )
+   const zoomFit = useCallback(
+     (mode: ZoomFitMode) => {
+       const applied = fitZoomFor(mode)
+       if (applied == null) return
+       lastFitRef.current = { mode, value: applied }
++      // Autora: fitted to its piece, a document keeps the line at the top of the view there: held at its middle, a new one opened a little way down
++      if (applied !== zoomLiveRef.current) zoomAnchorRef.current = { vx: 0, vy: 0 }
+       setZoom(applied)
+     },
+     [fitZoomFor],
+@@ -2971,10 +2983,8 @@ export function App() {
+   } | null>(null)
+   useLayoutEffect(() => {
+     if (readMode) {
++      // Autora: read at the size it has in its piece, not at 1:1
+       preReadZoomRef.current = { zoom: zoomLiveRef.current, fit: lastFitRef.current }
+-      lastFitRef.current = null
+-      zoomLiveRef.current = 100
+-      setZoom(100)
+     } else if (preReadZoomRef.current) {
+       const prev = preReadZoomRef.current
+       preReadZoomRef.current = null

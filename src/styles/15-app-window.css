@@ -4,16 +4,6 @@
    The app window: the thing being built, live, with a way to point at it.
    ========================================================================== */
 
-/* Wide screens: the app takes the right of the chat, the conversation keeps
-   a readable column on the left. */
-.chat-view.has-app { flex-direction: row; }
-.chat-view.has-app > .page {
-  /* A slimmer column: the conversation is only the talking now, and the work area has the room. */
-  flex: 0 0 var(--chat-w, clamp(330px, 26vw, 430px)); width: auto; margin: 0; min-width: 0;
-  /* Whatever the person drags it to, the window beside it keeps room to be used. */
-  max-width: calc(100% - 320px);
-  border-left: 0;
-}
 .app-pane {
   flex: 1; min-width: 0; min-height: 0; display: flex;
   border-left: 1px solid var(--border-strong); background: var(--bg);
@@ -63,8 +53,9 @@
 .pw-engine.is-windowless > .pw-engine-body > .app-pane { background: transparent; }
 .pw-engine.is-windowless::after { content: ""; position: absolute; inset: calc(var(--sp-1, 4px) * -1.5); border-radius: var(--r-lg); border: 1.5px solid transparent; pointer-events: none; transition: border-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease); }
 /* Worked in by pointer or by keys (S-Y3): a Tab into the page's frame rings it as a press does. */
-.pw-engine.is-windowless:is(.is-active, :focus-within)::after { border-color: var(--accent-line); box-shadow: 0 0 0 4px var(--accent-soft); }
-.pw-engine.is-windowless.is-max::after { border-color: transparent; box-shadow: none; }
+.pw-engine.is-windowless:is(.is-active, .is-picked, :focus-within)::after { border-color: var(--accent-line); box-shadow: 0 0 0 4px var(--accent-soft); }
+.pw-engine.is-windowless.is-max::after { display: none; }
+.pw-engine.is-windowless.is-max > .pw-engine-body { border-radius: 0; }
 .pw-engine.is-windowless > .pa-resize { opacity: 0; transition: opacity var(--dur-1) var(--ease); }
 .pw-engine.is-windowless:is(:hover, .is-active, :focus-within) > .pa-resize { opacity: 1; }
 /* The outline of a bounded piece moves it (PANACEA-SPEC S-W4): four thin bands just outside its edges, the same width on
@@ -81,20 +72,30 @@
   opacity: 0; pointer-events: none; translate: 0 4px; transition: opacity var(--dur-1) var(--ease), translate var(--dur-2) var(--ease);
 }
 /* Zoomed out past reading (Board.tsx FAR_ZOOM): every piece shows its name faintly, so the pieces can be told apart (S-W2,
-   PC-2). A piece that still has a title bar shows its title over the bar, kept at its screen size as the handle is. Hover or
-   focus brings the handle up in full, as at any zoom. */
-:where(.pa-board.is-far) :is(.pw-engine, .pa-surface).is-windowless > .pw-handle:where(:not(.is-working, .is-renaming)) { opacity: 0.55; translate: 0 0; }
+   PC-2): the name alone, small enough for the gap between two pieces, where a whole handle lay on the piece above. A piece that
+   still has a title bar shows its title over the bar, kept at its screen size as the handle is. Hover, focus or a tap brings the
+   handle up in full, as at any zoom. */
+.pa-board.is-far :is(.pw-engine, .pa-surface).is-windowless:not(:hover, :focus-within, .is-active, .is-focus, .is-max, .is-picked) > .pw-handle:not(.is-working, .is-renaming) {
+  opacity: 0.8; translate: 0 0; bottom: calc(100% + 4px); height: 20px; gap: 0; padding: 0 5px 0 4px; border-color: transparent; box-shadow: none; color: var(--text-2);
+}
+.pa-board.is-far :is(.pw-engine, .pa-surface).is-windowless:not(:hover, :focus-within, .is-active, .is-focus, .is-max, .is-picked) > .pw-handle:not(.is-working, .is-renaming) > :not(.pw-handle-ico, .pw-handle-name) { display: none; }
+.pa-board.is-far :is(.pw-engine, .pa-surface).is-windowless:not(:hover, :focus-within, .is-active, .is-focus, .is-max, .is-picked) > .pw-handle:not(.is-working, .is-renaming) > .pw-handle-ico > svg { width: 12px; height: 12px; }
+.pa-board.is-far :is(.pw-engine, .pa-surface).is-windowless:not(:hover, :focus-within, .is-active, .is-focus, .is-max, .is-picked) > .pw-handle:not(.is-working, .is-renaming) > .pw-handle-name { padding: 0 2px; font-size: var(--fs-xs); }
+/* From there a whole handle is taller than the gap, so the piece it is on comes over the one above it. */
+.pa-board.is-far :is(.pa-surface:is(:hover, .is-focus, .is-picked), .pa-wins:has(> .pw-engine:is(:hover, .is-active, .is-picked))) { z-index: 1; }
 .pa-board.is-far .pw-engine:not(.is-windowless)::before {
   content: attr(data-name); position: absolute; left: 8px; top: 8px; z-index: 4; transform-origin: 0 0; transform: scale(calc(1 / var(--pa-z, 1)));
   padding: 3px 10px; border-radius: var(--r-pill); background: var(--glass-bg, var(--s2));
   font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); opacity: 0.8; white-space: nowrap; pointer-events: none;
 }
-.pw-engine.is-windowless:is(:hover, :focus-within, .is-active, .is-max) > .pw-handle, .pw-handle.is-working, .pw-handle.is-renaming { opacity: 1; pointer-events: auto; translate: 0 0; }
+.pw-engine.is-windowless:is(:hover, :focus-within, .is-active, .is-max, .is-picked) > .pw-handle, .pw-handle.is-working, .pw-handle.is-renaming { opacity: 1; pointer-events: auto; translate: 0 0; }
 /* The gap between a piece and its handle is bridged while the piece is pointed at: going up to the handle (its name, its
    node) does not leave the piece on the way, which put the handle away before it could be reached. */
 .pw-engine.is-windowless:hover::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 12px; }
-.pw-handle-ico { display: flex; color: var(--text-3); margin-right: 2px; }
-.pw-handle-name { font-size: var(--fs-sm); font-weight: 600; padding: 5px 6px; border-radius: var(--r-xs); max-width: 260px; overflow: hidden; text-overflow: ellipsis; cursor: text; }
+.pw-handle-ico { display: flex; flex: none; color: var(--text-3); margin-right: 2px; }
+.pw-handle-name { flex: 0 1 auto; min-width: 0; font-size: var(--fs-sm); font-weight: 600; padding: 5px 6px; border-radius: var(--r-xs); max-width: 260px; overflow: hidden; text-overflow: ellipsis; cursor: text; }
+/* A phone's handle and the dock's button share the strip at the top. */
+@media (--phone) { .pw-handle-name { max-width: 150px; } }
 .pw-handle-name:hover { background: var(--accent-soft); }
 .pw-handle-name:focus-visible { outline: 2px solid var(--accent-light); outline-offset: 1px; }
 .pw-handle-input { font: inherit; font-size: var(--fs-sm); font-weight: 600; padding: 4px 6px; border-radius: var(--r-xs); border: 0; background: var(--s3); color: var(--text); }
@@ -105,31 +106,47 @@
 @keyframes pw-blink { 50% { opacity: 0.25; transform: scale(0.6); } }
 /* The header's first-click controls (S-W2): Open a file… and Save for work kept as a file, Close on every piece. Save is lit
    while the work is not saved; Close turns to the danger colour under the pointer. A finger gets a full-size target. */
-.pw-handle-btn { width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-3); cursor: pointer; transition: color var(--dur-1) var(--ease), background var(--dur-1) var(--ease); }
+.pw-handle-btn { flex: none; width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-3); cursor: pointer; transition: color var(--dur-1) var(--ease), background var(--dur-1) var(--ease); }
 .pw-handle-btn:hover { color: var(--text); background: var(--accent-soft); }
 .pw-handle-btn:focus-visible { outline: 2px solid var(--accent-light); outline-offset: 1px; }
 .pw-handle-btn.is-due { color: var(--accent-light); }
 .pw-handle-btn.is-close:hover { color: var(--danger); background: rgba(var(--danger-rgb), 0.14); }
 @media (pointer: coarse) { .pw-handle { height: 44px; } }
+/* A maximised piece's handle stands in the app's header, over the piece's corner (S-W4; headerSlot.ts), one of the pills there. The header and
+   the conversation meet the piece at its edges, so neither throws a shadow on it. */
+.top:has(> .top-piece-slot > .pw-handle) { box-shadow: var(--shine); }
+.top-piece-slot { display: contents; }
+.pw-handle.is-bar { position: static; flex: 0 1 auto; min-width: 0; height: var(--top-pill-h); box-sizing: border-box; opacity: 1; translate: none; pointer-events: auto; box-shadow: none; margin-right: auto; animation: fade var(--dur-2) var(--ease) both; }
+.pw-handle.is-bar .pw-handle-name { min-width: var(--name-min, 0); max-width: 320px; }
 .pw-handle .pa-link-dot { width: 26px; height: 26px; display: grid; place-items: center; border-radius: var(--r-pill); color: var(--text-3); }
 .pw-handle .pa-link-dot:hover { color: var(--accent-light); background: var(--accent-soft); }
-/* The window's own bar and its versions list, when the piece has none: the list floats at the top of the piece while open. */
-.office-window.is-windowless .pdf-versions, .pdf-window.is-windowless:not(.office-window) .pdf-versions { position: absolute; z-index: 4; left: 12px; top: 12px; max-width: min(420px, calc(100% - 24px)); background: var(--s2); border: 1px solid var(--border-strong); border-radius: var(--r-md); box-shadow: var(--shadow-lg); }
 .office-window.is-windowless { position: relative; background: transparent; }
-/* Transparent only while the frame's colour scheme is the frame element's own: the editor's page says dark (office/shim/docs.js). */
-.office-window.is-windowless .pdf-frame { background: transparent; color-scheme: dark; }
-/* 3D floats on the board with no edge (CadWindow.tsx, S-W1): the modeller's page is see-through and says dark, as Office's does. */
+/* Transparent only while the frame's colour scheme is the frame element's own, light or dark: the editor's page takes this
+   page's (lib/frameTheme.ts), so neither says one of its own here. */
+.office-window.is-windowless .pdf-frame { background: transparent; }
+/* A PDF is its pages, as a document is: the canvas is behind them (spectra-editor/overlay/renderer/autora.css). */
+.pdf-window.is-windowless:not(.office-window, .is-full, .st-window), .pdf-window.is-windowless:not(.office-window, .is-full) .pdf-frame { background: transparent; }
+/* 3D floats on the board with no edge (CadWindow.tsx, S-W1): the modeller's page is see-through and in this page's scheme too. */
 .cad-window.is-windowless { background: transparent; }
-.cad-window.is-windowless .pdf-frame { background: transparent; color-scheme: dark; }
+.cad-window.is-windowless .pdf-frame { background: transparent; }
+/* What goes on past the piece (the floor's lines, a model come close) fades at its edges, not cut off dead straight. Where the piece
+   has the whole room it goes to the edge. */
+.panacea-workspace:not(.is-phone) .pw-engine:not(.is-max) .cad-window.is-windowless .pdf-frame {
+  mask-image: linear-gradient(90deg, transparent, #000 56px, #000 calc(100% - 56px), transparent), linear-gradient(transparent, #000 56px, #000 calc(100% - 56px), transparent);
+  mask-composite: intersect;
+}
 .office-window.is-windowless .office-how, .office-window.is-windowless .pdf-problem { position: absolute; z-index: 4; left: 50%; top: 12px; translate: -50% 0; border-radius: var(--r-pill); box-shadow: var(--shadow-lg); }
 /* The PDF, a piece with no title bar on a desktop (SpectraWindow.tsx): what went wrong floats at the top of it. */
 .pdf-window.is-windowless:not(.office-window) { position: relative; }
 .pdf-window.is-windowless:not(.office-window) .pdf-notice,
 .pdf-window.is-windowless:not(.office-window) .pdf-problem { position: absolute; z-index: 4; left: 50%; top: 12px; translate: -50% 0; border-radius: var(--r-pill); box-shadow: var(--shadow-lg); }
-.pdf-versions-head { display: flex; align-items: center; justify-content: space-between; }
+/* What the editor made, and the way to it. */
+.pdf-kept { display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px); box-sizing: border-box; padding: 5px 8px 5px 12px; }
+.pdf-kept > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The apps' windows stack among themselves by their z (windows.ts), and always under the panels. */
 .pa-wins { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 0; isolation: isolate; }
-/* While one piece is maximised it is the work: the rest of the board stays mounted but is not drawn around it. */
+/* While one piece is maximised it is the work: the rest of the board stays mounted but is not drawn around it (S-W7). */
+.pa-world.is-full > .pa-panel { visibility: hidden; }
 .pa-world:has(.pw-engine.is-max, .pa-surface.is-max) :is(.pw-engine, .pa-surface):not(.is-max) { visibility: hidden; }
 .pw-engine-body, .pw-engine-body > .app-pane, .pw-engine-body > .stage-pane { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .pw-engine-body > .app-pane { border: 0; }
@@ -151,22 +168,57 @@
 .pw-surfaces > .app-pane:not([hidden]) { flex: 1; min-height: 0; }
 .pw-capability { padding: 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--s1); }
 .pw-capability.on { border-color: var(--border-strong); }
-.pw-full-workspace { position: relative; isolation: isolate; min-width: 0; overflow: hidden; }
+/* Clipped, not hidden: a hidden box can still be scrolled by a search in the page or a focus, and the tucked buttons beside it pulled the
+   whole chat 50px to the left. */
+.pw-full-workspace { position: relative; isolation: isolate; min-width: 0; min-height: 0; overflow: clip; }
 .pw-scene-stack { position: absolute; inset: 0; min-width: 0; min-height: 0; display: flex; z-index: 0; }
 .pw-scene-stack > .panacea-workspace { width: 100%; height: 100%; }
 .pw-scene-stack .pa-window { height: auto; min-height: 0; }
-.pw-navigation-host { max-height: 100%; overflow-y: auto; overflow-x: hidden; }
+/* The dock itself scrolls when the window is too short for it; its host never clips it, or its shadow is cut square. */
+.conversation-flow__work-navigation > .pw-navigation-host { display: flex; max-height: 100%; min-height: 0; overflow: visible; }
 /* The host is only a place to stand: its empty box (as tall as the canvas) must not catch the pointer, only the dock in it does. */
 .pw-navigation-host { pointer-events: none; }
 .pw-navigation-host > * { pointer-events: auto; }
-.pw-navigation-host .pw-jump-dock { position: static; max-width: none; width: fit-content; max-height: none; margin: 0; overflow-x: hidden; flex-wrap: nowrap; flex-direction: column; }
+.pw-navigation-host .pw-jump-dock { position: static; max-width: none; width: fit-content; max-height: 100%; box-sizing: border-box; margin: 0; overflow: hidden auto; scrollbar-width: none; flex-wrap: nowrap; flex-direction: column; }
 .pw-navigation-host .pw-jump-dock button { flex-shrink: 0; }
+/* While a piece has the whole area (WorkDock.tsx, S-W7) the dock waits behind the window's right edge, with its tab in sight. The dock's own
+   place does not change, so the room for work is measured the same (lib/frameCoordinates.ts). */
+.pw-dock { position: relative; display: flex; min-height: 0; max-height: 100%; }
+/* `--dock-gap`: how far from the window's edge the dock stands (ConversationFlow.css). */
+.pw-dock.is-tucked { --dock-gap: 16px; translate: calc(100% + var(--dock-gap)) 0; transition: translate var(--dur-2) var(--ease); }
+.pw-dock.is-tucked.is-out { translate: 0 0; }
+/* Out, it reaches to the window's edge: the pointer that was thrown there to fetch it is still on it. */
+.pw-dock.is-tucked.is-out::after { content: ""; position: absolute; inset: 0 calc(var(--dock-gap) * -1) 0 100%; }
+.pw-navigation-host > .pw-dock-away { position: fixed; inset: 0; }
+.pw-dock.is-tucked:not(.is-out) > .pw-jump-dock { box-shadow: none; }
+.pw-jump-tab {
+  position: absolute; right: 100%; top: calc(50% - 22px); width: 14px; height: 44px; display: grid; place-items: center; padding: 0;
+  border: 1px solid var(--border-strong); border-right: 0; border-radius: var(--r-sm) 0 0 var(--r-sm);
+  background: var(--s1); color: var(--text-3); box-shadow: var(--shadow-sm, var(--shadow)); cursor: pointer;
+  transition: color var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
+}
+.pw-jump-tab:is(:hover, [aria-expanded="true"]) { color: var(--text); background: var(--s3); }
+.pw-jump-tab:focus-visible { outline: 2px solid var(--accent-light); outline-offset: 1px; }
+.pw-jump-tab > svg { rotate: 180deg; transition: rotate var(--dur-2) var(--ease); }
+.pw-jump-tab[aria-expanded="true"] > svg { rotate: 0deg; }
+/* A finger gets a target it can hit: the tab's own look, and a wider reach around it. */
+@media (pointer: coarse) {
+  .pw-jump-tab { top: calc(50% - 28px); width: 18px; height: 56px; }
+  .pw-jump-tab::before { content: ""; position: absolute; inset: -6px 0 -6px -18px; }
+}
+@media (prefers-reduced-motion: reduce) { .pw-dock.is-tucked, .pw-jump-tab > svg { transition: none; } }
+/* On a phone it is low, where the thumb is and Autora's own tab stands (AutoraTab.tsx), a little above the work's own foot. */
+@media (--phone) {
+  .pw-dock.is-tucked { --dock-gap: max(8px, env(safe-area-inset-right, 0px)); }
+  .conversation-flow__work-navigation:has(.pw-dock.is-tucked) { justify-content: flex-end; }
+  .pw-jump-tab { top: auto; bottom: min(56px, calc(100% - 56px)); }
+}
 /* A phone: the buttons are smaller, and folded into one small round button until it is tapped (Board.tsx). */
 .pw-jump-dock.is-phone { gap: 3px; padding: 4px; border-radius: var(--r-pill); }
 .pw-jump-dock.is-phone button { width: 32px; height: 32px; border-radius: 50%; }
 .pw-jump-dock.is-phone button > svg { width: 15px; height: 15px; }
 .pw-jump-dock.is-phone:not(.is-open) { padding: 2px; }
-.pw-jump-dock.is-phone:not(.is-open) > button:not(.pw-jump-toggle) { display: none; }
+.pw-jump-dock.is-phone:not(.is-open) > :not(.pw-jump-toggle) { display: none; }
 .pw-jump-dock.is-phone .pw-jump-toggle { background: transparent; color: var(--text-2); }
 .pw-jump-dock.is-phone.is-open > button:not(.pw-jump-toggle) { animation: paArrive var(--dur-2) var(--ease) both; }
 .pw-full-workspace .conversation-flow__entry .composer { width: 100%; max-width: none; margin: 0; }
@@ -179,7 +231,7 @@
 .panacea-workspace.is-phone .pw-context p, .panacea-workspace.is-phone .pw-mode > span { display: none; }
 .panacea-workspace.is-phone .pw-mode { flex: 1; }
 .panacea-workspace.is-phone .pw-mode select { width: 100%; max-width: none; }
-.panacea-workspace.is-phone .pa-window { height: 65dvh; min-height: 280px; }
+.panacea-workspace.is-phone .pa-window { height: 65dvh; min-height: min(280px, 100%); }
 .panacea-workspace.is-phone .pa-window > .pdf-bar { flex-wrap: wrap; gap: 6px; }
 .panacea-workspace.is-phone .pa-window > .pdf-bar .pdf-bar-note { display: none; }
 .panacea-workspace.is-phone .pa-window > .pdf-bar .st-song-name { flex: 1; min-width: 80px; max-width: 180px; }
@@ -245,11 +297,8 @@
 /* Follow, at the right of the tab strip. */
 .pane-acts { flex: 0 0 auto; margin: 0 0 5px auto; position: sticky; right: 0; display: flex; align-items: center; gap: 6px; }
 .pane-acts .pane-follow { margin: 0; position: static; }
-/* Follow in the header, beside the page's own action. */
-.top-work { flex: 0 0 auto; display: inline-flex; align-items: center; gap: inherit; }
-.top-work .stage-follow { margin: 0; }
 /* On a phone the open page's address would take the room Follow and the eye need; the browser card has its own close. */
-@media (max-width: 680px) { header.top .badge.browsing { display: none; } }
+@media (--phone) { header.top .badge.browsing { display: none; } }
 @keyframes appPaneIn { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
 
 .app-window { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; outline: none; background: var(--bg); }
@@ -487,6 +536,11 @@ button.app-url:hover { border-color: var(--border-strong); color: var(--text); }
    tabs: a page you cannot see is not a preview. */
 .stage-body[data-active="app"], .stage-body[data-active="studio"] { max-height: none; overflow: visible; }
 .app-window.is-phone .app-area { padding: 8px; }
+/* The page is the shape of the room it has: it is the window, edge to edge. */
+.app-pane[data-pane="browser"] .cell.shot .shot-stage.is-fitted { padding: 0; }
+.app-pane[data-pane="browser"] .cell.shot .shot-stage.is-fitted :is(.frame, .frame img, .mirror-layer) { border-radius: 0; box-shadow: none; outline: 0; }
+.app-window.is-fitted .app-area { padding: 0; }
+.app-window.is-fitted :is(.app-canvas, .app-screen) { border-radius: 0; box-shadow: none; }
 .app-window.is-phone .app-bar { padding: 6px 8px; gap: 6px; }
 .app-window.is-phone .app-seg button span { display: none; }
 .app-window.is-phone .app-seg button { padding: 7px 11px; }

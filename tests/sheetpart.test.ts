@@ -7,6 +7,7 @@
  */
 import assert from "node:assert/strict";
 import { strToU8, unzipSync, strFromU8, zipSync } from "fflate";
+import { sheetTable } from "../server/officejoin";
 import { partNameIn, partNow, partTable, withoutPartName, withPartName } from "../server/sheetpart";
 import { joinKeyOf, joinMark, newPartId, PART_RANGE, readJoins, removeJoin, sameJoin } from "../src/lib/panacea/joins";
 
@@ -47,6 +48,21 @@ test("the part follows where the name points now (rows put in above it move it),
 
 test("the part's table is its own cells, values as shown", () => {
   assert.deepEqual(partTable(book(), { sheet: "Costs", range: "A1:B2" }), { sheet: "Costs", rows: [["Item", "Cost"], ["Paint", "40"]], clipped: false });
+});
+
+test("dates, percentages and money are read as the sheet writes them, not as the numbers behind them", () => {
+  const cell = (at: string, v: string, s: number, t = "") => `<c r="${at}" s="${s}"${t}><v>${v}</v></c>`;
+  const made = (pr = "") => Buffer.from(zipSync({
+    "xl/workbook.xml": strToU8(`<workbook>${pr}<sheets><sheet name="Trips" sheetId="1" r:id="rId1"/></sheets></workbook>`),
+    "xl/styles.xml": strToU8(`<styleSheet><numFmts count="2"><numFmt numFmtId="164" formatCode="d mmm yyyy"/><numFmt numFmtId="165" formatCode="&quot;$&quot;#,##0.00;[Red]-&quot;$&quot;#,##0.00"/></numFmts>`
+      + `<cellStyleXfs count="1"><xf numFmtId="9"/></cellStyleXfs><cellXfs count="6"><xf numFmtId="0"/><xf numFmtId="164"/><xf numFmtId="9"/><xf numFmtId="165"/><xf numFmtId="3"/><xf numFmtId="20"/></cellXfs></styleSheet>`),
+    "xl/worksheets/sheet1.xml": strToU8(`<worksheet><sheetData><row r="1">${cell("A1", "46143", 1)}${cell("B1", "0.125", 2)}${cell("C1", "1200.5", 3)}${cell("D1", "1234567", 4)}</row>`
+      + `<row r="2">${cell("A2", "0.30000000000000004", 0)}${cell("B2", "-3", 3)}${cell("C2", "0.75", 5)}${cell("D2", "1", 0, ' t="b"')}</row></sheetData></worksheet>`),
+  }));
+  const rows = [["1 May 2026", "13%", "$1,200.50", "1,234,567"], ["0.3", "-$3.00", "18:00", "TRUE"]];
+  assert.deepEqual(partTable(made(), { sheet: "Trips", range: "A1:D2" })!.rows, rows);
+  assert.deepEqual(sheetTable(made())!.rows, rows, "a whole sheet too");
+  assert.equal(partTable(made('<workbookPr date1904="1"/>'), { sheet: "Trips", range: "A1:B1" })!.rows[0]!.join(), "2 May 2030,13%", "days counted from 1904");
 });
 
 test("the name goes with the link, and the workbook keeps its other names", () => {

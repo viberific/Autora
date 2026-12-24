@@ -13,6 +13,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { SCREENS } from "../src/lib/screen";
 import { stylesheet } from "./stylesheet";
 
 const root = path.resolve(import.meta.dirname ?? path.dirname(new URL(import.meta.url).pathname), "..");
@@ -67,6 +68,17 @@ test("radii are tokens (or a circle, a hairline, or a device bezel)", () => {
   assert.deepEqual([...new Set(bad)], [], "use var(--r-2xs … --r-xl, --r-pill)");
 });
 
+test("words on a themed ground are in a themed colour", () => {
+  // Pale code on the light theme's sand could not be read: a fixed colour needs a ground of its own, in the same rule.
+  const bad: string[] = [];
+  for (const m of rules.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const ink = m[2].match(/(?:^|[;\s])color:\s*#([0-9a-f]{6})\b/i)?.[1];
+    if (!ink || /background(?:-color)?:\s*(?:#|rgba?\(\s*\d)/.test(m[2]) || /\.is-vendor/.test(m[1])) continue; // A vendor's mark is in its own colour.
+    bad.push(`${m[1].trim()}: #${ink}`);
+  }
+  assert.deepEqual(bad, [], "use var(--text), var(--text-2)…");
+});
+
 test("durations and curves are the motion tokens", () => {
   const bad: string[] = [];
   for (const m of rules.matchAll(/(?<![\w-])(transition|animation):\s*([^;{}]+)/g)) {
@@ -95,7 +107,7 @@ test("every var(--token) is defined somewhere (or given a fallback)", () => {
   const defined = new Set([...files.matchAll(/(--[a-zA-Z0-9-]+)\s*:/g)].map((m) => m[1]));
   // Set per element by script or by a parent rule, read with a fallback or not at all when unset.
   const local = new Set(["--attention", "--bar", "--beat", "--bw", "--fx", "--fy", "--head", "--quarter", "--zoom", "--level", "--fill",
-    "--chat-w", "--composer-h", "--composer-l", "--composer-w", "--rail-w", "--pt-r"]);
+    "--flow-size", "--composer-h", "--composer-l", "--composer-w", "--rail-w", "--pt-r"]);
   const missing = new Set<string>();
   for (const m of files.matchAll(/var\((--[a-zA-Z0-9-]+)\s*\)/g)) {
     if (!defined.has(m[1]) && !local.has(m[1]) && !m[1].startsWith("--tw-")) missing.add(m[1]);
@@ -122,23 +134,24 @@ test("fields share one focus ring", () => {
   assert.deepEqual(stray, [], "add the selector to the shared text-field focus rule instead");
 });
 
-test("a phone is one width everywhere: 680px, as lib/stage.ts's usePhone says", () => {
+test("a phone is the same question everywhere: src/lib/screen.ts's, as `@media (--phone)` in a stylesheet and usePhone() in a component", () => {
   /* Rules written as "on a phone" once used 639px and 700px, so between 640 and 700 the page disagreed with itself
      about whether it was on one. A width near the phone's that is not it is the drift this catches. */
   const near = (n: number) => n >= 600 && n <= 720;
   const odd: string[] = [];
-  for (const m of css.matchAll(/@media[^{]*\((max|min)-width:\s*(\d+)px\)/g)) {
-    const n = Number(m[2]);
-    if (near(n) && n !== (m[1] === "max" ? 680 : 681)) odd.push(m[0]);
+  const sheets = walk("src").filter((f) => f.endsWith(".css"));
+  for (const file of sheets) for (const m of read(file).matchAll(/@media[^{]*\((max|min)-width:\s*(\d+)px\)/g)) {
+    // Written out it would miss a phone on its side, which is as wide as a small tablet.
+    if (near(Number(m[2]))) odd.push(`${file}: ${m[0]}`);
   }
   for (const file of walk("src").filter((f) => /\.tsx?$/.test(f))) {
     for (const m of read(file).matchAll(/matchMedia\(\s*["'`]\((max|min)-width:\s*(\d+)px\)/g)) {
-      const n = Number(m[2]);
-      if (near(n) && n !== (m[1] === "max" ? 680 : 681)) odd.push(`${file}: ${m[0]}`);
+      if (near(Number(m[2]))) odd.push(`${file}: ${m[0]}`);
     }
   }
-  assert.deepEqual(odd, [], "use the phone width (or usePhone() in a component)");
-  assert.match(read("src/lib/stage.ts"), /const PHONE = "\(max-width: 680px\)"/);
+  assert.deepEqual(odd, [], "use @media (--phone), or usePhone() in a component");
+  for (const file of sheets) for (const m of read(file).matchAll(/@media[^{]*?\((--[\w-]+)\)/g)) assert.ok(SCREENS[m[1]!], `${file}: ${m[1]} is not one of src/lib/screen.ts's`);
+  assert.match(SCREENS["--phone"]!, /^\(max-width: 680px\), /);
 });
 
 test("a button that is only an X is a btn-x, or a window's full-size btn icon ghost", () => {

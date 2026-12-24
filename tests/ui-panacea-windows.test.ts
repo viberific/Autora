@@ -14,6 +14,7 @@ import type { Canvas } from "../src/lib/panacea/canvas";
 import { sleep, startApp } from "./e2e-harness";
 import { CHROME, GPU_ARGS } from "./chrome";
 import { groupRow, OPEN_PANEL, tidyCanvas } from "./ui-menu-groups";
+import { openWorkButtons } from "./ui-workspace-ready";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -111,15 +112,19 @@ async function main() {
     });
 
     await test("Tidy puts the windows in rows with none over another, and the canvas keeps it", async () => {
+      const before = JSON.stringify(await wins(s));
       await tidyCanvas(page);
-      await until("no window is over another", async () => { const r = Object.values(await rects(page)); return r.length === 2 && !(r[0]!.x < r[1]!.x + r[1]!.w && r[1]!.x < r[0]!.x + r[0]!.w && r[0]!.y < r[1]!.y + r[1]!.h && r[1]!.y < r[0]!.y + r[0]!.h); });
-      const saved = await wins(s);
-      const [a, b] = saved;
-      assert.ok(!(a!.x < b!.x + b!.w && b!.x < a!.x + a!.w && a!.y < b!.y + b!.h && b!.y < a!.y + a!.h), "the canvas has them apart too");
+      await until("the canvas has their new places", async () => JSON.stringify(await wins(s)) !== before);
+      const [a, b] = await wins(s);
+      assert.ok(!(a!.x < b!.x + b!.w && b!.x < a!.x + a!.w && a!.y < b!.y + b!.h && b!.y < a!.y + a!.h), "none over another");
+      const shown = await rects(page);
+      for (const w of [a!, b!]) assert.deepEqual([shown[w.id]!.left, shown[w.id]!.top], [`${w.x}px`, `${w.y}px`], `${w.id} is drawn where the canvas has it`);
     });
 
     await test("maximise fills the room, is kept through a reload, and restore gives the window back", async () => {
-      const was = (await wins(s)).find((w) => w.id === "engine:studio")!;
+      const box = async () => { const w = (await wins(s)).find((x) => x.id === "engine:studio")!; return [w.x, w.y, w.w, w.h]; };
+      const was = await box();
+      const drawn = () => page.locator('.pw-engine[data-work="engine:studio"]').evaluate((e) => (e as HTMLElement).offsetWidth);
       // Music is a piece (MD-2): Maximise is in its right-click menu, under File; once maximised that entry reads Restore.
       const maximise = async (entry: "Maximise" | "Restore" = "Maximise") => {
         await page.locator('.pw-engine[data-work="engine:studio"] .st-window').evaluate((el) => {
@@ -132,16 +137,17 @@ async function main() {
       await page.locator('[aria-label="Jump to work"] button[aria-label="Jump to Music"]').click();
       await sleep(900);
       await maximise();
-      await until("the canvas says it is maximised", async () => Boolean((await wins(s)).find((w) => w.id === "engine:studio")!.was));
-      const room = (await doc(s)).room!;
-      const m = (await wins(s)).find((w) => w.id === "engine:studio")!;
-      assert.ok(Math.abs(m.w - (room.w - 32)) <= 20, `as wide as the room (${m.w} of ${room.w})`);
-      assert.deepEqual([m.was!.w, m.was!.h], [was.w, was.h]);
+      await until("the canvas says it is maximised", async () => (await doc(s)).full === "engine:studio");
+      const wide = await page.locator(".pa-board").evaluate((e) => e.clientWidth);
+      await until("it is as wide as the canvas", async () => wide - (await drawn()) <= 20);
+      assert.deepEqual(await box(), was, "its own place and size are kept beside it");
       await page.reload();
       await page.waitForSelector('.pw-engine[data-work="engine:studio"] .st-window');
       await sleep(800);
+      assert.ok(wide - (await drawn()) <= 20, "still maximised after a reload");
       await maximise("Restore");
-      await until("the window is as it was", async () => { const w = (await wins(s)).find((x) => x.id === "engine:studio")!; return !w.was && w.w === was.w && w.h === was.h; });
+      await until("the window is as it was", async () => (await doc(s)).full === undefined && (await drawn()) === was[2]);
+      assert.deepEqual(await box(), was);
     });
     await page.context().close();
 
@@ -154,9 +160,12 @@ async function main() {
       const phone = await ctx.newPage();
       phone.on("pageerror", (e) => errors.push(e.message));
       await phone.goto(`${app.base}/?session=${p}`);
-      await phone.waitForSelector('.pw-engine[data-work="engine:studio"]');
+      await phone.waitForSelector('.pw-engine[data-work="engine:studio"]', { state: "attached" });
       await until("the window's place is written", async () => (await wins(p)).length === 2);
       // No bar on a piece (MD-3): Maximise and Restore are in its menu, under File, on a phone as on a desktop.
+      await openWorkButtons(phone);
+      await phone.getByRole("button", { name: "Jump to Music", exact: true }).click();
+      await phone.waitForSelector('.pw-engine.is-max[data-work="engine:studio"]');
       const entry = async (name: "Maximise" | "Restore") => {
         await phone.locator('.pw-engine[data-work="engine:studio"] .st-window').evaluate((el) => {
           const b = el.getBoundingClientRect();

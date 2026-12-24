@@ -10,7 +10,7 @@ import fs from "node:fs";
 import zlib from "node:zlib";
 import { chromium, type Page } from "playwright-core";
 import { sleep, startApp } from "./e2e-harness";
-import { shrinkConversation, workspaceReady } from "./ui-workspace-ready";
+import { emptySpot, workspaceReady } from "./ui-workspace-ready";
 import { CHROME } from "./chrome";
 import { groupRow, pickControl } from "./ui-menu-groups";
 
@@ -74,7 +74,6 @@ async function main() {
       await page.waitForSelector('.panacea-workspace .pa-window');
       await page.waitForSelector(".pa-board");
       await workspaceReady(page, { blank: true });
-      await shrinkConversation(page);
       assert.equal(await page.locator(".pa-panel").count(), 0, "nothing on it until the work needs it");
       assert.equal(await page.locator(".pa-window").getByText("What do you want to do").count(), 0, "and no standing instructions");
       await shot("1-empty");
@@ -107,10 +106,10 @@ async function main() {
       await shot("2-table");
     });
 
-    await test("the table's menu has its Category filter: a chip there filters the table, live, and is saved", async () => {
+    await test("the table's menu filters it by each column: a chip under Region does it live, and is saved", async () => {
       const rowsBefore = await page.locator(".pa-surface.is-data tbody tr").count();
-      const filter = (await pieceGroup("data", "Filter")).locator('[data-menu-section="Category filter"]');
-      await filter.locator('[data-atom="chips"] button[data-value="EU"]').click();
+      const filter = (await pieceGroup("data", "Filter")).locator('[data-bind$=".filter.Region"]');
+      await filter.locator('button[data-value="EU"]').click();
       await until("fewer rows", async () => (await page.locator(".pa-surface.is-data tbody tr").count()) < rowsBefore);
       assert.equal(await page.locator(".pa-surface.is-data tbody tr").count(), 3);
       await until("the server has the filter", async () => JSON.stringify((await doc()).surfaces[0].params["filter.Region"]) === '["EU"]');
@@ -125,10 +124,10 @@ async function main() {
       await page.waitForSelector(".pa-panel:has(.pa-title:text-is('Explore'))");
       // Explore charts Revenue by Region: the measure, not a count of rows.
       assert.equal(await page.locator(".pa-panel:has(.pa-title:text-is('Explore')) rect.pa-bar").count(), 1, "one bar: EU, as filtered");
-      const filter = (await pieceGroup("data", "Filter")).locator('[data-menu-section="Category filter"]');
-      await filter.locator('[data-atom="chips"] button[data-value="US"]').click();
+      const filter = (await pieceGroup("data", "Filter")).locator('[data-bind$=".filter.Region"]');
+      await filter.locator('button[data-value="US"]').click();
       await sleep(300);
-      await filter.locator('[data-atom="chips"] button[data-value="EU"]').click();
+      await filter.locator('button[data-value="EU"]').click();
       await closeMenu();
       await sleep(2500);
       const d = await doc();
@@ -137,10 +136,9 @@ async function main() {
     });
 
     await test("right-click the grid, Add piece, type, pick: a piece lands there, and its slider sets a value of its own", async () => {
-      const box = (await page.locator(".pa-board").boundingBox())!;
-      // Right of the conversation's window, which floats at the bottom left of the board, and high enough that the piece
-      // that lands there (its top at the point) still has its slider on the screen.
-      await page.mouse.click(box.x + 460, box.y + box.height - 420, { button: "right" });
+      // With room for the piece that lands there (its top at the point), so its slider is on the screen.
+      const free = await emptySpot(page, { w: 300, h: 180 });
+      await page.mouse.click(free.x, free.y, { button: "right" });
       // The empty canvas's one menu (S-C3): a double-click there is not a second one (CV-6).
       await pickControl(page);
       await page.waitForSelector(".pa-summon-q");
@@ -207,7 +205,7 @@ async function main() {
       });
       await until("drawn", async () => (await pixel()) > 0, 6000);
       const before = await pixel();
-      const light = (await pieceGroup("image", "Light")).locator('[data-menu-section="Light"]');
+      const light = await pieceGroup("image", "Light");
       const track = light.locator(`[data-bind="@${photoId}.exposure"] .pa-track`);
       const tb = (await track.boundingBox())!;
       await page.mouse.click(tb.x + tb.width * 0.85, tb.y + tb.height / 2);
@@ -227,14 +225,7 @@ async function main() {
       await light.locator('[data-act="close"]').click();
       await until("put away", async () => (await light.count()) === 0);
       assert.equal(await page.locator(".pa-gone-btn").count(), 0, "no chip in the corner");
-      const at = (await page.evaluate(() => {
-        const r = document.querySelector(".pa-board")!.getBoundingClientRect();
-        for (let y = r.top + 60; y < r.bottom - 60; y += 40) for (let x = r.left + 60; x < r.right - 60; x += 40) {
-          const el = document.elementFromPoint(x, y) as HTMLElement | null;
-          if (el && el.closest(".pa-board") && !el.closest(".pa-panel, .pa-surface, .pa-summon, .pa-chrome, .pw-engine, .conversation-flow, .pw-handle")) return { x, y };
-        }
-        return null;
-      }))!;
+      const at = await emptySpot(page);
       await page.mouse.click(at.x, at.y, { button: "right" });
       await page.getByRole("menu", { name: "Board", exact: true }).getByRole("menuitem", { name: /^Put away/ }).hover();
       await page.getByRole("menu", { name: "Put away (1)", exact: true }).getByRole("menuitem", { name: "Histogram" }).click();
@@ -245,14 +236,7 @@ async function main() {
     await test("a photo's own menu undoes its step and redoes it, naming it; the board's menu has no Undo (decision 3)", async () => {
       assert.equal(await page.locator(".pa-history").count(), 0, "no bar of its own");
       const exp = async () => Number((await doc()).surfaces.find((x: { id: string }) => x.id === photoId).params.exposure);
-      const spot = async () => (await page.evaluate(() => {
-        const r = document.querySelector(".pa-board")!.getBoundingClientRect();
-        for (let y = r.top + 60; y < r.bottom - 60; y += 40) for (let x = r.left + 60; x < r.right - 60; x += 40) {
-          const el = document.elementFromPoint(x, y) as HTMLElement | null;
-          if (el && el.closest(".pa-board") && !el.closest(".pa-panel, .pa-surface, .pa-summon, .pa-chrome, .pw-engine, .conversation-flow, .pw-handle")) return { x, y };
-        }
-        return null;
-      }))!;
+      const spot = () => emptySpot(page);
       const at = await spot();
       await page.mouse.click(at.x, at.y, { button: "right" });
       const board = page.getByRole("menu", { name: "Board", exact: true });

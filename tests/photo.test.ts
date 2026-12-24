@@ -242,6 +242,12 @@ await test("unknown chats are refused, and an incognito chat keeps nothing", asy
   const opened = await call("POST", "/api/photo/phototest3/open");
   assert.equal(opened.status, 200);
   assert.equal(photo.photoState("phototest3").open, true);
+  // Opened with nothing in it, it has a blank picture to work on, not the editor's own home page; opening it again keeps that one.
+  assert.deepEqual((await opened.json() as any).size, { w: 1600, h: 1200 });
+  assert.equal((await call("GET", "/api/photo/phototest3/doc")).status, 200, "a blank picture is there");
+  const at = photo.photoState("phototest3").rev;
+  await call("POST", "/api/photo/phototest3/open");
+  assert.equal(photo.photoState("phototest3").rev, at, "opened again, it is the same picture");
   assert.equal((await (await call("POST", "/api/photo/phototest3/close")).json() as any).open, false);
 });
 

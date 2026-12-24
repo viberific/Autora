@@ -29,15 +29,22 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { squeezed } from "./staticfiles";
 import express, { type Express, type Request, type Response } from "express";
-import { MAX_ARTIFACT_BYTES, cleanName, getArtifact, renameArtifact, saveArtifact } from "./artifacts";
-import { OfficeHost, hostBuilt, wire } from "./officehost";
+import { shownBy } from "./cellformat";
+import { MAX_ARTIFACT_BYTES, cleanName, deleteArtifact, getArtifact, readArtifact, renameArtifact, saveArtifact } from "./artifacts";
+import { wire } from "./officehost";
+import { createOfficeEngines, Overtaken } from "./officeengine";
+import { keptRev, moveOn, pageOf, refused, sign, signedBy, stale, type Signed } from "./frompage";
+import { Later } from "./later";
+import { Once } from "./once";
 import { slideElements } from "./office";
 import { dropPages, latestPages, pageFile, pagesFor, type Locator } from "./officepages";
 import { addCommand, logText, openPersonRun, type OfficeCommand } from "./commandlog";
+import { historyRows, keepsHistory } from "./piecehistory";
 import { PICK_FRESH_MS, PICK_MAX } from "./picked";
 import { stateDir } from "./state";
 import { markSeen } from "./windowseen";
 import { renderToPdf } from "./officerender";
+import { keepChosen, takeChosen } from "./officefiles";
 import { deskHooks, deskState } from "./pdfdesk";
 import { isSessionId } from "./session-types";
 import { errorMessage } from "../src/lib/errors";
@@ -127,9 +134,13 @@ type Desk = {
   rev: number;
   /** Goes up when the agent changed the bytes: the window loads them again. */
   loadRev: number;
+  /** Goes up with every change to the bytes, by anyone, and says whose it was: what a page compares its copy with (./frompage.ts). Not kept on disk. */
+  body: Signed;
   since: number;
   /** What the person did that the agent has not been told. */
   news: string[];
+  /** The last of it, when it is their own edits: from where they began to the last save, told as one account and not one per save. */
+  untold?: { from: Buffer; to: Buffer; line: string };
   problem: string | null;
   versions: WordVersion[];
   vseq: number;
@@ -228,6 +239,17 @@ function zipEntry(zip: Buffer, wanted: string): Buffer | null {
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 
+/** The words of one paragraph of a document's XML, tabs and line breaks among them. */
+export function paragraphWords(p: string): string {
+  let text = "";
+  for (const m of p.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>|<w:tab\s*\/>|<w:br\s*\/>/g)) text += m[1] ?? (m[0].startsWith("<w:tab") ? "\t" : "\n");
+  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, e: string) => {
+    if (e[0] !== "#") return ENTITIES[e.toLowerCase()] ?? whole;
+    const code = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+    return Number.isFinite(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : whole;
+  });
+}
+
 /** The text of each paragraph of the body, in order; null when the file cannot be read this way. */
 export function docxParagraphs(data: Buffer): string[] | null {
   try {
@@ -235,17 +257,7 @@ export function docxParagraphs(data: Buffer): string[] | null {
     if (!xml) return null;
     const out: string[] = [];
     for (const p of xml.matchAll(/<w:p[ >][\s\S]*?<\/w:p>/g)) {
-      let text = "";
-      for (const m of p[0].matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>|<w:tab\s*\/>|<w:br\s*\/>/g)) {
-        text += m[1] === undefined ? (m[0].startsWith("<w:tab") ? "\t" : "\n") : m[1];
-      }
-      out.push(text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, e: string) => {
-        if (e[0] === "#") {
-          const code = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
-          return Number.isFinite(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : whole;
-        }
-        return ENTITIES[e.toLowerCase()] ?? whole;
-      }));
+      out.push(paragraphWords(p[0]));
       if (out.length > 20000) break;
     }
     return out;
@@ -259,8 +271,9 @@ const quote = (t: string) => {
   return `"${s.length > 40 ? `${s.slice(0, 40)}…` : s}"`;
 };
 
-/** What differs between two versions of one paragraph: the middle, once the same start and end are set aside. */
-export function fragment(was: string, now: string): string {
+/** What differs between two versions of one paragraph: the middle, once the same start and end are set aside. `at` says where it is, when that is
+    known better than by the paragraph's first words. */
+export function fragment(was: string, now: string, at?: string): string {
   let head = 0;
   while (head < was.length && head < now.length && was[head] === now[head]) head += 1;
   let tail = 0;
@@ -274,36 +287,51 @@ export function fragment(was: string, now: string): string {
   const a = cut(was, tail), b = cut(now, tail);
   const show = (t: string) => `"${t.length > 80 ? `${t.slice(0, 80)}…` : t}"`;
   const where = was.replace(/\s+/g, " ").trim().slice(0, 30);
-  const near = where ? ` in the paragraph starting "${where}${was.length > 30 ? "…" : ""}"` : "";
+  const near = at ? ` ${at}` : where ? ` in the paragraph starting "${where}${was.length > 30 ? "…" : ""}"` : "";
   if (!a.trim() && b.trim()) return `added ${show(b)}${near}`;
   if (a.trim() && !b.trim()) return `deleted ${show(a)}${near}`;
   return `changed ${show(a)} to ${show(b)}${near}`;
 }
 
-/** What changed between two versions of a document, as phrases a colleague would say. */
-export function describeChange(before: string[], after: string[]): string[] {
+/** A deck's line as `pptxParagraphs` gives it: the slide it is on, and its words. */
+const onSlide = (line: string): { n: string; words: string } => { const m = /^Slide (\d+): ([\s\S]*)$/.exec(line); return { n: m?.[1] ?? "", words: m?.[2] ?? line }; };
+
+/** What changed between two versions of a document (or a deck's lines), as phrases a colleague would say. */
+export function describeChange(before: string[], after: string[], kind: "document" | "deck" = "document"): string[] {
+  // A deck's lines are told apart by their words: a slide put in front of the others moves them on, and changes none of them.
+  const deck = kind === "deck", key = (t: string) => (deck ? onSlide(t).words : t);
   // The same paragraphs at either end are not what changed.
   let head = 0;
-  while (head < before.length && head < after.length && before[head] === after[head]) head += 1;
+  while (head < before.length && head < after.length && key(before[head]) === key(after[head])) head += 1;
   let tail = 0;
-  while (tail < before.length - head && tail < after.length - head && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail += 1;
+  while (tail < before.length - head && tail < after.length - head && key(before[before.length - 1 - tail]) === key(after[after.length - 1 - tail])) tail += 1;
   const was = before.slice(head, before.length - tail);
   const now = after.slice(head, after.length - tail);
   if (was.length === 0 && now.length === 0) return [];
   // Paragraphs that moved are not edits: only what is in one side and not the other counts.
-  const count = (list: string[]) => list.reduce((m, t) => m.set(t, (m.get(t) ?? 0) + 1), new Map<string, number>());
+  const count = (list: string[]) => list.reduce((m, t) => m.set(key(t), (m.get(key(t)) ?? 0) + 1), new Map<string, number>());
   const wasCount = count(was), nowCount = count(now);
-  const gone = was.filter((t) => { const n = nowCount.get(t) ?? 0; if (n > 0) { nowCount.set(t, n - 1); return false; } return true; });
-  const fresh = now.filter((t) => { const n = wasCount.get(t) ?? 0; if (n > 0) { wasCount.set(t, n - 1); return false; } return true; });
+  const gone = was.filter((t) => { const n = nowCount.get(key(t)) ?? 0; if (n > 0) { nowCount.set(key(t), n - 1); return false; } return true; });
+  const fresh = now.filter((t) => { const n = wasCount.get(key(t)) ?? 0; if (n > 0) { wasCount.set(key(t), n - 1); return false; } return true; });
   const blank = (t: string) => t.trim() === "";
   const g = gone.filter((t) => !blank(t)), f = fresh.filter((t) => !blank(t));
   const out: string[] = [];
   const edited = Math.min(g.length, f.length);
   if (edited > 0) {
     // What is different inside each reworded paragraph, not the paragraph: what the agent needs to know.
-    const parts = g.slice(0, Math.min(edited, 3)).map((was, i) => fragment(was, f[i]));
+    const parts = g.slice(0, Math.min(edited, 3)).map((was, i) => (deck ? fragment(key(was), key(f[i]), `on slide ${onSlide(f[i]).n}`) : fragment(was, f[i])));
     const rest = edited - parts.length;
-    out.push(parts.join("; ") + (rest > 0 ? `; and ${rest} more paragraph${rest === 1 ? "" : "s"} reworded` : ""));
+    out.push(parts.join("; ") + (rest > 0 ? `; and ${rest} more ${deck ? "line" : "paragraph"}${rest === 1 ? "" : "s"} reworded` : ""));
+  }
+  if (deck) {
+    const say = (verb: string, to: string, extra: string[]) => {
+      if (!extra.length) return;
+      const first = onSlide(extra[0]), last = onSlide(extra[extra.length - 1]).n, where = `${to} slide${first.n === last ? ` ${last}` : `s ${first.n} to ${last}`}`;
+      out.push(extra.length === 1 ? `${verb} ${quote(first.words)} ${where}` : `${verb} ${extra.length} lines of text ${where} (starting ${quote(first.words)})`);
+    };
+    say("added", "on", f.slice(edited));
+    say("removed", "from", g.slice(edited));
+    return out.length ? out : ["changed the look or the order"];
   }
   if (f.length > edited) {
     const extra = f.slice(edited);
@@ -372,7 +400,7 @@ export function pptxParagraphs(data: Buffer): string[] | null {
 }
 
 /** Each filled cell as "Sheet1!B2" -> its value (and formula), or null when the file cannot be read this way. With
-    `values`, a formula's cell is its last computed value alone, as the sheet shows it. */
+    `values`, each is as the sheet shows it: a formula's last computed value, a date, a percentage or a sum as its format writes it. */
 export function xlsxCells(data: Buffer, opts: { values?: boolean } = {}): Map<string, string> | null {
   try {
     const book = zipEntry(data, "xl/workbook.xml")?.toString("utf8");
@@ -382,6 +410,7 @@ export function xlsxCells(data: Buffer, opts: { values?: boolean } = {}): Map<st
     const sst = zipEntry(data, "xl/sharedStrings.xml")?.toString("utf8");
     if (sst) for (const si of sst.matchAll(/<si>([\s\S]*?)<\/si>/g)) shared.push(unescapeXml([...si[1].matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((t) => t[1]).join("")));
     const cells = new Map<string, string>();
+    const shown = opts.values ? shownBy(zipEntry(data, "xl/styles.xml")?.toString("utf8") ?? "", book) : null;
     const sheets = zipNames(data)
       .map((n) => /^xl\/worksheets\/sheet(\d+)\.xml$/.exec(n))
       .filter((m): m is RegExpExecArray => m !== null)
@@ -399,7 +428,8 @@ export function xlsxCells(data: Buffer, opts: { values?: boolean } = {}): Map<st
         let value = "";
         if (type === "s" && v !== undefined) value = shared[Number(v)] ?? "";
         else if (type === "inlineStr" && inline) value = unescapeXml([...inline[1].matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((t) => t[1]).join(""));
-        else if (v !== undefined) value = unescapeXml(v);
+        else if (type === "b" && shown) value = v === "1" ? "TRUE" : "FALSE";
+        else if (v !== undefined) value = shown && !type?.match(/^(str|e)$/) ? shown(unescapeXml(v), /\bs="(\d+)"/.exec(c[1])?.[1]) : unescapeXml(v);
         const formula = f && !opts.values ? `=${unescapeXml(f)}` : "";
         if (value === "" && !formula) continue;
         cells.set(`${sheet}!${ref}`, formula ? `${formula}${value !== "" ? ` (${value})` : ""}` : value);
@@ -481,7 +511,7 @@ function describeFiles(kind: OfficeKind, before: Buffer, after: Buffer): string[
   }
   const a = kind === "pptx" ? pptxParagraphs(before) : docxParagraphs(before);
   const b = kind === "pptx" ? pptxParagraphs(after) : docxParagraphs(after);
-  return a && b ? describeChange(a, b) : [kind === "pptx" ? "edited the deck" : "edited the document"];
+  return a && b ? describeChange(a, b, kind === "pptx" ? "deck" : "document") : [kind === "pptx" ? "edited the deck" : "edited the document"];
 }
 
 // ---------------------------------------------------------- on disk --
@@ -517,7 +547,7 @@ function load(session: DeskKey): Desk | null {
       working: typeof meta.working === "string" ? meta.working : null,
       source: typeof meta.source === "string" ? meta.source : null,
       outName: String(meta.outName || meta.name || "document.docx"),
-      rev: Number(meta.rev) || 1, loadRev: Number(meta.loadRev) || 1, since: Number(meta.since) || Date.now(),
+      rev: Number(meta.rev) || 1, loadRev: Number(meta.loadRev) || 1, body: keptRev(meta.body), since: Number(meta.since) || Date.now(),
       news: Array.isArray(meta.news) ? meta.news.map(String) : [], problem: null,
       versions: Array.isArray(meta.versions) ? meta.versions : [], vseq: Number(meta.vseq) || 0, dirty: meta.dirty === true,
       log: Array.isArray(meta.log) ? meta.log : undefined, lseq: Number(meta.lseq) || undefined,
@@ -530,34 +560,34 @@ function load(session: DeskKey): Desk | null {
   }
 }
 
-const writing = new Map<string, NodeJS.Timeout>();
+const writing = new Later<DeskKey>(300, (session) => {
+  const desk = desks.get(session);
+  if (!desk) return;
+  try {
+    writeAtomic(path.join(DIR, `${session}.${extOf(desk.kind)}`), desk.data);
+    const { data: _data, problem: _problem, pick: _pick, untold: _untold, ...meta } = desk;
+    writeAtomic(path.join(DIR, `${session}.json`), JSON.stringify(meta));
+  } catch (err) {
+    console.warn(`[worddesk] ${session}: could not save the window: ${errorMessage(err)}`);
+  }
+});
+const persist = (session: DeskKey) => writing.soon(session);
 
-function persist(session: DeskKey) {
-  if (writing.has(session)) return;
-  writing.set(session, setTimeout(() => {
-    writing.delete(session);
-    const desk = desks.get(session);
-    if (!desk) return;
-    try {
-      writeAtomic(path.join(DIR, `${session}.${extOf(desk.kind)}`), desk.data);
-      const { data: _data, problem: _problem, pick: _pick, ...meta } = desk;
-      writeAtomic(path.join(DIR, `${session}.json`), JSON.stringify(meta));
-    } catch (err) {
-      console.warn(`[worddesk] ${session}: could not save the window: ${errorMessage(err)}`);
-    }
-  }, 300));
+function forget(key: DeskKey) {
+  engines.forget(key);
+  dropPages(key);
+  desks.delete(key);
+  personSaveAt.delete(key);
+  writing.drop(key);
+  rewriting.drop(key);
 }
+
+/** Autora is stopping: what the editors' engines hold and their files have not yet. */
+export const saveOfficeEngines = () => engines.saveAll();
 
 /** A session that is deleted takes its windows with it. */
 export function dropOfficeDesk(session: string) {
-  for (const key of desksOf(session)) {
-    stopEngine(key);
-    dropPages(key);
-    desks.delete(key);
-    personSaveAt.delete(key);
-    writing.delete(key);
-    rewriting.delete(key);
-  }
+  for (const key of desksOf(session)) forget(key);
   extraSlots.delete(session);
   try {
     for (const f of fs.readdirSync(DIR)) {
@@ -647,17 +677,12 @@ function officeLogText(session: string, sinceRev = 0, kind: OfficeKind = "xlsx",
 
 // ----------------------------------------- the file everyone else sees --
 
-const rewriting = new Map<string, NodeJS.Timeout>();
+/** The file it was opened from, as it still is in Artifacts: opened and not changed, it needs no second file. */
+const untouched = (desk: Desk) => Boolean(!desk.working && desk.source && readArtifact(desk.source)?.equals(desk.data));
 
 /** Write the artifact again, soon: typing sends a few saves in a row. */
-function rewrite(session: DeskKey) {
-  const pending = rewriting.get(session);
-  if (pending) clearTimeout(pending);
-  rewriting.set(session, setTimeout(() => {
-    rewriting.delete(session);
-    writeArtifact(session);
-  }, 600));
-}
+const rewriting = new Later<DeskKey>(600, writeArtifact, true);
+const rewrite = (session: DeskKey) => rewriting.soon(session);
 
 function writeArtifact(session: DeskKey) {
   const desk = desks.get(session);
@@ -667,7 +692,7 @@ function writeArtifact(session: DeskKey) {
     const keep = desk.working ? getArtifact(desk.working) : null;
     const art = saveArtifact({
       origin: "agent", name: keep?.name ?? desk.outName, data: desk.data, mime: MIME[desk.kind], session: sessionOf(session),
-      note: `Edited in the ${THING[desk.kind]} window`, app: desk.kind === "docx" ? "pages" : desk.kind === "xlsx" ? "sheets" : "slides",
+      note: `Edited in ${desk.kind === "docx" ? "Documents" : desk.kind === "xlsx" ? "Sheets" : "Slides"}`, app: desk.kind === "docx" ? "pages" : desk.kind === "xlsx" ? "sheets" : "slides",
     });
     desk.working = art.id;
     desk.problem = null;
@@ -678,193 +703,60 @@ function writeArtifact(session: DeskKey) {
   changed(session);
 }
 
+/** The document's bytes are new: by the person's hand on `page`, or in a way every open page takes up as it does the agent's change. */
+function made(desk: Desk, page?: string | null) {
+  sign(desk.body, page ?? null);
+  moveOn(desk.body);
+  desk.body.by = page === undefined ? "agent" : "person";
+}
+
 // ------------------------------ PowerPoint and Excel: the engine --
 
-type Engine = {
-  host: OfficeHost;
-  kind: Exclude<OfficeKind, "docx">;
-  /** The file the engine has open and saves to; the person's changes arrive by it. */
-  file: string;
-  /** The page (window load) that owns `wc`. */
-  rev: number;
-  wc: number | null;
-  mtime: number;
-  size: number;
-  timer: NodeJS.Timeout;
-  lastIpc: number;
-  /** The width the deck's page asked its slides to be laid out for. */
-  fit: number;
-  /** Pages are made one at a time. */
-  lock: Promise<unknown>;
-};
-const engines = new Map<string, Engine>();
-const ENGINE_IDLE_MS = 15 * 60_000;
-
-const workFile = (session: DeskKey, kind: OfficeKind) => path.join(DIR, `${session}.work.${extOf(kind)}`);
-
-let tellPushed: (session: string, rev: number, channel: string, args: unknown) => void = () => undefined;
-/** What an editor window has to be told from the engine (a deck changed under it): told to the session. */
-const pushed = (key: DeskKey, rev: number, channel: string, args: unknown) => tellPushed(sessionOf(key), rev, channel, args);
-/** Who to tell when the engine sends its editor page something (server.ts forwards it to the window). */
-export function onOfficePush(fn: (session: string, rev: number, channel: string, args: unknown) => void) {
+let tellPushed: (session: string, rev: number, channel: string, args: unknown, page: string) => void = () => undefined;
+/** Who to tell when the engine sends an editor page something (server.ts forwards it to the window; `page` is the one it is for). */
+export function onOfficePush(fn: (session: string, rev: number, channel: string, args: unknown, page: string) => void) {
   tellPushed = fn;
 }
 
-/** The document the agent changed (or an earlier version came back): the engine's file becomes it. */
-function engineFileChanged(session: DeskKey, desk: Desk, data: Buffer = desk.data) {
-  if (desk.kind === "docx") return;
-  try {
-    const file = workFile(session, desk.kind);
-    writeAtomic(file, data);
-    const engine = engines.get(session);
-    if (engine) {
-      const st = fs.statSync(file);
-      engine.mtime = st.mtimeMs;
-      engine.size = st.size;
-    }
-  } catch (err) {
-    console.warn(`[officedesk] ${session}: could not write the document for the editor: ${errorMessage(err)}`);
-  }
-}
+/** The engines behind the open decks and workbooks (./officeengine.ts). */
+const engines = createOfficeEngines<DeskKey>({
+  dir: DIR, desk: load, saved: personSaved, changed, thing: THING,
+  pushed: (key, rev, channel, args, page) => tellPushed(sessionOf(key), rev, channel, args, page),
+});
 
 /**
- * The agent changed the file while the person has the editor open: the editor takes the new one where it is, so the slide
- * or sheet they were on stays. A deck is read again by the engine and handed to the page as the page expects a changed
- * deck (the editor keeps the slide it was on); a workbook is queued again and the page nudged to open it. False when
- * there is no page to do it in, and the window loads the document again instead.
+ * The document in a window became `desk.data` other than by its editor's own save (the agent, a joined window, going back). A deck or workbook open
+ * in its editor takes it where it is, so the slide or sheet they are on stays; only if that fails does the window load it again.
  */
-async function reloadLive(session: DeskKey): Promise<boolean> {
-  const engine = engines.get(session);
-  if (!engine || engine.wc === null) return false;
-  try {
-    if (engine.kind === "pptx") {
-      const opened = await engine.host.invoke(engine.wc, "slides:open-path", [engine.file, engine.fit]);
-      if (!opened || !Array.isArray(opened.slides)) return false;
-      pushed(session, engine.rev, "slides:deck-changed", wire.enc([{ slides: opened.slides, size: opened.size }]));
-      return true;
-    }
-    return Boolean(await engine.host.invoke(0, "autora:requeue", [engine.wc, engine.file]));
-  } catch {
-    return false;
-  }
-}
-
-/** The person saved in the editor: the file changed under the engine. */
-function checkEngineFile(session: DeskKey) {
-  const engine = engines.get(session);
-  const desk = load(session);
-  if (!engine || !desk || desk.kind !== engine.kind) return;
-  try {
-    const st = fs.statSync(engine.file);
-    if (st.mtimeMs === engine.mtime && st.size === engine.size) return;
-    engine.mtime = st.mtimeMs;
-    engine.size = st.size;
-    const data = fs.readFileSync(engine.file);
-    if (!data.equals(desk.data)) {
-      const problem = personSaved(session, data);
-      if (problem) {
-        desk.problem = `That change was not kept: ${problem}`;
-        changed(session);
-      }
-    }
-  } catch {
-    // Mid-write, or gone: the next look sees it.
-  }
-}
-
-async function ensureEngine(session: DeskKey): Promise<Engine> {
-  const desk = load(session);
-  if (!desk || desk.kind === "docx") throw new Error("There is no presentation or spreadsheet in the window.");
-  const have = engines.get(session);
-  if (have && have.kind === desk.kind) return have;
-  if (have) stopEngine(session);
-  if (!hostBuilt(desk.kind === "pptx" ? "slides" : "sheets")) throw new Error(`${THING[desk.kind]}'s engine is not built on this server.`);
-  const file = workFile(session, desk.kind);
-  if (!fs.existsSync(file)) engineFileChanged(session, desk);
-  const home = path.join(DIR, `${session}.engine`);
-  fs.mkdirSync(home, { recursive: true, mode: 0o700 });
-  const host = await OfficeHost.start(desk.kind === "pptx" ? "slides" : "sheets", null, { AUTORA_OFFICE_HOME: home });
-  // Someone else may have started one while this waited.
-  const raced = engines.get(session);
-  if (raced) { host.stop(); return raced; }
-  const st = fs.statSync(file);
-  const engine: Engine = {
-    host, kind: desk.kind, file, rev: 0, wc: null, mtime: st.mtimeMs, size: st.size, lastIpc: Date.now(), fit: 1200, lock: Promise.resolve(),
-    timer: setInterval(() => {
-      checkEngineFile(session);
-      if (Date.now() - engine.lastIpc > ENGINE_IDLE_MS) stopEngine(session);
-    }, 800),
-  };
-  engine.timer.unref?.();
-  engines.set(session, engine);
-  host.onPush((wc, channel, args) => {
-    if (wc === engine.wc) pushed(session, engine.rev, channel, wire.enc(args));
+function takenLive(key: DeskKey) {
+  void engines.reloadLive(key).then((ok) => {
+    const now = ok ? null : desks.get(key);
+    if (!now) return;
+    now.loadRev++;
+    persist(key);
+    changed(key);
   });
-  void host.exited.then(() => {
-    if (engines.get(session) !== engine) return;
-    clearInterval(engine.timer);
-    engines.delete(session);
-    const now = load(session);
-    if (now) {
-      now.problem = `${THING[now.kind]}'s engine stopped. Close the window and open the document again.`;
-      changed(session);
-    }
-  });
-  return engine;
-}
-
-function stopEngine(session: DeskKey) {
-  const engine = engines.get(session);
-  if (!engine) return;
-  engines.delete(session);
-  clearInterval(engine.timer);
-  engine.host.stop();
-}
-
-/** The engine's id for the page that is asking: a new page (the window loaded again) gets a new one. */
-async function pageFor(session: DeskKey, rev: number): Promise<{ engine: Engine; wc: number }> {
-  const engine = await ensureEngine(session);
-  const run = engine.lock.then(async () => {
-    if (rev < engine.rev) throw new Error("That page is out of date: the window has loaded the document again.");
-    if (rev > engine.rev || engine.wc === null) {
-      if (engine.wc !== null) engine.host.closed(engine.wc);
-      engine.wc = null;
-      engine.rev = rev;
-      // A deck's sessions are made when the page opens its file; a workbook's editor window is made by the engine.
-      engine.wc = engine.kind === "pptx" ? rev : Number(await engine.host.invoke(0, "autora:view", [engine.file]));
-    }
-    return engine.wc;
-  });
-  engine.lock = run.catch(() => undefined);
-  return { engine, wc: await run };
-}
-
-/** Wait for what the person has just done in the editor to reach the file, then read it. */
-async function settleEngine(session: DeskKey) {
-  const engine = engines.get(session);
-  if (!engine || engine.wc === null) return;
-  const until = Date.now() + 8000;
-  if (engine.kind === "pptx") {
-    // Its save is the editor's own, a moment after the change: ask whether anything is waiting.
-    while (Date.now() < until) {
-      const dirty = await engine.host.invoke(engine.wc, "slides:is-dirty", []).catch(() => false);
-      if (!dirty) break;
-      await new Promise((r) => setTimeout(r, 300));
-    }
-  } else {
-    while (Date.now() < until && Date.now() - engine.lastIpc < 1200) await new Promise((r) => setTimeout(r, 200));
-  }
-  checkEngineFile(session);
 }
 
 // --------------------------------------------------- what is shown --
 
-/** The window as the page needs it: everything but the document itself. */
-/** One window's state, as the page reads it (one tab and one window on screen, per app). */
+/** The first version of a file the person began themselves (newfile.ts). */
+export const BEGUN = "Started by you";
+
+/** Still the blank file it was begun as: nothing has been written in it. */
+const begun = (desk: Desk) => desk.versions.length === 1 && desk.versions[0]!.label === BEGUN && !desk.dirty;
+
+/** A blank file put away as it was begun, not even named, leaves no empty file behind in Artifacts. */
+const dropBlank = (desk: Desk): boolean =>
+  Boolean(desk.working && begun(desk) && desk.versions[0]!.name === desk.name && deleteArtifact(desk.working));
+
+/** One window's state, as the page reads it (one tab and one window on screen, per app): everything but the document itself. */
 function windowOf(desk: Desk, slot: number) {
   return {
-    open: desk.open, kind: desk.kind, slot, name: desk.name, working: desk.working, rev: desk.rev, loadRev: desk.loadRev,
-    since: desk.since, problem: desk.problem, versions: desk.versions, writes: desk.writes === "person" ? "person" : "agent",
+    // A phone opens it to work in, not as pictures of an empty page.
+    ...(begun(desk) ? { begun: true } : {}),
+    open: desk.open, kind: desk.kind, slot, name: desk.name, working: desk.working, source: desk.source, rev: desk.rev, loadRev: desk.loadRev,
+    since: desk.since, problem: desk.problem, body: desk.body.rev, ...signedBy(desk.body), versions: desk.versions, writes: desk.writes === "person" ? "person" : "agent",
   };
 }
 
@@ -948,7 +840,7 @@ export function officeHooks(session: string): OfficeHooks {
   return {
     async settle() {
       // Every engine, not just one: whichever document the agent goes on to read, what the person typed is in it.
-      await Promise.all(desksOf(session).map((key) => settleEngine(key)));
+      await Promise.all(desksOf(session).map((key) => engines.settle(key)));
     },
     current() {
       const key = newest();
@@ -976,16 +868,17 @@ export function officeHooks(session: string): OfficeHooks {
       const was = load(key);
       const carried = Boolean(was && ((was.working !== null && was.working === next.working) || was.name === next.name || (was.source !== null && was.source === next.source)));
       if (was && !carried) {
+        dropBlank(was);
         for (const v of was.versions) fs.rmSync(versionFile(key, v.n, was.kind), { force: true });
       }
       // A deck or workbook the person has open is changed in place; only if that fails does the window load it again.
-      const live = Boolean(was && carried && kind !== "docx" && was.open && engines.get(key)?.wc != null);
+      const live = Boolean(was && carried && kind !== "docx" && was.open && engines.viewed(key));
       /* No replay: the window is not handed in-between files while a cursor pretends to type them; the file the
          operations made simply goes in. */
       const desk: Desk = {
         open: true, kind,
         name: next.name, data: next.data, working: next.working, source: next.source, outName: next.outName,
-        rev: (was?.rev ?? 0) + 1, loadRev: (was?.loadRev ?? 0) + (live ? 0 : 1),
+        rev: (was?.rev ?? 0) + 1, loadRev: (was?.loadRev ?? 0) + (live ? 0 : 1), body: { rev: Math.max(Date.now(), (was?.body.rev ?? 0) + 1), by: "agent" },
         since: carried && was ? was.since : Date.now(),
         news: was?.news ?? [], problem: null,
         versions: carried && was ? was.versions : [], vseq: carried && was ? was.vseq : 0, dirty: false,
@@ -1002,26 +895,18 @@ export function officeHooks(session: string): OfficeHooks {
       desks.set(key, desk);
       // What was there just before this change: the version the command is taken back to (null for a document just begun).
       const beforeV = was && carried && desk.vseq > 0 ? desk.vseq : null;
-      snapshot(key, desk, next.label ?? (was && carried ? "Changed by the agent" : "Opened"), "agent");
+      snapshot(key, desk, next.label ?? (was && carried ? "Changed by Autora" : "Opened"), "agent");
       const said = was && carried ? describeFiles(kind, was.data, next.data) : [];
-      record(key, desk, {
+      // Shown again as it was (the agent opens what it just made): nothing was done to it, so its history says nothing.
+      if (!(was && carried && next.data.equals(was.data))) record(key, desk, {
         who: "agent", name: was && carried ? "agent_edit" : "open", at: Date.now(), before: beforeV,
         summary: said.join(" and ") || next.label || (was && carried ? `changed the ${NOUN[kind]}` : `opened the ${NOUN[kind]}`),
       });
-      if (kind !== "docx") engineFileChanged(key, desk, desk.data);
+      if (kind !== "docx") engines.fileChanged(key, desk, desk.data);
       persist(key);
       changed(key);
-      if (!desk.working) rewrite(key);
-      if (live) {
-        void reloadLive(key).then((ok) => {
-          if (ok) return;
-          const now = desks.get(key);
-          if (!now) return;
-          now.loadRev++;
-          persist(key);
-          changed(key);
-        });
-      }
+      if (!desk.working && !untouched(desk)) rewrite(key);
+      if (live) takenLive(key);
       return slotOfKey(key);
     },
     show(kind, slot) {
@@ -1070,11 +955,11 @@ export function officeBriefing(session: string): string | null {
     const desk = load(key);
     if (!desk || !desk.open) continue;
     lines.push(
-      `${desk.name} is open in the ${THING[desk.kind]} window beside the conversation${desk.working ? ` (artifact ${desk.working})` : ""}. ` +
+      `${desk.name} is open in the ${THING[desk.kind]} window beside the conversation${desk.working ?? desk.source ? ` (artifact ${desk.working ?? desk.source})` : ""}. ` +
         (desk.kind === "docx"
           ? "The person can read it and type in it as you work, and what they type is saved as they go. office_edit on it is recorded as tracked changes " +
             "(unless you say track:false) that they accept or reject in the editor's Review tab; office_read, office_look and office_check read it as it is now."
-          : "The person can look at it and edit it as you work, and what they change is saved as they go. office_edit on it replaces the window's copy (the window reloads, so what they were looking at moves); " +
+          : "The person can look at it and edit it as you work, and what they change is saved as they go. office_edit on it changes the window's copy where they are; " +
             "office_read, office_look and office_check read it as it is now."),
     );
     if (desk.pick?.text && Date.now() - desk.pick.at < PICK_FRESH_MS) {
@@ -1119,25 +1004,15 @@ export function joinedChange(session: string, kind: OfficeKind, data: Buffer, la
   const beforeV = desk.vseq > 0 ? desk.vseq : null;
   desk.data = data;
   desk.rev++;
-  /* A deck or workbook open in its editor takes the change where it is (the agent's own edits go the same way); only if
-     that fails does the window load it again. A document's window loads it again, as always. */
-  const live = desk.kind !== "docx" && desk.open && engines.get(key)?.wc != null;
+  made(desk);
+  const live = desk.kind !== "docx" && desk.open && engines.viewed(key);
   if (!live) desk.loadRev++;
-  if (desk.kind !== "docx") engineFileChanged(key, desk);
-  if (live) {
-    void reloadLive(key).then((ok) => {
-      if (ok) return;
-      const now = desks.get(key);
-      if (!now) return;
-      now.loadRev++;
-      persist(key);
-      changed(key);
-    });
-  }
+  if (desk.kind !== "docx") engines.fileChanged(key, desk);
+  if (live) takenLive(key);
   desk.news.push(label);
   desk.news = desk.news.slice(-40);
   snapshot(key, desk, label, "person");
-  record(key, desk, { who: "person", name: "person_edit", at: Date.now(), before: beforeV, summary: label });
+  record(key, desk, { who: "person", name: "linked", at: Date.now(), before: beforeV, summary: label });
   persist(key);
   changed(key);
   rewrite(key);
@@ -1165,7 +1040,8 @@ function renameDocument(key: DeskKey, wanted: unknown): { name: string } | { err
   const before = desk.name;
   desk.name = name;
   desk.outName = name;
-  if (desk.working) renameArtifact(desk.working, name);
+  // Not changed yet, the file is the one it was opened from.
+  if (desk.working ?? desk.source) renameArtifact((desk.working ?? desk.source)!, name);
   desk.news.push(`renamed the document from ${before} to ${name}`);
   desk.news = desk.news.slice(-40);
   desk.rev++;
@@ -1197,7 +1073,7 @@ function setWrites(key: DeskKey, who: "person" | "agent", by: "agent" | "person"
   return null;
 }
 
-function personSaved(session: DeskKey, data: Buffer): string | null {
+function personSaved(session: DeskKey, data: Buffer, page: string | null = null): string | null {
   personSaveAt.set(session, Date.now());
   const desk = load(session);
   if (!desk) return "There is no document open in the window.";
@@ -1209,13 +1085,18 @@ function personSaved(session: DeskKey, data: Buffer): string | null {
   const run = openPersonRun(desk.log ?? [], desk.dirty);
   const beforeV = desk.vseq > 0 ? desk.vseq : null;
   desk.data = data;
+  made(desk, page);
   const said = describeFiles(desk.kind, before, data);
   if (said.length) {
-    const line = said.join(" and ");
-    desk.news.push(line);
+    const more = desk.untold?.to === before && desk.news.at(-1) === desk.untold.line ? desk.untold : null;
+    if (more) desk.news.pop();
+    const from = more?.from ?? before;
+    const line = (more ? describeFiles(desk.kind, from, data) : said).join(" and ");
+    if (line) desk.news.push(line);
     desk.news = desk.news.slice(-40);
-    touched(session, "document", "edit", line);
-  }
+    desk.untold = line ? { from, to: data, line } : undefined;
+    touched(session, "document", "edit", said.join(" and "));
+  } else if (desk.untold?.to === before) desk.untold.to = data;
   desk.dirty = true;
   desk.rev++;
   if (said.length) {
@@ -1250,8 +1131,11 @@ function restoreOfficeVersion(session: DeskKey, n: number, who: "agent" | "perso
   if (desk.dirty) snapshot(session, desk, "Your changes", "person");
   desk.data = data;
   desk.rev++;
-  desk.loadRev++;
-  if (desk.kind !== "docx") engineFileChanged(session, desk);
+  made(desk);
+  const live = desk.kind !== "docx" && desk.open && engines.viewed(session);
+  if (!live) desk.loadRev++;
+  if (desk.kind !== "docx") engines.fileChanged(session, desk);
+  if (live) takenLive(session);
   if (who === "person") desk.news.push(`went back to version ${v.n} (${v.label})`);
   const beforeV = desk.vseq > 0 ? desk.vseq : null;
   snapshot(session, desk, `Went back to version ${v.n}`, who);
@@ -1278,7 +1162,11 @@ function closeOffice(session: DeskKey) {
   const desk = load(session);
   if (!desk || !desk.open) return;
   desk.open = false;
-  stopEngine(session);
+  if (dropBlank(desk)) {
+    forget(session);
+    for (const f of fs.readdirSync(DIR)) if (f.startsWith(`${session}.`)) fs.rmSync(path.join(DIR, f), { recursive: true, force: true });
+  }
+  engines.stop(session);
   persist(session);
   changed(session);
 }
@@ -1288,6 +1176,16 @@ function closeOffice(session: DeskKey) {
 const rawBody = express.raw({ type: () => true, limit: MAX_ARTIFACT_BYTES + 1024 });
 
 export function officeRoutes(app: Express, opts: { exists: (session: string) => boolean }) {
+  for (const [piece, kind] of [["pages", "docx"], ["sheets", "xlsx"], ["slides", "pptx"]] as const) {
+    keepsHistory(piece, {
+      rows(session, slot) {
+        const versions = new Set(load(keyOf(session, kind, slot))?.versions.map((v) => v.n));
+        return historyRows(officeCommands(session, kind, slot), (c) => c.before !== null && versions.has(c.before),
+          (c) => `/api/officedesk/${encodeURIComponent(session)}/version/${c.before}?kind=${kind}&slot=${slot}`);
+      },
+      back: (session, n, slot) => revertOfficeCommand(session, n, "person", kind, slot),
+    });
+  }
   const known = (req: Request, res: Response): string | null => {
     const id = String(req.params.session);
     if (!isSessionId(id) || !opts.exists(id)) {
@@ -1334,13 +1232,19 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
     if (!id) return;
     const key = deskAt(req, res, id);
     if (!key) return;
-    const data = load(key)?.data ?? null;
-    if (!data) return res.status(404).json({ error: "There is no document open in the window." });
-    res.setHeader("Content-Type", MIME[load(key)?.kind ?? kindOfKey(key)]);
-    res.setHeader("Cache-Control", "no-store");
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Content-Security-Policy", "sandbox");
-    res.send(data);
+    // Download: what has just been done in the editor is waited for, and the file goes out under its name.
+    const out = req.query.download !== undefined;
+    (out ? engines.settle(key).catch(() => undefined) : Promise.resolve()).then(() => {
+      const desk = load(key);
+      if (!desk) return res.status(404).json({ error: "There is no document open in the window." });
+      res.setHeader("Content-Type", MIME[desk.kind]);
+      res.setHeader("X-Office-Body", String(desk.body.rev));
+      if (out) res.setHeader("Content-Disposition", `attachment; filename*=UTF-8''${encodeURIComponent(desk.name)}`);
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Content-Security-Policy", "sandbox");
+      res.send(desk.data);
+    }).catch(() => res.status(500).json({ error: "The document could not be read." }));
   });
 
   app.post("/api/officedesk/:session/save", rawBody, (req, res) => {
@@ -1348,9 +1252,12 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
     if (!id) return;
     const key = deskAt(req, res, id);
     if (!key) return;
-    const problem = personSaved(key, Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
+    const page = pageOf(req), based = Number(req.query.body), desk = load(key);
+    const why = desk ? stale(desk.body, Number.isFinite(based) && based > 0 ? based : null, page) : null;
+    if (desk && why) return res.status(409).json(refused(why, "the document", desk.body.rev));
+    const problem = personSaved(key, Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0), page);
     if (problem) return res.status(400).json({ error: problem });
-    res.json({ ok: true, rev: load(key)?.rev ?? 0 });
+    res.json({ ok: true, rev: load(key)?.rev ?? 0, body: load(key)?.body.rev ?? 0 });
   });
 
   /* The title in the window was edited: the document is called that from now on. */
@@ -1384,18 +1291,15 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
     if (!id) return;
     const key = deskAt(req, res, id);
     if (!key) return;
-    if (engines.has(key)) {
-      await settleEngine(key).catch(() => undefined);
-      checkEngineFile(key);
+    if (engines.running(key)) {
+      await engines.settle(key).catch(() => undefined);
     }
     const desk = load(key);
     if (!desk) return res.status(404).json({ error: "There is no document open." });
-    const pending = rewriting.get(key);
-    if (pending) clearTimeout(pending);
-    rewriting.delete(key);
-    snapshot(key, desk, "Saved by you", "person");
-    writeArtifact(key);
-    const art = desk.working ? getArtifact(desk.working) : null;
+    rewriting.drop(key);
+    const as = untouched(desk) ? desk.source : null;
+    if (!as) { snapshot(key, desk, "Saved by you", "person"); writeArtifact(key); }
+    const art = getArtifact(as ?? desk.working ?? "");
     if (!art) return res.status(500).json({ error: desk.problem ?? "The file could not be saved." });
     res.json({ artifact: art.id, name: art.name });
   });
@@ -1407,9 +1311,8 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
     if (!id) return;
     const key = deskAt(req, res, id);
     if (!key) return;
-    if (engines.has(key)) {
-      await settleEngine(key).catch(() => undefined);
-      checkEngineFile(key);
+    if (engines.running(key)) {
+      await engines.settle(key).catch(() => undefined);
     }
     const desk = load(key);
     if (!desk) return res.status(404).json({ error: "There is no document open." });
@@ -1430,9 +1333,8 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
     if (!id) return;
     const key = deskAt(req, res, id);
     if (!key) return;
-    if (engines.has(key)) {
-      await settleEngine(key).catch(() => undefined);
-      checkEngineFile(key);
+    if (engines.running(key)) {
+      await engines.settle(key).catch(() => undefined);
     }
     const desk = load(key);
     if (!desk) return res.status(404).json({ error: "There is no document open." });
@@ -1484,34 +1386,6 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
     res.json({ ok: true });
   });
 
-  app.post("/api/officedesk/:session/restore", express.json({ limit: "10kb" }), (req, res) => {
-    const id = known(req, res);
-    if (!id) return;
-    const key = deskAt(req, res, id);
-    if (!key) return;
-    const problem = restoreOfficeVersion(key, Number(req.body?.n));
-    if (problem) return res.status(400).json({ error: problem });
-    res.json({ ok: true });
-  });
-
-  /* ?kind=xlsx (the default), pptx or docx. */
-  const routeKind = (req: Request): OfficeKind => (req.query.kind === "pptx" ? "pptx" : req.query.kind === "docx" ? "docx" : "xlsx");
-
-  /* The log of what was done to the workbook or deck, by whom (commandlog.ts); and going back to before a command. */
-  app.get("/api/officedesk/:session/commands", (req, res) => {
-    const id = known(req, res);
-    if (id) res.json({ commands: officeCommands(id, routeKind(req), slotFrom(req.query.slot)) });
-  });
-
-  app.post("/api/officedesk/:session/commands/revert", express.json({ limit: "1kb" }), (req, res) => {
-    const id = known(req, res);
-    if (!id) return;
-    const n = Number(req.body?.n);
-    if (!Number.isInteger(n)) return res.status(400).json({ error: "n must be a command number from the log." });
-    const problem = revertOfficeCommand(id, n, "person", routeKind(req), slotFrom(req.query.slot));
-    if (problem) return res.status(404).json({ error: problem });
-    res.json({ ok: true });
-  });
 
   app.get("/api/officedesk/:session/version/:n", (req, res) => {
     const id = known(req, res);
@@ -1529,6 +1403,9 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
 
   /* The editor page's ipc, for the engines behind PowerPoint and Excel. `rev` says which load of the window
      the page is, so a page that has been replaced cannot reach the engine's new one. */
+  /** Which load of the window is asking, on which page, and the revision of the document it has on the screen. */
+  const once = new Once();
+  const asked = (req: Request): [number, string, number] => [Number(req.query.rev) || 0, pageOf(req) ?? "", Number(req.query.body) || 0];
   const channelOk = (c: unknown): c is string => typeof c === "string" && /^[\w:.-]{1,80}$/.test(c) && !c.startsWith("autora:");
   /* A PowerPoint or Excel editor page has loaded: the file its engine has open (a deck's page opens it itself). */
   app.post("/api/officedesk/:session/page", async (req, res) => {
@@ -1537,11 +1414,34 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
     const key = deskAt(req, res, id);
     if (!key) return;
     try {
-      const { engine } = await pageFor(key, Number(req.query.rev) || 0);
+      const { engine } = await engines.viewFor(key, ...asked(req));
       res.json({ path: engine.file, name: load(key)?.name ?? "document" });
     } catch (err) {
       res.status(500).json({ error: String(errorMessage(err)) });
     }
+  });
+
+  /* The deck or workbook was changed on another page, or while this one slept: this page's editor is handed it as it is now. */
+  app.post("/api/officedesk/:session/follow", async (req, res) => {
+    const id = known(req, res);
+    const key = id && deskAt(req, res, id);
+    if (!key) return;
+    try {
+      const body = load(key)?.body.rev ?? 0;
+      await engines.follow(key, ...asked(req));
+      res.json({ body });
+    } catch (err) {
+      res.status(500).json({ error: String(errorMessage(err)) });
+    }
+  });
+
+  /* A file the person chose for a command, sent up before the call that needs it (officefiles.ts). */
+  app.post("/api/officedesk/:session/file", rawBody, (req, res) => {
+    const id = known(req, res);
+    const key = id && deskAt(req, res, id);
+    if (!key) return;
+    if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: "That file is empty." });
+    res.json({ file: keepChosen(engines.home(key), String(req.query.name ?? ""), req.body) });
   });
 
   app.post("/api/officedesk/:session/ipc", express.json({ limit: "80mb" }), async (req, res) => {
@@ -1552,16 +1452,14 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
     const { channel, args } = req.body ?? {};
     if (!channelOk(channel)) return res.status(400).json({ error: "Not a channel." });
     try {
-      const { engine, wc } = await pageFor(key, Number(req.query.rev) || 0);
-      engine.lastIpc = Date.now();
-      if (channel === "slides:open-path" || channel === "slides:consume-pending-open") {
-        const fit = Number((Array.isArray(args) ? args : [])[channel === "slides:open-path" ? 1 : 0]);
-        if (Number.isFinite(fit) && fit > 100) engine.fit = fit;
-      }
-      const value = await engine.host.invoke(wc, channel, wire.dec(Array.isArray(args) ? args : []));
-      engine.lastIpc = Date.now();
-      res.json({ value: wire.enc(value) });
+      const { value, body } = await once.answer(key, req.get("X-Autora-Call"), async () => {
+        const chosen = takeChosen(engines.home(key), req.body.files);
+        try { return await engines.invoke(key, ...asked(req), channel, wire.dec(Array.isArray(args) ? args : []), chosen.files); } finally { chosen.done(); }
+      });
+      res.json({ value: wire.enc(value), body });
     } catch (err) {
+      const now = load(key);
+      if (err instanceof Overtaken && now) return res.status(409).json(refused(now.body.by === "agent" ? "agent" : "page", `the ${NOUN[now.kind]}`, now.body.rev));
       res.status(500).json({ error: String(errorMessage(err)) });
     }
   });
@@ -1574,9 +1472,7 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
     const { channel, args } = req.body ?? {};
     if (!channelOk(channel)) return res.status(400).json({ error: "Not a channel." });
     try {
-      const { engine, wc } = await pageFor(key, Number(req.query.rev) || 0);
-      engine.lastIpc = Date.now();
-      engine.host.send(wc, channel, wire.dec(Array.isArray(args) ? args : []));
+      await engines.send(key, ...asked(req), channel, wire.dec(Array.isArray(args) ? args : []));
       res.json({ ok: true });
     } catch (err) {
       res.status(500).json({ error: String(errorMessage(err)) });
@@ -1591,7 +1487,7 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
     const key = deskAt(req, res, id);
     if (!key) return;
     const desk = load(key)!;
-    await settleEngine(key);
+    await engines.settle(key);
     const now = load(key) ?? desk;
     const got = pagesFor(key, now.kind, now.name, now.data, () => locatorFor(now.kind, now.data), req.query.retry === "1");
     const stale = got.status === "ready" ? null : latestPages(key);
@@ -1609,7 +1505,7 @@ export function officeRoutes(app: Express, opts: { exists: (session: string) => 
     const key = deskAt(req, res, id);
     if (!key) return;
     const m = /^(\d{1,3})\.(jpg|json)$/.exec(String(req.params.file));
-    const data = m ? pageFile(key, String(req.params.hash), Number(m[1]), m[2] as "jpg" | "json") : null;
+    const data = m ? pageFile(key, String(req.params.hash), Number(m[1]), m[2] as "jpg" | "json", req.query.paper === "dark") : null;
     if (!m || !data) return res.status(404).json({ error: "That page is not there." });
     res.setHeader("Content-Type", m[2] === "jpg" ? "image/jpeg" : "application/json");
     res.setHeader("Cache-Control", "private, max-age=31536000, immutable");

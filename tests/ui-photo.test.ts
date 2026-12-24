@@ -13,7 +13,9 @@
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
 import { chromium, type Frame, type Page } from "playwright-core";
+import { fontPlace } from "../server/fonts";
 import { turnStart, sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
 import { groupNames, groupRow } from "./ui-menu-groups";
@@ -57,12 +59,12 @@ async function menuAt(page: Page, x: number, y: number) {
     if (await page.locator(".pa-board-menu").count()) await page.keyboard.press("Escape");
     await page.mouse.click(x, y, { button: "right" });
     await sleep(300);
-    return (await page.locator('.pa-board-menu-icons button[aria-label="Move"]').count()) > 0;
+    return (await page.locator('.pa-board-menu-icons button[data-icon="Move"]').count()) > 0;
   }, 60_000);
 }
 /** The labels of the open menu's icons, in order. */
 async function iconsOf(page: Page): Promise<string[]> {
-  return page.locator(".pa-board-menu-icons button").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label") ?? ""));
+  return page.locator(".pa-board-menu-icons button").evaluateAll((bs) => bs.map((b) => b.getAttribute("data-icon") ?? ""));
 }
 /** The groups of the open menu, in order. */
 async function groupsOf(page: Page): Promise<string[]> {
@@ -105,34 +107,76 @@ async function main() {
       await waitFor("the white canvas to be drawn", async () => (await whitePixels(page, { x: box.x, y: box.y, width: box.width, height: box.height })) > 20_000, 90_000);
     });
 
+    await test("a new Images piece opens on a blank picture, and the editor's own home page is never seen", async () => {
+      const own = await app.newSession("A new picture", "build");
+      const fresh = await context.newPage();
+      // What of the frame can be seen, every 50 ms from its first moment, and whether the editor had its picture by then.
+      await fresh.addInitScript(() => {
+        const w = window as unknown as { __early: number; __seen: number; __pic: boolean };
+        w.__early = 0; w.__seen = 0; w.__pic = false;
+        window.addEventListener("message", (e) => { const m = e.data as { autoraPhoto?: string; json?: string } | null; if (m?.autoraPhoto === "menu" && /"picture":true/.test(m.json ?? "")) w.__pic = true; });
+        setInterval(() => { const f = document.querySelector("iframe[title$='in Panacea · Images']"); if (!f || getComputedStyle(f).visibility === "hidden") return; if (w.__pic) w.__seen += 1; else w.__early += 1; }, 50);
+      });
+      await fresh.goto(`${app.base}/?session=${own}`);
+      await fresh.waitForSelector(".pa-board");
+      assert.equal((await app.api("POST", `/api/photo/${own}/open`)).status, 200);
+      await fresh.waitForSelector("iframe[title$='in Panacea · Images']", { state: "attached", timeout: 20_000 });
+      await fresh.waitForFunction(() => (window as unknown as { __seen: number }).__seen > 2, null, { timeout: 60_000 });
+      assert.equal(await fresh.evaluate(() => (window as unknown as { __early: number }).__early), 0, "nothing of the editor is seen before it has the picture");
+      const b = (await fresh.locator(".photo-window").boundingBox())!;
+      await waitFor("the blank picture to be drawn", async () => (await whitePixels(fresh, b)) > 20_000, 30_000);
+      // Round the picture is Autora's own ground, light or dark, not the editor's black.
+      for (const mode of ["Light", "Dark"]) {
+        await fresh.locator(`.mode-switch button[aria-label="${mode}"]`).click();
+        await waitFor(`Autora's ground round the picture (${mode})`, async () => {
+          const png = (await fresh.screenshot({ clip: { x: b.x + b.width / 2, y: b.y + b.height - 14, width: 1, height: 1 } })).toString("base64");
+          return fresh.evaluate(async (data) => {
+            const img = new Image(); img.src = `data:image/png;base64,${data}`; await img.decode();
+            const g = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d")!;
+            g.drawImage(img, 0, 0); const seen = [...g.getImageData(0, 0, 1, 1).data];
+            g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--bg"); g.fillRect(0, 0, 1, 1); const want = [...g.getImageData(0, 0, 1, 1).data];
+            return seen.every((v, i) => Math.abs(v - want[i]!) <= 3);
+          }, png);
+        }, 10_000);
+      }
+      await fresh.close();
+    });
+
     await test("a right-click on the picture opens its menu: the tools a picture is for, the editor's groups, nothing to take back yet", async () => {
       const box = (await pane.boundingBox())!;
       await menuAt(page, box.x + box.width * 0.5, box.y + box.height * 0.5);
       assert.equal(await page.locator(".pa-board-menu").getByRole("textbox", { name: "Ask Autora" }).count(), 1);
       const icons = await iconsOf(page);
       // The tools a picture is for, in the menu's fixed order (S-M2b), then Layers and Save (Undo and Redo once there is a step).
-      assert.deepEqual(icons.slice(0, 6), ["Move", "Select", "Crop", "Brush", "Eraser", "Layers"], `the icons: ${icons}`);
+      assert.deepEqual(icons.slice(0, 7), ["Move", "Select", "Crop", "Brush", "Eraser", "Text", "Layers"], `the icons: ${icons}`);
       assert.ok(icons.includes("Save") && !icons.includes("Undo"), `Save until there is something to take back: ${icons}`);
       const groups = await groupsOf(page);
-      for (const g of ["Move and select", "Paint", "Retouch", "Type and shapes", "Image", "Filter", "Layers", "View", "File"]) assert.ok(groups.includes(g), `${g} is a group: ${groups}`);
-      assert.ok(groups.length <= 10, `a short menu: ${groups}`);
+      for (const g of ["Move and select", "Paint", "Retouch", "Text and shapes", "Image", "Filter", "Layers", "View", "File"]) assert.ok(groups.includes(g), `${g} is a group: ${groups}`);
+      assert.ok(groups.length <= 11, `a short menu: ${groups}`);
+      assert.equal(groups[0], "Brush settings", "the settings of the tool in hand come first");
       const file = await entriesOf(page, "File");
       for (const e of ["Save", "Rename", "Open a file…", "As a PNG", "Close"]) assert.ok(file.includes(e), `File has ${e}: ${file}`);
       // File keeps Undo in its place in the one File order (S-W3), greyed while there is nothing to take back.
       assert.ok(file.includes("Undo"), `File has Undo: ${file}`);
       assert.equal(await page.getByRole("menu", { name: "File" }).locator("button", { has: page.locator("span", { hasText: /^Undo$/ }) }).first().isDisabled(), true, "nothing to undo yet");
       const paint = await entriesOf(page, "Paint");
-      for (const e of ["Brush", "Eraser", "Colour"]) assert.ok(paint.includes(e), `Paint has ${e}: ${paint}`);
+      for (const e of ["Brush", "Eraser", "Fill"]) assert.ok(paint.includes(e), `Paint has ${e}: ${paint}`);
+      // A group with much in it has lists of its own (S-M2), and none is a dump of a photo program's menu.
+      const layers = await entriesOf(page, "Layers");
+      for (const e of ["Show the layers", "Duplicate layer", "New", "New adjustment layer", "Line up"]) assert.ok(layers.includes(e), `Layers has ${e}: ${layers}`);
+      assert.ok(layers.length <= 24, `Layers is a list to read, not sixty commands: ${layers}`);
+      await page.getByRole("menu", { name: "Layers" }).getByRole("menuitem", { name: /^New adjustment layer/ }).click();
+      assert.ok((await page.getByRole("menu", { name: "New adjustment layer" }).locator("button > span").allTextContents()).includes("Colour balance"));
       await page.keyboard.press("Escape");
     });
 
     await test("what is picked in the menu is done in the editor: Move is the tool in use after it", async () => {
       const box = (await pane.boundingBox())!;
       await menuAt(page, box.x + box.width * 0.5, box.y + box.height * 0.5);
-      await page.locator('.pa-board-menu-icons button[aria-label="Move"]').click();
+      await page.locator('.pa-board-menu-icons button[data-icon="Move"]').click();
       await waitFor("Move to be the tool in use", async () => {
         await menuAt(page, box.x + box.width * 0.5, box.y + box.height * 0.5);
-        const on = await page.locator('.pa-board-menu-icons button[aria-label="Move"].is-on').count();
+        const on = await page.locator('.pa-board-menu-icons button[data-icon="Move"].is-on').count();
         if (!on) await page.keyboard.press("Escape");
         return on > 0;
       }, 20_000);
@@ -140,6 +184,28 @@ async function main() {
       await (await groupRow(page, new RegExp(`^${"Paint"}$`))).click();
       await page.getByRole("menu", { name: "Paint" }).getByRole("menuitem", { name: /^Brush/ }).first().click();
       assert.equal(await page.locator(".pa-board-menu").count(), 0, "the menu closes on a pick");
+    });
+
+    await test("the settings of the tool in hand are set in the menu, and a press beside it puts it away without painting", async () => {
+      const box = (await pane.boundingBox())!, x = box.x + box.width * 0.5, y = box.y + box.height * 0.35;
+      const rev = (await app.api("GET", `/api/photo/${s}`)).body.rev as number;
+      await menuAt(page, x, y);
+      await (await groupRow(page, /^Brush settings$/)).click();
+      const size = page.locator('.pa-menu-controls [data-control="b:size"] [role=slider]');
+      const was = Number(await size.getAttribute("aria-valuenow"));
+      await size.focus();
+      await size.press("Shift+ArrowRight");
+      // What is shown is what the editor says it has, once it has it.
+      await page.keyboard.press("Escape"); await page.keyboard.press("Escape"); await page.keyboard.press("Escape");
+      await page.locator(".pa-board-menu").waitFor({ state: "detached" });
+      await menuAt(page, x, y);
+      // The Brush's own icon opens the same settings.
+      await page.locator('.pa-board-menu-icons button[data-icon="Brush"]').click();
+      assert.equal(Number(await size.getAttribute("aria-valuenow")), was + 10, "the brush is ten larger");
+      await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.45);
+      await page.locator(".pa-board-menu").waitFor({ state: "detached", timeout: 3_000 });
+      await sleep(1500);
+      assert.equal((await app.api("GET", `/api/photo/${s}`)).body.rev, rev, "the press that put the menu away is not a dab");
     });
 
     await test("a stroke painted by hand is saved by itself and is marked as the person's", async () => {
@@ -158,8 +224,74 @@ async function main() {
       // There is something to take back now, so Undo is in the menu: in its icons and in File.
       await menuAt(page, box.x + box.width * 0.7, box.y + box.height * 0.3);
       assert.ok((await iconsOf(page)).includes("Undo"), `Undo in the icons: ${await iconsOf(page)}`);
-      assert.ok((await entriesOf(page, "File")).includes("Undo"));
+      assert.ok((await entriesOf(page, "File")).includes("Undo") && await page.getByRole("menu", { name: "File" }).getByRole("menuitem", { name: /^Undo/ }).isEnabled(), "and it can be pressed in File");
       await page.keyboard.press("Escape");
+    });
+
+    await test("History, in File, says the stroke was the person's; Undo there takes it off the picture", async () => {
+      const box = (await pane.boundingBox())!;
+      const paths = async () => ((await app.api("GET", `/api/history/${s}/photo`)).body.rows as { who: string; what: string }[]);
+      const before = await paths();
+      assert.equal(before[0]!.who, "person");
+      await menuAt(page, box.x + box.width * 0.5, box.y + box.height * 0.5);
+      await page.locator(".pa-board-menu-ask input").fill("history");
+      await page.keyboard.press("Enter");
+      await page.waitForSelector(".history li");
+      assert.equal(await page.locator(".history li small").first().textContent().then((t) => t!.split(" · ")[0]), "You");
+      const rev = (await app.api("GET", `/api/photo/${s}`)).body.rev as number;
+      await page.locator(".history li").first().getByRole("button", { name: "Undo" }).click();
+      await waitFor("the picture taken back", async () => ((await app.api("GET", `/api/photo/${s}`)).body.rev as number) > rev, 10_000);
+      await waitFor("the list to say so", async () => /^Went back to before: /.test((await page.locator(".history li p").first().textContent()) ?? ""), 10_000);
+      await page.keyboard.press("Escape");
+      await page.locator(".history-layer").waitFor({ state: "detached", timeout: 3_000 });
+    });
+
+    await test("words are written on the picture, and their typeface, size and colour are set in the menu", async () => {
+      const face = fs.existsSync("dist/office/web/slides/assets") ? fs.readdirSync("dist/office/web/slides/assets").find((f) => /^Carlito-Regular.*\.ttf$/.test(f)) : undefined;
+      // A font fetched before is kept, and is served from here with no connection: put where the server keeps them.
+      if (face) {
+        fs.mkdirSync(path.join(app.home, "settings", "fonts"), { recursive: true });
+        for (const style of ["400", "700", "400i", "700i"]) fs.copyFileSync(path.join("dist/office/web/slides/assets", face), path.join(app.home, "settings", "fonts", path.basename(fontPlace("Carlito", style))));
+      }
+      const box = (await pane.boundingBox())!, x = box.x + box.width * 0.45, y = box.y + box.height * 0.3;
+      const had = Number((await app.api("GET", `/api/photo/${s}`)).body.layers ?? 0);
+      await menuAt(page, x, y);
+      await page.locator('.pa-board-menu-icons button[data-icon="Text"]').click();
+      await page.locator(".pa-board-menu").waitFor({ state: "detached" });
+      await sleep(500);
+      await page.mouse.click(x, y);
+      await sleep(400);
+      await page.keyboard.type("Harbour", { delay: 30 });
+      await menuAt(page, x, y + 60);
+      await page.locator('.pa-board-menu-icons button[data-icon="Text"]').click();
+      const words = page.locator(".pa-menu-controls");
+      assert.equal(await words.locator(".pa-face-now").getAttribute("title"), "Inter");
+      if (face && fs.existsSync("dist/opencut-editor/fonts/font-atlas.json")) {
+        await words.locator(".pa-face-now").click();
+        await words.getByPlaceholder("Find a typeface").fill("carlito");
+        await words.getByRole("option", { name: "Carlito", exact: true }).click();
+        await waitFor("the words to be in Carlito", async () => (await words.locator(".pa-face-now").getAttribute("title")) === "Carlito", 15_000);
+      }
+      await words.locator('[data-control="align"] button', { hasText: "Centre" }).click();
+      await waitFor("the words to be centred", async () => (await words.locator('[data-control="align"] button', { hasText: "Centre" }).getAttribute("class"))?.includes("is-on") ?? false, 10_000);
+      await words.getByRole("button", { name: "Done writing" }).click();
+      // The words are a layer of their own, and the server has it without a Save.
+      let layers = 0;
+      await waitFor(`the server to have the words (it had ${had} layers)`, async () => {
+        layers = Number((await app.api("GET", `/api/photo/${s}`)).body.layers ?? 0);
+        return layers > had;
+      }, 20_000);
+      assert.equal(layers, had + 1);
+      // The Text tool is still in hand: a press with it that writes nothing is not a layer, though the picture is kept meanwhile.
+      // (The first press only puts the menu away.)
+      await page.mouse.click(box.x + box.width * 0.55, box.y + box.height * 0.7);
+      await page.locator(".pa-board-menu").waitFor({ state: "detached" });
+      await sleep(3500);
+      const { rev } = (await app.api("GET", `/api/photo/${s}`)).body;
+      await page.mouse.click(box.x + box.width * 0.55, box.y + box.height * 0.7);
+      await sleep(4500);
+      const now = (await app.api("GET", `/api/photo/${s}`)).body;
+      assert.deepEqual({ rev: now.rev, layers: now.layers }, { rev, layers }, "words that have only been begun are not kept");
     });
 
     await test("the edit is done on the server at speed and the editor loads it", async () => {
@@ -206,9 +338,9 @@ async function main() {
       const frame = (): Frame => phone.frames().find((f) => f.url().includes("/autora-photo/"))!;
       // A long press is the phone's right-click; the keyboard's menu key is the same ask, and steadier in a test.
       const openMenu = async () => waitFor("the picture's menu, with its tools", async () => {
-        if (!(await phone.locator(".pa-board-menu").count())) await frame().locator("body").press("Shift+F10");
+        if (!(await phone.locator(".pa-board-menu").count())) { await iframe.focus(); await frame().locator("body").press("Shift+F10"); }
         await sleep(300);
-        if (await phone.locator('.pa-board-menu-icons button[aria-label="Move"]').count()) return true;
+        if (await phone.locator('.pa-board-menu-icons button[data-icon="Move"]').count()) return true;
         await phone.keyboard.press("Escape");
         return false;
       }, 60_000);
@@ -218,7 +350,7 @@ async function main() {
       assert.ok(file.includes("Maximise"), `File has Maximise: ${file}`);
       await phone.getByRole("menu", { name: "File" }).getByRole("menuitem", { name: /^Maximise/ }).click();
       await phone.waitForSelector(".photo-window.is-full");
-      // Full screen glides the piece to its place: measured once it has stopped, not on the way.
+      // Maximise glides the piece to its place: measured once it has stopped, not on the way.
       const frameBox = async () => (await iframe.boundingBox())!;
       let box = await frameBox();
       for (let i = 0; i < 30; i += 1) {
@@ -228,9 +360,10 @@ async function main() {
         box = next;
         if (still) break;
       }
-      const lit = async (y0: number, y1: number) => {
-        const png = (await phone.screenshot({ clip: { x: 8, y: box.y + y0, width: 374, height: y1 - y0 } })).toString("base64");
-        return phone.evaluate(async (data) => {
+      /** The foot of the picture, and how much of it is not as it was: the ground round a picture is the theme's, not black. */
+      const foot = async () => (await phone.screenshot({ clip: { x: 8, y: box.y + box.height - 240, width: 340, height: 220 } })).toString("base64");
+      const changed = async (was: string) => phone.evaluate(async (two) => {
+        const [a, b] = await Promise.all(two.map(async (data) => {
           const img = new Image();
           img.src = `data:image/png;base64,${data}`;
           await img.decode();
@@ -239,18 +372,105 @@ async function main() {
           c.height = img.height;
           const g = c.getContext("2d")!;
           g.drawImage(img, 0, 0);
-          const px = g.getImageData(0, 0, c.width, c.height).data;
-          let n = 0;
-          for (let i = 0; i < px.length; i += 4) if (px[i] > 10 || px[i + 1] > 10 || px[i + 2] > 14) n += 1;
-          return n;
-        }, png);
-      };
+          return g.getImageData(0, 0, c.width, c.height).data;
+        }));
+        let n = 0;
+        for (let i = 0; i < a!.length; i += 4) if (Math.abs(a![i]! - b![i]!) + Math.abs(a![i + 1]! - b![i + 1]!) + Math.abs(a![i + 2]! - b![i + 2]!) > 6) n += 1;
+        return n;
+      }, [was, await foot()]);
       await sleep(800);
-      const before = await lit(box.height - 240, box.height - 20);
+      const before = await foot();
       await openMenu();
-      await phone.locator('.pa-board-menu-icons button[aria-label="Layers"]').click();
+      await phone.locator('.pa-board-menu-icons button[data-icon="Layers"]').click();
       assert.equal(await phone.locator(".pa-board-menu").count(), 0, "the menu closes on a pick");
-      await waitFor("the layers sheet over the picture", async () => (await lit(box.height - 240, box.height - 20)) > before + 3000, 20_000);
+      await waitFor("the layers sheet over the picture", async () => (await changed(before)) > 3000, 20_000);
+      await ctx.close();
+    });
+
+    await test("with fingers: a hold opens the menu, a tap beside it puts it away, two fingers zoom, and only one finger paints", async () => {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+      const phone = await ctx.newPage();
+      await phone.goto(`${app.base}/?session=${s}`);
+      const iframe = phone.locator("iframe[title$='in Panacea · Images']");
+      await iframe.waitFor({ timeout: 20_000 });
+      const menu = phone.locator(".pa-board-menu"), rev = async () => (await app.api("GET", `/api/photo/${s}`)).body.rev as number;
+      const cdp = await ctx.newCDPSession(phone);
+      const touch = (type: "touchStart" | "touchMove" | "touchEnd", at: [number, number][]) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at.map(([x, y], id) => ({ x, y, id })) });
+      await waitFor("the picture to be up", async () => {
+        await phone.evaluate(() => { document.querySelector<HTMLIFrameElement>("iframe[title$='in Panacea · Images']")!.contentWindow!.postMessage({ autoraPhoto: "run", id: "t:Brush" }, "*"); });
+        const b = (await iframe.boundingBox())!;
+        return (await whitePixels(phone, b)) > 2000;
+      });
+      await sleep(1500); // the piece has glided to its place
+      const box = (await iframe.boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height / 2;
+      const was = await rev();
+      await touch("touchStart", [[x - 40, y]]);
+      await waitFor("the menu, with the finger still down", async () => (await menu.count()) > 0, 4_000);
+      await touch("touchEnd", []);
+      await sleep(700);
+      assert.equal(await menu.count(), 1, "it stays when the finger is lifted");
+      await phone.touchscreen.tap(20, box.y + 12);
+      await menu.waitFor({ state: "detached", timeout: 3_000 });
+      await sleep(600);
+      const small = await whitePixels(phone, box);
+      await touch("touchStart", [[x - 30, y]]);
+      await sleep(60);
+      await touch("touchStart", [[x - 30, y], [x + 30, y]]);
+      for (let i = 1; i <= 14; i += 1) { await sleep(30); await touch("touchMove", [[x - 30 - i * 6, y], [x + 30 + i * 6, y]]); }
+      await touch("touchEnd", []);
+      await sleep(2000);
+      const large = await whitePixels(phone, box);
+      assert.ok(large > small * 1.5, `the picture is larger: ${small} to ${large} white pixels`);
+      assert.equal(await rev(), was, "a hold, a tap beside the menu and two fingers paint nothing");
+      await touch("touchStart", [[x - 50, y]]);
+      for (let i = 1; i <= 10; i += 1) { await sleep(25); await touch("touchMove", [[x - 50 + i * 10, y + 20]]); }
+      await touch("touchEnd", []);
+      await waitFor("the server to have one finger's stroke", async () => (await rev()) > was, 15_000);
+      await ctx.close();
+    });
+
+    await test("over a text layer, with the brush in hand: a held finger is the menu and two zoom, and only one that paints is asked about rasterizing", async () => {
+      const t = await app.newSession("lettering", "build");
+      app.script.push({ tools: [{ name: "photo_open", args: { new: { width: 400, height: 500, background: "white" } } }] });
+      app.script.push({ tools: [{ name: "photo_edit", args: { commands: [{ id: "type.create", params: { x: 60, y: 90, text: "Tide", size: 40 } }] } }] });
+      app.script.push({ text: "Done." });
+      await app.turn(t, "retouch this photo: put the word Tide on it");
+      assert.equal((await app.api("GET", `/api/photo/${t}`)).body.layers, 2);
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+      const phone = await ctx.newPage();
+      await phone.goto(`${app.base}/?session=${t}`);
+      const iframe = phone.locator("iframe[title$='in Panacea · Images']"), menu = phone.locator(".pa-board-menu");
+      await iframe.waitFor({ timeout: 20_000 });
+      const cdp = await ctx.newCDPSession(phone);
+      const touch = (type: "touchStart" | "touchMove" | "touchEnd", at: [number, number][]) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at.map(([x, y], id) => ({ x, y, id })) });
+      await waitFor("the picture to be up", async () => {
+        await phone.evaluate(() => { document.querySelector<HTMLIFrameElement>("iframe[title$='in Panacea · Images']")!.contentWindow!.postMessage({ autoraPhoto: "run", id: "t:Brush" }, "*"); });
+        return (await whitePixels(phone, (await iframe.boundingBox())!)) > 2000;
+      });
+      await sleep(1500);
+      const box = (await iframe.boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height * 0.6;
+      const clear = await whitePixels(phone, box);
+      await touch("touchStart", [[x, y]]);
+      await sleep(250);
+      assert.ok((await whitePixels(phone, box)) > clear * 0.9, "a finger that has only just come down is asked nothing");
+      await waitFor("the menu, with the finger still down", async () => (await menu.count()) > 0, 4_000);
+      await touch("touchEnd", []);
+      await phone.touchscreen.tap(20, box.y + 12);
+      await menu.waitFor({ state: "detached", timeout: 3_000 });
+      await sleep(800);
+      assert.ok((await whitePixels(phone, box)) > clear * 0.9, "nothing is left open over the picture");
+      await touch("touchStart", [[x - 60, y]]);
+      await sleep(60);
+      await touch("touchStart", [[x - 60, y], [x + 60, y]]);
+      for (let i = 1; i <= 8; i += 1) { await sleep(30); await touch("touchMove", [[x - 60 + i * 2, y], [x + 60 - i * 2, y]]); }
+      await touch("touchEnd", []);
+      await sleep(800);
+      const zoomed = await whitePixels(phone, box);
+      assert.ok(zoomed > clear * 0.4, `two fingers only zoom: ${clear} to ${zoomed} white pixels`);
+      await touch("touchStart", [[x - 30, y]]);
+      for (let i = 1; i <= 8; i += 1) { await sleep(25); await touch("touchMove", [[x - 30 + i * 8, y]]); }
+      await touch("touchEnd", []);
+      await waitFor("the question, once the finger has painted", async () => (await whitePixels(phone, box)) < zoomed * 0.8, 5_000);
       await ctx.close();
     });
 

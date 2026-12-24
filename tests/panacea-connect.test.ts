@@ -4,7 +4,7 @@
  *   npx tsx tests/panacea-connect.test.ts
  */
 import assert from "node:assert/strict";
-import { estimateHeight, newCanvas, placeFor } from "../src/lib/panacea/canvas";
+import { estimateHeight, fillRoom, newCanvas, placeFor } from "../src/lib/panacea/canvas";
 import { whyUnsupported } from "../src/lib/panacea/file-formats";
 import { engineSends, keepRoute, surfaceSends, takersOf } from "../src/lib/panacea/flows";
 import { looksTabular } from "../src/lib/panacea/surfaces";
@@ -58,15 +58,14 @@ test("a refusal says what the canvas opens, never the route's own code", () => {
   }
 });
 
-test("new work is not put down on an app's window, and a maximised window counts as where it goes back to", () => {
+test("new work is not put down on an app's window, and a maximised window counts as its own place", () => {
   const c = newCanvas();
   c.windows = [{ id: "engine:studio", x: 0, y: 0, w: 800, h: 600, z: 1 }];
   const at = placeFor(c, 300, 200);
   const hit = at.x < 800 && at.x + 300 > 0 && at.y < 600 && at.y + 200 > 0;
   assert.equal(hit, false, JSON.stringify(at));
-  c.windows = [{ id: "engine:studio", x: -5000, y: -5000, w: 20000, h: 20000, z: 1, was: { x: 0, y: 0, w: 800, h: 600 } }];
-  const again = placeFor(c, 300, 200);
-  assert.ok(Math.abs(again.x) < 3000 && Math.abs(again.y) < 3000, `placed near the work, not past a maximised window (${JSON.stringify(again)})`);
+  fillRoom(c, "engine:studio");
+  assert.deepEqual(placeFor(c, 300, 200), at, "maximised, it takes no more room on the canvas than it did");
 });
 
 
@@ -86,8 +85,8 @@ test("New is four short groups, each kind once, and each opens with no turn or s
     assert.ok(opens !== Boolean(e.ask), `${e.label} either opens blank work or starts a sentence, not both`);
     if (e.ask) assert.ok(e.label.endsWith("…") && e.ask.endsWith(" "), `${e.label} says it goes on, and the sentence waits to be finished`);
   }
-  assert.equal(openRoute("cad", "a b"), "/api/cad/a%20b/open");
-  assert.equal(openRoute("video", "s"), "/api/opencut/open?session=s");
+  assert.equal(openRoute("cad", "a b"), "/api/cad/a%20b/open?new=1");
+  assert.equal(openRoute("video", "s"), "/api/opencut/open?session=s&new=1");
 });
 
 console.log(`${passed} panacea-connect tests passed`);

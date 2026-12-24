@@ -35,17 +35,18 @@ async function waitFor(what: string, ok: () => Promise<boolean>, ms = 30_000) {
   throw new Error(`timed out waiting for ${what}`);
 }
 
-/** The game piece's menu (BoardMenu), opened from inside the editor with the menu key, once the editor has said it is up. */
+/** The game piece's menu (BoardMenu), opened from inside the editor with the menu key, once the editor has said it is up. The person has gone
+    into the piece first: an editor does not take the keys by itself (tests/ui-caret.test.ts). */
 async function openMenu(page: Page, frame: () => Frame) {
   await waitFor("the game's menu, with its tools", async () => {
-    if (!(await page.locator(".pa-board-menu").count())) await frame().locator("body").press("Shift+F10");
+    if (!(await page.locator(".pa-board-menu").count())) { await page.locator('iframe[src*="gdevelop-editor"]').focus(); await frame().locator("body").press("Shift+F10"); }
     if (!(await page.locator(".pa-board-menu").count())) await sleep(300);
-    if (await page.locator('.pa-board-menu-icons button[aria-label="Add object"]').count()) return true;
+    if (await page.locator('.pa-board-menu-icons button[data-icon="Add object"]').count()) return true;
     await page.keyboard.press("Escape");
     return false;
   }, 90_000).catch(async (e) => {
     // Say what was there instead: the menu and its row, or what had the keys in the editor.
-    const row = await page.locator(".pa-board-menu-icons button").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label"))).catch(() => []);
+    const row = await page.locator(".pa-board-menu-icons button").evaluateAll((bs) => bs.map((b) => b.getAttribute("data-icon"))).catch(() => []);
     const focus = await frame().evaluate(() => {
       const a = document.activeElement;
       const dialog = a?.closest("[role=dialog]");
@@ -107,7 +108,14 @@ async function main() {
       await page.waitForSelector(".app-pane .pdf-window", { timeout: 20_000 });
       // A piece: no window bar and no tool bar; its tools are in its menu (the editor's tab strip and toolbar are away behind it).
       assert.equal(await page.locator(".app-pane .game-window .pdf-bar, .app-pane .game-window .rail-bar").count(), 0, "no window bar and no tool bar");
+      // The scene alone, until something is asked for: no list beside it, no properties.
+      await waitFor("the scene", () => editor().evaluate(() => !!document.querySelector("canvas")));
+      assert.doesNotMatch(await editorText(), /Search objects|Click on an instance/);
+      const scene = await editor().evaluate(() => { const r = document.querySelector("canvas")!.getBoundingClientRect(); return { width: r.width, of: innerWidth }; });
+      assert.ok(scene.width > scene.of * 0.98, `the scene is the piece: ${JSON.stringify(scene)}`);
+      await page.evaluate(() => document.querySelector<HTMLIFrameElement>(".game-window iframe")!.contentWindow!.postMessage({ autoraGameCmd: "run", id: "objects" }, location.origin));
       await waitFor("the objects to be listed", async () => /Hello/.test(await editorText()) && /Cat/.test(await editorText()));
+      assert.match(await editorText(), /Scene Objects/, "the list is wide enough for its words");
     });
 
     await test("it is GDevelop's editor with the AI taken out and no way to reach GDevelop's servers", async () => {
@@ -172,7 +180,7 @@ async function main() {
       });
       await editor().locator("canvas").nth(i).click({ button: "right", position: { x: 40, y: 40 } });
       await page.waitForSelector(".pa-board-menu", { timeout: 10_000 });
-      const icons = await page.locator(".pa-board-menu-icons button").evaluateAll((b) => b.map((x) => x.getAttribute("aria-label")));
+      const icons = await page.locator(".pa-board-menu-icons button").evaluateAll((b) => b.map((x) => x.getAttribute("data-icon")));
       assert.equal(icons[0], "Play", `the icon row: ${icons.join(", ")}`);
       assert.ok(icons.includes("Save"), "Save is always there");
       assert.equal(await page.locator(".pa-board-menu").getByRole("textbox", { name: "Ask Autora" }).count(), 1);
@@ -186,7 +194,7 @@ async function main() {
 
     await test("Play runs the game in the window, in a box with no origin of Autora's, and Stop puts it away", async () => {
       await openMenu(page, editor);
-      await page.locator('.pa-board-menu-icons button[aria-label="Play"]').click();
+      await page.locator('.pa-board-menu-icons button[data-icon="Play"]').click();
       let game: Frame | undefined;
       await waitFor("the game to start", async () => {
         game = page.frames().find((f) => /\/preview\/[0-9a-f]+\/preview\/index\.html$/.test(f.url()));
@@ -214,13 +222,13 @@ async function main() {
       });
       await waitFor("the box to go", async () => (await editor().locator("#autora-play").count()) === 0);
       await openMenu(page, editor);
-      assert.equal(await page.locator('.pa-board-menu-icons button[aria-label="Play"]').count(), 1, "Play again, not Stop, once it has stopped");
+      assert.equal(await page.locator('.pa-board-menu-icons button[data-icon="Play"]').count(), 1, "Play again, not Stop, once it has stopped");
       await page.keyboard.press("Escape");
     });
 
     await test("Add object opens on objects from scratch, with no Asset Store and no error", async () => {
       await openMenu(page, editor);
-      await page.locator('.pa-board-menu-icons button[aria-label="Add object"]').click();
+      await page.locator('.pa-board-menu-icons button[data-icon="Add object"]').click();
       await waitFor("the dialog", async () => /All categories/.test(await editorText()), 20_000).catch(async (e) => { console.log((await editorText()).slice(0, 800)); throw e; });
       const said = await editorText();
       assert.ok(!/error fetching|Asset Store/i.test(said), "nothing about a store");
@@ -241,7 +249,8 @@ async function main() {
       await waitFor("a second scene", async () => {
         await openMenu(page, editor);
         await (await groupRow(page, new RegExp(`^${"Scenes"}$`))).click();
-        const n = await page.getByRole("menu", { name: "Scenes" }).getByRole("menuitem").evaluateAll((b) => b.filter((x) => !/New scene|Scene settings|Scene variables/.test(x.textContent ?? "")).length);
+        // The scene that is open says so to a screen reader too, so its role is a checkbox's.
+        const n = await page.getByRole("menu", { name: "Scenes" }).locator("[role^=menuitem]").evaluateAll((b) => b.filter((x) => !/New scene|Scene settings|Scene variables/.test(x.textContent ?? "")).length);
         await page.keyboard.press("Escape");
         return n >= 2;
       }, 15_000);
@@ -250,12 +259,12 @@ async function main() {
     await test("Export web game, from File, makes a .zip with the page, the data and the runtime", async () => {
       await openMenu(page, editor);
       await pick(page, "File", "Export web game");
-      await editor().getByText("Export as a HTML5 game").first().click({ timeout: 20_000 }).catch(async (e: Error) => {
+      await editor().getByText("Make the .zip").first().click({ timeout: 20_000 }).catch(async (e: Error) => {
         // Say what lay over it: the editor's open pop-ups and what they hold.
         const over = await editor().evaluate(() => [...document.querySelectorAll(".MuiPopover-root, .MuiDialog-root, [role=presentation]")]
           .map((el) => `${el.className.toString().split(" ")[0]}${el.getAttribute("aria-hidden") === "true" ? "(hidden)" : ""}: ${(el.textContent ?? "").trim().slice(0, 60) || "empty"}`).join(" | ")).catch(() => "?");
         const it = await editor().evaluate(() => {
-          const el = [...document.querySelectorAll("button, span")].find((x) => (x.textContent ?? "").trim() === "Export as a HTML5 game");
+          const el = [...document.querySelectorAll("button, span")].find((x) => (x.textContent ?? "").trim() === "Make the .zip");
           if (!el) return "no such button";
           const b = el.closest("button");
           const r = el.getBoundingClientRect();
@@ -263,7 +272,7 @@ async function main() {
           return `button ${b ? (b.disabled ? "disabled" : "enabled") : "none"}, box ${Math.round(r.x)},${Math.round(r.y)} ${Math.round(r.width)}x${Math.round(r.height)}, on top ${top ? `${top.tagName}.${String(top.className).slice(0, 40)}` : "none"}`;
         }).catch(() => "?");
         const log = e.message.split("\n").filter((l) => /intercepts|not enabled|not visible|not stable|waiting for|outside/.test(l)).slice(-4).join(" / ");
-        throw new Error(`Export as a HTML5 game could not be pressed (${it}; over it: ${over}; ${log}): ${e.message.split("\n")[0]}`);
+        throw new Error(`Make the .zip could not be pressed (${it}; over it: ${over}; ${log}): ${e.message.split("\n")[0]}`);
       });
       await waitFor("the export to be done", async () => /Done!/.test(await editorText()), 60_000);
       const download = page.waitForEvent("download", { timeout: 20_000 });
@@ -290,12 +299,26 @@ async function main() {
       await waitFor("the editor frame", async () => { frame = phone.frames().find((f) => f.url().includes("/gdevelop-editor/")); return !!frame; }, 20_000);
       assert.match(frame!.url(), /phone=1/);
       await openMenu(phone, () => frame!);
-      const icons = await phone.locator(".pa-board-menu-icons button").evaluateAll((b) => b.map((x) => x.getAttribute("aria-label")));
+      const icons = await phone.locator(".pa-board-menu-icons button").evaluateAll((b) => b.map((x) => x.getAttribute("data-icon")));
       assert.deepEqual(icons.slice(0, 3), ["Play", "Add object", "Objects"], `the icon row: ${icons.join(", ")}`);
       await phone.keyboard.press("Escape");
       const shown = (id: string) => frame!.evaluate((q) => { const el = document.querySelector(q); return !!el && el.getClientRects().length > 0; }, id);
       for (const gone of ["#toolbar-preview-button", "#toolbar-save-button", "#toolbar-publish-button", "#game-editor-toggle", "#toolbar-history-button", "#main-toolbar-project-manager-button"]) {
         assert.equal(await shown(gone), false, `${gone} is the menu's now`);
+      }
+      /* A finger held on the scene: it opened the editor's own menu, and lifting pressed the entry that had come up under it. */
+      const box = (await phone.locator('.pw-engine[data-engine="game"] iframe').boundingBox())!, cdp = await ctx.newCDPSession(phone);
+      for (const down of [0.3, 0.6]) {
+        const at = { x: box.x + box.width * 0.45, y: box.y + box.height * down };
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+        await phone.waitForSelector(".pa-board-menu", { timeout: 3_000 });
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await sleep(700);
+        assert.equal(await phone.locator(".pa-board-menu").count(), 1, "still there once the finger is off");
+        const own = await frame!.evaluate(() => [...document.querySelectorAll<HTMLElement>("[role=menu], [role=dialog]")].filter((el) => el.getClientRects().length && getComputedStyle(el).visibility !== "hidden").map((el) => el.innerText.slice(0, 60)));
+        assert.deepEqual(own, [], "and nothing of the editor's own");
+        await phone.keyboard.press("Escape");
+        await phone.waitForSelector(".pa-board-menu", { state: "detached" });
       }
       await ctx.close();
     });

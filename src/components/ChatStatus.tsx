@@ -8,8 +8,8 @@ export function modelShort(model: string): string {
 
 /**
  * The right half of the desktop header: which model this chat is on (the one the router picked for the newest message,
- * or the chat's own from /model), pressed to switch, and a small dot that turns amber when the harness log has
- * something new, pressed to open it. The chip appears once there is a model to name.
+ * or the chat's own from /model), pressed to switch, and an amber dot while something in Autora went wrong that nobody has looked
+ * at, pressed to see it. Each is there only while it has something to say.
  */
 export function ChatStatus({ route, pinned, onSwitch, fresh, onOpenLog }: {
   route: TurnRoute | null;
@@ -30,19 +30,15 @@ export function ChatStatus({ route, pinned, onSwitch, fresh, onOpenLog }: {
   return (
     <span className="chat-status">
       {model && (
-        <button type="button" className="badge chat-model" onClick={onSwitch} title={why} aria-label={`Model: ${model}. Switch model`}>
+        <button type="button" className="badge chat-model" data-gives-way="3" onClick={onSwitch} title={why} aria-label={`Model: ${model}. Switch model`}>
           <span className="chat-model-name">{modelShort(model)}</span>
         </button>
       )}
-      <button
-        type="button"
-        className={`chat-health${fresh ? " is-fresh" : ""}`}
-        onClick={onOpenLog}
-        title={fresh ? "Something new in the harness log. Press to open it." : "Nothing new in the harness log."}
-        aria-label={fresh ? "Harness log: something new" : "Harness log: nothing new"}
-      >
-        <span aria-hidden="true" />
-      </button>
+      {fresh && (
+        <button type="button" className="chat-health" onClick={onOpenLog} title="Something in Autora went wrong. Press to see what." aria-label="Something in Autora went wrong: see what">
+          <span aria-hidden="true" />
+        </button>
+      )}
     </span>
   );
 }

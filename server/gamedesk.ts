@@ -10,8 +10,8 @@
  *     (`PUT /api/game/:session/project`), so the agent's next call sees it.
  *
  * Who made a change travels with it (`by`), and a save made from an older version than the one kept here is refused (409):
- * the editor then takes the newer one. The agent's change wins over the last second of the person's, never the other way
- * round, because the person is watching and can redo theirs; the agent is not watching.
+ * the editor then puts its change and the newer game together (src/lib/together.ts). Where both changed the same value the
+ * agent's stands, because the person is watching and can redo theirs; the agent is not watching.
  *
  * The agent works on the JSON, not on the editor: GDevelop's engine is C++ compiled to WebAssembly and lives in the page, so
  * the server cannot ask it anything. What it would say is written down instead, once, by scripts/make-game-catalog.mjs from
@@ -27,9 +27,11 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import zlib from "node:zlib";
 import path from "node:path";
+import { keptRev, moveOn, nextRev, pageOf, revToKeep, sign, signedBy, type KeptRev, type Signed } from "./frompage";
 import catalogJson from "./game-catalog.json";
 import starterJson from "./game-starter.json";
-import { artifactPath, getArtifact, keepCopy } from "./artifacts";
+import { artifactPath, getArtifact, type Artifact } from "./artifacts";
+import { keepBefore, pieceName, savePiece, startOver } from "./piecefile";
 import { chatTitle } from "./folders";
 import { playPreview, parseSteps, type Played } from "./gameplay";
 import type { ChatImage } from "./llm";
@@ -104,14 +106,14 @@ interface GameState {
   scenes?: number;
   /** This revision came from a Panacea panel, which the window has already: it takes it without moving the camera. */
   quiet?: number;
+  /** The page the latest change was made on by hand (frompage.ts). */
+  from?: string;
 }
 
-interface Entry {
+interface Entry extends Signed {
   project: Json | null;
   open: boolean;
   since: number;
-  rev: number;
-  by: "agent" | "person";
   /** The revision a Panacea panel made: the window takes it without moving the camera. */
   quiet?: number;
   /** When the game last changed, by anyone: a preview older than this is of an earlier game. Not kept on disk. */
@@ -136,11 +138,10 @@ interface ModelLink {
 }
 
 /** What is kept on disk for a chat: its game, and whether its window was open. */
-interface Saved {
+interface Saved extends KeptRev {
   project: Json;
   open: boolean;
   since: number;
-  rev: number;
   models?: Record<string, ModelLink>;
 }
 
@@ -255,8 +256,7 @@ function entryFor(session: string): Entry {
       project: saved?.project ?? null,
       open: Boolean(saved?.open),
       since: saved?.since ?? 0,
-      rev: saved?.rev ?? 0,
-      by: "agent",
+      ...(saved ? keptRev(saved) : { rev: 0, by: "agent" as const }),
       changedAt: 0,
       models: saved?.models ?? {},
     };
@@ -278,7 +278,7 @@ function projectOf(session: string): Json {
 
 function persist(session: string) {
   const entry = entryFor(session);
-  saveDoc(savedName(session), () => ({ project: entry.project, open: entry.open, since: entry.since, rev: entry.rev, models: entry.models }) satisfies Saved);
+  saveDoc(savedName(session), () => ({ project: entry.project, open: entry.open, since: entry.since, ...revToKeep(entry), models: entry.models }) satisfies Saved);
 }
 
 function changed(session: string) {
@@ -290,7 +290,7 @@ function commit(session: string, project: Json, by: "agent" | "person") {
   const entry = entryFor(session);
   normalize(project);
   entry.project = project;
-  entry.rev++;
+  moveOn(entry);
   entry.by = by;
   entry.changedAt = Date.now();
   persist(session);
@@ -317,9 +317,9 @@ export function gameState(session: string): GameState {
     since: entry.since,
     rev: entry.rev,
     by: entry.by,
-    name: project?.properties?.name || "Your game",
+    name: pieceName(session, "game") || project?.properties?.name || "Your game",
     scenes: Array.isArray(project?.layouts) ? project.layouts.length : 0,
-    ...(entry.quiet === entry.rev ? { quiet: entry.rev } : {}),
+    ...(entry.quiet === entry.rev ? { quiet: entry.rev } : {}), ...signedBy(entry),
   };
 }
 
@@ -336,7 +336,7 @@ export function gamePanel(session: string, bind: string, value: unknown, object:
   if ("error" in done) return { ok: false, error: done.error };
   const entry = entryFor(session);
   setOpen(session, true);
-  if (who === "person") entry.quiet = entry.rev + 1;
+  if (who === "person") entry.quiet = nextRev(entry);
   commit(session, next, "agent");
   return { ok: true, did: done.did };
 }
@@ -411,6 +411,26 @@ export function loadGame(session: string, data: Buffer): { ok: boolean; error?: 
   entry.by = "agent";
   commit(session, project, "agent");
   return { ok: true };
+}
+
+const gameFile = (session: string, project: Json, note: string) => ({
+  session, app: "game" as const, title: chatTitle(session), fallback: "Game", ext: "json",
+  data: Buffer.from(JSON.stringify(project, null, 2), "utf8"), mime: "application/json", note,
+});
+
+/** Whether anything has been made in a game: a second scene, or an object, a placement or a rule in the first. */
+const hasGame = (project: Json): boolean => asArray(project.layouts).length > 1 || asArray(project.objects).length > 0
+  || asArray(project.layouts).some((l) => asArray(l.objects).length + asArray(l.instances).length + asArray(l.events).length > 0);
+
+/** New > Game: an empty scene. The game that was there is kept in Artifacts first (its pictures and sounds stay on this server). */
+function newGame(session: string): Artifact | null {
+  const entry = entryFor(session);
+  if (!entry.project || !hasGame(entry.project)) return null;
+  const kept = keepBefore(gameFile(session, entry.project, "Kept before a new game was started"));
+  startOver(session, "game");
+  entry.models = {}; // those objects followed the model in the game that is gone
+  commit(session, starter(), "agent");
+  return kept;
 }
 
 // -------------------------------------------------------------------- paths --
@@ -1649,6 +1669,7 @@ export function gameRoutes(app: Express, opts: { exists: (session: string) => bo
     const had = req.body?.ifRev;
     if (typeof had === "number" && had !== entry.rev) return res.status(409).json({ error: "The game changed since it was opened.", rev: entry.rev });
     if (JSON.stringify(project) === JSON.stringify(entry.project)) return res.json({ rev: entry.rev });
+    sign(entry, pageOf(req));
     commit(id, project, "person");
     res.json({ rev: entry.rev });
   });
@@ -1662,10 +1683,7 @@ export function gameRoutes(app: Express, opts: { exists: (session: string) => bo
     const project = projectOf(id);
     if (!looksLikeGame(project)) return res.status(404).json({ error: "There is no game yet." });
     try {
-      const art = keepCopy({
-        session: id, title: chatTitle(id), fallback: "Game", ext: "json",
-        data: Buffer.from(JSON.stringify(project, null, 2), "utf8"), mime: "application/json", note: "Saved from Autora Games (a GDevelop project)", app: "game",
-      });
+      const art = savePiece(gameFile(id, project, "Saved from Games (a GDevelop project)"));
       res.json({ artifact: art.id, name: art.name });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
@@ -1678,9 +1696,14 @@ export function gameRoutes(app: Express, opts: { exists: (session: string) => bo
     if (!id) return;
     if (opts.off()) return res.status(403).json({ error: "Autora Games is switched off on the Tools page." });
     if (opts.incognito(id)) return res.status(409).json({ error: "An incognito chat keeps nothing, so it has no game window." });
-    projectOf(id);
-    setOpen(id, true);
-    res.json({ ...gameState(id), name: "Your game" });
+    try {
+      const kept = req.query.new !== undefined ? newGame(id) : null;
+      projectOf(id);
+      setOpen(id, true);
+      res.json({ ...gameState(id), ...(kept ? { kept: kept.name } : {}) });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
   });
 
   app.post("/api/game/:session/close", (req, res) => {

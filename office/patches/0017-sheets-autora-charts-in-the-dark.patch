@@ -1,0 +1,164 @@
+diff --git a/apps/sheets/src/renderer/WorkbookVisuals.tsx b/apps/sheets/src/renderer/WorkbookVisuals.tsx
+--- a/apps/sheets/src/renderer/WorkbookVisuals.tsx
++++ b/apps/sheets/src/renderer/WorkbookVisuals.tsx
+@@ -41,6 +41,7 @@
+   valueAxisLayout,
+ } from './chart-text-scale'
+ import type { ChartAxisText, ChartTextBox } from './chart-text-scale'
++import { forBothPapers, onLightGround } from './dark-chart'
+ 
+ type UniverRuntime = ReturnType<typeof createUniver>
+ type ActiveWorkbook = NonNullable<ReturnType<UniverRuntime['univerAPI']['getActiveWorkbook']>>
+@@ -1180,15 +1181,6 @@
+               }
+             : undefined
+       }
+-      data-tip={
+-        textEditing
+-          ? undefined
+-          : allowText
+-            ? t('appVisualHintText')
+-            : isChart
+-              ? t('appVisualHintEdit')
+-              : t('appVisualHint')
+-      }
+     >
+       {visual.kind === 'chart' && visual.chart ? (
+         <ChartVisual
+@@ -1942,7 +1934,10 @@
+         }),
+       }
+     : sourceChart
+-  const chart = withChartEdit(hydratedSource, pendingEdit)
++  const fileChart = withChartEdit(hydratedSource, pendingEdit)
++  // Autora: with the colours it has on a dark sheet beside the file's own (dark-chart.ts)
++  const chart = forBothPapers(fileChart)
++  const ground = onLightGround(fileChart) ? 'xlsx-chart on-light-ground' : 'xlsx-chart'
+   const populated = chart.series.filter((series) => series.values.length > 0)
+   const primarySeries = populated[0]
+   // The SVG is re-created on a chart-type edit and when hydration delivers
+@@ -1970,7 +1965,7 @@
+   if (!primarySeries) {
+     // No cached points and nothing hydrated: Excel shows a silent empty
+     // frame, never a diagnostic.
+-    return <figure className="xlsx-chart" style={areaStyle} />
++    return <figure className={ground} style={areaStyle} />
+   }
+   const types = chart.chartTypes
+   const isDoughnut = types.includes('doughnutChart')
+@@ -2038,7 +2033,7 @@
+   const plotAreaFill = chart.plotAreaFill
+   return (
+     <figure
+-      className="xlsx-chart"
++      className={ground}
+       style={areaStyle}
+       onClick={() => {
+         if (selectedEl) setChartElementSelection(visualId, null)
+@@ -2068,7 +2063,7 @@
+       )}
+       {canEdit && isEditing && chartEditing && (
+         <ChartEditor
+-          chart={chart}
++          chart={fileChart}
+           isPie={isPie}
+           convertible={convertibleType(withChartEdit(sourceChart, undefined))}
+           pendingType={pendingEdit?.chartType}
+diff --git a/apps/sheets/src/renderer/dark-chart.ts b/apps/sheets/src/renderer/dark-chart.ts
+new file mode 100644
+--- /dev/null
++++ b/apps/sheets/src/renderer/dark-chart.ts
+@@ -0,0 +1,64 @@
++/**
++ * Autora: a chart in the dark. Excel's charts are drawn on white, a glaring block on a dark sheet, so on screen a chart whose ground is
++ * light stands on the sheet's own: its ground, its words and its lines are turned round the way a document's are on a dark page (Docs'
++ * editor/dark-page.ts), and a series keeps its colour unless that is too dark to be seen there. A chart its author made dark is left.
++ *
++ * Each colour is given with the file's own first, `light-dark(#ffffff, #1b1c1f)`, and the page's colour scheme picks. What is printed or
++ * exported has no scheme of its own, so it always takes the file's; nothing in the file changes.
++ */
++import type { WorkbookVisualObject } from '../shared/desktop-api'
++
++type ChartMetadata = NonNullable<WorkbookVisualObject['chart']>
++
++/** The sheet's ground in the dark (dark-colours.ts). */
++const PAPER = [0x1b, 0x1c, 0x1f] as const
++
++function rgbOf(color: string): [number, number, number] | undefined {
++  const hex = /^#([0-9a-f]{6})$/i.exec(color.trim())?.[1]
++  if (!hex) return undefined
++  return [0, 2, 4].map((at) => Number.parseInt(hex.slice(at, at + 2), 16)) as [number, number, number]
++}
++const brightness = ([r, g, b]: readonly number[]): number => (0.299 * r! + 0.587 * g! + 0.114 * b!) / 255
++
++/** Its brightness turned over and its hue kept, white landing on the dark paper and black on white. */
++function turned(color: string): string {
++  const rgb = rgbOf(color)
++  if (!rgb) return color
++  const shift = 255 - 0.667 * (rgb[0] + rgb[1] + rgb[2])
++  const hex = rgb.map((v, i) => {
++    const over = Math.min(255, Math.max(0, v + shift))
++    return Math.round(PAPER[i]! + (over * (255 - PAPER[i]!)) / 255).toString(16).padStart(2, '0')
++  })
++  return `light-dark(${color}, #${hex.join('')})`
++}
++/** A series is told from the others by its colour: only one that would be lost on the dark paper is turned. */
++const seen = (color: string): string => {
++  const rgb = rgbOf(color)
++  return rgb && brightness(rgb) < 0.27 ? turned(color) : color
++}
++
++export const onLightGround = (chart: ChartMetadata): boolean => {
++  const rgb = chart.chartAreaFill ? rgbOf(chart.chartAreaFill) : undefined
++  return !rgb || brightness(rgb) > 0.5
++}
++
++/** The chart as it is drawn: every colour the file gives it, and the one it has in the dark. */
++export function forBothPapers(chart: ChartMetadata): ChartMetadata {
++  if (!onLightGround(chart)) return chart
++  const inks = (value: unknown, key = ''): unknown => {
++    if (typeof value === 'string') return /(?:color|fill)$/i.test(key) ? turned(value) : value
++    if (Array.isArray(value)) return value.map((item) => inks(item))
++    if (value === null || typeof value !== 'object') return value
++    return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, inks(item, name)]))
++  }
++  const { series, ...rest } = chart
++  return {
++    ...(inks(rest) as Omit<ChartMetadata, 'series'>),
++    series: series.map((one) => ({
++      ...one,
++      ...(one.color ? { color: seen(one.color) } : {}),
++      ...(one.lineColor && one.lineColor !== 'none' ? { lineColor: seen(one.lineColor) } : {}),
++      ...(one.pointColors ? { pointColors: one.pointColors.map((p) => ({ ...p, color: seen(p.color) })) } : {}),
++    })),
++  }
++}
+diff --git a/apps/sheets/src/renderer/styles.css b/apps/sheets/src/renderer/styles.css
+--- a/apps/sheets/src/renderer/styles.css
++++ b/apps/sheets/src/renderer/styles.css
+@@ -2178,6 +2178,25 @@
+   font-family: Calibri, 'Segoe UI', sans-serif;
+ }
+ 
++/* Autora: a chart on a light ground stands on the dark sheet's own (dark-chart.ts turns the colours the file gives it).
++   No `:is(a, b)` here: print-visuals.ts takes a rule apart at its commas. */
++[data-theme='dark'] .xlsx-chart.on-light-ground {
++  color-scheme: dark;
++  --sheets-paper: #1b1c1f;
++  --sheets-chart-border: #3a3c41;
++  --sheets-chart-ink: #e3e4e6;
++  --sheets-chart-label: #c3c5c9;
++  --sheets-chart-label-dim: #a3a6ab;
++  --sheets-pie-label-out: #c3c5c9;
++}
++[data-theme='dark'] .xlsx-chart.on-light-ground [stroke='#e3e3e3'],
++[data-theme='dark'] .xlsx-chart.on-light-ground [stroke='#d9d9d9'] {
++  stroke: #35373b;
++}
++[data-theme='dark'] .xlsx-chart.on-light-ground [stroke='#fff'] {
++  stroke: #1b1c1f;
++}
++
+ .chart-edit-button {
+   position: absolute;
+   top: 6px;

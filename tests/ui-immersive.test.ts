@@ -84,7 +84,7 @@ async function main() {
         for (let i = 0; i < 200; i++) { const f = phone.frames().find((x) => x.url().includes("/office-app/") && !x.isDetached()); if (f) return f; await sleep(100); }
         throw new Error(`the document's frame never appeared: ${phone.frames().map((f) => f.url()).join(", ")}`);
       })();
-      await frame.waitForSelector("#autora-rail", { state: "attached", timeout: 30_000 });
+      await frame.waitForSelector("html[data-rail-scanned]", { state: "attached", timeout: 30_000 });
       await officeMenuPick(frame, "@max");
       await phone.waitForSelector(".office-window.is-full", { state: "detached", timeout: 5_000 });
       assert.equal(await phone.locator(".immersive").count(), 0);
@@ -102,8 +102,13 @@ async function main() {
     const alone = await browser.newPage({ viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
     await alone.goto(`${app.base}/?session=${one}`);
     await alone.waitForSelector('.pw-engine[data-engine="pdf"] .pdf-window', { timeout: 20_000 });
-    await test("with one tool up, Follow is still in the pinned view and still on", async () => {
+    await test("with one tool up, Follow is still on, in the dock with the rest of the canvas's buttons (S-C1a, S-F1)", async () => {
       assert.equal(await alone.locator('.pw-jump-dock [data-jump]').count(), 1);
+      // One small tab at the edge until it is tapped; nothing of the canvas's is in the top bar.
+      assert.equal(await alone.locator("header.top").getByRole("button", { name: "Follow", exact: true }).count(), 0);
+      assert.ok(await alone.locator(".pw-jump-tab").isVisible(), "its tab");
+      await alone.waitForFunction(() => document.querySelector(".pw-jump-dock")!.getBoundingClientRect().left >= 319, null, { timeout: 5_000 }); // and no more of it
+      await openWorkButtons(alone);
       const follow = alone.getByRole("button", { name: "Follow", exact: true });
       assert.ok(await follow.isVisible(), "Follow is drawn");
       assert.equal(await follow.getAttribute("aria-pressed"), "true");
@@ -118,13 +123,14 @@ async function main() {
       })();
       await frame.waitForFunction(() => document.documentElement.classList.contains("autora-piece"), null, { timeout: 20_000 });
       await officeMenuPick(frame, "@max");
-      await alone.waitForSelector(".pdf-window.is-full");
-      /* The app's top bar, which Follow is in, is put away under a tool that has the phone's whole screen (styles.css .is-takeover):
-         Autora is the bubble over it, and Follow is back with the way out. */
+      await alone.waitForSelector(".pw-engine.is-takeover[data-engine='pdf']");
+      /* The dock, which Follow is in, is put away under a tool that has the phone's whole screen: Autora is the bubble over it,
+         and the dock is back with the way out. */
       assert.equal(await alone.getByRole("button", { name: "Follow", exact: true }).isVisible(), false, "Follow is away while the tool is full screen");
       await officeMenuPick(frame, "@max");
-      await alone.waitForSelector(".pdf-window.is-full", { state: "detached", timeout: 5_000 });
-      assert.ok(await alone.getByRole("button", { name: "Follow", exact: true }).isVisible(), "and Follow is back once it is left");
+      await alone.waitForSelector(".pw-engine.is-takeover[data-engine='pdf']", { state: "detached", timeout: 5_000 });
+      await openWorkButtons(alone);
+      await alone.getByRole("button", { name: "Follow", exact: true }).waitFor({ state: "visible", timeout: 5_000 }); // and Follow is back once it is left
     });
     await alone.close();
   } finally {

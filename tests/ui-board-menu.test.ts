@@ -14,7 +14,7 @@ import fs from "node:fs";
 import { chromium, type Page } from "playwright-core";
 import { sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
-import { shrinkConversation, workspaceReady } from "./ui-workspace-ready";
+import { emptySpot as spotOn, workspaceReady } from "./ui-workspace-ready";
 import { pickControl } from "./ui-menu-groups";
 
 let passed = 0;
@@ -37,21 +37,12 @@ async function main() {
     assert.equal((await app.api("POST", `/api/panacea/${s}/open`)).status, 200);
     await page.waitForSelector(".pa-board");
     await workspaceReady(page, { blank: true });
-    await shrinkConversation(page);
     const area = (await page.locator(".pa-board").boundingBox())!;
     const spot = { x: area.x + area.width - 420, y: area.y + 120 };
     const menu = page.getByRole("menu", { name: "Board", exact: true });
     // An entry's words, without the shortcut shown beside it (S-S4).
     const top = () => menu.getByRole("menuitem").evaluateAll((els) => els.map((e) => (e.querySelector(":scope > span")?.textContent ?? (e as HTMLElement).innerText)));
-    /** A point on the board with nothing over it: no work, no chrome, no conversation. */
-    const emptySpot = async () => (await page.evaluate(() => {
-      const r = document.querySelector(".pa-board")!.getBoundingClientRect();
-      for (let y = r.top + 60; y < r.bottom - 60; y += 40) for (let x = r.left + 60; x < r.right - 60; x += 40) {
-        const el = document.elementFromPoint(x, y) as HTMLElement | null;
-        if (el && el.closest(".pa-board") && !el.closest(".pa-panel, .pa-surface, .pa-summon, .pa-chrome, .pw-engine, .conversation-flow")) return { x, y };
-      }
-      return null;
-    }))!;
+    const emptySpot = () => spotOn(page);
     const until = async (what: string, fn: () => Promise<boolean>, ms = 15_000) => {
       const end = Date.now() + ms;
       while (Date.now() < end) { if (await fn().catch(() => false)) return; await sleep(150); }

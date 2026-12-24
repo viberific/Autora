@@ -6,7 +6,11 @@ import { channel, useStore, windowStore } from "./store";
  * commands the agent sends it. The project itself lives in the editor's frame
  * and on the server; nothing of it is kept here.
  */
-type VideoState = { open: boolean; projectId?: string | null; name?: string | null; since?: number };
+type VideoState = {
+  open: boolean; projectId?: string | null; name?: string | null; since?: number;
+  /** The project's revision, the page it was made on (lib/page.ts), and the page that opened this project in this chat. */
+  rev?: number; from?: string; on?: string;
+};
 
 /** One thing the agent asked the editor to do. */
 export type VideoCommand = { id: string; name: string; args: Record<string, unknown> };
@@ -20,6 +24,10 @@ export const resetVideo = store.reset;
 export function useVideoState<T = VideoState>(pick?: (state: VideoState) => T): T {
   return useStore(store.on, store.now, store.closed, pick);
 }
+
+/** The state as it is now, and to be told whenever it changes, for code that is not a component. */
+export const videoStateNow = store.now;
+export const onVideoState = store.on;
 
 const commands = channel<VideoCommand>("video");
 

@@ -20,11 +20,13 @@ import express, { type Express, type Request, type Response } from "express";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { keepCopy, saveArtifact } from "./artifacts";
+import { keptRev, moveOn, nextRev, pageOf, refused, revToKeep, sign, signedBy, stale, type KeptRev, type Signed } from "./frompage";
+import { saveArtifact, type Artifact } from "./artifacts";
+import { keepBefore, pieceName, savePiece, startOver } from "./piecefile";
 import { FileRefError, readFileRef } from "./fileref";
 import { picturesOf, restorePictures } from "../src/lib/cadPictures";
 import { chatTitle } from "./folders";
-import { pickText, rememberPick, type Pick } from "./picked";
+import { pickText, rememberPick, type Pick as Picked } from "./picked";
 import { stateDir } from "./state";
 import { readDoc, saveDoc } from "./store";
 import { editorMissing, staticDir } from "./staticfiles";
@@ -32,6 +34,9 @@ import { cadSPECS } from "./specs/cad";
 import { MODEL_PART, isModelBind, modelCommands, type ModelDoc } from "../src/lib/panacea/apps/model";
 import type { Value } from "../src/lib/panacea/atoms";
 import { isSessionId } from "./session-types";
+import { stepDone } from "./text";
+import { keepsHistory, plainly } from "./piecehistory";
+import type { HistoryRow } from "../src/lib/pieceHistory";
 
 /** What the bundle's `Engine` offers the server (the rest of its API is the tools). */
 interface CadEngine {
@@ -96,14 +101,16 @@ interface CadState {
   shapes?: number;
   /** This revision came from a Panacea panel, which the window has already: it takes it without moving the camera. */
   quiet?: number;
+  /** The page the latest change was made on by hand (frompage.ts). */
+  from?: string;
+  /** What the person called it (piecefile.ts). */
+  name?: string;
 }
 
-interface Entry {
+interface Entry extends Signed {
   engine: CadEngine | null;
   open: boolean;
   since: number;
-  rev: number;
-  by: "agent" | "person";
   shapes: number;
   /** The revision a Panacea panel made: the window takes it without lighting it up or moving the camera. */
   quiet?: number;
@@ -130,7 +137,7 @@ const listeners = new Set<(session: string) => void>();
 const commandListeners = new Set<(session: string, entry: CadCommand) => void>();
 
 /** What the person has picked in the 3D window (shapes, a face, edges), kept briefly for the agent's next turn (S-G2). */
-const picks = new Map<string, Pick>();
+const picks = new Map<string, Picked>();
 
 /** For the turn's note: what is picked in the 3D window while it is open and the pick is fresh. */
 export function cadPickNote(session: string): string | null {
@@ -174,7 +181,7 @@ function loadCore(): Promise<CadCore> {
 }
 
 /** What is kept on disk for a chat: its model, and whether its window was open. */
-interface Saved {
+interface Saved extends Partial<KeptRev> {
   doc: CadDoc;
   open: boolean;
   since: number;
@@ -192,8 +199,7 @@ function entryFor(session: string): Entry {
       engine: null,
       open: Boolean(saved?.open),
       since: saved?.since ?? 0,
-      rev: 0,
-      by: "agent",
+      ...keptRev(saved),
       shapes: countShapes(saved?.doc),
     };
     entries.set(session, entry);
@@ -221,9 +227,9 @@ async function engineOf(session: string): Promise<CadEngine> {
     for (const fn of commandListeners) fn(session, cmd);
   });
   engine.subscribe((next) => {
-    entry.rev++;
+    moveOn(entry);
     entry.shapes = countShapes(next);
-    saveDoc(savedName(session), () => ({ doc: engine.toJSON(), open: entry.open, since: entry.since }) satisfies Saved);
+    saveDoc(savedName(session), () => ({ doc: engine.toJSON(), open: entry.open, since: entry.since, ...revToKeep(entry) }) satisfies Saved);
     changed(session);
   });
   return engine;
@@ -236,7 +242,7 @@ function setOpen(session: string, open: boolean) {
   entry.open = open;
   entry.since = open ? Date.now() : entry.since;
   const engine = entry.engine;
-  if (engine) saveDoc(savedName(session), () => ({ doc: engine.toJSON(), open: entry.open, since: entry.since }) satisfies Saved);
+  if (engine) saveDoc(savedName(session), () => ({ doc: engine.toJSON(), open: entry.open, since: entry.since, ...revToKeep(entry) }) satisfies Saved);
   else {
     const saved = readDoc<Saved>(savedName(session));
     if (saved) saveDoc(savedName(session), () => ({ ...saved, open: entry.open, since: entry.since }));
@@ -248,7 +254,8 @@ export function cadState(session: string): CadState {
   if (!isSessionId(session)) return { open: false };
   const entry = entryFor(session);
   if (!entry.open) return { open: false };
-  return { open: true, since: entry.since, rev: entry.rev, by: entry.by, shapes: entry.shapes, ...(entry.quiet === entry.rev ? { quiet: entry.rev } : {}) };
+  const name = pieceName(session, "cad");
+  return { open: true, since: entry.since, rev: entry.rev, by: entry.by, shapes: entry.shapes, ...(name ? { name } : {}), ...(entry.quiet === entry.rev ? { quiet: entry.rev } : {}), ...signedBy(entry) };
 }
 
 /** Told after every change to a chat's window or model, so the page can be told. */
@@ -261,10 +268,39 @@ export function onCadCommand(fn: (session: string, entry: CadCommand) => void) {
   commandListeners.add(fn);
 }
 
+const modelFile = (session: string, engine: CadEngine, note: string) => ({
+  session, app: "cad" as const, title: chatTitle(session), fallback: "Model", ext: "model.json",
+  data: Buffer.from(JSON.stringify(engine.toJSON(), null, 2), "utf8"), mime: "application/json", note,
+});
+
+/** New > 3D model: the block to start from. The model that was there is kept in Artifacts first; none, or the block as it came, is new already. */
+async function newModel(session: string): Promise<Artifact | null> {
+  const c = await loadCore();
+  const engine = await engineOf(session);
+  const shape = (doc: CadDoc | null) => JSON.stringify(doc, (key, value: unknown) => (key === "createdAt" ? undefined : value));
+  if (countShapes(engine.getDoc()) === 0 || shape(engine.getDoc()) === shape(c.parseDoc(c.starterDoc()))) return null;
+  const kept = keepBefore(modelFile(session, engine, "Kept before a new model was started"));
+  startOver(session, "cad");
+  entryFor(session).by = "agent"; // what makes the window take a model it did not make itself
+  engine.setDoc(c.starterDoc());
+  return kept;
+}
+
 /** The commands made on a chat's model so far, oldest first. */
 async function cadCommands(session: string): Promise<CadCommand[]> {
   if (!isSessionId(session)) return [];
   return (await engineOf(session)).commandLog();
+}
+
+/** A command on the model as the person reads it: the engine writes a tool's name and what it was given, "shape_add (kind box, width 80)". */
+export function cadPlainly(c: Pick<CadCommand, "name" | "summary">): string {
+  const step = (name: string) => (name === "history_undo" ? "took back the last change" : name === "history_redo" ? "put the change back" : stepDone(name));
+  const back = /^back to before command \d+ \((\w+)\)$/.exec(c.summary);
+  if (back) return plainly({ name: "revert", summary: `back to before command 1 (${step(back[1]!)})` });
+  if (!c.summary.startsWith(c.name)) return plainly({ name: "person_edit", summary: c.summary });
+  const given = (key: string) => new RegExp(`[(,] ?${key} ([^,)]+)`).exec(c.summary);
+  const of = given("name") ?? given("text") ?? given("kind");
+  return plainly({ name: "agent_edit", summary: `${step(c.name)}${of ? `: ${of[1]}` : ""}` });
 }
 
 /** The chat is gone: let go of its model, and of the file it was kept in. */
@@ -415,7 +451,7 @@ export async function runCadTool(
     const res = await engine.execute(name, given);
     if (!res.ok) {
       const hint = res.hint ? ` ${asAgentSees(res.hint)}` : "";
-      return { ok: false, summary: `${asAgentSees(res.error ?? "That did not work.")}${hint}`, preview: name };
+      return { ok: false, summary: `${asAgentSees(res.error ?? "That did not work.")}${hint}`, preview: stepDone(name) };
     }
     if (exportArgs) {
       const r = res.result as { format?: string; filename?: string; encoding?: string; data?: string; text?: string };
@@ -428,17 +464,17 @@ export async function runCadTool(
         data,
         mime: EXPORT_MIME[format] ?? "application/octet-stream",
         session,
-        note: `Exported from Autora 3D as ${format.toUpperCase()}`,
+        note: `Exported from 3D as ${format.toUpperCase()}`,
       });
       hooks.showFile?.({ id: art.id, name: art.name, mime: art.mime, size: art.size });
       return { ok: true, summary: `Exported the model as ${art.name} (${data.length} bytes), saved as artifact ${art.id}. The person can download it from the thread.`, preview: art.name };
     }
-    if (name === "scene_view") return { ok: true, summary: asAgentSees(lookText(res.result as { text?: string; findings?: string[] })), preview: name };
+    if (name === "scene_view") return { ok: true, summary: asAgentSees(lookText(res.result as { text?: string; findings?: string[] })), preview: stepDone(name) };
     let summary = asAgentSees(JSON.stringify({ result: res.result, shapes: res.shapes, changed: res.changed, revision: res.revision }));
     if (summary.length > MOST) {
       summary = `${summary.slice(0, MOST)}\n[cut: the answer was ${summary.length} characters. Ask for less (cad_scene_get lists shapes; cad_shape_get takes one id).]`;
     }
-    return { ok: true, summary: summary, preview: name };
+    return { ok: true, summary: summary, preview: stepDone(name) };
   } catch (err) {
     return { ok: false, summary: `Autora 3D could not do that: ${err instanceof Error ? err.message : String(err)}` };
   }
@@ -461,7 +497,7 @@ export async function cadPanel(session: string, bind: string, value: unknown, pa
     for (const c of plan.commands) {
       // Each call is one change (one revision); the last is the one the window takes quietly.
       entry.by = "agent";
-      if (who === "person") entry.quiet = entry.rev + 1;
+      if (who === "person") entry.quiet = nextRev(entry);
       const res = await engine.execute(c.tool, c.args);
       if (!res.ok) return { ok: false, error: asAgentSees(res.error ?? "that did not work") };
     }
@@ -524,6 +560,15 @@ export function cadRoutes(app: Express, opts: {
   incognito: (session: string) => boolean;
   off: () => boolean;
 }) {
+  keepsHistory("cad", {
+    rows: async (session) => (await cadCommands(session)).filter((c) => c.ok && c.changed)
+      .map((c): HistoryRow => ({ n: c.n, who: c.who, at: c.at, what: cadPlainly(c), back: true })).reverse(),
+    async back(session, n) {
+      const engine = await engineOf(session);
+      entryFor(session).by = "person";
+      return engine.revertTo(n, "person") ? null : "What was there before that change is no longer kept.";
+    },
+  });
   const known = (req: Request, res: Response): string | null => {
     const id = String(req.params.session);
     if (!isSessionId(id) || !opts.exists(id)) {
@@ -578,6 +623,8 @@ export function cadRoutes(app: Express, opts: {
       const c = await loadCore();
       const engine = await engineOf(id);
       const entry = entryFor(id);
+      const why = stale(entry, typeof req.body?.rev === "number" ? req.body.rev : null, pageOf(req));
+      if (why) return res.status(409).json(refused(why, "the model", entry.rev));
       // Pictures the window knows the server holds come as their keys: put them back before the model is read.
       keepPictures(entry, engine.getDoc());
       const given = req.body?.doc && typeof req.body.doc === "object" ? restorePictures(req.body.doc, entry.pictures ?? new Map()) : null;
@@ -587,6 +634,7 @@ export function cadRoutes(app: Express, opts: {
       keepPictures(entry, doc);
       // Stays "person" until the agent's next tool call says otherwise: that is who made the latest change.
       entry.by = "person";
+      sign(entry, pageOf(req));
       engine.setDoc(doc, "person");
       res.json({ rev: entry.rev });
     } catch (err) {
@@ -595,33 +643,6 @@ export function cadRoutes(app: Express, opts: {
   });
 
   /* The log of what was made on the model, by whom (docs/ENGINE-SURVEY.md, the command layer). */
-  app.get("/api/cad/:session/commands", async (req, res) => {
-    const id = known(req, res);
-    if (!id) return;
-    try {
-      res.json({ commands: await cadCommands(id) });
-    } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
-    }
-  });
-
-  /* The person goes back to before a command (the window's history list). A new change on top, so it can be undone. */
-  app.post("/api/cad/:session/revert", async (req, res) => {
-    const id = known(req, res);
-    if (!id) return;
-    if (opts.off()) return res.status(403).json({ error: "Autora 3D is switched off on the Tools page." });
-    const n = Number(req.body?.n);
-    if (!Number.isInteger(n)) return res.status(400).json({ error: "n must be a command number from the log." });
-    try {
-      const engine = await engineOf(id);
-      entryFor(id).by = "person";
-      if (!engine.revertTo(n, "person")) return res.status(404).json({ error: "That command changed nothing or is no longer kept." });
-      res.json({ rev: entryFor(id).rev });
-    } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
-    }
-  });
-
   /* The person pressed Save: the model as it is now, kept in Artifacts as a GLB (colours and groups kept; it opens in
      most 3D viewers). The agent is not asked and not woken. */
   app.post("/api/cad/:session/keep", async (req, res) => {
@@ -633,15 +654,12 @@ export function cadRoutes(app: Express, opts: {
       const out = await engine.execute("export", { format: "glb" });
       if (!out.ok) return res.status(400).json({ error: asAgentSees(out.error ?? "There is nothing to save.") });
       const r = out.result as { data?: string };
-      const art = keepCopy({
+      const art = savePiece({
         session: id, title: chatTitle(id), fallback: "Model", ext: "glb",
-        data: Buffer.from(r.data ?? "", "base64"), mime: EXPORT_MIME.glb, note: "Saved from Autora 3D", app: "cad",
+        data: Buffer.from(r.data ?? "", "base64"), mime: EXPORT_MIME.glb, note: "Saved from 3D", app: "cad",
       });
       // The model itself too, as JSON: a GLB opens in other programs, this is what Load takes back in.
-      keepCopy({
-        session: id, title: chatTitle(id), fallback: "Model", ext: "model.json",
-        data: Buffer.from(JSON.stringify(engine.toJSON(), null, 2), "utf8"), mime: "application/json", note: "Saved from Autora 3D (the model, to load again)", app: "cad",
-      });
+      savePiece(modelFile(id, engine, "Saved from 3D (the model, to open again)"));
       res.json({ artifact: art.id, name: art.name });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
@@ -655,6 +673,7 @@ export function cadRoutes(app: Express, opts: {
     if (opts.off()) return res.status(403).json({ error: "Autora 3D is switched off on the Tools page." });
     if (opts.incognito(id)) return res.status(409).json({ error: "An incognito chat keeps nothing, so it has no 3D window." });
     try {
+      const kept = req.query.new !== undefined ? await newModel(id) : null;
       const c = await loadCore();
       const engine = await engineOf(id);
       if (countShapes(engine.getDoc()) === 0) {
@@ -662,7 +681,7 @@ export function cadRoutes(app: Express, opts: {
         engine.setDoc(c.starterDoc());
       }
       setOpen(id, true);
-      res.json({ ...cadState(id), name: "Your model" });
+      res.json({ name: "Your model", ...cadState(id), ...(kept ? { kept: kept.name } : {}) });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
     }

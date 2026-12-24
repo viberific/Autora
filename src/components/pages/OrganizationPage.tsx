@@ -7,10 +7,11 @@ import {
   type Agent, type AgentModel, type AgentModels, type AgentPatch,
 } from "../../lib/organization";
 import { ModelPicker } from "../ModelPicker";
-import { every } from "../../lib/poll";
 import { sure } from "../../lib/sure";
 import { errorMessage } from "../../lib/errors";
-import { usePhone } from "../../lib/stage";
+import { usePhone } from "../../lib/screen";
+import { Unread } from "../Unread";
+import { useRead } from "../../lib/poll";
 
 /** The agent's own mark (shape and colour; Autora's triangle for the lead), or for someone who is not an agent,
     a round dot in a colour of their own with their first letter. */
@@ -81,15 +82,7 @@ export function OrganizationPage({ topSlot }: { topSlot?: HTMLElement | null }) 
   }, [agents, folded, phone]);
   const scale = phone ? 1 : Math.min(2, Math.max(0.2, fit * zoom));
 
-  const load = useCallback(() => {
-    if (dirty.current) return;
-    fetchAgents().then(setAgents).catch(() => setError("Could not load the organization."));
-  }, []);
-
-  useEffect(() => {
-    load();
-    return every(load, 10_000);
-  }, [load]);
+  const { unread, again: load } = useRead(useCallback(() => (dirty.current ? undefined : fetchAgents().then(setAgents)), []), 10_000);
 
   const byId = new Map((agents ?? []).map((a) => [a.id, a]));
   const lead = (agents ?? []).find((a) => a.builtin) ?? null;
@@ -163,14 +156,14 @@ export function OrganizationPage({ topSlot }: { topSlot?: HTMLElement | null }) 
     <div className="page-scroll">
       <div className="page-inner">
         <p className="jf-hint page-lede">
-          Your agents and where they fit. Each has its own task and a note on when it should be called; the
-          lead, Autora, is told this map and starts the right one — and the ones that follow it, in order —
-          when a job calls for it.{" "}
+          Your agents and who they report to. Each has its own task and a note on when to call it; Autora, at the top, starts
+          the right ones when a job needs them.{" "}
           <span className="org-drag-hint">
             Drag an agent onto another to move it (and its team) under them, or select one to edit it.
           </span>
           <span className="org-tap-hint">Select an agent to edit it; "Reports to" there moves it under another.</span>
         </p>
+        {unread && <Unread what="Your agents" again={load} />}
         {error && <p className="set-warn">{error}</p>}
 
         {topSlot && createPortal(
@@ -180,7 +173,7 @@ export function OrganizationPage({ topSlot }: { topSlot?: HTMLElement | null }) 
           topSlot,
         )}
         {!topSlot && (
-          <div className="art-toolbar">
+          <div className="page-toolbar">
             <div className="spacer" />
             <button className="btn primary" onClick={() => setSelected("new")}><IconPlus size={14} /> New agent</button>
           </div>
@@ -191,8 +184,8 @@ export function OrganizationPage({ topSlot }: { topSlot?: HTMLElement | null }) 
             <IconOrg size={20} />
             <p>It is only Autora so far.</p>
             <p className="jf-hint">
-              Add an agent for a kind of work you do often — a researcher, an editor, a bookkeeper — and
-              say when Autora should call it.
+              Add an agent for work you do often, like a researcher, an editor or a bookkeeper, and say when Autora should
+              call it.
             </p>
           </div>
         )}
@@ -308,7 +301,7 @@ function AgentEditor({
       <div className="org-editor-head">
         <b>{agent ? `Edit ${agent.name}` : "New agent"}</b>
         <div className="spacer" />
-        <button type="button" className="rail-icon-btn" onClick={onClose} aria-label="Close"><IconX size={14} /></button>
+        <button type="button" className="btn-x" onClick={onClose} aria-label="Close"><IconX size={14} /></button>
       </div>
 
       <label className="org-field">Name
@@ -317,7 +310,7 @@ function AgentEditor({
       <label className="org-field">Role
         <input value={form.role} maxLength={80} placeholder="e.g. Family Lawyer" onChange={(e) => set("role", e.target.value)} />
       </label>
-      <label className="org-field">Its task — what it is told to be and do
+      <label className="org-field">Its task
         <textarea
           rows={5} value={form.instructions} maxLength={8000}
           placeholder="How it works, what it must always do, what it must never do."
@@ -403,7 +396,7 @@ function AgentEditor({
       {!agent?.builtin && (
         <label className="org-check">
           <input type="checkbox" checked={enabled} onChange={(e) => { dirty.current = true; setEnabled(e.target.checked); }} />
-          Available — Autora can start it
+          Autora can start it
         </label>
       )}
       {agent?.builtin && (

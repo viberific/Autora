@@ -11,7 +11,7 @@ import type { PieceKey } from "./workspace";
  * a second document: lib/workspace.ts, PieceKey).
  */
 export type PieceAction =
-  | "save" | "rename" | "new" | "load" | "versions" | "download" | "pdf" | "control" | "linkto" | "max" | "close"
+  | "save" | "rename" | "new" | "load" | "versions" | "download" | "pdf" | "print" | "control" | "linkto" | "max" | "close"
   /** A copy of the file kept in Artifacts (S-W6). */
   | "duplicate"
   /** A part of a sheet (the cells picked, as the argument) linked on its own (LK-5). */

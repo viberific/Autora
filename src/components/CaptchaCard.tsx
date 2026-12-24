@@ -33,9 +33,9 @@ type CaptchaSettings = {
 };
 
 const LABELS: { id: Backend; name: string; what: string }[] = [
-  { id: "local", name: "Pictures", what: "arithmetic on the two images, on this machine" },
-  { id: "vision", name: "The model", what: "the connected model reads the picture" },
-  { id: "remote", name: "Your own solver", what: "a solver you run yourself, reached by URL" },
+  { id: "local", name: "Pictures", what: "compares the two pictures on Autora's computer; costs nothing" },
+  { id: "vision", name: "The model", what: "the connected model looks at the picture" },
+  { id: "remote", name: "Your own solver", what: "one you run yourself, at the address below" },
 ];
 
 async function load(): Promise<CaptchaSettings | null> {
@@ -93,7 +93,7 @@ export function CaptchaCard() {
     const on = state.backends.includes(id);
     const next = on ? state.backends.filter((b) => b !== id) : [...state.backends, id];
     if (!next.length) {
-      setNote("At least one backend has to stay on.");
+      setNote("At least one way has to stay on.");
       return;
     }
     change({ backends: next });
@@ -114,8 +114,7 @@ export function CaptchaCard() {
     <section className="set-card">
       <h3>CAPTCHA</h3>
       <p className="jf-hint">
-        How to answer a CAPTCHA that escalates to a picture. Backends are tried in the order switched on; one that
-        can't answer says why, and the next is asked. No cost beyond the model call the turn already makes.
+        What happens when a page asks "are you human" with a picture. The ways you switch on are tried in this order.
       </p>
 
       <label className="opt-check">
@@ -126,7 +125,7 @@ export function CaptchaCard() {
         />
         <span>
           Answer picture challenges automatically
-          <span className="opt-note">Off hands every one of them to you instead.</span>
+          <span className="opt-note">Off, you are asked to answer every one.</span>
         </span>
       </label>
 
@@ -138,7 +137,7 @@ export function CaptchaCard() {
             <span className="opt-note">
               {backend.what}
               {backend.id === "vision" &&
-                ` — ${state?.vision ? state.vision : "no image-reading model is connected"}`}
+                ` (${state?.vision ? state.vision : "no model that sees pictures is connected"})`}
             </span>
           </span>
         </label>
@@ -159,7 +158,7 @@ export function CaptchaCard() {
           ))}
         </select>
       </label>
-      <p className="jf-hint">How many times to answer one challenge before handing it to you.</p>
+      <p className="jf-hint">How many tries before you are asked.</p>
 
       {on("remote") && (
         <>

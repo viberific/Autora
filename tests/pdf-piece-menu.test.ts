@@ -1,104 +1,105 @@
 /**
- * What the PDF piece's menu holds (docs/PANACEA-SPEC.md, sections 4 and 5, S-K4): the PDF's groups under All commands, Save,
- * Undo and Redo in File and among the ten icons, ten quick icons that keep their places, pins, and the launcher's matching.
+ * What the PDF piece's menu holds (docs/PANACEA-SPEC.md, sections 4 and 5, S-K4): the PDF's groups under All commands, every command
+ * one Spectra really has, Save, Undo and Redo in File and among the ten icons, and the words people type for them. How the menu
+ * looks and moves is src/frames/menu.ts, which Documents, Sheets and Slides use too (tests/docmenu.test.ts).
  *
  *   npx tsx tests/pdf-piece-menu.test.ts
  */
 import assert from "node:assert/strict";
-import { TOOLS, ICONS } from "../spectra-editor/src/autora/rail-tools";
-import { COMMAND_ENTRIES, PDF_AUTORA, PDF_DEFAULT, PDF_GROUPS, PIECE_ACTS, PIN_SLOTS, allIds, describe, matchIds, quickRow, togglePin } from "../spectra-editor/src/autora/piece-menu";
+import fs from "node:fs";
+import path from "node:path";
+import { findCommands, quickRow } from "../src/frames/menu";
+import { ICONS } from "../spectra-editor/src/autora/icons";
+import { namesOnly } from "../spectra-editor/src/autora/names";
+import { COMMANDS, KEPT_GREYED, MEASURES, OWN, PANELS, PDF_AUTORA, PDF_DEFAULT, PDF_GROUPS, PIECE_ACTS, TOOLS, WAS, allIds, commandOf, describe, type PdfGroup } from "../spectra-editor/src/autora/piece-menu";
 
+let passed = 0;
 function test(name: string, fn: () => void) {
-  try { fn(); console.log(`  ok  ${name}`); } catch (err) { console.error(`  FAIL ${name}`); throw err; }
+  fn(); passed += 1; console.log(`  ok  ${name}`);
 }
+const flat = (g: PdfGroup): string[] => g.items.flatMap((it) => (typeof it === "string" ? [it] : flat(it)));
+const held = (name: string) => flat(PDF_GROUPS.find((g) => g.name === name)!);
 
 test("the groups are the PDF's (S-K4): Mark up, Sign, Fill, Redact, Insert, Pages and File", () => {
   const names = PDF_GROUPS.map((g) => g.name);
-  for (const name of ["Mark up", "Sign", "Fill", "Redact", "Insert", "Pages", "File"]) assert.ok(names.includes(name), `${name} is a group`);
-  const ids = (name: string) => PDF_GROUPS.find((g) => g.name === name)!.ids;
-  for (const id of ["highlight", "text", "draw", "shape", "note", "stamp"]) assert.ok(ids("Mark up").includes(id), `Mark up has ${id}`);
-  assert.ok(ids("Insert").includes("stamp") && ids("Insert").includes("addimage") && ids("Insert").includes("addtext"), "Insert has image, stamp and text box");
-  for (const id of ["organize", "cmd:merge", "cmd:split", "optimize"]) assert.ok(ids("Pages").includes(id), `Pages has ${id}`);
+  assert.deepEqual(names.slice(0, 6), ["Mark up", "Sign", "Fill", "Redact", "Insert", "Pages"]);
+  assert.equal(names.at(-1), "File");
+  for (const id of ["highlight", "text", "draw", "shape", "note", "stamp"]) assert.ok(held("Mark up").includes(id), `Mark up has ${id}`);
+  for (const id of ["stamp", "addimage", "addtext"]) assert.ok(held("Insert").includes(id), `Insert has ${id}`);
+  for (const id of ["organize", "cmd:merge", "cmd:split", "optimize"]) assert.ok(held("Pages").includes(id), `Pages has ${id}`);
+  assert.ok(!names.includes("Menu bar"), "the editor's own menu bar is not a group: what it held is where it belongs");
 });
 
-test("File holds Load, Save, Undo, Redo, Rename, Maximise and Close (S-W3, S-M2b), and nothing about the piece is lost", () => {
-  const file = PDF_GROUPS.find((g) => g.name === "File")!.ids;
-  for (const id of ["@load", "@save", "cmd:undo", "cmd:redo", "@rename", "@max", "@close", "@download", "@versions"]) assert.ok(file.includes(id), `File has ${id}`);
+test("File holds Save, Open a file…, Undo, Redo, Rename, Maximise and Close (S-W3, S-M2b), on a phone too (PD-7)", () => {
+  for (const id of ["@load", "@save", "cmd:undo", "cmd:redo", "@rename", "@max", "@close", "@download", "@versions", "@print"]) assert.ok(held("File").includes(id), `File has ${id}`);
+  assert.deepEqual([...KEPT_GREYED], ["cmd:undo", "cmd:redo"], "greyed while there is nothing to take back, not gone");
+  assert.ok(!held("File").includes("@control") && PDF_AUTORA.includes("@control"), "Take control is Autora's (S-W6)");
   // Link to… is not offered until a document can be linked (S-L1a): an entry that does nothing is worse than none.
-  assert.ok(!file.includes("@linkto") && !("linkto" in PIECE_ACTS), "no Link to… yet");
-  // Take control is Autora's (S-W6); every other piece action is in File.
-  for (const action of Object.keys(PIECE_ACTS)) assert.ok(action === "control" ? PDF_AUTORA.includes("@control") && !file.includes("@control") : file.includes(`@${action}`), `the ${action} action is in its group`);
+  assert.ok(!("linkto" in PIECE_ACTS), "no Link to… yet");
 });
 
-test("a phone's File is a desktop's: a phone's PDF is a piece with a handle, so Rename and Close are there too (PD-7)", () => {
-  const file = PDF_GROUPS.find((g) => g.name === "File")!.ids;
-  for (const id of ["@save", "@load", "@download", "@max", "@rename", "@close", "cmd:undo", "cmd:redo"]) assert.ok(file.includes(id), `File has ${id}`);
-  assert.equal(PIECE_ACTS.max.label, "Maximise");
-});
-
-test("every tool the bar and its grid had is somewhere in the menu (S-P7)", () => {
+test("everything the menu knows of is in one of its groups (S-P7)", () => {
   const ids = new Set(allIds());
-  for (const id of Object.keys(TOOLS)) assert.ok(ids.has(id), `${id} is in the menu`);
-  for (const key of Object.keys(COMMAND_ENTRIES)) assert.ok(ids.has(`cmd:${key}`), `cmd:${key} is in the menu`);
+  for (const [kind, table] of [["", TOOLS], ["cmd:", COMMANDS], ["panel:", PANELS], ["own:", OWN], ["@", PIECE_ACTS]] as const) {
+    for (const name of Object.keys(table)) assert.ok(ids.has(kind + name), `${kind}${name} is in the menu`);
+  }
 });
 
-test("every entry has a label and a glyph that exists", () => {
+test("every entry has a label of its own and a glyph that exists", () => {
   for (const id of allIds()) {
     const d = describe(id);
     assert.ok(d, `${id} is described`);
-    assert.ok(d!.label.trim(), `${id} has a label`);
-    assert.ok(ICONS[d!.icon], `${id}'s glyph ${d!.icon} exists`);
+    assert.ok(d.label.trim(), `${id} has a label`);
+    assert.ok(ICONS[d.icon], `${id}'s glyph ${d.icon} exists`);
   }
-  for (const g of PDF_GROUPS) assert.ok(ICONS[g.icon], `${g.name}'s glyph ${g.icon} exists`);
-  assert.equal(describe("nothing"), null);
-  assert.equal(describe("@nothing"), null);
-  assert.equal(describe("cmd:nothing"), null);
+  const groups = (gs: PdfGroup[]): PdfGroup[] => gs.flatMap((g) => [g, ...groups(g.items.filter((it): it is PdfGroup => typeof it !== "string"))]);
+  for (const g of groups(PDF_GROUPS)) {
+    assert.ok(ICONS[g.icon], `${g.name}'s glyph ${g.icon} exists`);
+    const labels = g.items.map((it) => (typeof it === "string" ? describe(it)!.label : it.name));
+    assert.equal(new Set(labels).size, labels.length, `${g.name} says each thing once: ${labels.join(", ")}`);
+  }
+  for (const id of ["nothing", "@nothing", "cmd:nothing"]) assert.equal(describe(id), null);
 });
 
-test("ten quick icons to start with: what a PDF is for, then Save, Undo and Redo (S-W3)", () => {
-  assert.equal(PDF_DEFAULT.length, PIN_SLOTS);
-  assert.equal(PIN_SLOTS, 10, "two rows of five");
-  const row = quickRow([]);
-  assert.deepEqual(row.map((x) => x.id), PDF_DEFAULT);
-  assert.ok(row.every((x) => x.why === "default"));
-  for (const id of ["@save", "cmd:undo", "cmd:redo"]) assert.ok(row.some((x) => x.id === id), `${id} is a default icon`);
+test("every command is one the pinned editor has: a menu never asks for what is not there", () => {
+  const renderer = path.join(import.meta.dirname, "../spectra-editor/src/renderer/commands");
+  if (!fs.existsSync(renderer)) { console.log("        (the editor is not fetched here)"); return; }
+  const src = fs.readdirSync(renderer).filter((f) => f.endsWith(".ts")).map((f) => fs.readFileSync(path.join(renderer, f), "utf8")).join("\n");
+  for (const [name, c] of Object.entries(COMMANDS)) if (!c.command.startsWith("tools.")) assert.ok(src.includes(`'${c.command}'`), `cmd:${name} runs ${c.command}`);
+  for (const t of [...Object.values(TOOLS), ...MEASURES]) if (t.mode) assert.ok(new RegExp(`'${t.mode}'`).test(src), `there is a tool mode ${t.mode}`);
+  for (const t of Object.values(TOOLS)) if (t.opens ?? t.pane) assert.ok(new RegExp(`'${t.opens ?? t.pane}'`).test(src), `there is a pane ${t.opens ?? t.pane}`);
 });
 
-test("pins come first and keep their order; the defaults fill the rest; ten at most", () => {
-  const row = quickRow(["measure", "cmd:merge"]);
-  assert.deepEqual(row.slice(0, 2).map((x) => [x.id, x.why]), [["measure", "pinned"], ["cmd:merge", "pinned"]]);
-  assert.equal(row.length, 10);
-  assert.deepEqual(row.slice(2).map((x) => x.id), PDF_DEFAULT.slice(0, 8));
-  assert.equal(quickRow(["highlight"]).filter((x) => x.id === "highlight").length, 1, "a pinned default is not shown twice");
-  assert.ok(!quickRow(["nothing", "group:Nowhere"]).some((x) => x.id === "nothing" || x.id === "group:Nowhere"), "an id that is not in the menu is passed over");
-  assert.ok(!quickRow(["menu:edit.undo"], (id) => !id.startsWith("menu:")).some((x) => x.id.startsWith("menu:")), "a menu bar entry the editor does not have now is passed over");
-  assert.ok(!quickRow([], (id) => id !== "sign").some((x) => x.id === "sign"), "one that cannot be used now is passed over");
+test("ten quick icons to start with: what a PDF is for, then Save, Undo and Redo, and two more for when one does not apply (S-M2a)", () => {
+  const all = new Map(allIds().map((id) => [id, { off: false }]));
+  assert.deepEqual(quickRow(all, [], PDF_DEFAULT).map((x) => x.id), PDF_DEFAULT.slice(0, 10));
+  assert.deepEqual(PDF_DEFAULT.slice(7, 10), ["@save", "cmd:undo", "cmd:redo"]);
+  const untouched = new Map([...all, ["cmd:undo", { off: true }], ["cmd:redo", { off: true }]]);
+  assert.equal(quickRow(untouched, [], PDF_DEFAULT).length, 10, "two full rows with nothing to undo");
 });
 
-test("a group and an entry of the editor's own menus pin too (S-M5, PD-5)", () => {
-  const row = quickRow(["group:Mark up", "menu:edit.undo"]);
-  assert.deepEqual(row.slice(0, 2).map((x) => [x.id, x.why]), [["group:Mark up", "pinned"], ["menu:edit.undo", "pinned"]]);
-  assert.equal(row.length, PIN_SLOTS);
+test("a pin from before this menu still finds its entry", () => {
+  const now = (id: string) => WAS[id] ?? id;
+  assert.equal(now("menu:edit.undo"), "cmd:undo");
+  assert.equal(now("ocr"), "own:searchable");
+  assert.equal(now(`menu:${commandOf(TOOLS.highlight)}`), "highlight");
+  for (const to of Object.values(WAS)) if (!to.startsWith("group:")) assert.ok(describe(to), `${to} is an entry`);
 });
 
-test("a pin toggles, and the eleventh lets the oldest go", () => {
-  assert.deepEqual(togglePin([], "measure"), ["measure"]);
-  assert.deepEqual(togglePin(["measure"], "measure"), []);
-  const full = Object.keys(TOOLS).slice(0, 10);
-  const next = togglePin(full, "cmd:merge");
-  assert.equal(next.length, 10);
-  assert.equal(next[9], "cmd:merge");
-  assert.ok(!next.includes(full[0]!));
+test("the words a person types find the entry", () => {
+  const pool = allIds().map((id) => ({ id, ...describe(id)! }));
+  const first = (typed: string) => findCommands(typed, pool)[0]?.id;
+  for (const [typed, id] of [["sign", "sign"], ["undo", "cmd:undo"], ["merge", "cmd:merge"], ["compress", "optimize"], ["ocr", "own:searchable"], ["rotate", "own:turnleft"], ["rename", "@rename"]]) assert.equal(first(typed), id, typed);
+  assert.deepEqual(findCommands("", pool), []);
+  assert.deepEqual(findCommands("zzqx", pool), []);
 });
 
-test("the launcher: a whole word first, then a word it starts, ties by id; nothing for nothing", () => {
-  const pool = allIds().map((id) => ({ id, label: describe(id)!.label }));
-  assert.deepEqual(matchIds("", pool), []);
-  assert.equal(matchIds("sign", pool)[0], "sign");
-  assert.equal(matchIds("undo", pool)[0], "cmd:undo");
-  assert.equal(matchIds("merge", pool)[0], "cmd:merge");
-  assert.equal(matchIds("compress", pool)[0], "optimize", "Compress is the word a person uses");
-  assert.ok(matchIds("sa", pool).includes("@save"));
-  assert.ok(matchIds("s", pool).length <= 3);
-  assert.deepEqual(matchIds("zzqx", pool), []);
+test("a file is called by its name, never by where it lies on the server", () => {
+  const at = "/root/.autora/spectra/s_1/output/ab12cd34/talk.pptx";
+  assert.equal(namesOnly(`Wrote 4 slides to ${at}`, { count: 4, path: at }), "Wrote 4 slides to talk.pptx");
+  assert.equal(namesOnly("Could not read /a/b/One two.pdf, /a/b/three.pdf", { paths: "/a/b/One two.pdf, /a/b/three.pdf" }), "Could not read One two.pdf, three.pdf");
+  assert.equal(namesOnly("Page 3 of /", { page: 3, sign: "/" }), "Page 3 of /");
+  assert.equal(namesOnly("Goes to https://example.org/a/b", { url: "https://example.org/a/b" }), "Goes to https://example.org/a/b");
 });
+
+console.log(`\n${passed} passed`);

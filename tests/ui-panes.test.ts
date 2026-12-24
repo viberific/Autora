@@ -147,7 +147,7 @@ async function main() {
       assert.notEqual(await page.locator(".rail-slot").evaluate((el) => getComputedStyle(el).display), "none");
     });
 
-    await test("the workspace fills the area, ignores old chat widths, and receives room from the navigation rail", async () => {
+    await test("the canvas has everything beside the conversation, an old chat width does not count, and folding the menu gives the canvas its room", async () => {
       const d = await app.newSession("Panes with a document", "build");
       let n = 0;
       app.decide = (req) => {
@@ -178,23 +178,22 @@ async function main() {
          follows is about folding it away and giving its room to the window. */
       const whole = p2.getByRole("button", { name: "Show the whole menu" });
       if (await whole.count()) { await whole.click(); await sleep(300); }
-      assert.equal(await p2.getByRole("separator", { name: "Resize the conversation" }).count(), 0);
       const sceneBefore = await still(".panacea-workspace");
       const entryBefore = await still(".conversation-flow__entry");
       await p2.evaluate(() => localStorage.setItem("autora.panes", JSON.stringify({ ...JSON.parse(localStorage.getItem("autora.panes") ?? "{}"), chat: 900 })));
       await p2.reload();
       await p2.waitForSelector(".conversation-flow__entry");
-      assert.equal(await still(".panacea-workspace"), sceneBefore, "obsolete chat allocation cannot reduce workspace room");
-      assert.equal(await still(".conversation-flow__entry"), entryBefore, "the floating entry keeps its usable width");
+      assert.equal(await still(".panacea-workspace"), sceneBefore, "the width an old version kept takes no room from the canvas");
+      assert.equal(await still(".conversation-flow__entry"), entryBefore, "and the message box keeps its own");
       await p2.getByRole("button", { name: "Fold the menu to icons" }).click();
       await sleep(400);
-      assert.equal(await w(".conversation-flow__entry"), entryBefore, "rail folding cannot resize the main entry");
-      assert.ok((await w(".panacea-workspace")) > sceneBefore + 80, "rail room goes to the scene, not a chat column");
+      assert.equal(await w(".conversation-flow__entry"), entryBefore, "folding the menu does not resize the message box");
+      assert.ok((await w(".panacea-workspace")) > sceneBefore + 80, "the menu's room goes to the canvas, not to the conversation");
       assert.match(await p2.locator(".pa-surface.is-data").innerText(), /Memo[\s\S]*Hello/, "the rail resize preserves the work");
       const scene = (await p2.locator(".panacea-workspace").boundingBox())!;
       const entry = (await p2.locator(".conversation-flow__entry").boundingBox())!;
-      // The conversation floats over the work on a desktop, at its bottom left, a gap in from its edges.
-      assert.ok(entry.x >= scene.x + 8 && entry.x + entry.width <= scene.x + scene.width / 2, "the floating entry stands at the left of the work");
+      // The conversation is set into the left on a desktop (S-C3d): the work begins where it ends.
+      assert.ok(entry.x + entry.width <= scene.x, "the message box stands at the left of the work, over none of it");
       assert.ok(entry.y + entry.height <= scene.y + scene.height - 8, "and a gap above its foot");
       await p2.getByRole("button", { name: "Show the whole menu" }).click();
     });

@@ -161,7 +161,7 @@ async function deepgramStatus(prefer?: string): Promise<SpeechStatus> {
     return {
       ...base,
       provider: null,
-      reason: "No voice service: paste a Deepgram API key in Settings, or set DEEPGRAM_API_KEY, and the hosted voices are used. Without one, the browser's own voice speaks.",
+      reason: "Replies are read in the browser's own voice. For more natural ones, save a Deepgram key in Settings, under Keys, named DEEPGRAM_API_KEY.",
     };
   }
   try {

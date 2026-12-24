@@ -33,6 +33,8 @@ type Hands = {
   launchNewPreview: () => Promise<void>,
   onSceneAdded: () => void,
   itemModified: () => void,
+  openGlobalSearch: () => void,
+  openPreferences: () => void,
   activeTab: () => any,
 };
 
@@ -120,6 +122,8 @@ export const stateOf = (): ?{ [string]: any } => {
       groups: visible(PANELS.groups),
     },
     projectManager: !!h.projectManagerOpen,
+    // Something of the editor's own lies over the page: a dialog, or the drawer of the game's parts.
+    covered: !!h.projectManagerOpen || !!document.querySelector('[role="dialog"]'),
   };
 };
 
@@ -135,7 +139,9 @@ const sceneEditor = async (): Promise<any> => {
   h.openLayout(name, { openEventsEditor: false, openSceneEditor: true, focusWhenOpened: 'scene' });
   for (let i = 0; i < 20; i++) {
     await sleep(100);
-    const scene = sceneEditorOf(h.activeTab());
+    // Asked anew each time: `h` still says which page was up when it was handed over, so a tool asked for from the rules brought the
+    // scene up and then did nothing.
+    const scene = sceneEditorOf(hands().activeTab());
     if (scene && scene.editorDisplay) return scene;
   }
   return null;
@@ -214,6 +220,8 @@ export const run = async (id: string): Promise<void> => {
   if (id === 'pictures') return h.openResources();
   if (id === 'project') return h.toggleProjectManager();
   if (id === 'export') return h.openShareDialog();
+  if (id === 'search') return h.openGlobalSearch();
+  if (id === 'preferences') return h.openPreferences();
 
   // Undo and redo on the events sheet are its own toolbar's.
   if ((id === 'undo' || id === 'redo') && tab && tab.kind === 'layout events') {
@@ -273,14 +281,40 @@ let started = false;
 const closeEditorMenus = () => {
   /* The editor's build names its classes with a counter after them (MuiPopover-root-1529), so they are matched by how they start. */
   document.querySelectorAll('[class^="MuiPopover-root"], [class*=" MuiPopover-root"]').forEach((el: any) => {
-    /* A closed menu that stays mounted is hidden by MUI's own inline style. Not the computed one: while a right-click
-       is being eaten (autora-eat-menu) every menu computes as hidden, and the one just opened must still be closed. */
+    /* A closed menu that stays mounted is hidden by MUI's own inline style. */
     if (el.style && el.style.visibility === 'hidden') return;
     el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     /* And a press on its invisible backdrop, which MUI closes the menu on whatever has focus. */
     const backdrop = el.querySelector(':scope > [aria-hidden="true"]');
     if (backdrop) backdrop.click();
   });
+};
+
+/** The scene is what is open, and not the rules, a picture or an object's own page. */
+const onScene = (): boolean => {
+  const h = hands();
+  const tab = h ? h.activeTab() : null;
+  return !!tab && tab.kind === 'layout';
+};
+/** The last press was a finger's; and one that opened the menu has yet to lift. */
+let finger = false;
+let pressed = 0;
+let lifting = false;
+
+/** The scene asks for its menu (SceneEditor, patches.mjs): the piece's is it. A right-click is answered where the page hears it
+    (startAutoraRail), so here only a held finger is. False where the editor's own menu is to open. */
+export const sceneMenu = (x: number, y: number): boolean => {
+  if (!onScene()) return false;
+  if (finger && !lifting) {
+    lifting = true;
+    // The press is over as far as the scene is concerned: the finger, moving on, does not drag what it held.
+    const canvas = document.elementFromPoint(x, y);
+    if (canvas)
+      canvas.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: pressed, pointerType: 'touch', isPrimary: true }));
+    if (navigator.vibrate) navigator.vibrate(10);
+    tellAutora({ menu: { x: Math.round(x), y: Math.round(y) } });
+  }
+  return true;
 };
 
 export const startAutoraRail = () => {
@@ -296,39 +330,30 @@ export const startAutoraRail = () => {
   });
 
   // A right-click on the scene opens the piece's menu, drawn by the window at that point. The editor's own menus on its lists
-  // (an object's Rename, Edit...) and on the rules sheet stay theirs: only the scene itself is the piece's.
-  const onScene = (target: any): boolean => {
-    const h = hands();
-    const tab = h ? h.activeTab() : null;
-    return (
-      !!tab &&
-      tab.kind === 'layout' &&
-      target instanceof HTMLCanvasElement &&
-      !target.closest('[role="dialog"], .autora-play')
-    );
-  };
+  // (an object's Rename, Edit...) and on the rules sheet stay theirs: only the scene itself is the piece's. The scene reads a held
+  // finger itself, and asks `sceneMenu` below.
   window.addEventListener(
     'contextmenu',
     (event: any) => {
-      if (!onScene(event.target)) return;
+      const target = event.target;
+      if (!onScene() || !(target instanceof HTMLCanvasElement) || target.closest('[role="dialog"], .autora-play')) return;
       event.preventDefault();
       event.stopPropagation();
-      tellAutora({ menu: { x: Math.round(event.clientX), y: Math.round(event.clientY) } });
+      if (!finger) tellAutora({ menu: { x: Math.round(event.clientX), y: Math.round(event.clientY) } });
     },
     true
   );
-  /* The scene editor opens its own menu from its own pointer handling, not from the page's contextmenu event, so a right-click on
-     the scene brings it up as well as the piece's menu: unseen behind that menu, it then sits over the editor and takes the next
-     press (a dialog's buttons). For a moment after a right-press on the scene it is hidden, and it is put away. */
+  window.addEventListener('pointerdown', (event: any) => { finger = event.pointerType === 'touch'; pressed = event.pointerId; lifting = false; }, true);
+  /* The finger that held lifts after the menu is up: the click a browser makes of that lift would take the focus back from the menu,
+     which closes it. */
   window.addEventListener(
-    'pointerdown',
+    'touchend',
     (event: any) => {
-      if (event.button !== 2 || !onScene(event.target)) return;
-      document.documentElement.classList.add('autora-eat-menu');
-      for (const ms of [0, 120, 400, 900]) setTimeout(closeEditorMenus, ms);
-      setTimeout(() => document.documentElement.classList.remove('autora-eat-menu'), 1000);
+      if (!lifting || event.touches.length) return;
+      lifting = false;
+      event.preventDefault();
     },
-    true
+    { capture: true, passive: false }
   );
   // The menu key, or Shift+F10, anywhere but a field: the menu, near the top left of the scene.
   window.addEventListener(
@@ -345,7 +370,53 @@ export const startAutoraRail = () => {
   );
 
   let last = '';
+  /* A scene comes up with the whole of the game's screen in view, and so again when the piece is maximised, the phone turned or a
+     panel opened beside or under it, until the person zooms or moves the scene by themselves. It opened at a size of its own: on a phone two
+     thirds of the game were past the edge. */
+  const fits: WeakMap<
+    any,
+    {| size: string, zoom: ?number, x: ?number, y: ?number |}
+  > = new WeakMap();
+  const sceneSize = () => {
+    const scene = document.querySelector(
+      '#scene-editor[data-active=true] #instances-editor-canvas'
+    );
+    return scene && scene.clientWidth
+      ? `${scene.clientWidth}x${scene.clientHeight}`
+      : `${window.innerWidth}x${window.innerHeight}`;
+  };
+  const fitScene = () => {
+    const shown = hands() ? sceneEditorOf(hands().activeTab()) : null;
+    if (!shown || !shown.editorDisplay || !shown.state) return;
+    const was = fits.get(shown);
+    const size = sceneSize();
+    if (was && was.size === size) return;
+    const zoom = () => shown.state.instancesEditorSettings.zoomFactor;
+    const at = () => shown.editorViewPosition2D || { viewX: null, viewY: null };
+    const theirs =
+      !!was &&
+      was.zoom !== null &&
+      (zoom() !== was.zoom || at().viewX !== was.x || at().viewY !== was.y);
+    const fit = {
+      size,
+      zoom: was ? was.zoom : null,
+      x: was ? was.x : null,
+      y: was ? was.y : null,
+    };
+    fits.set(shown, fit);
+    if (theirs) return;
+    setTimeout(() => {
+      if (!shown.editorDisplay) return;
+      shown.zoomToInitialPosition();
+      setTimeout(() => {
+        fit.zoom = zoom();
+        fit.x = at().viewX;
+        fit.y = at().viewY;
+      }, 100);
+    }, 250);
+  };
   setInterval(() => {
+    fitScene();
     // The editor's own toolbar is the scene's old chrome; on any other editor (rules, pictures) it stays, less its preview and share buttons.
     const tab = hands() ? hands().activeTab() : null;
     document.documentElement.setAttribute(

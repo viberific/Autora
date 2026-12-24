@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { trouble } from "../../../autora/bridge";
-import { useRouter } from "next/navigation";
+import { BLANK_NAME } from "../../../autora/blank";
+import { arrivedAt, useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { EditorCore } from "@/core";
 import { useEditor } from "@/editor/use-editor";
@@ -44,7 +45,7 @@ export function EditorProvider({ projectId, children }: EditorProviderProps) {
 				/* "new" is not a project to look for: asking for it logged "Project with id new not found" as an error on
 				   every fresh video before the fallback below made one. Made straight away instead. */
 				if (projectId === "new") {
-					const newProjectId = await editor.project.createNewProject({ name: "Untitled Project" });
+					const newProjectId = await editor.project.createNewProject({ name: BLANK_NAME });
 					if (!cancelled) router.replace(`/editor/${newProjectId}`);
 					return;
 				}
@@ -53,6 +54,7 @@ export function EditorProvider({ projectId, children }: EditorProviderProps) {
 				if (cancelled) return;
 
 				setIsLoading(false);
+				arrivedAt(projectId);
 				loadFontAtlas();
 			} catch (err) {
 				if (cancelled) return;
@@ -65,7 +67,7 @@ export function EditorProvider({ projectId, children }: EditorProviderProps) {
 				if (isNotFound) {
 					try {
 						const newProjectId = await editor.project.createNewProject({
-							name: "Untitled Project",
+							name: BLANK_NAME,
 						});
 						router.replace(`/editor/${newProjectId}`);
 					} catch (_createErr) {

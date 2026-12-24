@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { aggregate, filteredRows, type Table } from "../../lib/panacea/surfaces";
+import { aggregate, cellWriter, filteredRows, type Table } from "../../lib/panacea/surfaces";
 import type { Value } from "../../lib/panacea/atoms";
 
 /** Series colours, from the theme's tokens so every theme draws its own. */
@@ -162,6 +162,7 @@ export function DataTable({ table, params, columns, limit, onSort }: {
 }) {
   const rows = useMemo(() => filteredRows(table, params), [table, params]);
   const cols = (columns?.length ? columns : table.columns.map((c) => c.name)).map((n) => table.columns.findIndex((c) => c.name === n)).filter((i) => i >= 0);
+  const write = useMemo(() => table.columns.map((_, i) => cellWriter(table, i)), [table]);
   return (
     <div className="pa-table-wrap">
       <table className="pa-table">
@@ -178,11 +179,14 @@ export function DataTable({ table, params, columns, limit, onSort }: {
         })}</tr></thead>
         <tbody>
           {rows.slice(0, limit).map((r, ri) => (
-            <tr key={ri}>{cols.map((i) => <td key={i} className={typeof r[i] === "number" ? "is-num" : ""}>{typeof r[i] === "number" ? (r[i] as number).toLocaleString() : String(r[i] ?? "")}</td>)}</tr>
+            <tr key={ri}>{cols.map((i) => <td key={i} className={table.columns[i]!.type === "number" ? "is-num" : ""}>{write[i]!(r[i] ?? null)}</td>)}</tr>
           ))}
         </tbody>
       </table>
-      <div className="pa-table-foot">{rows.length.toLocaleString()} of {table.rows.length.toLocaleString()} rows{rows.length > limit ? `, first ${limit} shown` : ""}</div>
+      {/* Said while rows are held back, by a filter or by the length of the table; the piece's handle has the count otherwise. */}
+      {(rows.length < table.rows.length || rows.length > limit) && (
+        <div className="pa-table-foot">{rows.length.toLocaleString()} of {table.rows.length.toLocaleString()} rows{rows.length > limit ? `, first ${limit} shown` : ""}</div>
+      )}
     </div>
   );
 }

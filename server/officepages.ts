@@ -7,6 +7,9 @@
  * Kept by what the file holds, not by when it changed: the same bytes are the
  * same pages, so going back to an earlier version, or looking again at a file the
  * agent has not touched, costs nothing. Only the last couple per session are kept.
+ *
+ * Each page is drawn twice, as it is and on dark paper (src/lib/darkPaper.ts), for a phone that shows its pages dark (S-W1a). A deck is
+ * shown as it was designed, so it is drawn once.
  */
 
 import { createHash } from "node:crypto";
@@ -37,7 +40,9 @@ export type Locator = { page(n: number, words: PageWords): PageInfo };
 type Job = { hash: string; promise: Promise<void>; error: string | null; done: boolean };
 const jobs = new Map<string, Job>();
 
-const hashOf = (kind: OfficeKind, data: Buffer) => createHash("sha1").update(kind).update("\0").update(data).digest("hex").slice(0, 20);
+/** How pages are drawn is part of the name: pages an earlier Autora kept, without their dark twins, are drawn again. */
+const DRAWN = "2";
+const hashOf = (kind: OfficeKind, data: Buffer) => createHash("sha1").update(DRAWN).update(kind).update("\0").update(data).digest("hex").slice(0, 20);
 
 const dirOf = (session: string, hash: string) => path.join(DIR, session, hash);
 
@@ -96,8 +101,9 @@ function start(session: string, hash: string, kind: OfficeKind, name: string, da
       const text = await view.text(1, n).catch(() => []);
       for (let i = 1; i <= n; i += 1) {
         const size = await view.size(i);
-        const pic = await view.render(i, { scale: PAGE_PX / Math.max(1, size.width), type: "image/jpeg", quality: 0.82 });
+        const pic = await view.render(i, { scale: PAGE_PX / Math.max(1, size.width), type: "image/jpeg", quality: 0.82, dark: kind !== "pptx" });
         fs.writeFileSync(path.join(tmp, `${i}.jpg`), pic.data, { mode: 0o600 });
+        if (pic.dark) fs.writeFileSync(path.join(tmp, `${i}.dark.jpg`), pic.dark, { mode: 0o600 });
         const words: PageWords = (text.find((t) => t.page === i)?.items ?? [])
           .filter((t) => t.box && t.s.trim())
           // The reader's boxes are x, y, width, height from the page's top-left; a tap is tested against corners.
@@ -140,12 +146,11 @@ export function dropPages(session: string) {
   fs.rmSync(path.join(DIR, session), { recursive: true, force: true });
 }
 
-/** One drawn page (picture) or its words, or null. */
-export function pageFile(session: string, hash: string, n: number, what: "jpg" | "json"): Buffer | null {
+/** One drawn page (picture) or its words, or null. A page asked for in the dark that has no dark twin (it is dark of its own) is given as it is. */
+export function pageFile(session: string, hash: string, n: number, what: "jpg" | "json", dark = false): Buffer | null {
   if (!isSessionId(session) || !/^[0-9a-f]{20}$/.test(hash) || !Number.isInteger(n) || n < 1 || n > MAX_PAGES) return null;
-  try {
-    return fs.readFileSync(path.join(dirOf(session, hash), `${n}.${what}`));
-  } catch {
-    return null;
+  for (const name of dark && what === "jpg" ? [`${n}.dark.jpg`, `${n}.jpg`] : [`${n}.${what}`]) {
+    try { return fs.readFileSync(path.join(dirOf(session, hash), name)); } catch { /* the next, or none */ }
   }
+  return null;
 }

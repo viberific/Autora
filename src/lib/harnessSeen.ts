@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { readJson } from "./poll";
 
 /* Whether the harness log (System, Status: what in Autora itself went wrong) has an open entry the person has not looked
    at since. The header's status dot turns amber on it; opening the log marks it seen. Seen is a time, kept on this
@@ -25,8 +26,7 @@ export function useHarnessFresh(): { fresh: boolean; markSeen: () => void } {
   useEffect(() => {
     let live = true;
     const ask = () => {
-      void fetch("/api/harness-issues")
-        .then((r) => r.json())
+      void readJson<any>("/api/harness-issues")
         .then((body: { issues?: Issue[] }) => { if (live) setNewest(newestOpen(body.issues ?? [])); })
         .catch(() => undefined);
     };

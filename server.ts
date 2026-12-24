@@ -27,6 +27,7 @@ import {
   ThreadBuzz, type PushKind, type PushMessage,
 } from "./server/push";
 import { signIns } from "./server/signins";
+import { escapeHtml } from "./server/text";
 import { ensureHostNames } from "./server/hosts";
 import { attachDictation } from "./server/dictation";
 import { FAMILIES, PERSON_ONLY, familyIds, loadedFamilies, loadedFromLog, mcpServerOf, preloadMcp, searchMcp, shortName, signatureOf, unloadedIndex } from "./server/toolload";
@@ -40,6 +41,8 @@ import { WebPush } from "./server/webpush";
 import { allowSocket, refuseHost, refuseRequest, useAllowedHosts } from "./server/crosssite";
 import { allowedHostsSetting, keepOnUse } from "./server/addresses";
 import { closeAll } from "./server/shutdown";
+import { Stopping } from "./server/stopping";
+import { writeWaiting } from "./server/later";
 import { sessionRoutes } from "./server/routes/sessions";
 import { HeldText } from "./server/heldtext";
 import { gateConnections, peerGate } from "./server/peers";
@@ -141,9 +144,9 @@ import {
 } from "./server/automation";
 import { backgroundBriefing, findJob, listJobs, readTail, setJobReport, startJob, stopJob } from "./server/background";
 import {
-  addressIn, DEVICES, isLocalUrl, localAddress, serveFolder, waitForServer,
+  addressIn, DEVICES, deviceFor, isLocalUrl, localAddress, serveFolder, waitForServer,
   type Device, } from "./server/preview";
-import { deskDocument, deskBriefing, deskHooks, deskRoutes, deskState, dropDesk, onDeskChange, onDeskCommand, onDeskTouch, personBase } from "./server/pdfdesk";
+import { deskDocument, deskDocumentId, deskBriefing, deskHooks, deskRoutes, deskState, dropDesk, onDeskChange, onDeskCommand, onDeskTouch, personBase } from "./server/pdfdesk";
 import { staticDir } from "./server/staticfiles";
 import { memoryRoutes } from "./server/routes/memory";
 import { RECALL_BUDGET_MS, smartRecall, type Judge } from "./server/recall";
@@ -170,16 +173,20 @@ import { CodeNotes, CodePage } from "./server/codepage";
 import { FlowService, flowFromJob, flowFromTrigger, loadFlows } from "./server/flowservice";
 import { catalogueForModel, cleanSteps, cleanWhen } from "./src/lib/flows/blocks";
 import { keyRoutes } from "./server/routes/keys";
+import { fontRoutes } from "./server/fonts";
+import { soundRoutes } from "./server/sounds";
 import { dropOpencut, onOpencutChange, onVideoCommand, opencutRoutes, opencutState, serveOpencut, videoBriefing } from "./server/opencut";
 import { dropSpectra, serveSpectra, spectraDocumentChanged, spectraRoutes, spectraUpgrade } from "./server/spectra";
 import { newFileRoutes } from "./server/newfile";
 import { loadFileRoutes, loadPanaceaFile, type FileLoadGuards } from "./server/loadfile";
 import { DESKS } from "./server/desks";
+import { dropPieces, onPieceName, pieceRoutes } from "./server/piecefile";
 import { phoneRoutes } from "./server/phone";
 import { cadPickNote, cadRoutes, onCadCommand, serveCad } from "./server/caddesk";
 import { gameRoutes, onGamePlayRequest, serveGame } from "./server/gamedesk";
 import { writersNote, writesRoutes } from "./server/writes";
 import { onPhotoCommand, photoPickNote, photoRoutes, servePhoto } from "./server/photodesk";
+import { onSomeoneThere } from "./server/windowseen";
 import { onStudioCommand, studioRoutes, studioTurnNote } from "./server/studio";
 import { appOfArtifact, appOfFile, appOfTool } from "./src/lib/panacea/flows";
 import { frameStoreRoutes } from "./server/framestore";
@@ -187,7 +194,8 @@ import { dropPanacea, noteFlow, onPanaceaChange, panaceaJoins, onPanaceaTouch, p
 import { installedWindows, windowOff } from "./server/tools";
 import { forgetJoins, joinsTouched, startOfficeJoins } from "./server/officejoin";
 import { forgetLinks, linksPdfChanged, linksTouched, startLinkedWork } from "./server/linkedwork";
-import { dropOfficeDesk, onOfficeChange, onOfficePush, onOfficeTouch, officeBriefing, officeData, officeRoutes, onOfficeCommand, officeState, officeHooks, serveOfficeEditors } from "./server/officedesk";
+import { dropOfficeDesk, onOfficeChange, onOfficePush, onOfficeTouch, officeBriefing, officeData, officeRoutes, onOfficeCommand, officeState, officeHooks, saveOfficeEngines, serveOfficeEditors } from "./server/officedesk";
+import { historyRoutes } from "./server/piecehistory";
 import { renderToPdf, webDir as officeWebDir } from "./server/officerender";
 import {
   type ReviewComment,
@@ -504,9 +512,10 @@ function forgetSession(id: string) {
   // route, so a chat removed by housekeeping or an incognito chat closed with its tab left them running and on disk.
   dropDesk(id);
   dropOfficeDesk(id);
-  dropSpectra(id);
+  dropSpectra(id, true);
   forgetPresence(id);
   for (const desk of DESKS) desk.drop(id);
+  dropPieces(id);
   dropPanacea(id);
   forgetDrive(id);
   forgetJoins(id);
@@ -616,6 +625,8 @@ const redactDeep = (value: unknown): unknown => redactDeepWith(value, redactForP
 /* A reply's words, joined for a moment before they become one event (server/heldtext.ts); every other event of the chat
    sends them first, so nothing is reordered. */
 const heldText = new HeldText();
+/** Told to stop, it first writes down what the person last made in a document, and every write that waits a moment. */
+const stopping = new Stopping(saveOfficeEngines, writeWaiting);
 function sayText(session: Session, kind: "turn.agent.text" | "vendor.delta", payload: { text: string; id?: string }) {
   heldText.hold(session.id, kind, "agent", payload, (k, actor, p) => emitEvent(session, k, actor, p));
 }
@@ -985,7 +996,7 @@ function browserFor(session: Session): LiveBrowser {
         source: "browser",
         mime: "image/jpeg",
         data: jpegBase64,
-        // The page's own size: a maximised window gives the page its shape (routes/browser.ts, /browser/size).
+        // The page's own size: the window showing it gives it its shape (LiveBrowser.fitRoom).
         w: live.viewport().width,
         h: live.viewport().height,
         ts: Date.now(),
@@ -1050,9 +1061,9 @@ const previews = new Map<string, PreviewRun>();
 
 /** What a restart of the window keeps: the size it was shown at, and the
     comments not yet sent. Cleared when the window is closed on purpose. */
-const previewKept = new Map<string, { device: Device; comments: ReviewComment[] }>();
+const previewKept = new Map<string, { device: Device | null; comments: ReviewComment[] }>();
 
-function previewRunFor(session: Session, device: Device): PreviewRun {
+function previewRunFor(session: Session, device: Device | null): PreviewRun {
   const existing = previews.get(session.id);
   if (existing) return existing;
   const run: PreviewRun = {
@@ -1085,6 +1096,7 @@ function previewRunFor(session: Session, device: Device): PreviewRun {
     mirrorPrefix: `/api/sessions/${encodeURIComponent(session.id)}/preview/mirror/r/`,
     // Where the page's fields are, so a phone can raise its keyboard inside the tap.
     onFields: () => { if (current()) broadcastPreview(session); },
+    onSize: () => { if (current()) broadcastPreview(session); },
     onConsole: () => {
       if (run.timers.console) return;
       run.timers.console = setTimeout(() => {
@@ -1095,7 +1107,8 @@ function previewRunFor(session: Session, device: Device): PreviewRun {
     },
     who: () => cursorWhoFor(session.id),
     onAction: () => undefined,
-  }, { viewport: { width: DEVICES[device].width, height: DEVICES[device].height }, fps: 12, quality: 72, sharp: true });
+  }, { viewport: { width: DEVICES.desktop.width, height: DEVICES.desktop.height }, fps: 12, quality: 72, sharp: true });
+  if (device) void run.live.chooseSize(DEVICES[device]);
   previews.set(session.id, run);
   return run;
 }
@@ -1109,7 +1122,8 @@ function previewState(session: Session) {
     open: true,
     url: run.url,
     title: run.title,
-    device: run.device,
+    device: run.device ?? deviceFor(size.width),
+    fit: run.device === null,
     viewport: size,
     since: run.openedAt,
     how: run.how,
@@ -1308,7 +1322,9 @@ onDeskCommand((sessionId, cmd) => {
 });
 
 /* Music, 3D, Games and Photo (server/desks.ts): the window opens, and its state changes (by the agent's tools or the person's hands). */
-for (const desk of DESKS) desk.onChange((sessionId) => sendEphemeral(sessionId, { type: desk.message, session: sessionId, state: desk.state(sessionId) }));
+const sayDesk = (desk: typeof DESKS[number], sessionId: string) => sendEphemeral(sessionId, { type: desk.message, session: sessionId, state: desk.state(sessionId) });
+for (const desk of DESKS) desk.onChange((sessionId) => sayDesk(desk, sessionId));
+onPieceName((sessionId, which) => { for (const desk of DESKS) if (desk.id === which) sayDesk(desk, sessionId); });
 
 /* Panacea, the same way; and what the person does on the canvas is heard like a touch on any shared surface. */
 onPanaceaChange((sessionId) => {
@@ -1320,6 +1336,8 @@ onPanaceaChange(joinsTouched);
 /* The other live links (a picture from Autora Photo into a document or a deck, a document's words onto a slide): kept up to date the same way (server/linkedwork.ts). */
 startLinkedWork({ joinsOf: panaceaJoins, nameOf: (sessionId, kind) => officeHooks(sessionId).at(kind)?.name ?? "the document", cwd: () => terminalDir() });
 onPanaceaChange(linksTouched);
+/* Whether a chat is open in any browser: a tool whose window lives there says which it was when none came up. */
+onSomeoneThere((sessionId) => (sessionSockets.get(sessionId)?.size ?? 0) > 0);
 onPanaceaTouch((sessionId, text) => {
   // Heard by a running turn like any touch, and by the companion, whose remarks are in the chat (docs/PANACEA-SPEC.md, S-A4).
   presenceFor(sessionId).touch("panacea", "*", "edit", text);
@@ -1332,8 +1350,8 @@ onOfficeTouch((sessionId, subject, kind, detail, opts) => touchPresence(sessionI
 onOfficeChange((sessionId) => {
   sendEphemeral(sessionId, { type: "officedesk", session: sessionId, state: officeState(sessionId) });
 });
-onOfficePush((sessionId, rev, channel, args) => {
-  sendEphemeral(sessionId, { type: "officedesk.push", session: sessionId, rev, channel, args });
+onOfficePush((sessionId, rev, channel, args, page) => {
+  sendEphemeral(sessionId, { type: "officedesk.push", session: sessionId, rev, channel, args, page });
 });
 
 /** Stop what a preview started -- its dev server, its file server, its page.
@@ -1382,7 +1400,7 @@ async function previewStart(
   }
   await previewStop(session, false, true);
   const kept = previewKept.get(session.id);
-  const run = previewRunFor(session, kept?.device ?? "desktop");
+  const run = previewRunFor(session, kept?.device ?? null);
   run.comments = kept?.comments ?? [];
   const stopped = () => running.get(session.id)?.stopped === true;
 
@@ -4793,6 +4811,8 @@ async function startServer() {
     next();
   });
 
+  app.use(stopping.guard);
+
   // Five megabytes, not the 100 KB default: a long document pasted into a
   // message is well past 100 KB, and it failed with a bare 413 that the
   // page could only report as the server being unreachable.
@@ -4838,15 +4858,18 @@ async function startServer() {
     document: async (id: string) => {
       const bytes = await deskDocument(id, terminalDir());
       if (!bytes) return null;
-      return { name: deskState(id).name || "document.pdf", bytes };
+      return { name: deskState(id).name || "document.pdf", bytes, doc: deskDocumentId(id) };
     },
     saved: (id: string, file: string) => personBase(id, fs.readFileSync(file), [], terminalDir()),
-    push: (id: string, event: string, payload: unknown) => sendEphemeral(id, { type: "spectra", event, payload }),
+    keep: (id: string, name: string, data: Buffer) => (sessions.get(id)?.incognito ? null : saveArtifact({ origin: "user", app: "pdf", session: id, name, data, note: "Made in the PDF editor" })),
+    push: (id: string, event: string, payload: unknown, page?: string) => sendEphemeral(id, { type: "spectra", event, payload, page }),
   };
   spectraRoutes(app, spectraOpts);
   /* The video window's editor (server/opencut.ts): OpenCut's, keeping its projects here. */
   opencutRoutes(app, { exists: (id: string) => sessions.has(id), off: () => windowOff("video_look"), push: (id: string, message: Record<string, unknown>) => sendEphemeral(id, message) });
   officeRoutes(app, { exists: (id: string) => sessions.has(id) });
+  // History in every piece's menu: each window's own log (server/piecehistory.ts).
+  historyRoutes(app, { exists: (id: string) => sessions.has(id) });
   writesRoutes(app, { exists: (id: string) => sessions.has(id) });
   // The Terminal window: a shell the person and the agent share.
   // Autora 3D: the 3D window's model, and opening and putting it away.
@@ -4925,6 +4948,8 @@ async function startServer() {
      blank file and opens its window, without spending a turn. */
   /* ...and its other half: a saved file picked from Artifacts, loaded into an app's window. */
   loadFileRoutes(app, fileLoadGuards);
+  /* A piece renamed by the person: kept with it, for Save and for their other devices. */
+  pieceRoutes(app, (id) => sessions.has(id));
   newFileRoutes(app, {
     exists: (id) => sessions.has(id),
     incognito: (id) => Boolean(sessions.get(id)?.incognito),
@@ -5321,10 +5346,16 @@ async function startServer() {
   serveCad(app, path.join(process.cwd(), "dist"));
   // Autora Games' window page: GDevelop's editor, built from gdevelop-editor/.
   serveGame(app, path.join(process.cwd(), "dist"));
+  // The typefaces both of them offer, before Images' own folder: its list is asked for beside its page.
+  fontRoutes(app);
+  soundRoutes(app);
   servePhoto(app, path.join(process.cwd(), "dist"));
   // The Office editors, likewise: built by scripts/build-office.mjs, absent without it.
   const officeWeb = officeWebDir();
   if (officeWeb) serveOfficeEditors(app, officeWeb);
+
+  // Last of the routes: an address under /api that nothing above answers is an error, not the app's page (the catch-all below).
+  app.use("/api", (req, res) => { res.status(404).json({ error: `There is nothing at ${req.baseUrl}${req.path}.` }); });
 
   if (process.env.NODE_ENV !== "production") {
     // Imported here rather than at the top of the file: Vite is a build-time
@@ -5368,7 +5399,9 @@ async function startServer() {
       if (page === null) return res.status(503).send("The UI has not been built yet.");
       res.setHeader("Content-Type", "text/html; charset=utf-8");
       res.setHeader("Cache-Control", "no-store");
-      res.send(page);
+      // With the saved look on it, so a browser new to this Autora opens in it too, from the first moment (index.html).
+      const look = escapeHtml(JSON.stringify(state.appearance));
+      res.send(page.replace(/<meta name="autora-look" content=""\s*\/?>/, () => `<meta name="autora-look" content="${look}" />`));
     };
 
     app.get("/", serveIndex);
@@ -5386,12 +5419,13 @@ async function startServer() {
        250 ms). Then every running turn is stopped, so each ends with turn.agent.done {stopped} rather than mid-sentence,
        and everything else closes at once, with a deadline inside Docker's 10 s (server/shutdown.ts). Then the log again,
        for what the stopped turns said. */
+    const kept = stopping.begin();
     heldText.releaseAll();
     flushState();
     flushStore();
     for (const id of [...running.keys()]) stopTurn(id);
     stopMcpSweep();
-    const closers: (() => unknown)[] = [];
+    const closers: (() => unknown)[] = [() => kept];
     for (const [id, live] of browsers) closers.push(async () => { await live.close(); dropSession(id); });
     for (const [, run] of previews) {
       closers.push(async () => {

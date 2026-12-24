@@ -271,7 +271,7 @@
 .cp-new-acts { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* On a phone one pane fills the page, chosen by the switch in the bar. */
-@media (max-width: 680px) {
+@media (--phone) {
   .cp-bar { flex-wrap: wrap; padding: 6px 10px; }
   .cp-bar-acts { width: 100%; justify-content: space-between; }
   .cp-bar-acts > .btn:not(.icon) { display: none; }

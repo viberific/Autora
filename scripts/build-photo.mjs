@@ -48,7 +48,9 @@ const has = (cmd, a = ["--version"]) => spawnSync(cmd, a, { stdio: "ignore" }).s
 
 /** The overlay is part of what was built: change it and it builds again. */
 const recipe = createHash("sha1");
-recipe.update(fs.readFileSync(path.join(root, "photo/overlay/autora.rs")));
+for (const f of ["autora.rs", "tools.rs"]) recipe.update(fs.readFileSync(path.join(root, "photo/overlay", f)));
+const caret = fs.readFileSync(path.join(root, "src/frames/caret.js"), "utf8");
+recipe.update(caret);
 recipe.update(fs.readFileSync(fileURLToPath(import.meta.url)));
 const marker = `${pin.sha}:${recipe.digest("hex").slice(0, 12)}${wantWeb ? ":web" : ""}${wantCli ? ":cli" : ""}:${targets.join("+")}`;
 const stamp = path.join(out, "BUILT");
@@ -69,6 +71,8 @@ function patch(file, from, to) {
 function overlay() {
   const web = path.join(src, "apps/photocraft-web");
   fs.copyFileSync(path.join(root, "photo/overlay/autora.rs"), path.join(web, "src/autora.rs"));
+  // The editor focuses its canvas as it starts: not while the person is writing somewhere else (src/frames/caret.js).
+  patch(path.join(web, "index.html"), "  <title>PhotoCraft</title>\n", `  <title>PhotoCraft</title>\n  <script>\n${caret}  </script>\n`);
   // The phone's editor (autora.rs) asks the editor's own commands, which take JSON.
   patch(path.join(web, "Cargo.toml"), "log = { workspace = true }\n", "log = { workspace = true }\nserde_json = { workspace = true }\n");
   patch(path.join(web, "src/main.rs"), "#[cfg(target_arch = \"wasm32\")]\nmod web;", "#[cfg(target_arch = \"wasm32\")]\nmod autora;\n#[cfg(target_arch = \"wasm32\")]\nmod web;");
@@ -83,8 +87,56 @@ function overlay() {
   patch(webrs, "    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {\n        self.app.ui(ui, frame);\n    }\n}", "    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {\n        self.app.ui(ui, frame);\n    }\n\n    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {\n        crate::autora::raw_input(raw_input);\n    }\n}");
   // Where a dialog's OK is, for the hand to click, and what pressing it said, for the hand to report.
   const ui = path.join(src, "crates/ui-egui/src");
-  patch(path.join(ui, "widgets.rs"), "                if r.clicked() {\n                    hit = Some(b.role);\n                }\n", "                if r.clicked() {\n                    hit = Some(b.role);\n                }\n                if b.role == ButtonRole::Default {\n                    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(\"autora-dialog-ok\"), r.rect));\n                }\n");
+  patch(path.join(ui, "widgets.rs"), "                if r.clicked() {\n                    hit = Some(b.role);\n                }\n", "                if r.clicked() {\n                    hit = Some(b.role);\n                }\n                if b.role == ButtonRole::Default {\n                    let at = ui.ctx().layer_transform_to_global(ui.layer_id()).map_or(r.rect, |t| t.mul_rect(r.rect));\n                    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(\"autora-dialog-ok\"), at));\n                }\n");
   patch(path.join(ui, "dialogs.rs"), "            Some(true) => {\n                let _ = confirm(app, d.id);\n            }", "            Some(true) => {\n                let said = confirm(app, d.id).err();\n                ctx.data_mut(|m| m.insert_temp(egui::Id::new(\"autora-dialog-result\"), said));\n            }");
+  // A dialog wider or taller than the piece (every one of them, on a phone) is drawn smaller, whole (tools.rs, `dialog_fit`).
+  patch(path.join(ui, "dialogs.rs"), "        let mut sizing = false;\n", "        let mut sizing = false;\n        let fit = crate::type_tool::autora::dialog_fit(ctx, id);\n        let window = crate::type_tool::autora::dialog_room(ctx, fit);\n");
+  patch(path.join(ui, "dialogs.rs"), "egui::Modal::new(id).area(area)", "egui::Modal::new(id).area(area.constrain_to(window))");
+  patch(path.join(ui, "dialogs.rs"), "        shown.push(if color_picker { modal.response.rect } else { modal.inner });\n", "        let to_window = crate::type_tool::autora::dialog_drawn(ctx, id, &modal.response, fit);\n        shown.push(to_window.mul_rect(if color_picker { modal.response.rect } else { modal.inner }));\n");
+  patch(path.join(ui, "dialogs.rs"), "            let screen = ctx.content_rect();\n            // Keep the whole dialog", "            let screen = window;\n            // Keep the whole dialog");
+  // "This type layer must be rasterized before proceeding", under the title PhotoCraft: in the menu's own words (Turn into pixels).
+  const asks = path.join(ui, "rasterize_prompt.rs");
+  patch(asks, 'f.insert("__label".into(), json!("PhotoCraft"));', 'f.insert("__label".into(), json!("Turn into pixels"));');
+  for (const [from, to] of [
+    ["This type layer must be rasterized before proceeding. Its text will no longer be editable. Rasterize the type?", "These words are still text. To paint on them they are turned into pixels, and can no longer be edited as text."],
+    ["This shape layer must be rasterized before proceeding. It will no longer be editable as a shape. Rasterize the shape?", "This is still a shape. To paint on it, it is turned into pixels, and can no longer be edited as a shape."],
+    ["This Smart Object must be rasterized before proceeding. Its contents will no longer be editable. Rasterize the Smart Object?", "This layer still holds its original. To paint on it, it is turned into pixels, and the original can no longer be edited on its own."],
+    ["This fill layer must be rasterized before proceeding. Its fill content will no longer be editable. Rasterize the layer?", "This layer is a fill. To paint on it, it is turned into pixels, and its colour or pattern can no longer be changed."],
+  ]) patch(asks, `"${from}"`, `"${to}"`);
+  // The ground round the picture is Autora's (the overlay sets it as the editor's own preference) with the editor's panels away too, not black.
+  patch(path.join(ui, "lib.rs"), "let backdrop = if chrome { prefs_ui::pasteboard_color(self).unwrap_or(t.canvas) } else { egui::Color32::BLACK };", "let backdrop = prefs_ui::pasteboard_color(self).unwrap_or(if chrome { t.canvas } else { egui::Color32::BLACK });");
+  // The settings of the tool in hand, for the piece's menu (photo/overlay/tools.rs): the option bar they were in is away.
+  fs.copyFileSync(path.join(root, "photo/overlay/tools.rs"), path.join(ui, "autora_tools.rs"));
+  patch(path.join(ui, "type_tool.rs"), "use crate::state::TextEdit;\n", "use crate::state::TextEdit;\n\n#[path = \"autora_tools.rs\"]\npub mod autora;\n");
+  // A press with the Text tool gives a caret, not the words "Lorem Ipsum" on the person's picture.
+  patch(path.join(ui, "type_tool.rs"), 'pub const PLACEHOLDER: &str = "Lorem Ipsum";', 'pub const PLACEHOLDER: &str = "";');
+  // Fingers that are not the tool's (photo/overlay/autora.rs, `fingers`): two move and zoom the picture, and nothing is painted.
+  patch(path.join(ui, "canvas.rs"), "    let wheel = crate::wheel_nav::read(&ctx, app.session.prefs().general.zoom_with_scroll_wheel);\n", `    let wheel = if crate::type_tool::autora::aside() {
+        if let Some(m) = ctx.input(|i| i.multi_touch()) {
+            let nz = crate::zoom_levels::clamp(view.zoom * m.zoom_delta, view.doc_size);
+            if nz != view.zoom {
+                zoom_about(&mut view, &xf, m.center_pos, nz, false);
+            }
+            let d = xf.unmap_vec(m.translation_delta) / view.zoom;
+            view.center[0] -= d.x;
+            view.center[1] -= d.y;
+        }
+        None
+    } else {
+        crate::wheel_nav::read(&ctx, app.session.prefs().general.zoom_with_scroll_wheel)
+    };
+`);
+  patch(path.join(ui, "canvas.rs"), "        let mut buttons = crate::paint_mouse::canvas_buttons(app, &response, tool);\n", `        let mut buttons = crate::paint_mouse::canvas_buttons(app, &response, tool);
+        if crate::type_tool::autora::aside() {
+            (buttons.started, buttons.dragged, buttons.stopped, buttons.clicked) = (false, false, false, false);
+            (app.drag, app.press_stroke) = (None, false);
+        }
+        if let Some((kind, layer, tool, at)) = crate::type_tool::autora::question() {
+            crate::rasterize_prompt::open(app, kind, layer, tool, at);
+        }
+`);
+  // A finger's press is not painting yet: "This type layer must be rasterized" waits until it is (tools.rs, `ask_later`).
+  patch(path.join(ui, "rasterize_prompt.rs"), "    if !app.ui.dialogs.iter().any(|d| owns(&d.fields)) {\n", "    if !app.ui.dialogs.iter().any(|d| owns(&d.fields)) && !crate::type_tool::autora::ask_later((kind, layer, tool, [x, y, f64::from(pressure)])) {\n");
   // No graphics card (a small server's browser draws WebGL in software): straight to the CPU renderer, with no "Switched to
   // CPU rendering" dialog and no GPU canvas on a software adapter, which is slower than the CPU compositor.
   patch(path.join(ui, "gpu_status.rs"), "    let Some(reason) = app.ui.gpu_fallback_notice.clone() else { return };\n", "    if app.ui.gpu_fallback_notice.take().is_some() {\n        return;\n    }\n    let Some(reason) = app.ui.gpu_fallback_notice.clone() else { return };\n");
@@ -105,7 +157,7 @@ try {
   }
   // A clean tree each time, so the patches apply to PhotoCraft's own files and not to a patched copy.
   run("git", ["-C", src, "checkout", "-q", "-f", "--", "apps", "crates/ui-egui"]);
-  fs.rmSync(path.join(src, "apps/photocraft-web/src/autora.rs"), { force: true });
+  for (const f of ["apps/photocraft-web/src/autora.rs", "crates/ui-egui/src/autora_tools.rs"]) fs.rmSync(path.join(src, f), { force: true });
 
   fs.mkdirSync(out, { recursive: true });
   if (wantWeb) {

@@ -4,12 +4,7 @@
 .pa-flowchart .pa-flow-node.is-ask { flex-direction: column; }
 .pa-flowchart .pa-flow-node > p, .pa-flowchart .pa-flow-node > textarea, .pa-flowchart .pa-flow-node > .pa-brd-tag, .pa-flowchart .pa-flow-node > .pa-brd-acts { position: relative; z-index: 1; }
 .pa-flowchart .pa-flow-shape { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.pa-flowchart .pa-flow-shape path { fill: var(--s2); stroke: var(--border-strong); stroke-width: 2; }
-.pa-flowchart .is-yellow .pa-flow-shape path { fill: color-mix(in srgb, var(--warn) 18%, var(--s2)); }
-.pa-flowchart .is-green .pa-flow-shape path { fill: color-mix(in srgb, var(--live) 18%, var(--s2)); }
-.pa-flowchart .is-blue .pa-flow-shape path { fill: color-mix(in srgb, var(--accent-2) 20%, var(--s2)); }
-.pa-flowchart .is-pink .pa-flow-shape path { fill: color-mix(in srgb, var(--danger) 16%, var(--s2)); }
-.pa-flowchart .is-violet .pa-flow-shape path { fill: color-mix(in srgb, var(--accent) 20%, var(--s2)); }
+.pa-flowchart .pa-flow-shape path { fill: var(--tone-fill, var(--s2)); stroke: var(--border-strong); stroke-width: 2; }
 .pa-flowchart .shape-end .pa-flow-shape path { stroke-width: 3; }
 .pa-flowchart .is-selected .pa-flow-shape path { stroke: var(--accent); }
 .pa-flowchart .pa-flow-node:focus-visible { outline: 1px solid var(--accent-line); outline-offset: 4px; }

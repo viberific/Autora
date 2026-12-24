@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { McpHostCard } from "./McpHostCard";
 import { createPortal } from "react-dom";
 import { IconChevron, IconPlug, IconPlus, IconRotateCcw, IconTrash } from "../Icons";
-import { every } from "../../lib/poll";
 import { sure } from "../../lib/sure";
+import { Unread } from "../Unread";
+import { readJson, useRead } from "../../lib/poll";
 
 type Server = {
   id: string; name: string; transport: "stdio" | "http";
@@ -79,13 +80,12 @@ export function McpPage({ topSlot }: {
   const [error, setError] = useState<string | null>(null);
 
   const adopt = (data: any) => { setServers(data.servers); setCatalog(data.catalog ?? []); };
-  const load = useCallback(() => {
-    fetch("/api/mcp").then((r) => r.json()).then(adopt).catch(() => setError("Could not load MCP servers."));
-    fetch("/api/mcp/suggested")
-      .then((r) => r.json())
+  const { unread, again: load } = useRead(useCallback(() => {
+    readJson<any>("/api/mcp/suggested")
       .then((d) => setSuggested(Array.isArray(d?.suggested) ? d.suggested : []))
       .catch(() => undefined);
-  }, []);
+    return readJson("/api/mcp").then(adopt);
+  }, []), 5000);
 
   /** Set one up on the server, with the same offer-and-install path the agent
       uses. Nothing is installed until this is pressed. */
@@ -101,7 +101,7 @@ export function McpPage({ topSlot }: {
       }
       const missing = Array.isArray(data.missing) ? data.missing : [];
       if (missing.length > 0) {
-        setError(`${s.title} is connected, but it still needs ${missing.join(", ")} — add that under Settings › Keys.`);
+        setError(`${s.title} is connected, but it still needs ${missing.join(", ")}. Add that in Settings, under Keys.`);
       }
       load();
     } catch {
@@ -110,10 +110,6 @@ export function McpPage({ topSlot }: {
       setInstalling(null);
     }
   };
-  useEffect(() => {
-    load();
-    return every(load, 5000);
-  }, [load]);
 
   const removeServer = async (s: { id: string; name: string }) => {
     if (!(await sure(`Remove the “${s.name}” server? Its tools leave the agent's reach.`, "Remove"))) return;
@@ -155,10 +151,9 @@ export function McpPage({ topSlot }: {
       <div className="page-inner">
         <div className="page-toolbar">
           <p className="jf-hint page-lede">
-            MCP servers give the agent more tools. Start a local one from a command
-            or connect to one by URL, and the agent can use it from its next step.
-            Autora may also offer one mid-chat when it beats the browser; those
-            are marked here.
+            Services and programs Autora can work with, connected as MCP servers: by a web
+            address, or started here with a command. It can use one from its next step.
+            Autora may also offer one in a chat; those are marked here.
           </p>
           {!draft && !topSlot && (
             <button className="btn primary" onClick={() => setDraft({ ...blank })}>
@@ -172,6 +167,7 @@ export function McpPage({ topSlot }: {
           </button>,
           topSlot,
         )}
+        {unread && <Unread what="Your integrations" again={load} />}
         {error && <p className="set-warn">{error}</p>}
 
         {/* Where the agent's offer cannot reach: the person is already on the
@@ -201,8 +197,7 @@ export function McpPage({ topSlot }: {
                 <p className="mcp-suggest-why">{s.reason}</p>
                 {s.needs.length > 0 && (
                   <p className="mcp-suggest-needs">
-                    {s.needs.map((n) => n.env).join(", ")} — from the secret store; a missing one is
-                    asked for after it connects.
+                    Needs {s.needs.map((n) => n.env).join(", ")}, from Settings, under Keys.
                   </p>
                 )}
               </article>
@@ -274,8 +269,8 @@ export function McpPage({ topSlot }: {
         {servers && servers.length === 0 && !draft && (
           <div className="empty page-empty">
             <span className="empty-ring"><IconPlug size={22} /></span>
-            <h3>No MCP servers</h3>
-            <p>Add one to give the agent new tools — a filesystem, a database, GitHub, anything with an MCP server.</p>
+            <h3>Nothing connected yet</h3>
+            <p>GitHub, a database, your files on another machine: anything that has an MCP server.</p>
           </div>
         )}
 

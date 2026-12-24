@@ -89,6 +89,22 @@ await test("a gap between two edits is marked, not filled", async () => {
   assert.equal(c.added, 2);
 });
 
+await test("two edits of the same length in one tick of the file clock are both seen", async () => {
+  // The person saves, the folder is looked at, and the agent's edit (a new file renamed over the old one) gets the very same time.
+  const full = path.join(dir, "price.js");
+  const at = new Date();
+  const write = (text: string) => { fs.writeFileSync(`${full}.new`, text); fs.utimesSync(`${full}.new`, at, at); fs.renameSync(`${full}.new`, full); };
+  write("const price = 10;\n");
+  put("package-lock.json", '{"b":1}\n');
+  const ws = new Workspace(dir);
+  await ws.prime();
+  write("const price = 12;\n");
+  const seen = await ws.scan();
+  assert.deepEqual(seen.map((c) => [c.path, c.kind]), [["price.js", "changed"]]);
+  assert.deepEqual(seen[0].lines.map((l) => l.t + l.s), ["-const price = 10;", "+const price = 12;"]);
+  assert.deepEqual(await ws.scan(), [], "and looked at again it is not a change, nor is a file that is never read");
+});
+
 await test("lock files, environment files and the usual output folders are not shown", async () => {
   const ws = new Workspace(dir);
   await ws.prime();

@@ -1,0 +1,101 @@
+diff --git a/apps/docs/src/renderer/App.tsx b/apps/docs/src/renderer/App.tsx
+index 31e49cc..277f460 100644
+--- a/apps/docs/src/renderer/App.tsx
++++ b/apps/docs/src/renderer/App.tsx
+@@ -5170,13 +5170,20 @@ export function App() {
+       if (editor?.view.composing) return // don't interrupt IME input
+       const active = document.activeElement as HTMLElement | null
+       if (active?.closest('td[contenteditable], .doc-textbox')) return // mid in-place edit
+-      void save(false, true)
++      return save(false, true)
++    }
++    // Autora's Save, and a pause in the person's work (office/shim/common.js): neither says a word when it is done.
++    const asked = (e: Event) => {
++      const { now, until } = (e as CustomEvent<{ now: boolean; until: (work: unknown) => void }>).detail
++      until(!now ? tick() : isDocDirty(fileCtxRef.current) ? save(false, true) : undefined)
+     }
+     const id = window.setInterval(tick, 30_000)
+     window.addEventListener('blur', tick)
++    window.addEventListener('autora:save', asked)
+     return () => {
+       window.clearInterval(id)
+       window.removeEventListener('blur', tick)
++      window.removeEventListener('autora:save', asked)
+     }
+   }, [tornDown, autoSave, doc, editor, save])
+ 
+diff --git a/apps/sheets/src/renderer/App.tsx b/apps/sheets/src/renderer/App.tsx
+index ba8b7c4..a6f6a43 100644
+--- a/apps/sheets/src/renderer/App.tsx
++++ b/apps/sheets/src/renderer/App.tsx
+@@ -591,16 +591,35 @@ export function App({
+         })
+       )
+         return
++      return write()
++    }
++    const write = () => {
+       saveInFlightRef.current = true
+-      void handleSaveRef.current('save', true).finally(() => {
++      return handleSaveRef.current('save', true).finally(() => {
+         saveInFlightRef.current = false
+       })
+     }
+-    const id = window.setInterval(tick, 30_000)
++    // Autora's Save, and a pause in the person's work (office/shim/common.js): neither says a word when it is done. Its Save keeps the
++    // cell being typed in too, and waits for a save already on its way. A save opens the workbook again, and what is typed while it does
++    // is lost, so the clock never starts one while the person is at work: their next pause does.
++    const asked = (e: Event) => {
++      const { now, until } = (e as CustomEvent<{ now: boolean; until: (work: unknown) => void }>).detail
++      const turn = async () => {
++        while (saveInFlightRef.current) await new Promise((r) => setTimeout(r, 50))
++        await write()
++      }
++      until(now ? turn() : tick())
++    }
++    const busy = (window as unknown as { __autora?: { busy?: () => boolean } }).__autora?.busy
++    const id = window.setInterval(() => {
++      if (!busy?.()) void tick()
++    }, 30_000)
+     window.addEventListener('blur', tick)
++    window.addEventListener('autora:save', asked)
+     return () => {
+       window.clearInterval(id)
+       window.removeEventListener('blur', tick)
++      window.removeEventListener('autora:save', asked)
+     }
+   }, [autoSave])
+ 
+diff --git a/apps/slides/src/renderer/App.tsx b/apps/slides/src/renderer/App.tsx
+index a7fc861..a1b9834 100644
+--- a/apps/slides/src/renderer/App.tsx
++++ b/apps/slides/src/renderer/App.tsx
+@@ -966,19 +966,26 @@ export function App() {
+     let saving = false
+     const tick = () => {
+       if (saving || editing || editingCell || mouseDownRef.current) return
+-      void window.slidesApi.isDirty().then((d) => {
++      return window.slidesApi.isDirty().then((d) => {
+         if (!d || saving) return
+         saving = true
+-        void save(true).finally(() => {
++        return save(true).finally(() => {
+           saving = false
+         })
+       })
+     }
++    // Autora's Save, and a pause in the person's work (office/shim/common.js): neither says a word when it is done.
++    const asked = (e: Event) => {
++      const { now, until } = (e as CustomEvent<{ now: boolean; until: (work: unknown) => void }>).detail
++      until(!now ? tick() : window.slidesApi.isDirty().then((d) => (d || saving || editing || editingCell ? save(true) : false)))
++    }
+     const id = window.setInterval(tick, 30_000)
+     window.addEventListener('blur', tick)
++    window.addEventListener('autora:save', asked)
+     return () => {
+       window.clearInterval(id)
+       window.removeEventListener('blur', tick)
++      window.removeEventListener('autora:save', asked)
+     }
+   }, [autoSave, path, editing, editingCell, save])
+ 

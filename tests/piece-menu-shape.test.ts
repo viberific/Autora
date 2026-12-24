@@ -1,7 +1,7 @@
 /**
  * Every piece's header and menu have one shape (docs/PANACEA-SPEC.md, S-W2, S-W3, S-M2): the handle holds the name,
  * Open a file… and Save for work kept as a file, and Close on every piece; File is in one order everywhere (the page's
- * fileGroup, the Documents, Sheets and Slides menus in office/shim/rail.js, the PDF's in spectra-editor); Take control is
+ * fileGroup, the Documents, Sheets and Slides menus in office/shim/menu-map.js, the PDF's in spectra-editor); Take control is
  * Autora's, not File's.
  */
 import assert from "node:assert/strict";
@@ -13,6 +13,7 @@ import { FILE_ORDER, FILE_WORDS, keptAsFile } from "../src/lib/panacea/fileOrder
 import { autoraGroup, fileGroup, lastIcons } from "../src/components/panacea/pieceMenu";
 import { PieceHandle, SurfaceHandle } from "../src/components/panacea/PieceHandle";
 import { PDF_AUTORA, PDF_DEFAULT, PDF_GROUPS } from "../spectra-editor/src/autora/piece-menu";
+import { entriesIn, MENU_MAP } from "./office-shims";
 
 let passed = 0;
 function test(name: string, run: () => void) {
@@ -32,19 +33,6 @@ function inOrder(where: string, ids: readonly string[]) {
   for (let k = 1; k < at.length; k += 1) assert.ok(at[k]! > at[k - 1]!, `${where}: "${ids[k]}" comes before "${ids[k - 1]}" in the one File order`);
 }
 
-/** The File and Autora arrays of one of rail.js's group lists ("DOC_GROUPS"). */
-function railGroups(name: string): { file: string[]; autora: string[] } {
-  const rail = read("office/shim/rail.js");
-  const start = rail.indexOf(`const ${name} = [`);
-  assert.ok(start >= 0, `rail.js has ${name}`);
-  const block = rail.slice(start, rail.indexOf("];\n", start));
-  const list = (group: string) => {
-    const m = new RegExp(`\\["${group}", "[^"]+", \\[([^\\]]*)\\]\\]`).exec(block);
-    assert.ok(m, `${name} has a ${group} group`);
-    return [...m[1]!.matchAll(/"([^"]+)"/g)].map((x) => x[1]!);
-  };
-  return { file: list("File"), autora: list("Autora") };
-}
 const railId = (id: string) => id.replace(/^@/, "");
 const pdfId = (id: string) => id.replace(/^@|^cmd:/, "");
 
@@ -57,24 +45,26 @@ test("the File order starts with the header's three (Save, Open a file…, Close
   assert.ok(spec.includes("**S-W3."), "the spec has S-W3");
 });
 
-for (const name of ["DOC_GROUPS", "SHEET_GROUPS", "SLIDE_GROUPS"]) {
-  test(`${name}: File is in the one order, has Save, Open a file… and Close, and Take control is Autora's`, () => {
-    const { file, autora } = railGroups(name);
-    inOrder(name, file.map(railId));
-    for (const must of ["@save", "@load", "@close", "undo", "redo"]) assert.ok(file.includes(must), `${name} File has ${must}`);
-    assert.ok(!file.includes("@control"), `${name} File has no Take control`);
-    assert.ok(autora.includes("@control") && autora.includes("ask"), `${name} Autora has Ask Autora and Take control`);
+for (const app of ["docs", "sheets", "slides"] as const) {
+  test(`${app}: File is in the one order, has Save, Open a file… and Close, and Take control is Autora's`, () => {
+    const idsOf = (name: string) => MENU_MAP[app].groups.filter((g) => g.name === name).flatMap((g) => entriesIn(g)).map((e) => e.id);
+    const file = idsOf("File"), autora = idsOf("Autora");
+    inOrder(app, file.map(railId));
+    for (const must of ["@save", "@load", "@close", "undo", "redo"]) assert.ok(file.includes(must), `File has ${must}`);
+    assert.ok(!file.includes("@control"), "File has no Take control");
+    assert.ok(autora.includes("@control") && autora.includes("ask"), "Autora has Ask Autora and Take control");
   });
 }
 
 test("the PDF's File is in the one order, keeps Undo and Redo, and Take control is Autora's", () => {
   const file = PDF_GROUPS.find((g) => g.name === "File");
   assert.ok(file);
-  inOrder("PDF_GROUPS", file.ids.map(pdfId));
-  for (const must of ["@save", "@load", "@close", "cmd:undo", "cmd:redo"]) assert.ok(file.ids.includes(must), `the PDF's File has ${must}`);
-  assert.ok(!file.ids.includes("@control"));
+  const ids = file.items.map((it) => (typeof it === "string" ? it : it.name.toLowerCase()));
+  inOrder("PDF_GROUPS", ids.map(pdfId));
+  for (const must of ["@save", "@load", "@close", "cmd:undo", "cmd:redo"]) assert.ok(ids.includes(must), `the PDF's File has ${must}`);
+  assert.ok(!ids.includes("@control"));
   assert.ok(PDF_AUTORA.includes("@control"));
-  assert.deepEqual(PDF_DEFAULT.slice(-3), ["@save", "cmd:undo", "cmd:redo"], "the PDF's ten end Save, Undo, Redo (S-M2b)");
+  assert.deepEqual(PDF_DEFAULT.slice(7, 10), ["@save", "cmd:undo", "cmd:redo"], "the PDF's ten end Save, Undo, Redo (S-M2b)");
 });
 
 test("fileGroup puts every entry in the one order, with a line at each block and Save, Undo and Redo kept greyed", () => {
@@ -119,15 +109,15 @@ test("every piece the page draws a menu for builds File with fileGroup: no File 
 });
 
 test("the handle is the header: Open a file… and Save for a file kind, Close on every piece", () => {
-  const doc = renderToStaticMarkup(h(PieceHandle, { mode: "pages", title: "Report.docx", icon: null, zoom: 1, onGrab: noop }));
+  const doc = renderToStaticMarkup(h(PieceHandle, { mode: "pages", title: "Report.docx", icon: null, zoom: 1, room: 600, onGrab: noop }));
   for (const label of ["Open a file…", "Save", "Close Report"]) assert.ok(doc.includes(`aria-label="${label}`), `a document's handle has ${label}`);
   assert.ok(doc.includes(">Report<"), "the name without its extension");
-  const phone = renderToStaticMarkup(h(PieceHandle, { mode: "phone", title: "Phone", icon: null, zoom: 1, onGrab: noop }));
+  const phone = renderToStaticMarkup(h(PieceHandle, { mode: "phone", title: "Phone", icon: null, zoom: 1, room: 600, onGrab: noop }));
   assert.ok(!phone.includes('aria-label="Save"') && !phone.includes('aria-label="Open a file…"'), "a phone is not a file");
   assert.ok(phone.includes('aria-label="Close Phone"'));
-  const second = renderToStaticMarkup(h(PieceHandle, { mode: "pages~2", title: "Documents 2", icon: null, zoom: 1, onGrab: noop }));
+  const second = renderToStaticMarkup(h(PieceHandle, { mode: "pages~2", title: "Documents 2", icon: null, zoom: 1, room: 600, onGrab: noop }));
   assert.ok(second.includes('aria-label="Save"'), "a second document is a file too");
-  const photo = renderToStaticMarkup(h(SurfaceHandle, { name: "Beach", meta: "1200 × 800", icon: null, zoom: 1, renaming: false, onRenamed: noop, onGrab: noop, onMenu: noop, onClose: noop }));
+  const photo = renderToStaticMarkup(h(SurfaceHandle, { name: "Beach", meta: "1200 × 800", icon: null, zoom: 1, room: 600, renaming: false, onRenamed: noop, onGrab: noop, onMenu: noop, onClose: noop }));
   assert.ok(photo.includes('aria-label="Close Beach"') && !photo.includes('aria-label="Save"'), "a canvas piece is kept with the canvas: only Close");
   for (const mode of ["pages", "sheets", "slides", "pdf", "studio", "video", "game", "cad", "photo"] as const) assert.ok(keptAsFile(mode), mode);
   for (const mode of ["phone", "app", "browser", "widget", "panacea"] as const) assert.ok(!keptAsFile(mode), mode);
@@ -135,12 +125,11 @@ test("the handle is the header: Open a file… and Save for a file kind, Close o
 
 test("no piece has a title bar: every hosted kind is windowless, Explainers too", () => {
   const board = read("src/components/panacea/Board.tsx");
-  for (const set of ["WINDOWLESS", "PHONE_WINDOWLESS"]) {
-    const m = new RegExp(`const ${set} = new Set<string>\\(\\[([^\\]]*)\\]\\)`).exec(board);
-    assert.ok(m, set);
-    for (const mode of ["pages", "pdf", "sheets", "slides", "studio", "video", "app", "browser", "cad", "game", "photo", "phone", "widget"]) {
-      assert.ok(m[1]!.includes(`"${mode}"`), `${set} has ${mode}`);
-    }
+  // One set for a computer and a phone alike.
+  const m = /const WINDOWLESS = new Set<string>\(\[([^\]]*)\]\)/.exec(board);
+  assert.ok(m, "WINDOWLESS");
+  for (const mode of ["pages", "pdf", "sheets", "slides", "studio", "video", "app", "browser", "cad", "game", "photo", "phone", "widget"]) {
+    assert.ok(m[1]!.includes(`"${mode}"`), `WINDOWLESS has ${mode}`);
   }
   assert.ok(!board.includes("pw-engine-head"), "the old title bar is gone");
 });

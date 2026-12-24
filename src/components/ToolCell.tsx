@@ -17,6 +17,7 @@ export function ToolCell({ span }: { span: SpanState }) {
   const detail = span.output || span.preview;
   const tone = span.status === "error" ? "is-bad"
     : span.status === "denied" && !span.held ? "is-warn" : "";
+  const words = stepWords(span.name, span.args);
 
   return (
     <div className={`cell-line ${tone} ${open ? "is-open" : ""}`}>
@@ -24,6 +25,7 @@ export function ToolCell({ span }: { span: SpanState }) {
         className="cell-line-top"
         onClick={() => detail && setOpen((v) => !v)}
         aria-expanded={detail ? open : undefined}
+        title={`${span.name} ${describeArgs(span.args)}`.trim().slice(0, 300)}
       >
         {detail ? <IconChevron size={10} /> : <span className="cell-line-dot" />}
         {span.vendor && (
@@ -34,8 +36,9 @@ export function ToolCell({ span }: { span: SpanState }) {
             <VendorLogo provider={span.vendor.replace(/-cli$/, "")} size={11} />
           </em>
         )}
-        <b>{span.name}</b>
-        <span className="cell-line-text">{span.status === "denied" && span.held ? heldTitle(stepWords(span.name, span.args), 1, 1) : stepWords(span.name, span.args)}</span>
+        {/* What it did, in words. The tool's own name is plumbing: on the line only when nothing better is known, else under the pointer. */}
+        {words !== sentence(span.name) && thoughtForTool(span.name, span.args) === null && <b>{sentence(span.name)}</b>}
+        <span className="cell-line-text">{span.status === "denied" && span.held ? heldTitle(words, 1, 1) : words}</span>
         {span.status === "running" && <em className="cell-chip is-running">running</em>}
         {span.status === "denied" && <em className={`cell-chip ${span.held ? "" : "is-warn"}`.trim()}>{heldWords(span.held)}</em>}
         {span.status === "error" && <em className="cell-chip is-bad">failed</em>}

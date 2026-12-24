@@ -27,6 +27,9 @@ export const SHAPES = ["card", "process", "decision", "start", "end"] as const;
 export type Shape = (typeof SHAPES)[number];
 export const DIRECTIONS = ["none", "forward", "backward", "both"] as const;
 type Direction = (typeof DIRECTIONS)[number];
+/** A flowchart's shapes and an arrow's ways in words: the same in the piece's menu, a node's and a connector's. */
+export const SHAPE_NAME: Record<Shape, string> = { process: "Process", decision: "Decision", start: "Start", end: "End", card: "Card" };
+export const DIRECTION_NAME: Record<Direction, string> = { forward: "Forward", backward: "Back", both: "Both ways", none: "No arrow" };
 const isShape = (v: unknown): v is Shape => typeof v === "string" && (SHAPES as readonly string[]).includes(v);
 const isDirection = (v: unknown): v is Direction => typeof v === "string" && (DIRECTIONS as readonly string[]).includes(v);
 

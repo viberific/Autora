@@ -6,9 +6,10 @@ import {
 } from "../lib/widget";
 import { createPortal } from "react-dom";
 import { onPieceAction, setPieceStatus } from "../lib/pieceBus";
-import { IconAlert, IconMaximize, IconMinimize, IconRotateCcw, IconMark, IconWrench } from "./Icons";
+import { IconAlert, IconMaximize, IconMinimize, IconRotateCcw, IconMark, IconWrench, IconReload } from "./Icons";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
 import { autoraGroup, fileGroup } from "./panacea/pieceMenu";
+import { sendWords } from "../lib/sendWords";
 
 /**
  * Three.js as a data: URL, fetched once for every widget in the tab.
@@ -191,13 +192,7 @@ export function WidgetCell({
   const [asked, setAsked] = useState(false);
   const askFix = () => {
     setAsked(true);
-    void fetch(`/api/sessions/${sessionId}/message`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        text: `The "${widget.title}" widget is broken: ${errors.join("; ")}. Please fix it.`,
-      }),
-    }).catch(() => setAsked(false));
+    void sendWords(sessionId, `The "${widget.title}" widget is broken: ${errors.join("; ")}. Please fix it.`).then(setAsked);
   };
 
   const restart = () => {
@@ -212,12 +207,12 @@ export function WidgetCell({
   const buildMenu = (): { icons: BoardMenuIcon[]; items: BoardMenuItem[] } => {
     const why = "A default for explainers";
     const icons: BoardMenuIcon[] = [
-      { label: "Restart", icon: <IconRotateCcw size={16} />, act: restart, why },
+      { label: "Restart", icon: <IconReload size={16} />, act: restart, why },
       ...(errors.length && canFix && !asked ? [{ label: "Fix it", icon: <IconWrench size={16} />, act: askFix, why }] : []),
     ];
     const items: BoardMenuItem[] = [
       { label: "Explainer", icon: <IconMark size={15} />, items: [
-        { label: "Restart", icon: <IconRotateCcw size={15} />, act: restart },
+        { label: "Restart", icon: <IconReload size={15} />, act: restart },
         ...(errors.length && canFix ? [{ label: asked ? "Asked to fix it" : "Fix it", icon: <IconWrench size={15} />, act: askFix, off: asked }] : []),
       ] },
       fileGroup({ key: "widget" }),
@@ -229,10 +224,7 @@ export function WidgetCell({
   const askAbout = (text: string) => {
     const words = text.trim().slice(0, 4000);
     if (!words || !sessionId) return;
-    void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: `${words}\n\n(About the explainer "${widget.title}".)` }),
-    }).catch(() => undefined);
+    void sendWords(sessionId, `${words}\n\n(About the explainer "${widget.title}".)`, { words });
   };
 
   return (

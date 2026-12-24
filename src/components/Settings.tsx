@@ -23,7 +23,8 @@ import { useServerVersion, versions } from "./UpdateNotice";
 import { ThemePicker } from "./Rail";
 import type { Appearance } from "../lib/theme";
 import { announceMoneyChange } from "../lib/spend";
-import { every } from "../lib/poll";
+import { every, readJson } from "../lib/poll";
+import { useMore } from "../lib/more";
 import { sure } from "../lib/sure";
 
 /**
@@ -35,7 +36,6 @@ type Credential = {
   name: string;
   label: string;
   note: string;
-  role: "model" | "voice";
   set: boolean;
   hint: string;
 };
@@ -228,6 +228,12 @@ export function Settings({
   /* API Keys is a section of Settings rather than a page of its own, so the
      keys and the model they unlock are edited in one component. */
   const [tab, setTab] = useState<ConfigTab>(initialTab);
+  /** The sections' row, which slides sideways on a phone: the one that is open is in sight. */
+  const sections = useMore<HTMLElement>();
+  useEffect(() => {
+    const row = sections.current, on = row?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (row && on) row.scrollLeft += on.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - on.offsetWidth) / 2;
+  }, [tab, sections]);
   useEffect(() => {
     if (section !== "config" || !embedded) return;
     const url = new URL(location.href);
@@ -274,6 +280,11 @@ export function Settings({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    if (!saved) return;
+    const gone = window.setTimeout(() => setSaved(false), 2500);
+    return () => window.clearTimeout(gone);
+  }, [saved]);
   const [allProviders, setAllProviders] = useState(false);
 
   const adopt = useCallback((next: SettingsState) => {
@@ -529,10 +540,9 @@ export function Settings({
     );
   }
 
-  const voiceKeys = state.credentials.filter((c) => c.role === "voice");
   /** Connected: has a key, or (a local server) has a model named. Shown
       first; the rest wait behind "Add another provider". */
-  const isConnected = (card: ProviderCard) => card.key.set || card.cli || (!card.needs_key && !!card.model);
+  const isConnected = (card: ProviderCard) => card.key.set || (card.cli ? card.signed_in !== false : !card.needs_key && !!card.model);
   const connectedCards = state.catalog.filter(isConnected);
   const otherCards = state.catalog.filter((card) => !isConnected(card));
   const choiceCards = allProviders
@@ -552,6 +562,7 @@ export function Settings({
       key={card.id}
       card={card}
       selected={provider === card.id || provider === "auto"}
+      byName={provider === card.id}
       inUse={state.active.provider === card.label}
       keyDraft={keyDrafts[card.id]}
       modelDraft={modelDrafts[card.id]}
@@ -568,8 +579,7 @@ export function Settings({
     />
   );
 
-  // Appearance saves as it changes, and every key, sign-in and secret has its own Save button: on those tabs "Changes
-  // save automatically" was not true, so there is nothing for this corner to report.
+  // Appearance saves as it changes, and every key, sign-in and secret has its own Save button: nothing to report there.
   const saveable = section !== "system" && section !== "keys" && !(section === "config" && (tab === "appearance" || tab === "keys"));
 
   return (
@@ -580,15 +590,6 @@ export function Settings({
           <span className="brand-word">{title}</span>
         </div>
         <div className="spacer" />
-        {saveable && (
-          <span className={`save-state ${saving || dirty ? "is-busy" : saved ? "is-done" : ""}`} role="status">
-            {saving || (dirty && moneyOk)
-              ? "Saving…"
-              : saved
-                ? <><IconCheck size={12} /> Saved</>
-                : "Changes save automatically"}
-          </span>
-        )}
         {onClose && !embedded && (
           <button className="btn icon ghost" onClick={onClose} aria-label="Close settings">
             <IconX size={14} />
@@ -596,13 +597,18 @@ export function Settings({
         )}
       </div>
 
+      {/* Changes save themselves: said while it happens, over the page's foot, so no row comes and goes above the tabs. */}
+      <span className={`save-state ${saving || dirty ? "is-busy" : saved ? "is-done" : ""}`} role="status">
+        {!saveable ? null : saving || (dirty && moneyOk) ? "Saving…" : saved && !dirty ? <><IconCheck size={12} /> Saved</> : null}
+      </span>
+
       {error && <div className="sched-error">{error}</div>}
       {!budgetOk && <div className="sched-error">The monthly budget must be a number of dollars, 0 or more.</div>}
       {!topUpOk && <div className="sched-error">The amount topped up must be a number of dollars, 0 or more.</div>}
 
       <div className={`set-shell ${section === "config" ? "has-nav" : ""}`}>
       {section === "config" && (
-        <nav className="set-nav" aria-label="Settings sections" role="tablist">
+        <nav ref={sections} className="set-nav" aria-label="Settings sections" role="tablist">
           {CONFIG_TABS.map((t, i) => (
             <button
               key={t.id}
@@ -686,8 +692,7 @@ export function Settings({
             >
               <b>Automatic</b>
               <span>
-                Picks the cheapest connected provider, by your own usage first and
-                then list prices. It never picks a router.
+                The cheapest provider you have connected, going by your own usage first and then by list prices. It never picks a router.
               </span>
             </button>
             {choiceCards.map((card) => (
@@ -722,8 +727,7 @@ export function Settings({
           {/* A named provider still picks among its own models by what each message asks (server/state.ts resolveOnce). */}
           {provider !== "auto" && chosenCard && (
             <p className="jf-hint">
-              Each message picks among {chosenCard.label}'s models: a quick one for a small ask, its strongest for hard
-              work, and the model chosen for it below for everything else. /model in a chat holds that chat to one model.
+              Autora picks one of {chosenCard.label}'s models for each message: a quick one for a small ask, its strongest for hard work, and the one chosen below for everything else. To keep a chat on one model, type /model in it.
             </p>
           )}
           {/* Automatic's models for each part of the work: it fills them in itself; each is the person's to change. */}
@@ -736,11 +740,10 @@ export function Settings({
               onModels={replaceModels}
             />
           )}
-          {choiceCards.length < state.catalog.length && (
+          {/* With nothing connected there is nothing to choose between: every provider is in the card below, open. */}
+          {connectedCards.length > 0 && choiceCards.length < state.catalog.length && (
             <button className="setup-more set-show-all" onClick={() => setAllProviders(true)}>
-              {connectedCards.length === 0
-                ? "Nothing connected yet. Add a key below, or show every provider"
-                : `Show all ${state.catalog.length} providers`}
+              {`Show all ${state.catalog.length} providers`}
             </button>
           )}
         </section>
@@ -749,8 +752,7 @@ export function Settings({
           <h3>Providers and models</h3>
           <p className="jf-hint set-providers-hint">
             Add a key, or sign in to a subscription, and pick a model. Each provider remembers its own choice.
-            Prices are published rates as of {state.prices_checked}, and are
-            what Usage counts with.
+            Usage counts with list prices from {state.prices_checked}.
           </p>
           {connectedCards.map(providerRow)}
           {otherCards.length > 0 && (
@@ -764,9 +766,7 @@ export function Settings({
             </details>
           )}
           <p className="set-note set-where">
-            Keys are saved to <code>{state.state_file}</code>, readable only by
-            the account Autora runs as. A key from the environment is used when
-            none is saved here.
+            Keys are saved in <code>{state.state_file}</code>, where only Autora can read them. One set in the environment is used when none is saved here.
           </p>
         </section>
 
@@ -778,10 +778,9 @@ export function Settings({
           <section className="set-card">
             <h3>Model providers</h3>
             <p className="jf-hint">
-              One key per vendor. Typing replaces it; clearing removes it. Pick
-              the provider and model under Model.
+              One key for each provider. Which of them answers is chosen under Model.
             </p>
-            {state.credentials.filter((c) => c.role === "model").map((c) => (
+            {state.credentials.map((c) => (
               <KeyField
                 key={c.name}
                 label={c.label}
@@ -795,8 +794,7 @@ export function Settings({
               />
             ))}
             <p className="set-note set-where">
-              Keys are saved to <code>{state.state_file}</code>, readable only by
-              the account Autora runs as.
+              Keys are saved in <code>{state.state_file}</code>, where only Autora can read them.
             </p>
           </section>
         )}
@@ -825,15 +823,14 @@ export function Settings({
         <section className="set-card">
           <h3>Limits</h3>
           <p className="jf-hint">
-            When a turn counts as looping, and how long old work is kept.
-            0 days means never delete by age.
+            When to stop work that goes round in circles, and how long old chats and files are kept.
           </p>
           <div className="limit-grid">
             {loop && ([
-              ["warnAt", "Warn after", "repeats of one call"],
-              ["stopAt", "Stop after", "repeats"],
-              ["staleAfter", "Flag no progress after", "calls in a row"],
-              ["checkEvery", "Self-check every", "rounds"],
+              ["warnAt", "Warn it after", "repeats of one step"],
+              ["stopAt", "Stop it after", "repeats of one step"],
+              ["staleAfter", "Warn it after", "steps with nothing new"],
+              ["checkEvery", "Have it look back every", "rounds of work"],
             ] as [keyof LoopConfig, string, string][]).map(([key, label, unit]) => (
               <label className="tool-opt" key={key}>
                 <span className="tool-label">{label}</span>
@@ -848,9 +845,9 @@ export function Settings({
               </label>
             ))}
             {keep && ([
-              ["sessionDays", "Delete sessions after", "days (0 = never)"],
-              ["keepSessions", "Always keep the newest", "sessions"],
-              ["artifactDays", "Delete artifacts after", "days (0 = never)"],
+              ["sessionDays", "Delete chats after", "days (0: never)"],
+              ["keepSessions", "Always keep the newest", "chats"],
+              ["artifactDays", "Delete artifacts after", "days (0: never)"],
               ["keepArtifacts", "Always keep the newest", "artifacts"],
             ] as [keyof RetentionPolicy, string, string][]).map(([key, label, unit]) => (
               <label className="tool-opt" key={key}>
@@ -875,11 +872,7 @@ export function Settings({
         <section className="set-card">
           <h3>Project check</h3>
           <p className="jf-hint">
-            Runs when the agent says it is done and has changed something: your
-            linter, tests or build, in the terminal's directory. A failure sends
-            the agent back with the output. Left empty, the project's own check
-            is used when it has one (its type check, tests or build), unless you
-            turn that off below.
+            A command that runs when Autora says its work on code is done, in the terminal's folder: your linter, tests or build. If it fails, Autora goes back to work with what it said. Left empty, the project's own type check, tests or build are used, unless you turn that off below.
           </p>
           <input
             className="set-prompt"
@@ -901,7 +894,7 @@ export function Settings({
                 value={verify.tries}
                 onChange={(e) => setVerify({ ...verify, tries: Number(e.target.value) })}
               />
-              <span className="tool-unit">times a turn</span>
+              <span className="tool-unit">times for one message</span>
             </label>
             <label className="tool-opt">
               <span className="tool-label">Find the project's own check</span>
@@ -925,8 +918,7 @@ export function Settings({
         <section className="set-card">
           <h3>Standing instructions</h3>
           <p className="jf-hint">
-            House rules added to every turn, like "be concise" or "say when you
-            don't know". Open sessions pick them up on their next turn.
+            Rules for every chat, like "be concise" or "say when you don't know". They hold from your next message on.
           </p>
           <textarea
             className="set-prompt"
@@ -934,7 +926,7 @@ export function Settings({
             rows={6}
             maxLength={state.system_prompt_limit ?? 4000}
             onChange={(e) => setPrompt(e.target.value)}
-            placeholder={"Be concise.\nDo not invent facts — say when you are unsure.\nAsk before anything destructive."}
+            placeholder={"Be concise.\nDo not invent facts. Say when you are unsure.\nAsk before anything destructive."}
             aria-label="Standing instructions"
           />
           <div className="set-count">
@@ -948,28 +940,6 @@ export function Settings({
         {inTab("voice") && <QuietCard />}
         {inTab("voice") && <NotifyCard />}
         {inTab("tools") && <AgreementsCard />}
-
-        {inTab("keys") && voiceKeys.length > 0 && (
-          <section className="set-card">
-            <h3>Voice keys</h3>
-            <p className="jf-hint">
-              Speech in and out. Read at startup, so changes need a restart.
-            </p>
-            {voiceKeys.map((c) => (
-              <KeyField
-                key={c.name}
-                label={c.label}
-                note={c.note}
-                hint={c.hint}
-                set={c.set}
-                value={keyDrafts[c.name]}
-                onChange={(v) => setKeyDrafts((d) => ({ ...d, [c.name]: v }))}
-                onReset={() => setKeyDrafts(({ [c.name]: _drop, ...rest }) => rest)}
-                onSave={(v) => void saveKey(c.name, v)}
-              />
-            ))}
-          </section>
-        )}
 
         {shows("system") && <VoiceCheck />}
 
@@ -989,12 +959,14 @@ export function Settings({
  * chosen.
  */
 function ProviderRow({
-  card, selected, inUse, keyDraft, modelDraft, urlDraft, endpointDraft,
+  card, selected, byName, inUse, keyDraft, modelDraft, urlDraft, endpointDraft,
   onKey, onKeyCancel, onKeySave, onModel,
   onUrl, onEndpoint, onModels, onUse,
 }: {
   card: ProviderCard;
   selected: boolean;
+  /** Chosen by name, and not only passed over by Automatic. */
+  byName: boolean;
   inUse: boolean;
   keyDraft: string | undefined;
   modelDraft: string | undefined;
@@ -1010,8 +982,8 @@ function ProviderRow({
   onModels: (models: ModelOption[]) => void;
   onUse: () => void;
 }) {
-  /* A subscription that is not signed in opens on its sign-in. */
-  const [open, setOpen] = useState(Boolean(card.cli && card.signed_in === false));
+  /* The chosen subscription, not signed in yet, opens on its sign-in. */
+  const [open, setOpen] = useState(byName && Boolean(card.cli && card.signed_in === false));
   const [busy, setBusy] = useState(false);
   const [checked, setChecked] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -1048,7 +1020,7 @@ function ProviderRow({
       setChecked({ ok: true, text: `Key works. ${body.models} models available.${keyDraft ? " Saved." : ""}` });
       // A key that just passed is the one they meant: keep it.
       if (keyDraft) onKeySave(keyDraft);
-      const fresh = await fetch(`/api/providers/${card.id}/models`).then((r) => r.json());
+      const fresh = await readJson<any>(`/api/providers/${card.id}/models`);
       if (Array.isArray(fresh.models)) onModels(fresh.models);
     } catch {
       setChecked({ ok: false, text: "Could not reach the server." });
@@ -1102,8 +1074,9 @@ function ProviderRow({
       </button>
 
       {/* A subscription has no key to paste: its sign-in is the whole of connecting it, so it stands under the row, open or
-          not, rather than inside a fold nobody thinks to open. */}
-      {card.cli && <SubscriptionSignIn id={card.id} label={card.label} />}
+          not, rather than inside a fold nobody thinks to open. With its program not installed there is nothing to sign in to,
+          and how to install it is said once the row is open. */}
+      {card.cli && <SubscriptionSignIn id={card.id} label={card.label} onlyIfInstalled={!open} />}
 
       {open && (
         <div className="prov-body">
@@ -1322,10 +1295,7 @@ function ToolsCard({
     <section className="set-card">
       <h3>Tools</h3>
       <p className="jf-hint">
-        What the agent can reach. The terminal runs commands on this machine,
-        the browser opens real pages, computer control drives the machine
-        running the relay, and memory outlives the session. Turning one off
-        removes it from the agent's tools, and it is told so.
+        What Autora may use, in every chat. Whether it asks first is each chat's own choice: Yolo or Ask, in the header.
       </p>
 
       {error && <p className="set-warn">{error}</p>}
@@ -1341,7 +1311,7 @@ function ToolsCard({
                 <span className={`tool-state ${
                   group.available ? "ok" : group.enabled ? "warn" : ""}`}
                 >
-                  {group.available ? "ready" : group.enabled ? "not usable" : "off"}
+                  {group.available ? "ready" : group.enabled ? "not ready" : "off"}
                 </span>
                 <div className="spacer" />
                 <button
@@ -1362,11 +1332,11 @@ function ToolsCard({
 
               {config.enabled && (
                 <>
-                  <p className="jf-hint">Runs without asking.</p>
+                  
 
                   {group.group === "browser" && (
                     <div className="set-note is-boxed">
-                      <strong>Sign-ins:</strong> Google, GitHub and Cloudflare often block automated browsers at login. For a login or CAPTCHA, press <em>&ldquo;take control&rdquo;</em> on the browser card and type it yourself, or give the agent an API token in <strong>Workspace Secrets</strong>.
+                      <strong>Signing in:</strong> Google, GitHub and some others refuse a browser that is not used by a person. Press <strong>Take control</strong> on the page and sign in yourself, or save a token under <strong>Keys</strong>.
                     </div>
                   )}
 
@@ -1379,11 +1349,7 @@ function ToolsCard({
                     />
                   )}
 
-                  {group.available && (
-                    <p className="tool-names">
-                      {group.tools.map((name) => <code key={name}>{name}</code>)}
-                    </p>
-                  )}
+                  
                 </>
               )}
 
@@ -1482,7 +1448,7 @@ function HostCard() {
   const [host, setHost] = useState<HostInfo | null>(null);
   useEffect(() => {
     let alive = true;
-    const load = () => fetch("/api/system").then((r) => r.json()).then((d) => alive && setHost(d)).catch(() => undefined);
+    const load = () => readJson<any>("/api/system").then((d) => alive && setHost(d)).catch(() => undefined);
     void load();
     const stop = every(load, 5000);
     return () => { alive = false; stop(); };
@@ -1594,7 +1560,7 @@ function AutoRoleRow({ label, hint, now, draft, connected, onPick, onModels }: {
   const refresh = useCallback(async () => {
     setBusy(true);
     try {
-      const body = await fetch(`/api/providers/${card.id}/models?refresh=1`).then((r) => r.json());
+      const body = await readJson<any>(`/api/providers/${card.id}/models?refresh=1`);
       if (Array.isArray(body.models)) onModels(card.id, body.models);
     } catch {
       /* The list stays as it was. */
@@ -1776,8 +1742,7 @@ function TrustThisServer() {
   const [offered, setOffered] = useState(false);
 
   useEffect(() => {
-    fetch("/api/origin")
-      .then((r) => r.json())
+    readJson<any>("/api/origin")
       .then((d) => setOffered(!!d?.certificate))
       .catch(() => undefined);
   }, []);

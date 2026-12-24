@@ -34,6 +34,8 @@
   --s3: #35373b;
   --s4: #43464b;
   --sink: #121314;
+  /* A page shown dark (src/lib/darkPaper.ts; a document's, a PDF's and Sheets' ground are the same), whichever theme is on. */
+  --dark-paper: #1b1c1f;
 
   /* A hairline that reads on stone: light on Charcoal, dark on Sandstone. */
   --border: rgba(var(--line-rgb), 0.09);
@@ -98,6 +100,14 @@
   --on-live: #05200f;
   --on-warn: #1c1208;
   --danger-light: #e8a094;
+
+  /* The colours a board's card can be given, in the stone's own pigments and named as its menu names them: ochre, moss,
+     slate blue, rose, heather. They are the person's choice, never a status. */
+  --tone-yellow: rgb(214, 176, 92);
+  --tone-green: rgb(120, 170, 128);
+  --tone-blue: rgb(104, 152, 204);
+  --tone-pink: rgb(216, 126, 156);
+  --tone-violet: rgb(160, 138, 208);
 
   /* Type scale. Every size in the app is one of these (they carry the text-size
      setting, --ts, with them), so 12.5px next to 12px next to 13px cannot happen. */
@@ -208,9 +218,6 @@
   --ts: 1;
   --is: 1;
 
-  /* How wide a pinned corner widget is, and the gap it keeps from the text. */
-  --dock-w: 196px;
-
   /* Automations: one hue per kind of block, so a flow's shape reads at a glance (src/lib/flows/blocks.ts CATEGORIES).
      The hat that starts a flow is the warm one, as in Scratch; the blocks that wake a model wear the accent. */
   --flow-when-rgb: var(--warn-rgb);
@@ -248,6 +255,9 @@ html[data-keyboard], html[data-keyboard] body, html[data-keyboard] #root { heigh
    rather than letting the whole page pan. */
 html, body { max-width: 100%; overflow-x: hidden; overscroll-behavior: none; }
 
+/* A link that nothing else styles is the theme's, not the browser's blue. */
+a { color: var(--accent-light); text-underline-offset: 2px; }
+
 body {
   background: var(--bg);
   color: var(--text);
@@ -260,7 +270,8 @@ body {
 }
 
 
-.app { position: relative; z-index: 1; display: flex; flex-direction: column; height: 100%; }
+/* A phone on its side: nothing is put under the notch or the rounded corners. */
+.app { position: relative; z-index: 1; display: flex; flex-direction: column; height: 100%; padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px); }
 
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
@@ -273,6 +284,8 @@ body {
 ::-webkit-scrollbar-thumb:hover { background: var(--s4); background-clip: content-box; }
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-xs); }
+/* What lib/topLayer.ts raises keeps its own look: by itself a browser dresses a popover as a small dialog in the middle of the screen. */
+:where([popover]) { width: auto; height: auto; margin: 0; padding: 0; border: 0; overflow: visible; background: none; color: inherit; }
 
 /* Checkboxes: one look, from the tokens, so a theme reaches them. The browser's own box was a light square on a dark
    page in every theme but its accent tint. The tick is a mask, so it takes --on-accent. */
@@ -338,6 +351,7 @@ input[type="checkbox"]:disabled { opacity: 0.5; cursor: default; }
 .org-field input:focus-visible,
 .org-field textarea:focus-visible,
 .pa-input:focus-visible,
+.pw-jump-list input:focus-visible,
 .pa-summon-q:focus-visible,
 .app-menu-address input:focus-visible,
 .cp-find-input:focus-visible,
@@ -365,8 +379,10 @@ input[type="checkbox"]:disabled { opacity: 0.5; cursor: default; }
 
 /* ---------------------------------------------------------------- header -- */
 /* How tall the header is. The window column beside the chat is pulled up by exactly this, so its tabs run to the
-   very top of the screen and the header is behind them (about two thirds of it covered by the tabs themselves). */
-:root { --top-h: 58px; }
+   very top of the screen and the header is behind them (about two thirds of it covered by the tabs themselves).
+   Opened from a phone's home screen the page lies under the clock and the notch (index.html, `viewport-fit=cover`): the header is that
+   much taller, with its own ground behind them and what is in it clear of them. */
+:root { --notch: env(safe-area-inset-top, 0px); --top-h: calc(58px + var(--notch)); }
 .top {
   position: relative;
   /* Above the page's own content, so a menu opened in the header is not
@@ -376,8 +392,9 @@ input[type="checkbox"]:disabled { opacity: 0.5; cursor: default; }
   display: flex;
   align-items: center;
   gap: 14px;
-  height: 58px;
-  padding: 0 18px;
+  box-sizing: border-box;
+  height: var(--top-h);
+  padding: var(--notch) 18px 0;
   flex: 0 0 auto;
   background: transparent;
   border-bottom: 1px solid var(--border);

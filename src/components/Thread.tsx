@@ -45,7 +45,8 @@ import { ReplyMore } from "./ReplyMore";
 import { MemoryCell } from "./MemoryCell";
 import { LearnedCell } from "./LearnedCell";
 import { NAME, Stage, StageStub } from "./Stage";
-import { busiestSurface, cellKey, newestSurface, pickSurfaces, usePhone, type Surface, type SurfaceKind } from "../lib/stage";
+import { busiestSurface, cellKey, newestSurface, pickSurfaces, type Surface, type SurfaceKind } from "../lib/stage";
+import { usePhone } from "../lib/screen";
 
 /** How long the content must hold its size before a conversation being opened is shown, and the longest it is hidden. */
 const LAND_QUIET_MS = 120;
@@ -95,7 +96,6 @@ export const Thread = memo(function Thread({
   onPermissionDecide,
   onSuggest,
   placeholder,
-  dock,
   dockedPlanKey = "",
   widgetHeld = "",
   onOpenWidget,
@@ -113,9 +113,6 @@ export const Thread = memo(function Thread({
   onSuggest?: (text: string, title?: string) => void;
   /** What an empty session shows: the setup card, or tasks to start from. */
   placeholder?: ReactNode;
-  /** The pinned corner widgets, if any: they sit in the pane's corners, over
-      the margin rather than in the scroll. See components/Dock.tsx. */
-  dock?: ReactNode;
   /** The key (cellKey) of the to-do list docked above the message box, which
       the thread then shows as a one-line stub. */
   dockedPlanKey?: string;
@@ -514,7 +511,6 @@ export const Thread = memo(function Thread({
 
   return (
     <div className={`thread-wrap${immersive ? " is-immersive" : ""}${activeKind && expanded && !folded ? " has-expanded-stage" : ""}`}>
-      {dock}
       {immersive && (
         <ImmersiveChat
           say={lastSaid}
@@ -698,7 +694,7 @@ const MessageFiles = memo(function MessageFiles({
           href={`/api/artifacts/${file.id}`}
           target="_blank"
           rel="noreferrer"
-          title={`${file.name} — ${sizeLabel(file.size)}`}
+          title={`${file.name}, ${sizeLabel(file.size)}`}
         >
           {isPicture(file.mime)
             ? <img src={`/api/artifacts/${file.id}`} alt={file.name} loading="lazy" />
@@ -966,9 +962,9 @@ const stepLine = (cell: Cell) =>
     : cell.kind === "tool" ? stepWords(cell.span.name, cell.span.args)
     : cell.kind === "screen" ? cell.url ?? `${cell.source} view`
     : cell.kind === "file" ? cell.file.path
-    : cell.kind === "files" ? `${cell.files.length} files`
-    : cell.kind === "images" ? `${cell.pictures.length} images`
-    : cell.kind === "media" ? `${cell.files.length} media`
+    : cell.kind === "files" ? (cell.files.length === 1 ? cell.files[0].name : `${cell.files.length} files`)
+    : cell.kind === "images" ? (cell.pictures.length === 1 ? "1 picture" : `${cell.pictures.length} pictures`)
+    : cell.kind === "media" ? (cell.files.length === 1 ? cell.files[0].name : `${cell.files.length} files`)
     : cell.kind === "widget" ? cell.widget.title
     : cell.kind === "app" ? "App preview"
     : cell.kind === "chime" ? cell.name : cell.kind;
@@ -1106,7 +1102,8 @@ const StepGroup = memo(function StepGroup({ steps, unfolded = false, ...cell }: 
   const doing = running ? steps.find((s) => stepStatus(s) === "running") ?? last : last;
   const title = heldTitle(many ? `${steps.length} steps` : stepLine(steps[0]) || steps[0].kind, heldBack.length, steps.length);
   const tail = many ? stepLine(doing) : "";
-  const tone = failed ? "is-bad" : declined ? "is-warn" : running ? "is-live" : "";
+  // One of several went wrong and the work went on: the chip says so. In the colour of a failure only when nothing here worked.
+  const tone = failed && failed === steps.length ? "is-bad" : declined ? "is-warn" : running ? "is-live" : "";
 
   return (
     <section className={`steps flow-detail ${tone} ${open ? "is-open" : ""}`.trim()}>

@@ -15,7 +15,8 @@ const hooks = registerHooks({
 });
 const { ConversationFlow } = await import("../src/components/panacea/ConversationFlow");
 hooks.deregister();
-const { FLOAT_GAP, FLOAT_MIN_W, FLOAT_SNAP, clampFloat, defaultFloat, magnet, nudgeFloat, previewOf, resizeFloat } = await import("../src/components/panacea/chatLayout");
+const { previewOf } = await import("../src/components/panacea/chatLayout");
+const { CHAT } = await import("../src/lib/panes");
 
 let passed = 0;
 function test(name: string, run: () => void) {
@@ -89,23 +90,22 @@ test("a phone's retraction keeps history mounted and todos/composer outside the 
   assert.doesNotMatch(open, /<section[^>]*\s(?:aria-hidden|inert)=/);
   assert.doesNotMatch(closed, /<section[^>]*\shidden=/);
   const desktop = renderToStaticMarkup(h(ConversationFlow, { ...slots, phone: false, collapsed: true }));
-  assert.match(desktop, /class="conversation-flow is-float"/);
+  assert.match(desktop, /class="conversation-flow is-docked"/);
   assert.doesNotMatch(desktop, /is-collapsed|<section[^>]*\s(?:aria-hidden|inert)=|conversation-flow__toggle|conversation-flow__edge/);
 });
 
-test("desktop gets a move grip and resize handles on every edge; a phone gets the sheet handle", () => {
+test("a desktop's column has one seam to pull, along its right edge, and nothing to move it with; a phone gets the sheet handle", () => {
   const slots = { conversation: h("div", null, "history"), entry: h("textarea"), onToggle: () => undefined };
   const desktop = renderToStaticMarkup(h(ConversationFlow, { ...slots, workNavigation: h("i", { "data-slot": "navigation" }) }));
-  // Two controls in its top corners: Move at the left, the pull at the right. No bar or line along its top.
-  assert.match(desktop, /<button class="conversation-flow__move" type="button" aria-label="Move conversation"/);
-  assert.doesNotMatch(desktop, /conversation-flow__bar|conversation-flow__grip/);
-  for (const edge of ["n", "s", "e", "w", "ne", "nw", "se", "sw"]) assert.match(desktop, new RegExp(`class="conversation-flow__size" data-edge="${edge}"`));
-  assert.equal((desktop.match(/role="separator"/g) ?? []).length, 1, "one keyboard resize handle, the top-right pull");
-  assert.match(desktop, /data-edge="ne" role="separator" tabindex="0" aria-label="Resize conversation"[^>]*><svg/);
+  assert.equal((desktop.match(/role="separator"/g) ?? []).length, 1, "one edge");
+  assert.match(desktop, /class="pane-handle is-chat" role="separator" aria-orientation="vertical" aria-label="Resize the conversation"/);
+  const seam = new RegExp(`aria-valuemin="${CHAT.min}" aria-valuemax="${CHAT.max}" aria-valuenow="${CHAT.fallback}" tabindex="0"`);
+  assert.match(desktop, seam, "within limits, at its own width until it is pulled, and by the keyboard too");
+  assert.doesNotMatch(desktop, /conversation-flow__move|conversation-flow__size|conversation-flow__bar|conversation-flow__grip|--flow-size/);
   assert.doesNotMatch(desktop, /role="slider"/);
-  // The work rail stands on the world, not inside the window that floats over it.
+  // The canvas's buttons stand on the canvas, not in the column.
   assert.ok(desktop.lastIndexOf("</div>", desktop.indexOf('data-slot="navigation"')) > desktop.indexOf("conversation-flow__entry"));
-  assert.match(desktop, /<\/div><div class="conversation-flow__work-navigation"/);
+  assert.match(desktop, /role="separator"[^>]*><\/div><div class="conversation-flow__work-navigation"/);
   const phone = renderToStaticMarkup(h(ConversationFlow, { ...slots, phone: true, sheet: "full" }));
   assert.match(phone, /conversation-flow is-sheet is-full/);
   assert.match(phone, /role="slider"[^>]*aria-label="Conversation size"[^>]*aria-valuemax="3"[^>]*aria-valuenow="3"[^>]*aria-valuetext="Full"/);
@@ -120,62 +120,6 @@ test("desktop gets a move grip and resize handles on every edge; a phone gets th
   assert.doesNotMatch(phone, /role="separator"|conversation-flow__move|conversation-flow__size/);
   const peek = renderToStaticMarkup(h(ConversationFlow, { ...slots, phone: true, collapsed: true }));
   assert.match(peek, /aria-valuenow="0"[^>]*aria-valuetext="Canvas only"/);
-});
-
-test("the window opens at the bottom left, is held inside the world, and the magnet pulls it onto a side", () => {
-  const room = { w: 1400, h: 900 };
-  const start = defaultFloat(room);
-  // 55% of the room's height, not a fixed 600: a long thread must leave the work its share of a short screen.
-  assert.deepEqual(start, { x: FLOAT_GAP, y: 900 - 495 - FLOAT_GAP, w: 360, h: 495, snap: "left" });
-  // A portrait tablet: 40% of the height, so the work keeps most of a tall, narrow screen.
-  assert.equal(defaultFloat({ w: 800, h: 1100 }).h, 440);
-  // A big screen: the window grows with it, to a ceiling.
-  assert.deepEqual(defaultFloat({ w: 2400, h: 1300 }), { x: FLOAT_GAP, y: 1300 - 715 - FLOAT_GAP, w: 480, h: 715, snap: "left" });
-  // A short world: never below the window's smallest height, still a gap from the foot.
-  assert.deepEqual(defaultFloat({ w: 1000, h: 500 }), { x: FLOAT_GAP, y: 500 - 280 - FLOAT_GAP, w: 360, h: 280, snap: "left" });
-  // Free in the middle; near a side, pulled onto it; past an edge, kept a gap inside.
-  assert.equal(magnet({ ...start, x: 500, snap: null }, room).snap, null);
-  assert.deepEqual(magnet({ ...start, x: FLOAT_GAP + FLOAT_SNAP - 4, snap: null }, room), { ...start, x: FLOAT_GAP, snap: "left" });
-  const right = magnet({ ...start, x: 1400 - 360 - FLOAT_GAP - 20, snap: null }, room);
-  assert.deepEqual(right, { ...start, x: 1400 - 360 - FLOAT_GAP, snap: "right" });
-  assert.deepEqual(clampFloat({ ...start, x: -300, y: 5000, snap: null }, room), { ...start, x: FLOAT_GAP, y: 900 - 495 - FLOAT_GAP, snap: null });
-  // By keyboard a step is shorter than the magnet's reach: one step off a side frees it, a step back against it holds it.
-  const stepped = nudgeFloat(start, 16, 0, room);
-  assert.deepEqual(stepped, { ...start, x: FLOAT_GAP + 16, snap: null });
-  assert.deepEqual(nudgeFloat(stepped, -16, 0, room), start);
-  assert.deepEqual(nudgeFloat(start, 0, -16, room), { ...start, y: start.y - 16 }, "up and down, it stays held");
-  assert.equal(nudgeFloat({ ...start, x: 1400 - 360 - FLOAT_GAP - 10, snap: null }, 16, 0, room).snap, "right");
-  // Held to the right, it stays there when the world grows.
-  assert.equal(clampFloat(right, { w: 1800, h: 900 }).x, 1800 - 360 - FLOAT_GAP);
-});
-
-test("resizing moves only the dragged edges and keeps the window's minimum and the world's gap", () => {
-  const room = { w: 1400, h: 900 };
-  const box = { x: 300, y: 200, w: 400, h: 500, snap: null };
-  assert.deepEqual(resizeFloat(box, "se", 60, 40, room), { x: 300, y: 200, w: 460, h: 540, snap: null, sized: true });
-  assert.deepEqual(resizeFloat(box, "nw", -50, -30, room), { x: 250, y: 170, w: 450, h: 530, snap: null, sized: true });
-  assert.deepEqual(resizeFloat(box, "w", 400, 0, room), { x: 700 - FLOAT_MIN_W, y: 200, w: FLOAT_MIN_W, h: 500, snap: null });
-  assert.deepEqual(resizeFloat(box, "n", 0, -900, room), { x: 300, y: FLOAT_GAP, w: 400, h: 700 - FLOAT_GAP, snap: null, sized: true });
-  assert.equal(resizeFloat(box, "s", 0, 2000, room).h, 900 - FLOAT_GAP - 200);
-  // Held to the left: its right edge resizes it and it stays held; pulling its left edge away lets it go.
-  const held = { x: FLOAT_GAP, y: 200, w: 400, h: 500, snap: "left" as const };
-  assert.equal(resizeFloat(held, "e", 80, 0, room).snap, "left");
-  assert.equal(resizeFloat(held, "w", 30, 0, room).snap, null);
-  assert.equal(resizeFloat(held, "w", 30, 0, room).x, FLOAT_GAP + 30);
-});
-
-test("a height the person pulls the window to is kept, not shrunk back to what has been said", () => {
-  const room = { w: 1400, h: 1800 };
-  const box = { x: FLOAT_GAP, y: 1184, w: 360, h: 600, snap: "left" as const };
-  // Only pulling the top or the bottom chooses the height; a width change leaves the window as tall as its messages.
-  assert.equal(resizeFloat(box, "e", 80, 0, room).sized, undefined);
-  const taller = resizeFloat(box, "n", 0, -900, room);
-  assert.equal(taller.sized, true);
-  assert.equal(taller.h, 1500);
-  // Kept through a move, a clamp and a width change.
-  assert.equal(magnet({ ...taller, x: 500 }, room).sized, true);
-  assert.equal(clampFloat(taller, { w: 1400, h: 1000 }).sized, true);
-  assert.equal(resizeFloat(taller, "e", 40, 0, room).sized, true);
 });
 
 test("a retracted phone sheet previews the last two things said and opens on a tap; a desktop strip does not", () => {
@@ -211,27 +155,27 @@ test("a retracted phone sheet previews the last two things said and opens on a t
   assert.match(css, /\.conversation-flow__entry \.composer textarea\s*\{[^}]*flex: 1 1 auto;[^}]*max-height: min\(18dvh, 160px\);/);
 });
 
-test("on a desktop it floats over the world as glass, keeps the history mounted, and speaks the tokens", () => {
+test("on a desktop it is a column of the page beside the canvas, keeps the history mounted, and speaks the tokens", () => {
   const css = fs.readFileSync(new URL("../src/components/panacea/ConversationFlow.css", import.meta.url), "utf8");
-  // A window over the world, not a column of the layout: the canvas keeps the whole region.
-  assert.match(css, /\.conversation-flow\.is-float\s*\{[^}]*position: absolute;[^}]*z-index: var\(--z-pop\);[^}]*left: 16px;[^}]*bottom: 16px;/);
-  assert.match(css, /\.conversation-flow\.is-float\s*\{[^}]*border-radius: var\(--r-xl\);/);
-  // As tall as what has been said, up to the height it was given: no empty glass above a short chat.
-  assert.match(css, /\.conversation-flow\.is-float\s*\{[^}]*height: auto;[^}]*max-height: min\(600px, calc\(100% - 32px\)\);/);
-  assert.doesNotMatch(css, /conversation-flow__bar|conversation-flow__grip/);
-  assert.match(css, /\.chat-view\.pw-full-workspace > \.pw-scene-stack\s*\{[^}]*position: relative;[^}]*flex: 1 1 0;/);
-  // The frost is on ::before: a filter on the window would pin a maximised card or widget in the thread inside it.
+  // Set into the left of the page (docs/PANACEA-SPEC.md, S-C3d): the canvas is what is beside it, not what is under it.
+  assert.match(css, /\.chat-view\.pw-full-workspace\s*\{[^}]*flex-direction: row;/);
+  assert.match(css, /\.chat-view\.pw-full-workspace > \.pw-scene-stack\s*\{[^}]*position: relative;[^}]*flex: 1 1 0;[^}]*order: 1;/);
+  const column = css.match(/\.conversation-flow\.is-docked\s*\{([^}]*)\}/)![1]!;
+  // As wide as it was pulled, or as reads well here; never a small block, and never wider than the work beside it.
+  assert.match(column, /flex: 0 0 var\(--flow-size, clamp\(360px, 22%, 480px\)\);/);
+  assert.match(column, new RegExp(`min-width: ${CHAT.min}px;`));
+  assert.match(column, new RegExp(`max-width: max\\(${CHAT.min}px, min\\(${CHAT.max}px, 50%\\)\\);`));
+  assert.doesNotMatch(column, /position: absolute|height:|left:|bottom:/, "nothing places it but the page");
+  assert.doesNotMatch(css, /is-float|data-snap|data-moving|--flow-held|--flow-clear|conversation-flow__(?:bar|grip|move|size)/);
+  // The frost is a phone's sheet's, on ::before: a filter on the conversation would pin a maximised card or widget in the thread inside it.
   for (const rule of css.matchAll(/([^{}]+)\{([^}]*backdrop-filter: (?!none)[^}]*)\}/g)) {
-    assert.match(rule[1].replace(/\/\*[\s\S]*?\*\//g, "").trim(), /^\.conversation-flow\.is-(?:float|sheet)::before$/, `only the window's and the sheet's ::before frost (${rule[1].trim()})`);
+    assert.match(rule[1].replace(/\/\*[\s\S]*?\*\//g, "").trim(), /^\.conversation-flow\.is-sheet::before$/, `only the sheet's ::before frosts (${rule[1].trim()})`);
   }
-  assert.match(css, /\.conversation-flow\.is-float:has\(\.pdf-window\.is-full, \.app-window\.is-full, \.cell\.widget\.is-expanded, \.cell\.shot\.is-max\)\s*\{\s*z-index: var\(--z-over\);/);
-  // The magnet: a short glide onto the side, and the side lights while it is held there.
-  assert.match(css, /\[data-moving="move"\]\[data-snap\]\s*\{\s*transition: left var\(--dur-1\)/);
-  assert.match(css, /\.conversation-flow\.is-float\[data-moving\]\[data-snap\]::after\s*\{\s*opacity: 1;/);
+  assert.match(css, /\.conversation-flow\.is-docked:has\(\.pdf-window\.is-full, \.app-window\.is-full, \.cell\.widget\.is-expanded, \.cell\.shot\.is-max\)\s*\{\s*z-index: var\(--z-over\);/);
   assert.match(css, /\.conversation-flow \.turn\s*\{[^}]*content-visibility: visible;[^}]*contain-intrinsic-size: none;/);
   assert.match(css, /\.conversation-flow__entry,[\s\S]*?pointer-events: auto;/);
   assert.match(css, /\.conversation-flow \.msg\.user\s*\{[^}]*margin-left: auto;/);
-  assert.match(css, /@media \(max-width: 680px\)/);
+  assert.match(css, /@media \(--phone\)/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
   // The root, the column and the history never clip or scroll their own content (the preview line's
   // ellipsis is the one place overflow is wanted).
@@ -249,11 +193,8 @@ test("on a desktop it floats over the world as glass, keeps the history mounted,
   assert.match(css, /\.conversation-flow\.is-collapsed \.conversation-flow__conversation\s*\{[^}]*height: var\(--flow-history-height/);
   assert.doesNotMatch(css, /\.conversation-flow\.is-collapsed[^}]*display: none/);
   assert.doesNotMatch(css, /conversation-flow__toggle|conversation-flow__edge|is-panel/);
-  // The rail stands on the world's far edge, and steps aside for a window held to the right.
-  assert.match(css, /\.conversation-flow__work-navigation\s*\{[^}]*position: absolute;[^}]*right: 16px;/);
-  // Tucked into the corner: as far from the top as from the right.
+  // The dock stands in the canvas's top right corner, as far from the top as from the right.
   assert.match(css, /\.conversation-flow__work-navigation\s*\{[^}]*position: absolute;[^}]*top: 16px;[^}]*right: 16px;/);
-  assert.match(css, /> \.conversation-flow__work-navigation\s*\{\s*right: calc\(16px \+ var\(--flow-held-right, 0px\)\);/);
   assert.doesNotMatch(css, /font-size:\s*[\d.]|border-radius:\s*(?!0\s*;)[\d.]|#[\da-f]{3,8}\b|rgba?\(\s*\d|(?:animation|transition):[^;]*\d(?:ms|s)\b/i);
 });
 

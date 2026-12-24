@@ -71,7 +71,7 @@ async function main() {
     };
 
     const editor = async () => {
-      for (let i = 0; i < 150; i++) { const f = page.frames().find((fr) => fr.url().includes("/office-app/slides/")); if (f) { await f.waitForSelector("#autora-rail", { state: "attached", timeout: 30_000 }); return f; } await sleep(200); }
+      for (let i = 0; i < 150; i++) { const f = page.frames().find((fr) => fr.url().includes("/office-app/slides/")); if (f) { await f.waitForSelector("html[data-rail-scanned]", { state: "attached", timeout: 60_000 }); return f; } await sleep(200); }
       throw new Error("the editor frame never appeared");
     };
     const tapPage = async () => {
@@ -114,22 +114,35 @@ async function main() {
       await until("the pictures again", async () => (await page.locator(".office-page img").count()) > 0, 20_000);
     });
 
-    await test("a phone edits in a simpler editor: the tool bar along the bottom, the ribbon behind All tools, and no AI button", async () => {
-      // (The next test opens the same editor; this one looks at what is in it.)
+    await test("a phone edits in the slide itself: no ribbon, no bar and no AI button, before a tool of the menu is used or after", async () => {
       await tapPage();
       const frame = await editor();
-      await until("every button on the bar to have an editor button behind it", async () => (await frame.locator("#autora-rail button[data-starts]:not([data-linked])").count()) === 0 && (await frame.locator("#autora-rail button[data-linked]").count()) >= 6, 20_000);
-      const box = async (sel: string) => frame.evaluate((q) => { const r = document.querySelector(q)?.getBoundingClientRect(); return r ? [Math.round(r.height)] : null; }, sel);
-      assert.equal((await box(".ribbon"))?.[0], 0, "the ribbon is closed");
-      assert.equal(await frame.locator("#autora-phonebar").count(), 0, "the old bar and its More are gone: the rail replaced them");
-      await until("every ribbon command to be a tool in All tools", async () => {
-        await frame.click('#autora-rail [aria-label="All tools"]');
-        const n = await frame.locator("#autora-grid .ar-tile").count();
-        await frame.click('#autora-grid [aria-label="Close"]');
-        return n > 40;
-      }, 40_000);
-      assert.equal(((await box(".ribbon"))?.[0]) ?? 0, 0, "and the ribbon is still never shown");
-      assert.equal(await frame.locator(".ai-entry:visible").count(), 0, "the ribbon has no AI group");
+      const seen = () => frame.evaluate(() => [".ribbon", ".title-row", "footer.status-bar", ".ai-entry", "#autora-phonebar", ".notes-pane"].filter((q) => [...document.querySelectorAll(q)].some((el) => { const r = el.getBoundingClientRect(); return r.width > 2 && r.height > 2 && r.right > 0 && r.bottom > 0 && el.checkVisibility({ visibilityProperty: true, opacityProperty: true }); })));
+      assert.deepEqual(await seen(), []);
+      const slides = () => frame.locator(".thumb").count();
+      const before = await slides();
+      await officeMenuPick(frame, "newslide", "Slide");
+      await until("a slide more", async () => (await slides()) === before + 1, 10_000);
+      assert.deepEqual(await seen(), []);
+      await officeMenuPick(frame, "delslide", "Slide");
+      await until("the slide gone", async () => (await slides()) === before, 10_000);
+      await officeMenuPick(frame, "@pages");
+      await until("the pictures again", async () => (await page.locator(".office-page img").count()) > 0, 20_000);
+    });
+
+    await test("a menu the window asks for late leaves the one already open alone", async () => {
+      // A press and hold opens the editor, and the window asks for its menu once the editor is up: by then the person may be in it.
+      await tapPage();
+      const frame = await editor();
+      await until("the menu", async () => {
+        await frame.evaluate(() => { if (!document.querySelector("#autora-pmenu")) document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true })); });
+        return (await frame.locator("#autora-pmenu .pm-panel").count()) > 0;
+      }, 20_000);
+      await frame.evaluate(() => { (document.querySelector('#autora-pmenu .pm-group[data-group="All commands"]') as HTMLElement).click(); });
+      assert.equal(await frame.locator("#autora-pmenu .pm-panel").count(), 2, "All commands is open");
+      await page.evaluate(() => { document.querySelector<HTMLIFrameElement>(".office-stage iframe")!.contentWindow!.postMessage({ type: "autora:office-push", op: "menu", payload: { x: 16, y: 16 } }, "*"); });
+      await sleep(400);
+      assert.equal(await frame.locator("#autora-pmenu .pm-panel").count(), 2, "the late request closed what was open");
       await officeMenuPick(frame, "@pages");
       await until("the pictures again", async () => (await page.locator(".office-page img").count()) > 0, 20_000);
     });

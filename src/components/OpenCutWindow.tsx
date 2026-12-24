@@ -4,15 +4,21 @@ import { useBootWatch } from "../lib/bootWatch";
 import { holdSurface, useCollab } from "../lib/collab";
 import { LoadButton } from "./LoadButton";
 import { useWindowFull } from "../lib/fullscreen";
-import { onVideoCommand, useVideoState, type VideoCommand } from "../lib/opencut";
+import { onVideoCommand, onVideoState, useVideoState, videoStateNow, type VideoCommand } from "../lib/opencut";
+import { PROJECTS, workOf } from "../lib/opencutWork";
+import { asPage, madeElsewhere, pageId } from "../lib/page";
+import { AWAY, useAway } from "../lib/away";
 import { onPieceAction, setPieceStatus } from "../lib/pieceBus";
 import { autoraGroup, fileGroup, lastIcons } from "./panacea/pieceMenu";
 import { useWrites } from "../lib/useWrites";
+import { beforeLeaving } from "../lib/leaving";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
+import { MenuControls, menuControls, type MenuControl } from "./panacea/MenuControls";
+import { UNSENT, sendWords } from "../lib/sendWords";
+import { showHistory } from "../lib/pieceHistory";
 import {
-  IconCopy, IconDownload, IconEdit, IconFolder, IconImage, IconPause, IconPlay, IconRotateCcw, IconRotateCw,
-   IconScissors, IconSearch, IconTrash } from "./Icons";
-import { } from "../lib/panacea/keys";
+  IconCopy, IconCutLeft, IconCutRight, IconDownload, IconFolder, IconImage, IconPause, IconPlay, IconRotateCcw, IconRotateCw,
+  IconScenes, IconScissors, IconTimeline, IconTitle, IconPlus, IconTrash } from "./Icons";
 
 /**
  * The video window: OpenCut's editor, beside the conversation.
@@ -34,36 +40,42 @@ import { } from "../lib/panacea/keys";
  * Music's), drawn here from what the frame says it holds (opencut-editor/src/autora/piece.tsx) when a right-click, a held
  * finger or the menu key asks for it inside the frame, or a right-click on the handle outside it.
  *
- *   frame -> here   menu (where, and its entries)
- *   here -> frame   tool (the entry picked), menu-at (open it at this point)
+ *   frame -> here   menu (where, its entries, and the picked title's controls), menu-title (those controls again, once one changed)
+ *   here -> frame   tool (the entry picked), title (one of its controls changed), menu-at (open it at this point)
  */
 
 /** One of the frame's entries (opencut-editor/src/autora/piece.tsx, MenuEntry). */
 interface FrameEntry { id: string; label: string; group: string; on?: boolean; keys?: string }
 /** The menu's groups, in order (docs/MEDIA-MENUS.md, Video); File is last and adds the window's own entries. */
 const GROUPS: Array<[string, ReactNode]> = [
-  ["Add", <IconImage key="a" size={15} />], ["Clip", <IconScissors key="c" size={15} />], ["Timeline", <IconSearch key="t" size={15} />],
+  ["Media file", <IconImage key="m" size={15} />],
+  ["Add", <IconImage key="a" size={15} />], ["Clip", <IconScissors key="c" size={15} />], ["Timeline", <IconTimeline key="t" size={15} />], ["Scenes", <IconScenes key="s" size={15} />],
   ["Playback", <IconPlay key="p" size={15} />], ["Projects", <IconFolder key="r" size={15} />],
 ];
 /** The icons along the menu's top, in the order they are wanted, while the work needs them (S-M2). */
 const QUICK: Array<[string, string]> = [
+  // On a file of the Media panel, what is done with it.
+  ["media:add", "A default for a file"], ["media:remove", "A default for a file"],
   ["play", "A default for video"], ["split", "A default for video"], ["delete", "A default for video"], ["duplicate", "A default for video"],
   ["splitleft", "A default for video"], ["splitright", "A default for video"], ["media", "A default for video"], ["text", "A default for video"],
 ];
 const quickIcon = (id: string, on?: boolean): ReactNode => {
   switch (id) {
     case "play": return on ? <IconPause size={16} /> : <IconPlay size={16} />;
-    case "split": case "splitleft": case "splitright": return <IconScissors size={16} />;
-    case "delete": return <IconTrash size={16} />;
+    case "split": return <IconScissors size={16} />;
+    case "splitleft": return <IconCutLeft size={16} />;
+    case "splitright": return <IconCutRight size={16} />;
+    case "delete": case "media:remove": return <IconTrash size={16} />;
+    case "media:add": return <IconPlus size={16} />;
     case "duplicate": return <IconCopy size={16} />;
     case "media": return <IconImage size={16} />;
-    case "text": return <IconEdit size={16} />;
+    case "text": return <IconTitle size={16} />;
     case "undo": return <IconRotateCcw size={16} />;
     case "redo": return <IconRotateCw size={16} />;
     default: return <IconDownload size={16} />;
   }
 };
-/** A switch says so when it is on ("Snapping: on"), as Music's Loop does. */
+/** A switch has a tick while it is on, as Music's Loop does. */
 const SWITCHES = new Set(["snapping", "ripple", "bookmark"]);
 
 /** The theme tokens the editor takes from this page (opencut-editor/src/autora/autora.css, `--a-*`). */
@@ -98,10 +110,13 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
   const [opening] = useState(desk.projectId ?? null);
   const mine = useCollab().held.includes("video");
   const [full] = useWindowFull();
+  /** Autora's theme, and whether the editor has the whole area: then its panels run to the edges (autora.css, `data-full`). */
+  const looks = useRef(() => ({ type: "autora:opencut:theme", vars: themeVars(), full }));
+  looks.current = () => ({ type: "autora:opencut:theme", vars: themeVars(), full });
   /** A piece with no title bar, on a phone as well (MD-4, PC-1): its menu holds what the bar did. */
   const windowless = true;
   const root = useRef<HTMLDivElement>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; at: { x: number; y: number }; entries: FrameEntry[] } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; at: { x: number; y: number }; entries: FrameEntry[]; title: MenuControl[] } | null>(null);
   const writes = useWrites(sessionId, "video", menu);
   const [loadNonce, setLoadNonce] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -120,8 +135,19 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
 
   const query = `session=${encodeURIComponent(sessionId)}`;
 
+  /** Each project this page has read or written: the revision it was at, and its work (lib/opencutWork.ts). */
+  const held = useRef(new Map<string, { rev: number; work: string }>());
+  /** The project in the frame, as it says. */
+  const here = useRef<string | null>(null);
+  const followRef = useRef<(project: string) => Promise<void>>(async () => undefined);
+
+  const through = useAway((away) => { setUnsaved(away); setTrouble(away ? AWAY : null); });
   /** What the editor keeps, kept on the server. Media files go as bytes; everything else as JSON. */
   const store = useCallback(async (req: { op: string; ns: string; key?: string; value?: unknown }): Promise<unknown> => {
+    if (req.op === "captions") {
+      const res = await fetch(`/api/opencut/captions${req.key ? `?lang=${encodeURIComponent(req.key)}` : ""}`, req.value ? { method: "POST", headers: { "Content-Type": "audio/wav" }, body: req.value as Blob } : undefined);
+      return (await res.json().catch(() => null)) ?? { error: { message: `Autora answered ${res.status}` } };
+    }
     const isFiles = req.ns.startsWith("files/");
     if (isFiles && req.op === "get") {
       const res = await fetch(`/api/opencut/file?ns=${encodeURIComponent(req.ns)}&key=${encodeURIComponent(req.key ?? "")}`);
@@ -133,19 +159,31 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
     if (isFiles && req.op === "set") {
       const kept = req.value as { name: string; type: string; lastModified: number; blob: Blob };
       const q = new URLSearchParams({ ns: req.ns, key: req.key ?? "", name: kept.name, type: kept.type, modified: String(kept.lastModified) });
-      const res = await fetch(`/api/opencut/file?${q}`, { method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: kept.blob });
+      const res = await through(() => fetch(`/api/opencut/file?${q}`, { method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: kept.blob }));
       if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: { message?: string } } | null)?.error?.message ?? `Autora answered ${res.status}`);
       return null;
     }
     // Not application/json: the app's own parser stops at 5 MB, and a project with its thumbnail is not far off.
-    const res = await fetch("/api/opencut/kv", { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(req) });
-    const body = (await res.json().catch(() => null)) as { value?: unknown; error?: { message?: string } } | null;
+    // A project goes with the revision this page has of it, so an old copy is never written over another page's work.
+    const project = req.ns === PROJECTS && (req.op === "get" || req.op === "set") ? req.key : undefined;
+    const has = project ? held.current.get(project) : undefined;
+    const res = await through(() => fetch(`/api/opencut/kv?${query}`, {
+      method: "POST", headers: { "Content-Type": "text/plain", ...asPage }, body: JSON.stringify(project && req.op === "set" && has ? { ...req, rev: has.rev } : req),
+    }));
+    const body = (await res.json().catch(() => null)) as { value?: unknown; rev?: number; error?: { message?: string } } | null;
+    if (res.status === 409 && project) {
+      // Someone's newer work is there: it is taken. Said only when there was a change here that goes with it.
+      if (workOf(req.value) !== has?.work) setTrouble("The video was changed on another page, so your last change here was not kept.");
+      window.setTimeout(() => void followRef.current(project), 0);
+      return null;
+    }
     if (!res.ok) throw new Error(body?.error?.message ?? `Autora answered ${res.status}`);
+    if (project && typeof body?.rev === "number") held.current.set(project, { rev: body.rev, work: workOf(req.op === "set" ? req.value : body.value) });
     return body?.value ?? null;
-  }, []);
+  }, [query, through]);
 
   const send = useCallback((path: string, body: unknown) => {
-    void fetch(`/api/opencut/${path}?${query}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => undefined);
+    void fetch(`/api/opencut/${path}?${query}`, { method: "POST", headers: { "Content-Type": "application/json", ...asPage }, body: JSON.stringify(body) }).catch(() => undefined);
   }, [query]);
 
   /** Commands in flight to the frame: its answers find their way back here. */
@@ -160,6 +198,33 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
     waiting.current.set(id, { resolve: (v) => { clearTimeout(timer); resolve(v); }, reject: (e) => { clearTimeout(timer); reject(e); } });
     post({ type: "autora:opencut:command", id, name, args });
   }), [post]);
+
+  /* The same project open on another page (a phone and a computer): what is done there is taken here, one time after another, and a
+     project the other page opened in this chat is opened here too. A change made here meanwhile is written first, so it is refused and
+     said if it cannot be kept, never dropped without a word. */
+  const following = useRef<{ again: boolean } | null>(null);
+  followRef.current = async (project) => {
+    if (following.current) { following.current.again = true; return; }
+    const run: { again: boolean } = { again: true };
+    following.current = run;
+    try {
+      while (run.again && up.current && here.current === project) { run.again = false; await toFrame("follow", { projectId: project }); }
+    } catch { /* the frame went: it reads the project as it is when it is back */ }
+    following.current = null;
+  };
+  useEffect(() => onVideoState(() => {
+    const now = videoStateNow();
+    if (!now.open || !now.projectId || !up.current) return;
+    if (now.projectId !== here.current) {
+      if (now.on !== undefined && now.on !== pageId) void toFrame("open_project", { projectId: now.projectId }).catch(() => undefined);
+    } else if (madeElsewhere(now) && (now.rev ?? 0) > (held.current.get(now.projectId)?.rev ?? Infinity)) {
+      const project = now.projectId;
+      void toFrame("keep", {}).catch(() => undefined).then(() => followRef.current(project));
+    }
+  }), [toFrame]);
+
+  /* The editor writes its project a moment after a change: asked for at once when the chat is left or the page put away. */
+  useEffect(() => beforeLeaving(() => (up.current ? toFrame("keep", {}) : Promise.resolve()), true), [toFrame]);
 
   // What the frame says.
   useEffect(() => {
@@ -192,6 +257,7 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
           });
           break;
         case "autora:opencut:state":
+          here.current = typeof msg.projectId === "string" ? msg.projectId : null;
           send("state", { projectId: msg.projectId ?? null, name: msg.name ?? null });
           break;
         case "autora:opencut:menu": {
@@ -202,16 +268,22 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
           const hr = host.getBoundingClientRect(), hk = host === root.current && host.offsetWidth ? hr.width / host.offsetWidth : 1;
           const x = (fr.left + Number(msg.x) * k - hr.left) / hk, y = (fr.top + Number(msg.y) * k - hr.top) / hk;
           const entries = (msg.entries as unknown[]).filter((e): e is FrameEntry => !!e && typeof (e as FrameEntry).id === "string" && typeof (e as FrameEntry).label === "string").slice(0, 120);
-          setMenu({ x, y, at: { x, y }, entries });
+          setMenu({ x, y, at: { x, y }, entries, title: menuControls(msg.title) });
           break;
         }
+        case "autora:opencut:menu-title":
+          setMenu((m) => (m ? { ...m, title: menuControls(msg.title) } : m));
+          break;
+        case "autora:opencut:changed":
+          send("changed", {});
+          break;
         case "autora:opencut:pick":
           send("pick", { text: String(msg.text ?? "") });
           break;
         case "autora:opencut:ready":
           up.current = true;
           setTrouble(null);
-          post({ type: "autora:opencut:theme", vars: themeVars() });
+          post(looks.current());
           send("ready", { ready: true });
           break;
         case "autora:opencut:problem": {
@@ -264,11 +336,12 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
 
   // Autora's theme, followed: another theme, font or text size here is another one in the editor.
   useEffect(() => {
-    const push = () => post({ type: "autora:opencut:theme", vars: themeVars() });
+    const push = () => post(looks.current());
+    push();
     const observer = new MutationObserver(push);
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-font", "style", "class"] });
     return () => observer.disconnect();
-  }, [post]);
+  }, [post, full]);
 
   /** One command from the agent, done by the editor and answered. */
   const play = useCallback(async (cmd: VideoCommand): Promise<unknown> => {
@@ -289,7 +362,7 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
   useEffect(() => onVideoCommand((cmd) => {
     if (!up.current) return;
     void (async () => {
-      const claim = await fetch(`/api/opencut/claim?${query}&id=${encodeURIComponent(cmd.id)}`, { method: "POST" })
+      const claim = await fetch(`/api/opencut/claim?${query}&id=${encodeURIComponent(cmd.id)}`, { method: "POST", headers: asPage })
         .then((r) => (r.ok ? (r.json() as Promise<{ won?: boolean }>) : { won: false }))
         .catch(() => ({ won: false }));
       if (!claim.won) return;
@@ -335,13 +408,17 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
   useEffect(() => { if (windowless) setPieceStatus("video", { saving, unsaved, name: desk.name ?? "" }); }, [windowless, saving, unsaved, desk.name]);
 
   /** The menu, built from what the frame holds now and the window's own entries (S-M6: what does not apply is left out). */
-  const buildMenu = (entries: FrameEntry[]): { icons: BoardMenuIcon[]; items: BoardMenuItem[] } => {
+  const buildMenu = ({ entries, title }: { entries: FrameEntry[]; title: MenuControl[] }): { icons: BoardMenuIcon[]; items: BoardMenuItem[] } => {
     const close = () => setMenu(null);
     const tool = (id: string) => () => { post({ type: "autora:opencut:tool", id }); };
-    const entry = (e: FrameEntry) => ({ label: SWITCHES.has(e.id) && e.on ? `${e.label}: on` : e.label, keys: e.keys, act: () => { tool(e.id)(); if (e.id !== "play") close(); } });
+    const entry = (e: FrameEntry) => ({ label: e.label, ...(SWITCHES.has(e.id) ? { on: !!e.on } : {}), keys: e.keys, act: () => { tool(e.id)(); if (e.id !== "play") close(); } });
     const byId = new Map(entries.map((e) => [e.id, e]));
-    const icons: BoardMenuIcon[] = QUICK.flatMap(([id, why]) => {
+    const onFile = byId.has("media:add");
+    const icons: BoardMenuIcon[] = QUICK.flatMap(([id, why]): BoardMenuIcon[] => {
+      if (onFile && !/^(media|text)/.test(id)) return []; // The clip's own are for a clip.
       const e = byId.get(id);
+      // With a title picked, the T is that title's look; without one it adds a title, as Add's Text always does.
+      if (id === "text" && title.length) return [{ label: "Text", icon: quickIcon(id), act: () => undefined, opens: "Text", why }];
       return e ? [{ label: e.label, icon: quickIcon(id, e.on), on: e.on, act: tool(id), why }] : [];
     });
     icons.push(...lastIcons({ why: "A default for video", save: saveNow, undo: { act: tool("undo"), off: !byId.get("undo") }, redo: { act: tool("redo"), off: !byId.get("redo") } }));
@@ -349,6 +426,9 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
       const list = entries.filter((e) => e.group === group);
       return list.length ? [{ label: group, icon, items: list.map(entry) }] : [];
     });
+    // The picked title's look is set in the menu itself (S-M3), first, since it is what is being worked on.
+    const setTitle = (id: string, value: unknown) => post({ type: "autora:opencut:title", id, value });
+    if (title.length) items.unshift({ label: "Text", icon: <IconTitle size={15} />, controls: () => <MenuControls controls={title} set={setTitle} /> });
     const run = (fn: () => void) => () => { close(); fn(); };
     // The one File group (S-W3), and Take control and who writes in Autora (S-W6). The editor's own Settings and Shortcuts
     // are the Projects group's, not the file's.
@@ -362,7 +442,7 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
     const undo = own("undo"), redo = own("redo");
     items.push(fileGroup({ key: "video", wrap: run,
       save: { act: saveNow, off: !desk.name }, open: () => setLoadNonce((n) => n + 1),
-      undo: { act: tool("undo"), off: !undo }, redo: { act: tool("redo"), off: !redo }, out }));
+      undo: { act: tool("undo"), off: !undo }, redo: { act: tool("redo"), off: !redo }, history: () => showHistory({ session: sessionId, mode: "video" }), out }));
     const ag = autoraGroup({ wrap: run, writes, control: { mine, act: () => void holdSurface(sessionId, "video", !mine) } });
     if (ag) items.push(ag);
     return { icons, items };
@@ -373,10 +453,8 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
     setMenu(null);
     const words = text.trim().slice(0, 4000);
     if (!words) return;
-    void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: `[Autora Video${desk.name ? `: ${desk.name.slice(0, 80)}` : ""}] ${words}`, fromDoc: true }),
-    }).then((r) => { if (!r.ok) setTrouble("That did not reach Autora. Try again."); }).catch(() => setTrouble("That did not reach Autora. Try again."));
+    void sendWords(sessionId, `[Autora Video${desk.name ? `: ${desk.name.slice(0, 80)}` : ""}] ${words}`, { words, fromDoc: true })
+      .then((ok) => { if (!ok) setTrouble(UNSENT); });
   }, [desk.name, sessionId]);
 
   return (
@@ -395,7 +473,7 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
         />
       </div>
       {menu && (() => {
-        const { icons, items } = buildMenu(menu.entries);
+        const { icons, items } = buildMenu(menu);
         const host = root.current?.closest<HTMLElement>(".pa-board") ?? root.current;
         const m = <BoardMenu x={menu.x} y={menu.y} at={menu.at} label={desk.name || "Video"} icons={icons} items={items} pins="video"
           onClose={() => { setMenu(null); frame.current?.focus(); }} ask={ask} />;

@@ -525,6 +525,10 @@ reading the thread from another device. Two things need more than that:
 | Install to the home screen | Browsers only install a PWA from an https origin |
 | Dictation and live voice chat | Microphone capture is gated on a secure context |
 
+The video editor works at a plain address too, more slowly: a browser keeps its
+quick way of reading and writing video for secure pages, so there an export
+takes at least as long as the video plays, and it is an MP4 (WebM needs https).
+
 <p align="center">
   <img src="screenshots/mobile.png" width="300" alt="The same session on a phone: a single column, with the work in it">
 </p>
@@ -667,8 +671,8 @@ pip install websockets mss pyautogui pillow   # Windows: py -m pip install ...
 python relay.py                               # Windows: py relay.py
 ```
 
-**Settings → Desktop relay** in the UI has those same three commands with your
-server's own address already in them, says whether a relay is connected, and
+**Settings → Tools → Let Autora use a computer** has those same three commands with your
+server's own address already in them, says whether a computer is connected, and
 lists what to check when one will not connect.
 
 `python relay.py 192.168.1.5:8817` points it at a different address; any form
@@ -747,13 +751,23 @@ The tab itself carries state: the favicon and title go violet while the agent
 works, amber when it is waiting on your approval. An approval that lands while
 the tab is in the background also chimes once.
 
-## The windows beside the chat
+## The work beside the chat
 
-The conversation is one column; the work opens in windows beside it. On a
-desktop each is a tab -- one window shown at a time, the rest staying open and
-running, closed with the x on their tab. On a phone the window you are working
-in appears inside the chat, full screen, with a chat button in the top bar to
-come back. A window opens by itself the first time its work needs it.
+On a desktop the conversation is a column at the left of the chat, from the
+header to the foot; pull its right edge to make it wider or narrower, and
+double-click that edge to put it back. Everything beside it is the canvas,
+where the work opens as pieces that stay open and running. Double-click a
+piece's name (or choose Maximise in its right-click menu) and it has all of that
+room, from the header to the foot. Its name, Save and Restore are in the header
+over its corner, and the canvas's buttons wait behind the right edge: rest the
+pointer on the small tab there to bring them out and put another piece in that
+room instead. Restore, or Show all work, gives you the canvas back as it was.
+On a phone the conversation is a sheet over the foot of the canvas, and a
+maximised piece has the whole screen. Autora is then a slim tab low on the right edge:
+tap it for the bar at the top (the piece's name, Open, Save, Restore, Close) and
+the conversation, with the work between them. Tap the grip on the message box,
+pull it down, or touch the work, and they are gone and the tab is back. Slide the tab along the edge, or over to the other one, if it is in your
+way. A piece opens by itself the first time its work needs it.
 
 In every one of them you can work on the same thing at the same time: what you
 change reaches the agent on its next look, and what it changes is drawn for
@@ -911,6 +925,16 @@ of how it looks. The built-in fonts write Western European text; `pdf_edit`
 refuses other scripts rather than writing question marks, and `pdf_compose`
 writes the common ones another way (`->` for an arrow) and says which characters
 it had to replace with `?`.
+
+In the PDF window (a PDF on the canvas) you work on the file yourself, from its
+right-click menu. What you do there is kept about a second after you do it, with
+no Save, and Undo works as before; only a signed PDF, or one opened with a
+password, waits for Save. What you make of a PDF (a smaller or grey copy, PDF/A,
+Excel, PowerPoint, text, pictures of its pages, pages split off, files combined)
+is a file of its own in Artifacts, and the window offers to download or open it.
+Where a tool asks for a file, pick one from Artifacts or from your device. The
+words of a scan can be read in English. Word files are not made from a PDF: that
+needs LibreOffice, half a gigabyte that the image leaves out.
 
 Pages are drawn, and text is read, by pdf.js in a headless Chromium -- the
 same binary the browser tool uses. Without one, the tools still read a file's

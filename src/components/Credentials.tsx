@@ -168,11 +168,7 @@ export function Credentials() {
     <section className="set-card" id="credentials-panel">
       <h3>Credentials</h3>
       <p className="jf-hint">
-        Details and sign-ins Autora types into forms and login pages. It knows which exist, never
-        their values: it asks for {"{{cred:first_name}}"} and the server types the real one. A
-        sign-in is only typed on its own site or the same account's other sites (one saved for
-        google.ca also works on accounts.google.com, gmail.com and youtube.com). Nothing saved
-        here can be read back, even from this screen.
+        Details and sign-ins Autora fills in for you on forms and sign-in pages. The model never sees them: it knows which there are, and they are typed in for it. A sign-in is only used on its own site and that account's other sites (one for google.com also works on youtube.com). Nothing saved here can be read back, even on this page.
       </p>
 
       {error && <p className="set-warn">{error}</p>}
@@ -181,8 +177,7 @@ export function Credentials() {
       <div className="set-key">
         <div className="set-key-head"><b>Personal details</b></div>
         <p className="set-note">
-          For forms, and as $CRED_FIRST_NAME and so on in the terminal for filling PDFs. Type to
-          replace what is saved.
+          For filling in forms and PDFs. Type to replace what is saved.
         </p>
         <div className="cred-grid">
           {(data?.identity ?? []).map((f) => (
@@ -216,9 +211,7 @@ export function Credentials() {
           <em className={`set-badge ${data?.logins.length ? "" : "is-unset"}`}>{data?.logins.length ?? 0} saved</em>
         </div>
         <p className="set-note">
-          A username and password per site, plus an optional authenticator key so Autora can fill
-          the 2FA code. With the key saved, this server alone can pass both steps, so add it only
-          where that is worth it.
+          A username and password for each site. Add the authenticator key too and Autora can fill in the 6-digit code; anyone who gets into this Autora then has both steps, so add it only where it is worth it.
         </p>
 
         {(data?.logins ?? []).map((l) => (
@@ -293,8 +286,7 @@ export function Credentials() {
 
       {data && (
         <p className="set-note set-where">
-          Encrypted in <code>{data.file}</code>, key beside it, both readable only by the account
-          Autora runs as.
+          Kept encrypted in <code>{data.file}</code>, where only Autora can read it.
         </p>
       )}
     </section>

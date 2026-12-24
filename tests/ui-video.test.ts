@@ -16,8 +16,10 @@
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
 import zlib from "node:zlib";
 import { chromium, type Frame, type Page } from "playwright-core";
+import { fontPlace } from "../server/fonts";
 import { sleep, startApp, turnStart } from "./e2e-harness";
 import { CHROME, GPU_ARGS } from "./chrome";
 import { OPEN_PANEL, groupNames, groupRow } from "./ui-menu-groups";
@@ -128,6 +130,14 @@ async function main() {
     });
 
     const editor = await editorIn(page);
+    await test("the piece is the picture and the timeline, to its edges: no strip is left where a tool bar would be (S-W1)", async () => {
+      const at = await editor.evaluate(() => {
+        const work = [...document.querySelectorAll("[data-panel]")].filter((p) => p.id === "preview" || !p.querySelector("[data-panel]")).map((p) => p.firstElementChild!.getBoundingClientRect());
+        return { left: Math.min(...work.map((r) => r.left)), right: innerWidth - Math.max(...work.map((r) => r.right)), bottom: innerHeight - Math.max(...work.map((r) => r.bottom)), timeline: innerWidth - work.at(-1)!.width };
+      });
+      assert.ok(Object.values(at).every((n) => Math.abs(n) < 2), `the editor stands off the piece's edges: ${JSON.stringify(at)}`);
+    });
+
     await test("the editor has no origin of its own, and keeps its project on the server", async () => {
       assert.equal(await editor.evaluate(() => String(origin)), "null");
       const projects = (await app.api("GET", "/api/opencut/projects")).body.projects as { name: string }[];
@@ -171,9 +181,9 @@ async function main() {
     const has = (list: string[], label: string) => list.some((l) => l.startsWith(label));
 
     await test("it is a piece: no header and no tool bar, and its menu is the shared one, with the window's File", async () => {
-      await editor.waitForSelector(".has-rail", { timeout: 30_000 });
+      await editor.waitForSelector(".is-desk", { timeout: 30_000 });
       assert.equal(await editor.locator("header").count(), 0, "no header");
-      assert.equal(await editor.locator(".rail-bar").count(), 0, "no tool bar");
+      assert.equal(await editor.locator(".rail-bar, .has-rail").count(), 0, "no tool bar, and no room kept for one");
       await rightClick("canvas");
       const groups = await groupNames(menu);
       for (const g of ["Add", "Clip", "Timeline", "Playback", "Projects", "File"]) assert.ok(groups.some((x) => x.includes(g)), `${g} in the menu: ${groups.join(", ")}`);
@@ -227,6 +237,39 @@ async function main() {
       await sleep(400);
     });
 
+    await test("a picked title's look is in the menu: its typeface, drawn in itself, and its setting, each one step to undo (S-M3)", async () => {
+      // A font fetched before is kept and served from here with no connection: one is put where the server keeps them.
+      const assets = "dist/office/web/slides/assets";
+      const face = fs.existsSync(assets) ? fs.readdirSync(assets).find((f) => /^Carlito-Regular.*\.ttf$/.test(f)) : undefined;
+      if (face) {
+        fs.mkdirSync(path.join(app.home, "settings", "fonts"), { recursive: true });
+        for (const style of ["400", "700", "400i", "700i"]) fs.copyFileSync(path.join(assets, face), path.join(app.home, "settings", "fonts", path.basename(fontPlace("Carlito", style))));
+      }
+      const id = await editor.locator("[data-element-id]").evaluateAll((els) => els.find((e) => e.textContent?.includes("Hello from Autora"))?.getAttribute("data-element-id") ?? "");
+      assert.ok(id, "the title is on the timeline");
+      const look = menu.locator(".pa-menu-controls");
+      const open = async () => { await rightClick(`[data-element-id="${id}"]`); await (await groupRow(menu, /^Text$/)).click(); await look.waitFor({ timeout: 5_000 }); };
+      await open();
+      const typeface = () => look.locator(".pa-face-now").getAttribute("title"), first = await typeface();
+      const left = look.locator('[data-control="textAlign"] button', { hasText: "Left" });
+      if (face) {
+        await look.locator(".pa-face-now").click();
+        await look.getByPlaceholder("Find a typeface").fill("carlito");
+        await look.getByRole("option", { name: "Carlito", exact: true }).click();
+        for (let i = 0; i < 60 && (await typeface()) !== "Carlito"; i++) await sleep(150);
+        assert.equal(await typeface(), "Carlito", "the title is in the typeface picked");
+      }
+      await left.click();
+      for (let i = 0; i < 30 && !/is-on/.test(await left.getAttribute("class") ?? ""); i++) await sleep(100);
+      assert.match(await left.getAttribute("class") ?? "", /is-on/, "set to the left");
+      await shut();
+      for (let i = 0; i < (face ? 2 : 1); i++) { await editor.evaluate(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true }))); await sleep(300); }
+      await open();
+      assert.equal(await typeface(), first, "undo gives the typeface back");
+      assert.doesNotMatch(await left.getAttribute("class") ?? "", /is-on/, "and the setting");
+      await shut();
+    });
+
     await test("a person's edits are the editor's own, and the agent reads them back", async () => {
       // Undo is the editor's: the title the agent made goes, and video_look shows it gone. Made by hand, it was made
       // in a person's steps (added, typed, its end dragged), and each is a step of undo.
@@ -256,7 +299,8 @@ async function main() {
     await page.close();
 
     await test("on a phone it is a piece too: the picture and the timeline, no bar, and a press and hold opens its menu, whose Media is a sheet", async () => {
-      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+      // One pixel to a point: this browser draws an editor's own-process frame at half its size when a denser screen is only emulated.
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
       const phone = await ctx.newPage();
       await phone.goto(`${app.base}/?session=${s}`);
       await phone.waitForSelector('.pw-engine[data-engine="video"] .pdf-window', { timeout: 20_000 });
@@ -307,6 +351,11 @@ async function main() {
         await menu.waitFor({ state: "detached", timeout: 5_000 });
       };
       await hold();
+      // A tap in the editor puts it away: the frame would have kept that tap, and the menu stood there until something was picked.
+      const work = (await (await frame.frameElement()).boundingBox())!;
+      await phone.touchscreen.tap(work.x + 12, work.y + work.height - 12);
+      await menu.waitFor({ state: "detached", timeout: 3_000 });
+      await hold();
       await pick("Add", /^Media/);
       await frame.waitForSelector('[data-phone-panel="media"]', { timeout: 5_000 }).catch(async (err: Error) => {
         const tall = await frame.evaluate(() => window.innerHeight).catch(() => -1);
@@ -320,6 +369,23 @@ async function main() {
       await pick("File", /^Maximi[sz]e/);
       await phone.waitForSelector('.pw-engine[data-engine="video"] .pdf-window.is-full, .pw-engine[data-engine="video"].is-takeover', { timeout: 5_000 });
       assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false, "no sideways scroll");
+      // Two fingers on the timeline zoom it, and the menu has no entry for that (S-M10).
+      await hold();
+      await (await groupRow(menu, "Timeline")).dispatchEvent("click");
+      assert.equal(await menu.locator(OPEN_PANEL).getByRole("menuitem", { name: /^Zoom/ }).count(), 0, "no zoom in the menu");
+      for (let i = 0; i < 4 && (await menu.count()); i++) { await phone.keyboard.press("Escape"); await sleep(150); }
+      assert.equal(await menu.count(), 0);
+      const clip = () => frame.evaluate(() => { const r = document.querySelector("[data-element-id]")!.getBoundingClientRect(); return { width: r.width, y: r.top + r.height / 2 }; });
+      const before = await clip();
+      const at = (await (await frame.frameElement()).boundingBox())!;
+      const own = await ctx.newCDPSession(frame).catch(() => null), hand = own ?? await ctx.newCDPSession(phone);
+      const two = (gap: number) => [-1, 1].map((side, id) => ({ x: (own ? 0 : at.x) + 200 + side * gap, y: (own ? 0 : at.y) + before.y, radiusX: 4, radiusY: 4, force: 1, id }));
+      await hand.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: two(30) });
+      for (let gap = 34; gap <= 60; gap += 2) await hand.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: two(gap) });
+      await hand.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await sleep(400);
+      const after = (await clip()).width;
+      assert.ok(after > before.width * 1.7, `the clip went from ${before.width} to ${after}`);
       await ctx.close();
     });
 
@@ -328,7 +394,7 @@ async function main() {
       await open.goto(`${app.base}/?session=${s}`);
       await open.waitForSelector(".app-pane[data-pane=video]", { timeout: 20_000 });
       const frame = await editorIn(open);
-      await frame.waitForSelector(".has-rail", { timeout: 60_000 });
+      await frame.waitForSelector(".is-desk, .is-phone", { timeout: 60_000 });
       await sleep(3000);
       await app.restart();
       await sleep(4000);
@@ -343,27 +409,48 @@ async function main() {
       await open.close();
     });
 
-    await test("a browser whose GPU never answers still gets an editor, and the agent can use it", async () => {
+    await test("a browser whose GPU never answers still gets an editor with its picture, the next time too, and the agent can use it", async () => {
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-      // The editor's own request for a GPU adapter, made to never answer (its script, rewritten on the way in): a sandboxed
-      // frame takes no init script, and this is the call that hangs on the machines where it does.
-      let hangs = 0;
-      await ctx.route(/\/opencut-editor\/assets\/.*\.js$/, async (route) => {
+      // A request for a GPU adapter made to never answer (written into the editor's script on the way in: a sandboxed frame takes
+      // no init script). This is the call that hangs on the machines where it does.
+      await ctx.route(/\/opencut-editor\/assets\/index-.*\.js$/, async (route) => {
         const res = await route.fetch();
-        const body = (await res.text()).replace(/return (\w+)\.requestAdapter\((\w*)\)\}/g, () => { hangs++; return "return new Promise(function(){})}"; });
-        await route.fulfill({ response: res, body });
+        await route.fulfill({ response: res, body: `GPU.prototype.requestAdapter = () => { self.asked = (self.asked ?? 0) + 1; return new Promise(() => {}); };\n${await res.text()}` });
       });
-      const hung = await ctx.newPage();
-      await hung.goto(`${app.base}/?session=${s}`);
-      await hung.waitForSelector(".app-pane[data-pane=video]", { timeout: 20_000 });
-      n = steps.length - 1;
-      app.seen.length = 0;
-      const started = Date.now();
-      const events = await app.turn(s, "look at it once more", 150_000);
-      assert.deepEqual(events.filter((e) => e.kind === "tool.error").map((e) => e.payload.error), [], "the editor answered");
-      assert.match(said(), /image "violet.png"/);
-      assert.ok(Date.now() - started < 45_000, `it answered in ${Math.round((Date.now() - started) / 1000)}s`);
-      assert.ok(hangs > 0, "the GPU request was the one that hangs");
+      const eye = await ctx.newPage();
+      await eye.goto(`${app.base}/api/artifacts`);
+      /** The colour in the middle of the video's picture, as it is on the screen. */
+      const colour = async (page: Page) => {
+        const picture = (await editorIn(page)).locator("canvas").first();
+        await picture.waitFor({ timeout: 30_000 });
+        const shot = (await picture.screenshot()).toString("base64");
+        return eye.evaluate(async (data) => {
+          const img = new Image();
+          img.src = `data:image/png;base64,${data}`;
+          await img.decode();
+          const c = document.createElement("canvas");
+          c.width = img.width; c.height = img.height;
+          const g = c.getContext("2d")!;
+          g.drawImage(img, 0, 0);
+          return [...g.getImageData(Math.floor(img.width / 2), Math.floor(img.height / 4), 1, 1).data.slice(0, 3)];
+        }, shot);
+      };
+      for (const time of ["the first time", "the next time"]) {
+        const hung = await ctx.newPage();
+        await hung.goto(`${app.base}/?session=${s}`);
+        await hung.waitForSelector(".app-pane[data-pane=video]", { timeout: 20_000 });
+        n = steps.length - 1;
+        app.seen.length = 0;
+        const started = Date.now();
+        const events = await app.turn(s, `look at it, ${time}`, 150_000);
+        assert.deepEqual(events.filter((e) => e.kind === "tool.error").map((e) => e.payload.error), [], "the editor answered");
+        assert.match(said(), /image "violet.png"/);
+        assert.ok(Date.now() - started < 45_000, `it answered in ${Math.round((Date.now() - started) / 1000)}s`);
+        assert.ok(await (await editorIn(hung)).evaluate(() => (self as unknown as { asked?: number }).asked), "it asked, and was not answered");
+        const seen = await colour(hung);
+        assert.ok(seen[2] > 200 && seen[1] < 140, `${time} the violet picture is on the screen, not ${seen.join(" ")}`);
+        await hung.close();
+      }
       await ctx.close();
     });
 

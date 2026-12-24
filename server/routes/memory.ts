@@ -30,7 +30,6 @@ export function memoryRoutes(app: Express, deps: { mind: MemoryGraph }) {
     res.json({
       records,
       links: mind.links,
-      enabled: true,
       learning: state.learning,
       groundFirst: state.groundFirst,
     });

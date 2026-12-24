@@ -100,7 +100,7 @@ const HEALTHY_MS = 3000;
 
 export const BLOCKED = secureOrigin
   ? "Microphone blocked. Allow it in your browser's site settings."
-  : "Voice needs an https page — site settings cannot unblock this.";
+  : "Voice needs an https page. Site settings cannot unblock this.";
 
 const MESSAGES: Record<string, string> = {
   "not-allowed": BLOCKED,

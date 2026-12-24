@@ -1,25 +1,23 @@
-import type {
-	TranscriptionLanguage,
-	TranscriptionResult,
-	TranscriptionProgress,
-	TranscriptionModelId,
-} from "@/transcription/types";
+import { store } from "../../../autora/bridge";
+import type { TranscriptionLanguage, TranscriptionSegment } from "@/transcription/types";
 
 /**
- * OpenCut transcribes in the browser with a speech model it downloads from
- * Hugging Face on first use. Autora does not reach out for models (it works
- * offline, and nothing leaves the machine unasked), so captions from speech are
- * not part of this window; the person can type subtitles as text clips, and the
- * agent can add them (video_text). Said plainly rather than failing in a worker.
+ * OpenCut transcribes in the browser with a speech model it downloads from Hugging Face, which this page may not reach. Autora has a
+ * listening service of its own, the one the microphone uses, when the person has given it a key (server/dictation.ts): the sound of
+ * the timeline goes there, through the window, when they ask for captions. Without a key there are none to be had, and the panel does
+ * not offer them.
  */
 class TranscriptionService {
-	async transcribe(_args: {
-		audioData: Float32Array;
-		language?: TranscriptionLanguage;
-		modelId?: TranscriptionModelId;
-		onProgress?: (progress: TranscriptionProgress) => void;
-	}): Promise<TranscriptionResult> {
-		throw new Error("Automatic captions are not available in Autora Video. Ask the agent to add the subtitles as text.");
+	async available(): Promise<boolean> {
+		const said = await store<{ available?: boolean } | null>({ op: "captions", ns: "" }).catch(() => null);
+		return said?.available === true;
+	}
+
+	/** One segment a caption, as they are to be read. */
+	async transcribe({ audio, language }: { audio: Blob; language: TranscriptionLanguage }): Promise<TranscriptionSegment[]> {
+		const said = await store<{ captions?: TranscriptionSegment[]; error?: { message?: string } }>({ op: "captions", ns: "", ...(language === "auto" ? {} : { key: language }), value: audio });
+		if (!said.captions) throw new Error(said.error?.message ?? "The sound could not be listened to.");
+		return said.captions;
 	}
 }
 

@@ -58,7 +58,7 @@ import type { ChatImage } from "./llm";
 import { frameImage, latestFrame } from "./liveview";
 import { htmlToText } from "./pages";
 import type { LiveBrowser } from "./browser";
-import { probeBrowser, VIEWPORT } from "./chromium";
+import { probeBrowser } from "./chromium";
 import { copyText, describeClip, hostClipboard } from "./clipboard";
 import { signInBriefing } from "./signins";
 import { relayConnected, relayStatus } from "./desktop";
@@ -338,8 +338,8 @@ export async function groupStates(): Promise<GroupState[]> {
       enabled: settings.terminal.enabled,
       available: settings.terminal.enabled,
       detail: settings.terminal.enabled
-        ? `A real shell on this host, as ${os.userInfo().username}, in ${terminalDir()}.`
-        : "No commands can run, and the agent is told so rather than left to guess.",
+        ? `Runs commands on the computer Autora is on, as ${os.userInfo().username}, starting in ${terminalDir()}.`
+        : "Autora cannot run commands.",
       approval: settings.terminal.approval,
       tools: names("terminal"),
     },
@@ -349,9 +349,9 @@ export async function groupStates(): Promise<GroupState[]> {
       enabled: settings.browser.enabled,
       available: settings.browser.enabled && browserProbe.ok,
       detail: !settings.browser.enabled
-        ? "The agent cannot open pages."
+        ? "Autora cannot open web pages."
         : browserProbe.ok
-          ? `Chromium, driven by the agent at ${VIEWPORT.width}×${VIEWPORT.height} and streamed back to you.`
+          ? "Opens real web pages. You see them as it works, and can take over at any time."
           : browserProbe.detail ?? "No browser is installed on this server.",
       approval: settings.browser.approval,
       tools: names("browser"),
@@ -362,12 +362,12 @@ export async function groupStates(): Promise<GroupState[]> {
       enabled: settings.computer.enabled,
       available: settings.computer.enabled && relayConnected(),
       detail: !settings.computer.enabled
-        ? "The agent cannot see or touch any desktop."
+        ? "Autora cannot see or use any computer's screen."
         : relay.connected
           ? `Relay connected${relay.platform ? ` from ${relay.platform}` : ""}${
               relay.screen.w ? ` · ${relay.screen.w}×${relay.screen.h}` : ""}${
               relay.canControl ? "" : " · screen capture only, input not permitted"}.`
-          : "No relay is connected. Run the relay on the machine you want controlled.",
+          : "Not connected to a computer yet. Run the relay on the one you want it to use.",
       approval: settings.computer.approval,
       tools: names("computer"),
     },
@@ -377,8 +377,8 @@ export async function groupStates(): Promise<GroupState[]> {
       enabled: settings.voice.enabled,
       available: settings.voice.enabled,
       detail: settings.voice.enabled
-        ? "The agent can say something out loud on this page, in the console's own voice."
-        : "The agent cannot make this page say anything. Replies read out in talk mode are unaffected.",
+        ? "Autora can say something out loud on this page."
+        : "Autora does not speak up on this page. Replies read out in talk mode are not affected.",
       approval: settings.voice.approval,
       tools: names("voice"),
     },
@@ -389,8 +389,8 @@ export async function groupStates(): Promise<GroupState[]> {
       // Nothing outside the process to check: the graph is always there.
       available: settings.memory.enabled,
       detail: settings.memory.enabled
-        ? "The workspace memory graph, which survives sessions and restarts."
-        : "The agent cannot write anything down between sessions.",
+        ? "Autora keeps what it learns about you and your work from one chat to the next. It is all in Mind, to read and change."
+        : "Autora keeps nothing from one chat to the next.",
       approval: settings.memory.approval,
       tools: names("memory"),
     },
@@ -3232,8 +3232,8 @@ export async function capabilityBriefing(): Promise<string> {
   lines.push(windows.video.enabled
     ? "- Autora Video (the video window, OpenCut's editor): always available. Tools: video_open, video_look, video_import " +
       "(an artifact id or a path), video_edit, video_style, video_project, video_ui (any control on the editor's screen, " +
-      "clicked and typed into), video_catalog, video_frame (see a moment of the video) and video_export. Every part of the " +
-      "editor is yours: when the typed tools do not cover something, read the screen with video_ui and do it as a person would. " +
+      "clicked and typed into), video_catalog, video_frame (see a moment of the video) and video_export. When the typed " +
+      "tools do not cover something, read the screen with video_ui and do it as a person would. " +
       "To make or change a video: open a project, import the footage, pictures and music, build the cut with video_edit, then " +
       "read it back with video_look and see it with video_frame before you say it is done. The person watches the timeline " +
       "change and can take the editor over; leave it alone while they hold it. Their creative choices (the story, the pacing, " +

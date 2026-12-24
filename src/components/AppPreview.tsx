@@ -1,6 +1,6 @@
 import { DevtoolsPanel } from "./DevtoolsPanel";
 import { TemplatesPanel, VersionsPanel } from "./AppVersions";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { holdSurface, useCollab } from "../lib/collab";
 import { autoraGroup, fileGroup } from "./panacea/pieceMenu";
@@ -17,9 +17,12 @@ import {
 } from "../lib/preview";
 import { AppInspector } from "./AppInspector";
 import { AppReview } from "./AppReview";
-import { useWindowFull } from "../lib/fullscreen";
+import { EngineFrame, useWindowFull } from "../lib/fullscreen";
+import { usePageRoom, useViewLease } from "../lib/pageRoom";
 import { useDecodedSrc } from "./Frame";
-import { IconAlert, IconArrowLeft, IconGlobe, IconHand, IconMaximize, IconMinimize, IconMonitor, IconRotateCcw, IconTerminal, IconX } from "./Icons";
+import { UNSENT, sendWords } from "../lib/sendWords";
+import { IconAlert, IconArrowLeft, IconGlobe, IconHand, IconMaximize, IconMinimize, IconMonitor, IconRotateCcw,
+  IconTerminal, IconX, IconReload } from "./Icons";
 
 /**
  * The app window: the thing being built, live, with a way to point at it.
@@ -83,11 +86,15 @@ export function AppPreview({ sessionId, phone, piece = false }: { sessionId: str
   const frame = usePreviewFrame();
   const [full, setFull] = useWindowFull();
   const isFull = phone && full;
+  /** The page takes this window's shape: a piece on the canvas, or a phone's full screen; not the small view pinned in a phone's conversation. */
+  const roomy = useContext(EngineFrame) !== null || isFull;
   const collab = useCollab();
   const mine = collab.held.includes("app");
   const api = useMemo(() => previewApi(sessionId), [sessionId]);
   const vp = state.viewport ?? { width: 1280, height: 800 };
   const device: Device = state.device ?? "desktop";
+  /** The page takes the shape of this window; without it, it is the size the person chose. */
+  const fit = state.fit !== false;
 
   const [mode, setMode] = useState<Mode>("use");
   const [sel, setSel] = useState<ElementInfo[]>([]);
@@ -152,6 +159,7 @@ export function AppPreview({ sessionId, phone, piece = false }: { sessionId: str
     setFlash(text);
     flashTimer.current = window.setTimeout(() => setFlash(null), 3500);
   }, []);
+  const chooseSize = (d: Device | "fit") => void api.device(d).then((r) => { if (!r.ok) say(r.error); });
 
   // ----------------------------------------------------------------- layout --
   useLayoutEffect(() => {
@@ -171,7 +179,7 @@ export function AppPreview({ sessionId, phone, piece = false }: { sessionId: str
     return () => ro.disconnect();
   }, []);
 
-  const maxH = phone ? (isFull ? Math.max(200, area.h) : Math.min(Math.round((typeof window !== "undefined" ? window.innerHeight : 800) * 0.5), 480)) : Math.max(area.h, 200);
+  const maxH = phone ? (roomy ? Math.max(200, area.h) : Math.min(Math.round((typeof window !== "undefined" ? window.innerHeight : 800) * 0.5), 480)) : Math.max(area.h, 200);
   const scale = Math.max(0.05, Math.min((area.w || vp.width) / vp.width, maxH / vp.height, 1.5));
   const box = { w: Math.round(vp.width * scale), h: Math.round(vp.height * scale) };
   /** A popover beside the selection needs room; without it, a sheet. */
@@ -201,17 +209,10 @@ export function AppPreview({ sessionId, phone, piece = false }: { sessionId: str
     return queue(job);
   }, [flushText, queue]);
 
-  /* Said to the server when the window opens and every 15 seconds: while the copy is the view, its Chrome stops
-     encoding pictures. Ended when the window goes. */
-  useEffect(() => {
-    if (!state.open) return;
-    const say = (body: Record<string, unknown>) => fetch(`/api/sessions/${sessionId}/browser/view?target=preview`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ viewer: VIEWER_ID, ...body }),
-    }).catch(() => undefined);
-    void say({ mode: "mirror" });
-    const timer = window.setInterval(() => void say({ mode: "mirror" }), 15_000);
-    return () => { window.clearInterval(timer); void say({ mode: "none" }); };
-  }, [state.open, sessionId]);
+  /* The page is shown as its copy, and takes the shape of this window (lib/pageRoom.ts); not
+     again while it is being commented on, when a phone's keyboard comes and goes. */
+  const room = usePageRoom(areaRef, state.open && roomy, mode !== "use");
+  useViewLease(state.open, `/api/sessions/${sessionId}/browser/view?target=preview`, VIEWER_ID, "mirror", room);
   /** A page the copy laid out wrong is shown as pictures; the next page tries the copy again. */
   const onMirrorUnhealthy = useCallback((reason: string) => {
     const say = (body: Record<string, unknown>) => fetch(`/api/sessions/${sessionId}/browser/view?target=preview`, {
@@ -252,6 +253,7 @@ export function AppPreview({ sessionId, phone, piece = false }: { sessionId: str
     const el = screenRef.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) return; // A zoom is the canvas's.
       e.preventDefault();
       scrollPage(e.deltaX / scale, e.deltaY / scale);
     };
@@ -641,10 +643,8 @@ export function AppPreview({ sessionId, phone, piece = false }: { sessionId: str
   }, [piece, openMenuAtCorner]);
   const askAutora = (text: string) => {
     const about = sel.length ? `the element ${sel.map((s) => s.selector).join(", ")}` : region ? "the region I drew" : `the page ${state.url ?? ""}`.trim();
-    void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: `${text}\n\n(About ${about} in the app being built.)` }),
-    }).then((r) => { if (!r.ok) say("That did not reach Autora. Try again."); }).catch(() => say("That did not reach Autora. Try again."));
+    void sendWords(sessionId, `${text}\n\n(About ${about} in the app being built.)`, { words: text })
+      .then((ok) => { if (!ok) say(UNSENT); });
   };
   /** The menu, built as it opens from how the window is now (S-M6: what does not apply is left out). */
   const buildMenu = (): { icons: BoardMenuIcon[]; items: BoardMenuItem[] } => {
@@ -654,7 +654,7 @@ export function AppPreview({ sessionId, phone, piece = false }: { sessionId: str
     const tapModes: [Mode, string, string][] = [["use", "Use", GLYPH.use], ["inspect", "Select", GLYPH.select], ["region", "Region", GLYPH.region]];
     const icons: BoardMenuIcon[] = [
       // The row's defaults, always in this order (S-M2a). An app is not a file and the page has no undo of its own (S-M2b).
-      { label: "Reload", icon: <IconRotateCcw size={16} />, act: reload, why: "A default for apps" },
+      { label: "Reload", icon: <IconReload size={16} />, act: reload, why: "A default for apps" },
       { label: "Back", icon: <IconArrowLeft size={16} />, act: back, why: "A default for apps" },
       ...tapModes.map(([id, name, d]) => ({ label: name, icon: <Glyph d={d} size={16} />, on: mode === id, act: () => changeMode(id), why: "A default for apps" })),
       { label: errs ? `Console (${errs} error${errs === 1 ? "" : "s"})` : "Console", icon: <IconTerminal size={16} />, on: consoleOpen, act: () => setConsoleOpen((v) => !v), why: "A default for apps" },
@@ -663,7 +663,7 @@ export function AppPreview({ sessionId, phone, piece = false }: { sessionId: str
     const items: BoardMenuItem[] = [
       { label: "Page", icon: <IconGlobe size={15} />, items: [
         { label: "Back", icon: <IconArrowLeft size={15} />, act: run(back) },
-        { label: "Reload", icon: <IconRotateCcw size={15} />, act: run(reload) },
+        { label: "Reload", icon: <IconReload size={15} />, act: run(reload) },
       ] },
       { label: "Address", icon: <IconGlobe size={15} />, controls: () => (
         <form className="app-menu-address" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); goTo(String(f.get("address") ?? "").trim()); close(); }}>
@@ -672,12 +672,13 @@ export function AppPreview({ sessionId, phone, piece = false }: { sessionId: str
         </form>
       ) },
       { label: "What a tap does", icon: <Glyph d={GLYPH.use} />, items: tapModes.map(([id, name, d]) => ({
-        label: mode === id ? `${name}: on` : name, icon: <Glyph d={d} />, act: run(() => changeMode(id)),
+        label: name, on: mode === id, icon: <Glyph d={d} />, act: run(() => changeMode(id)),
       })) },
       { label: "View", icon: <IconMonitor size={15} />, items: [
+        { label: "Fit the window", on: fit, icon: <IconMaximize size={15} />, act: run(() => { if (!fit) chooseSize("fit"); }) },
         ...(["phone", "tablet", "desktop"] as Device[]).map((d) => ({
-          label: `${DEVICE_LABEL[d]} size${d === device ? ": on" : ""}`, icon: <Glyph d={GLYPH[d]} />,
-          act: run(() => { if (d !== device) void api.device(d).then((r) => { if (!r.ok) say(r.error); }); }),
+          label: `${DEVICE_LABEL[d]} size`, on: !fit && d === device, icon: <Glyph d={GLYPH[d]} />,
+          act: run(() => { if (fit || d !== device) chooseSize(d); }),
         })),
         { label: consoleOpen ? "Hide the console" : errs ? `Console (${errs} error${errs === 1 ? "" : "s"})` : "Console", icon: <IconTerminal size={15} />, act: run(() => setConsoleOpen((v) => !v)) },
       ] },
@@ -765,7 +766,7 @@ export function AppPreview({ sessionId, phone, piece = false }: { sessionId: str
   const errors = state.errors ?? 0;
 
   return (
-    <div ref={rootRef} className={`app-window${phone ? " is-phone" : ""}${isFull ? " is-full" : ""}${piece ? " is-piece" : ""}`} tabIndex={-1}
+    <div ref={rootRef} className={`app-window${phone ? " is-phone" : ""}${isFull ? " is-full" : ""}${piece ? " is-piece" : ""}${roomy && fit ? " is-fitted" : ""}`} tabIndex={-1}
       onContextMenuCapture={piece ? onPieceContext : undefined}
       onKeyDown={piece ? onPieceKey : undefined}
       onPointerDownCapture={holdDown} onPointerMoveCapture={holdMove} onPointerUpCapture={holdEnd} onPointerCancelCapture={holdEnd}>
@@ -775,10 +776,7 @@ export function AppPreview({ sessionId, phone, piece = false }: { sessionId: str
             <button
               key={d} type="button" role="radio" aria-checked={d === device}
               className={d === device ? "on" : ""} title={`${DEVICE_LABEL[d]} size`}
-              onClick={() => {
-                if (d === device) return;
-                void api.device(d).then((r) => { if (!r.ok) say(r.error); });
-              }}
+              onClick={() => { if (fit || d !== device) chooseSize(d); }}
             >
               <Glyph d={GLYPH[d]} />
               <span>{DEVICE_LABEL[d]}</span>
@@ -869,7 +867,7 @@ export function AppPreview({ sessionId, phone, piece = false }: { sessionId: str
             </span>
           </div>
         )}
-        <div className={`app-canvas is-${device}`} style={{ width: box.w, height: box.h }}>
+        <div className={`app-canvas ${fit ? "is-fit" : `is-${device}`}`} style={{ width: box.w, height: box.h }}>
           <div
             ref={screenRef}
             className={`app-screen is-${mode}`}
@@ -1009,7 +1007,8 @@ export function AppPreview({ sessionId, phone, piece = false }: { sessionId: str
         {flash && <div className="app-flash" role="status">{flash}</div>}
       </div>
 
-      <AppReview
+      {/* There while something is being picked to comment on, or a comment waits to be sent; nothing to review, no bar. */}
+      {(comments.length > 0 || mode !== "use") && <AppReview
         sessionId={sessionId}
         api={api}
         comments={comments}
@@ -1018,7 +1017,7 @@ export function AppPreview({ sessionId, phone, piece = false }: { sessionId: str
         hover={pinHover}
         onHover={setPinHover}
         onSent={sent}
-      />
+      />}
 
       {menu && (() => {
         const { icons, items } = buildMenu();

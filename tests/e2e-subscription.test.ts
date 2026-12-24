@@ -31,11 +31,13 @@ process.stdin.on("end", () => {
   const file = path.join(process.cwd(), "index.html");
   say({ type: "assistant", message: { content: [{ type: "text", text: "I am making the page for you right now." }, { type: "tool_use", name: "Write", input: { file_path: file } }] } });
   fs.writeFileSync(file, "<h1>Hi</h1>\\n");
+  // It goes on at once, sooner than the folder has been looked through, and stops in the middle of a word.
+  say({ type: "stream_event", event: { type: "message_start" } });
+  piece("It is made, and it says Hi in the mid");
   setTimeout(() => {
-    say({ type: "stream_event", event: { type: "message_start" } });
-    piece("Done.");
-    say({ type: "assistant", message: { content: [{ type: "text", text: "Done." }] } });
-    say({ type: "result", result: "Done.", usage: { input_tokens: 5, output_tokens: 6 } });
+    piece("dle of the page.");
+    say({ type: "assistant", message: { content: [{ type: "text", text: "It is made, and it says Hi in the middle of the page." }] } });
+    say({ type: "result", result: "It is made, and it says Hi in the middle of the page.", usage: { input_tokens: 5, output_tokens: 6 } });
   }, 300);
 });
 `, { mode: 0o755 });
@@ -44,6 +46,12 @@ const app = await startApp({ env: { PATH: `${bin}${path.delimiter}${process.env.
 let passed = 0;
 try {
   await app.api("PATCH", "/api/settings", { provider: "claude-cli" });
+  /* A project of a real size, which takes a moment to look through: a card for the file must not land in the middle of the words
+     that go on meanwhile. */
+  for (let n = 0; n < 5_500; n += 1) {
+    if (n % 100 === 0) fs.mkdirSync(path.join(app.home, "pages", String(n / 100)), { recursive: true });
+    fs.writeFileSync(path.join(app.home, "pages", String(Math.floor(n / 100)), `${n}.html`), `<p>${n}</p>\n`);
+  }
   const session = await app.newSession("Subscription", "build");
   const events = await app.turn(session, "Make me a page.", 60_000);
 
@@ -61,7 +69,7 @@ try {
   const cells = derive(events as unknown as AutoraEvent[]).buckets.flatMap((b) => b.cells)
     .filter((c: any) => ["reply", "tool", "file"].includes(c.kind))
     .map((c: any) => (c.kind === "reply" ? `reply:${c.turn.text.trim()}` : c.kind === "tool" ? `tool:${c.span.name}` : `file:${c.file.path}`));
-  assert.deepEqual(cells, ["reply:I am making the page for you right now.", "tool:Write", "file:index.html", "reply:Done."]);
+  assert.deepEqual(cells, ["reply:I am making the page for you right now.", "tool:Write", "file:index.html", "reply:It is made, and it says Hi in the middle of the page."]);
   console.log("  ok  the sentence stays whole, the step and the file it made follow it, then the rest");
   passed += 1;
 
@@ -83,8 +91,11 @@ process.stdin.resume();
 process.stdin.on("end", async () => {
   const init = await rpc("initialize", { protocolVersion: "2025-06-18" });
   const list = await rpc("tools/list", {});
+  // Its output and its calls come by different ways, and on a busy machine the call can be the first to arrive.
+  const calling = rpc("tools/call", { name: "panacea_open", arguments: {} });
+  await new Promise((r) => setTimeout(r, 120));
   say({ type: "assistant", message: { content: [{ type: "text", text: "Opening the board." }, { type: "tool_use", name: "mcp__autora__panacea_open", input: {} }] } });
-  const call = await rpc("tools/call", { name: "panacea_open", arguments: {} });
+  const call = await calling;
   const own = await rpc("tools/call", { name: "autora_tool", arguments: { name: "terminal", args: { command: "ls" } } });
   fs.writeFileSync(${JSON.stringify(bridgeLog)}, JSON.stringify({ allowed, env: config.env, server: init.result.serverInfo, names: list.result.tools.map((t) => t.name), call: call.result, own: own.result }));
   server.stdin.end();

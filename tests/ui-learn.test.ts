@@ -8,6 +8,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { chromium } from "playwright-core";
+import { CHROME } from "./chrome";
 import { sleep, startApp } from "./e2e-harness";
 
 let passed = 0;
@@ -15,19 +16,8 @@ async function test(name: string, fn: () => Promise<void>) {
   try { await fn(); passed += 1; console.log(`  ok  ${name}`); } catch (err) { console.error(`  FAIL ${name}`); throw err; }
 }
 
-function browserPath(): string | null {
-  if (process.env.AUTORA_BROWSER_PATH) return process.env.AUTORA_BROWSER_PATH;
-  for (const dir of fs.existsSync("/opt/pw-browsers") ? fs.readdirSync("/opt/pw-browsers") : []) {
-    for (const sub of ["chrome-linux64/chrome", "chrome-linux/chrome"]) {
-      const exe = `/opt/pw-browsers/${dir}/${sub}`;
-      if (dir.startsWith("chromium-") && fs.existsSync(exe)) return exe;
-    }
-  }
-  return null;
-}
-
 async function main() {
-  const exe = browserPath();
+  const exe = CHROME;
   if (!exe) { console.log("  skip  no browser here"); return; }
   if (!fs.existsSync("dist/index.html")) { console.log("  skip  the app is not built"); return; }
   const app = await startApp();
@@ -62,7 +52,12 @@ async function main() {
       const at = (await ring().boundingBox())!;
       assert.ok(Math.abs(at.x - (target!.x - 4)) < 3 && Math.abs(at.width - (target!.width + 8)) < 3, "the ring is on the control");
       assert.equal(await page.locator(".learn-next").count(), 0, "no Next while the control is there to use");
-      await page.click(".session-btn");
+      // Autora may be at work while the person follows a lesson: what arrives in that moment does not lose the step just done.
+      app.script.push({ text: "Take your time." });
+      await page.evaluate((id) => {
+        (document.querySelector(".session-btn") as HTMLElement).click();
+        void fetch(`/api/sessions/${id}/message`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: "thanks" }) });
+      }, s);
       await page.waitForFunction(() => /2 of 3/.test(document.querySelector(".learn-card")?.textContent ?? ""));
     });
 

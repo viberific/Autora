@@ -13,7 +13,7 @@ export const videoSPECS: ToolSpec[] = [
     group: "files",
     description:
       "Open Autora Video (the video editor) beside the chat, on a project. With no arguments it opens the " +
-      "window on the project it last had (a new, empty one the first time). Pass `project` (an id, or the " +
+      "window on this chat's project (a new, empty one the first time). Pass `project` (an id, or the " +
       "project's name) to open an existing project, or `new` (a name) to start a fresh one. Returns the " +
       "timeline. Use this before the other video tools; they open it themselves if you forget.",
     parameters: {
@@ -59,7 +59,7 @@ export const videoSPECS: ToolSpec[] = [
       "- add_clip: put imported media on the timeline. mediaId; start (default: after the last clip); " +
       "duration (default: the media's own; pictures default to 5s).\n" +
       "- add_text: a title or subtitle. text; start (default: the playhead); duration (default 3); optional " +
-      "color (#rrggbb), fontFamily, fontSize, fontWeight, textAlign. fontSize is in editor units, not points or pixels: " +
+      "color (#rrggbb), fontFamily (any Google Fonts family by its exact name), fontSize, fontWeight, textAlign. fontSize is in editor units, not points or pixels: " +
       "90 is the whole height of the picture, the default is 15 (a sixth of it) and a big title is about 20; 45 is the most.\n" +
       "- add_sticker: stickerId (provider:value; video_catalog stickers with a query finds them); start; duration.\n" +
       "- add_graphic: a shape. definitionId (video_catalog graphics); params; start; duration.\n" +
@@ -161,7 +161,7 @@ export const videoSPECS: ToolSpec[] = [
       "- media_remove (mediaId).  project_list, project_delete (projectId), project_duplicate (projectId).\n" +
       "- action: any of the editor's own actions by name, with args if it takes them (video_catalog actions lists them: " +
       "split-left, split-right, toggle-snapping, toggle-ripple-editing, goto-start, frame-step-forward...).\n" +
-      "- panel: show a tab of the assets panel (media, sounds, text, stickers, effects, transitions, captions, adjustment, settings).",
+      "- panel: open a panel for the person (media, sounds, stickers, captions, settings).",
     parameters: {
       type: "object",
       properties: {
@@ -184,7 +184,7 @@ export const videoSPECS: ToolSpec[] = [
         background: { type: "object" },
         mediaId: { type: "string" },
         projectId: { type: "string" },
-        tab: { type: "string", enum: ["media", "sounds", "text", "stickers", "effects", "transitions", "captions", "adjustment", "settings"] },
+        tab: { type: "string", enum: ["media", "sounds", "stickers", "captions", "settings"] },
       },
       required: ["action"],
     },

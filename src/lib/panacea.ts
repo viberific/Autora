@@ -15,6 +15,8 @@ type PanaceaState = {
   surfaces?: number;
   /** This revision was made by the agent's hand in the window, which has it already: take it without lighting it up. */
   quiet?: number;
+  /** The page this revision was made on by hand (lib/page.ts): any other page with the chat open reads the work again. */
+  from?: string;
 };
 
 type PanaceaCommand = { id: string; name: string; args: Record<string, unknown> };

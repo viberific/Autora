@@ -40,6 +40,15 @@ function exists(pid: number) {
 
 const anyPid = (pids: number[]) => pids.find((p) => exists(p)) ?? null;
 
+/** The zombies of one process group: of the whole machine there may be others at any moment, from what else runs on it. */
+const zombiesOf = (group: number) => fs.readdirSync("/proc").filter((name) => /^\d+$/.test(name)).filter((name) => {
+  try {
+    // "pid (comm) S ppid pgrp ...", and comm may hold spaces and parentheses.
+    const [state, , pgrp] = fs.readFileSync(`/proc/${name}/stat`, "utf8").replace(/^.*\) /s, "").split(" ");
+    return state === "Z" && Number(pgrp) === group;
+  } catch { return false; }
+}).length;
+
 await test("pressureText says nothing while there is room", () => {
   assert.equal(pressureText({ current: 100, max: 9124, zombies: 12 }), null);
   assert.equal(pressureText({ current: 8000, max: 9124, zombies: 0 }), null);
@@ -78,7 +87,6 @@ await test("processPressure only speaks under pressure", () => {
 });
 
 await test("killTree takes a whole tree down, and leaves no zombie behind", async () => {
-  const before = zombieCount();
   // A leader with two children of its own, waiting: the shape of a terminal
   // command that forked, or of a browser and its renderers.
   const leader = spawn(
@@ -115,7 +123,7 @@ await test("killTree takes a whole tree down, and leaves no zombie behind", asyn
      so this can only hold if each parent was still alive to collect its
      children when they died -- which is why killTree kills deepest first and
      the parent last. */
-  assert.ok(zombieCount() <= before, `zombies went from ${before} to ${zombieCount()}`);
+  assert.equal(zombiesOf(leader.pid!), 0);
 });
 
 await test("killTree refuses to kill itself or PID 1", () => {

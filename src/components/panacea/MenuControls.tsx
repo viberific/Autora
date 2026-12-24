@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { clamp, roundTo } from "../../lib/num";
+import { Typefaces } from "./Typefaces";
 
 /**
  * A frame's settings, drawn inside the shared menu (docs/PANACEA-SPEC.md S-M3, S-P6): the frame says what its controls are
  * as data (autora-3d/src/autora/piece.ts, `Control`), and this draws them with Autora's own atoms (the `.pa-*` classes the
  * Panacea panels use), live. Each change goes back through `set(id, value)`; nothing here knows what the values mean.
- * Written for any frame that describes its settings this way (3D first; Games and Images when they are converted).
+ * Written for any frame that describes its settings this way (3D, Video's titles, Images' tools).
  */
 export type MenuControl =
-  | { kind: "slider"; id: string; label: string; value: number; min: number; max: number; step: number; unit?: string; percent?: boolean }
+  | { kind: "slider"; id: string; label: string; value: number; min: number; max: number; step: number; unit?: string; percent?: boolean;
+      /** Small values get most of the travel: a size that goes from 1 to 2,500. */ log?: boolean }
   | { kind: "number"; id: string; label: string; value: number; min?: number; max?: number; unit?: string }
   | { kind: "choice"; id: string; label: string; value: string; options: { value: string; label: string; hint?: string }[] }
   | { kind: "swatches"; id: string; label: string; value: string; options: { value: string; name: string }[] }
@@ -16,13 +18,16 @@ export type MenuControl =
   | { kind: "toggle"; id: string; label: string; value: boolean; hint?: string }
   | { kind: "button"; id: string; label: string; danger?: boolean; hint?: string }
   | { kind: "text"; id: string; label: string; value: string }
+  | { kind: "typeface"; id: string; label: string; value: string }
   | { kind: "file"; id: string; label: string; accept: string }
   | { kind: "list"; id: string; label: string; items: MenuListItem[] }
   | { kind: "note"; text: string }
   | { kind: "heading"; text: string };
-export interface MenuListItem { value: string; label: string; detail?: string; thumb?: string; on?: boolean; depth?: number; actions?: { id: string; label: string; on?: boolean; danger?: boolean }[] }
+export interface MenuListItem { value: string; label: string; detail?: string; thumb?: string;
+  /** A run of colours drawn before the name: a gradient. */ colours?: string[];
+  on?: boolean; depth?: number; actions?: { id: string; label: string; on?: boolean; danger?: boolean }[] }
 
-const KINDS = new Set(["slider", "number", "choice", "swatches", "colour", "toggle", "button", "text", "file", "list", "note", "heading"]);
+const KINDS = new Set(["slider", "number", "choice", "swatches", "colour", "toggle", "button", "text", "typeface", "file", "list", "note", "heading"]);
 /** What a frame sent, kept only where it has the shape this draws (a frame's message is data from another document). */
 export function menuControls(raw: unknown): MenuControl[] {
   if (!Array.isArray(raw)) return [];
@@ -42,6 +47,10 @@ function Slider({ c, set }: { c: Extract<MenuControl, { kind: "slider" }>; set: 
   const dragging = useRef(false);
   useEffect(() => { if (!dragging.current) setValue(c.value); }, [c.value]);
   const lo = c.min, hi = Math.max(c.max, c.min + c.step);
+  // Where a value is along the track, and back.
+  const log = !!c.log && hi > lo, up1 = 1 - lo;
+  const along = (v: number) => clamp(log ? Math.log(v + up1) / Math.log(hi + up1) : (v - lo) / (hi - lo || 1), 0, 1);
+  const from = (f: number) => (log ? Math.exp(f * Math.log(hi + up1)) - up1 : lo + f * (hi - lo));
   const put = (v: number) => { const next = clamp(roundTo(v, c.step), lo, hi); setValue(next); set(next); };
   const down = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -49,7 +58,7 @@ function Slider({ c, set }: { c: Extract<MenuControl, { kind: "slider" }>; set: 
     const el = e.currentTarget;
     el.setPointerCapture?.(e.pointerId);
     dragging.current = true;
-    const at = (x: number) => { const r = el.getBoundingClientRect(); put(lo + clamp((x - r.left) / (r.width || 1), 0, 1) * (hi - lo)); };
+    const at = (x: number) => { const r = el.getBoundingClientRect(); put(from(clamp((x - r.left) / (r.width || 1), 0, 1))); };
     at(e.clientX);
     const move = (ev: PointerEvent) => at(ev.clientX);
     const up = () => { dragging.current = false; el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); };
@@ -68,7 +77,7 @@ function Slider({ c, set }: { c: Extract<MenuControl, { kind: "slider" }>; set: 
     <div className="pa-field pa-slider" data-control={c.id}>
       <div className="pa-row-between"><span className="pa-cap">{c.label}</span><span className="pa-val">{shown(c, value)}</span></div>
       <div className="pa-track" role="slider" tabIndex={0} aria-label={c.label} aria-valuemin={lo} aria-valuemax={hi} aria-valuenow={value} aria-valuetext={shown(c, value)}
-        onPointerDown={down} onKeyDown={key} style={{ ["--f" as string]: clamp((value - lo) / (hi - lo || 1), 0, 1) }}>
+        onPointerDown={down} onKeyDown={key} style={{ ["--f" as string]: along(value) }}>
         <i className="pa-fill" /><b className="pa-thumb" />
       </div>
     </div>
@@ -152,6 +161,7 @@ function List({ c, set }: { c: Extract<MenuControl, { kind: "list" }>; set: (v: 
             <button type="button" role="option" aria-selected={!!it.on} title="Shift adds to what is picked"
               onClick={(e) => set({ value: it.value, extend: e.shiftKey || e.ctrlKey || e.metaKey })}>
               {picture(it.thumb) && <img src={picture(it.thumb)} alt="" />}
+              {it.colours && it.colours.length > 1 && <i aria-hidden="true" style={{ backgroundImage: `linear-gradient(90deg, ${it.colours.map(hex).join(", ")})` }} />}
               <span>{it.label}</span>{it.detail && <small>{it.detail}</small>}
             </button>
             {it.actions?.map((a) => (
@@ -175,6 +185,7 @@ export function MenuControls({ controls, set }: { controls: MenuControl[]; set: 
           case "slider": return <Slider key={c.id} c={c} set={(v) => set(c.id, v)} />;
           case "number": return <NumberField key={c.id} c={c} set={(v) => set(c.id, v)} />;
           case "text": return <TextField key={c.id} c={c} set={(v) => set(c.id, v)} />;
+          case "typeface": return <Typefaces key={c.id} label={c.label} value={c.value} set={(v) => set(c.id, v)} />;
           case "colour": return <Colour key={c.id} c={c} set={(v) => set(c.id, v)} />;
           case "file": return <FilePick key={c.id} c={c} set={(v) => set(c.id, v)} />;
           case "list": return <List key={c.id} c={c} set={(v) => set(c.id, v)} />;

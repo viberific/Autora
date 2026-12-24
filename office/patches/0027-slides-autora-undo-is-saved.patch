@@ -1,0 +1,20 @@
+diff --git a/apps/slides/src/main/slides-main.ts b/apps/slides/src/main/slides-main.ts
+--- a/apps/slides/src/main/slides-main.ts
++++ b/apps/slides/src/main/slides-main.ts
+@@ -4390,6 +4390,8 @@
+     if (session.undoStack.length === 0) return null
+     session.redoStack.push(takeSnapshot(session))
+     restoreSnapshot(session, session.undoStack.pop()!)
++    // Autora: what comes back was as saved when it was put by, and the file has been written since: it is not saved now.
++    markMetaDirty(session)
+     scheduleHistoryNotify(session)
+     scheduleDeckBroadcast(session)
+     return buildAllRenderSlides(session.opened, session.fitWidthPx)
+@@ -4402,6 +4404,7 @@
+     if (session.redoStack.length === 0) return null
+     session.undoStack.push(takeSnapshot(session))
+     restoreSnapshot(session, session.redoStack.pop()!)
++    markMetaDirty(session)
+     scheduleHistoryNotify(session)
+     scheduleDeckBroadcast(session)
+     return buildAllRenderSlides(session.opened, session.fitWidthPx)

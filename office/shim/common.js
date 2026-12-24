@@ -44,6 +44,12 @@
     try { Object.defineProperty(window, name, { value: store, configurable: true }); } catch { /* nothing more to do */ }
   }
 
+  /* A browser leaves this out over plain http (Autora on a home server), and the editors name what is copied, inserted and saved by it:
+     without it a shape could not be copied nor a chart put in. */
+  if (typeof crypto.randomUUID !== "function") {
+    crypto.randomUUID = () => "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (Number(c) ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (Number(c) / 4)))).toString(16));
+  }
+
   // Some of the editors' libraries ask for Node's `process`.
   if (typeof window.process === "undefined") window.process = { env: {}, platform: "linux", versions: {}, browser: true, nextTick: (f, ...a) => queueMicrotask(() => f(...a)) };
 
@@ -69,6 +75,22 @@
 
   /** Ask the host for something. `bytes` in the payload is an ArrayBuffer; a reply's `bytes` is one too. */
   async function host(op, payload) {
+    if (op !== "save" && !(op === "ipc" && /:save$/.test(payload?.channel ?? ""))) {
+      const from = performance.now(), reply = await ask(op, payload);
+      // A change the engine was slow to make: the pause after it has been and gone, and found nothing to write.
+      if (op === "ipc" && lastAct && performance.now() - from > 1500) { missed = 0; saveAgain(); }
+      return reply;
+    }
+    try {
+      const reply = await ask(op, payload);
+      missed = 0;
+      return reply;
+    } catch (e) {
+      saveAgain();
+      throw e;
+    }
+  }
+  async function ask(op, payload) {
     const body = { ...(payload || {}) };
     if (headless) {
       if (body.bytes instanceof ArrayBuffer) { body.bytes64 = b64(body.bytes); delete body.bytes; }
@@ -145,14 +167,54 @@
     } else if (m.type === "autora:office-push") {
       for (const fn of pushes.get(m.op) ?? []) { try { fn(m.payload); } catch (e) { console.error(e); } }
     } else if (m.type === "autora:theme" && m.vars && typeof m.vars === "object") {
-      // The page's theme tokens (src/lib/frameTheme.ts): the Autora look below reads them as --autora-*, with violet as the fallback.
+      // The page's theme tokens (src/lib/frameTheme.ts): the Autora look below reads them as --autora-*, with dark fallbacks.
       for (const [name, value] of Object.entries(m.vars)) {
         if (/^--autora-[a-z0-9-]+$/.test(name) && typeof value === "string" && /^[#\w(),.%\s-]{1,120}$/.test(value)) {
           document.documentElement.style.setProperty(name, value);
         }
       }
+      takePages(m.vars["--autora-pages"]);
+      takeScheme(m.vars["--autora-scheme"]);
     }
   });
+
+  /* ---- light or dark. Colours come by token; the editors also paint from a light or dark of their own (a sheet's grid, a deck's
+     stage), so they are told which. The page is asked now, as this script starts, and answers before the editor has drawn
+     anything (it waits for that answer, and not for long). A headless render keeps the dark it has always been drawn with, so
+     nothing an export makes moves. */
+  let scheme = "dark";
+  const schemeFns = new Set();
+  let schemeSaid;
+  const schemeKnown = new Promise((resolve) => { schemeSaid = resolve; if (framed) setTimeout(resolve, 1500); else resolve(); });
+  function takeScheme(next) {
+    if (next !== "light" && next !== "dark") return;
+    const changed = next !== scheme;
+    scheme = next;
+    schemeSaid();
+    if (changed) for (const fn of schemeFns) { try { fn(scheme); } catch (e) { console.error(e); } }
+  }
+  /** Autora's light or dark, once it is known. */
+  const schemeNow = () => schemeKnown.then(() => scheme);
+  /** Be told when Autora goes light or dark; the answer stops it. */
+  function onScheme(fn) { schemeFns.add(fn); return () => schemeFns.delete(fn); }
+
+  /* ---- dark pages. Whether a document's pages are dark is Autora's to say too: with its theme, until the person chooses Dark pages in the
+     menu (src/lib/darkPages.ts, which keeps the choice). Never in a headless render: that is what the file prints as. */
+  let pagesDark = false;
+  const pagesFns = new Set();
+  function takePages(next) {
+    if (next !== "light" && next !== "dark") return;
+    const changed = (next === "dark") !== pagesDark;
+    pagesDark = next === "dark";
+    if (changed) for (const fn of pagesFns) { try { fn(pagesDark); } catch (e) { console.error(e); } }
+  }
+  const pages = {
+    dark: () => pagesDark,
+    known: () => schemeKnown.then(() => pagesDark),
+    onChange(fn) { pagesFns.add(fn); return () => pagesFns.delete(fn); },
+    choose(on) { if (framed) window.parent.postMessage({ type: "autora:dark-pages", on: !!on }, location.origin); },
+  };
+  if (framed) window.parent.postMessage({ type: "autora:theme?" }, location.origin);
 
   // ---- fonts: the page cannot fetch its own files, so the host sends them ----
   async function loadFonts() {
@@ -182,8 +244,9 @@
   // Autora's agent is the assistant: the editor's own AI panel, its one-click AI actions and the AI
   // group on the Home tab are left out. The chat beside the document is where to ask.
   const style = document.createElement("style");
-  // The panel, its edge button, and the bar over a slide; the Home tab's AI group goes with them.
-  style.textContent = ".ai-dock, .ai-rail, .stage-ai-bar, .expand-copilot { display: none !important; } .ai-entry { display: none !important; } .ai-ask-trigger, .ai-ask-pop { display: none !important; } [data-autora-hidden] { display: none !important; }";
+  // The panel, its edge button, and the bar over a slide; the Home tab's AI group goes with them. In Sheets the panel folded
+  // is a column of its own beside the grid: the grid takes its place.
+  style.textContent = ".ai-dock, .ai-rail, .stage-ai-bar, .expand-copilot, .copilot { display: none !important; } .app-shell .sheet-body { grid-template-columns: minmax(0, 1fr) !important; } .ai-entry { display: none !important; } .ai-ask-trigger, .ai-ask-pop { display: none !important; } [data-autora-hidden] { display: none !important; }";
   document.head.appendChild(style);
   // The ribbon's other AI buttons (Editor, Translate, Spelling, Resolve Comments, Revision Summary, the AI
   // panel's toggle) all send their prompt to the panel hidden above, so they would do nothing: they go too,
@@ -191,21 +254,26 @@
   // one carries. The pinned GenOffice never changes (office/PIN.json), so these strings are stable.
   const DEAD_AI = '[data-tip*="Uses AI and consumes credits"], [data-tip^="AI "], [data-tip="Show/hide the AI panel"], [data-tip*="with AI"], .ai-entry, .ai-ask-trigger';
   const dropDeadAi = () => {
-    for (const el of document.querySelectorAll(DEAD_AI)) {
-      (el.closest(".rb-split-wrap") || el).setAttribute("data-autora-hidden", "");
-    }
-    for (const group of document.querySelectorAll(".ribbon-group:not([data-autora-hidden])")) {
-      const controls = group.querySelectorAll("button, select, input, [role=button]");
-      if (!controls.length || ![...controls].every((c) => c.closest("[data-autora-hidden]"))) continue;
-      group.setAttribute("data-autora-hidden", "");
+    const dead = new Set();
+    for (const el of document.querySelectorAll(DEAD_AI)) dead.add(el.closest(".rb-split-wrap") || el);
+    for (const group of document.querySelectorAll(".ribbon-group")) {
+      const controls = [...group.querySelectorAll("button, select, input, [role=button]")];
+      if (!controls.length || !controls.every((c) => [...dead].some((d) => d.contains(c)))) continue;
+      dead.add(group);
       const before = group.previousElementSibling;
-      if (before && before.classList.contains("ribbon-sep")) before.setAttribute("data-autora-hidden", "");
+      if (before && before.classList.contains("ribbon-sep")) dead.add(before);
     }
+    /* Worked out afresh each time, never only added to: opening another tab keeps the group's element and gives it that tab's
+       controls, so a mark left from Home's AI group hid the first group of every other tab, and all it opened (in Sheets:
+       Themes, Margins, Freeze panes). */
+    for (const el of document.querySelectorAll("[data-autora-hidden]")) if (!dead.has(el)) el.removeAttribute("data-autora-hidden");
+    for (const el of dead) if (!el.hasAttribute("data-autora-hidden")) el.setAttribute("data-autora-hidden", "");
   };
   /* The ribbon's own AI group (Word's, Excel's and PowerPoint's first group on Home) is gone altogether: Autora is the
-     chat beside the document, not a button in the ribbon, and a document tool does not begin with an assistant's name. */
-  const adopt = dropDeadAi;
-  new MutationObserver(adopt).observe(document.documentElement, { childList: true, subtree: true });
+     chat beside the document, not a button in the ribbon, and a document tool does not begin with an assistant's name.
+     Looked at again when anything but the work itself changes: typing in a page is not a new button. */
+  const inWork = (m) => m.target instanceof Element && !!m.target.closest(".ProseMirror");
+  new MutationObserver((changes) => { if (!changes.every(inWork)) dropDeadAi(); }).observe(document.documentElement, { childList: true, subtree: true });
 
   // ---- the Autora look ------------------------------------------------------------------
   // The interface the person works in should be Autora's, not GenOffice's. Each editor keeps
@@ -255,7 +323,7 @@
   --bg-hover-subtle: var(--autora-s2, #151824) !important;
   --bg-hover-strong: var(--autora-s3, #1d2130) !important;
   --bg-hover-accent: rgba(var(--autora-accent-rgb, 110, 91, 255), 0.14) !important;
-  /* accent: Autora's violet, in place of Word's blue / Excel's green / PowerPoint's orange */
+  /* accent: Autora's, in place of Word's blue / Excel's green / PowerPoint's orange */
   --accent: var(--autora-accent, #6e5bff) !important;
   --accent-dark: var(--autora-accent-deep, #5a48e8) !important;
   --accent-soft: rgba(var(--autora-accent-rgb, 110, 91, 255), 0.14) !important;
@@ -272,18 +340,18 @@
   --danger-bg: rgba(var(--autora-danger-rgb, 251, 113, 133), 0.12) !important;
   --danger-border: rgba(var(--autora-danger-rgb, 251, 113, 133), 0.35) !important;
   --color-error: var(--autora-danger, #fb7185) !important;
-  --color-error-hover: #f43f5e !important;
+  --color-error-hover: var(--autora-danger, #f43f5e) !important;
   --success: var(--autora-live, #34d399) !important;
   --success-bg: rgba(var(--autora-live-rgb, 52, 211, 153), 0.12) !important;
   --success-border: rgba(var(--autora-live-rgb, 52, 211, 153), 0.3) !important;
   /* shadows and motion: --shadow --shadow-lg and --ease */
-  --shadow-menu: 0 20px 48px -12px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4) !important;
-  --shadow-modal-strong: 0 20px 48px -12px rgba(0, 0, 0, 0.7) !important;
-  --shadow-btn-hover: 0 4px 16px -4px rgba(0, 0, 0, 0.5) !important;
-  --color-bg-overlay: rgba(6, 7, 10, 0.66) !important;
+  --shadow-menu: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4)) !important;
+  --shadow-modal-strong: var(--autora-shadow-lg, 0 20px 48px -12px rgba(0, 0, 0, 0.7)) !important;
+  --shadow-btn-hover: var(--autora-shadow, 0 4px 16px -4px rgba(0, 0, 0, 0.5)) !important;
+  --color-bg-overlay: var(--autora-scrim, rgba(6, 7, 10, 0.66)) !important;
   --transition-fast: 150ms cubic-bezier(0.32, 0.72, 0, 1) !important;
   --transition-medium: 240ms cubic-bezier(0.32, 0.72, 0, 1) !important;
-  color-scheme: dark !important;
+  color-scheme: var(--autora-scheme, dark) !important;
 }
 /* Autora's type, everywhere in the chrome; the document is drawn with its own fonts. */
 body, #root, .app { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif !important; }
@@ -303,18 +371,45 @@ body, #root, .app { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', 
   }
   addStyle("autora-tokens", AUTORA_TOKENS);
 
-  window.__autora = { host, onPush, headless, framed, b64, unb64, ipc, enc, dec, addStyle };
-  /* The window's Save (OfficeWindow.tsx posts autora:office-save): the editor's own Ctrl+S, as if pressed where the person is
-     typing. */
-  if (framed) {
+  // ---- the person at work: the agent is told, and what they do is kept (S-W5: without a word) ----
+  /* The editors save every 30 seconds, and when the window loses the keys: a tab closed or a phone put away in between lost the last
+     words. So they are also asked to at each pause in the work, and when the page is put away (office/patches/0015). `now` is the
+     window's own Save: what is being typed this moment is kept too. */
+  let took = 0, lastAct = 0, soon = 0, lastSaid = 0;
+  const save = async (now) => {
+    clearTimeout(soon);
+    let work = null;
+    const from = performance.now();
+    window.dispatchEvent(new CustomEvent("autora:save", { detail: { now, until: (w) => { work = w; } } }));
+    if (work) { await work; took = performance.now() - from; }
+    // Nothing to write, or in the middle of something (a box of words the engine is slow to take): looked at a few times more.
+    else if (!now && missed < 5) saveAgain();
+  };
+  /** What could not be written (the engine went with it, the server was away) is written again without the person doing a thing: after two
+      seconds, then later each time up to half a minute, until it is or they go on. */
+  let missed = 0;
+  const saveAgain = () => { clearTimeout(soon); soon = setTimeout(() => void save(false).catch(() => undefined), Math.min(30_000, 2000 * 2 ** missed++)); };
+  /** A pause is two seconds, and longer where a save itself takes long (a document of hundreds of pages). */
+  const pause = () => { lastAct = Date.now(); missed = 0; clearTimeout(soon); soon = setTimeout(() => void save(false).catch(() => undefined), Math.max(2000, took * 6)); };
+  const atWork = (...presence) => {
+    if (!framed) return;
+    const act = (e) => {
+      if (!e.isTrusted) return;
+      pause();
+      // Said to the host every few seconds while they work, so the agent leaves the document alone.
+      if (!presence.includes(e.type) || lastAct - lastSaid < 4000) return;
+      lastSaid = lastAct;
+      void host("presence", {}).catch(() => undefined);
+    };
+    for (const type of ["input", "keydown", "pointerdown", "pointerup", "drop"]) document.addEventListener(type, act, true);
+    document.addEventListener("visibilitychange", () => { if (document.hidden && lastAct) void save(false).catch(() => undefined); });
     window.addEventListener("message", (event) => {
-      if (event.source !== window.parent || event.origin !== location.origin) return;
-      const m = event.data;
-      if (!m || typeof m !== "object" || m.type !== "autora:office-save") return;
-      const at = document.activeElement && document.activeElement !== document.body ? document.activeElement : document.body;
-      at.dispatchEvent(new KeyboardEvent("keydown", { key: "s", code: "KeyS", ctrlKey: true, bubbles: true, cancelable: true }));
+      if (event.source !== window.parent || event.origin !== location.origin || event.data?.type !== "autora:office-save") return;
+      void save(true).catch(() => undefined).then(() => host("saved", {})).catch(() => undefined);
     });
-  }
+  };
+
+  window.__autora = { host, onPush, headless, framed, b64, unb64, ipc, enc, dec, addStyle, scheme: schemeNow, onScheme, pages, atWork, busy: () => Date.now() - lastAct < 2000 };
   // The editor's own script waits for this before it starts (see office/vite).
   window.__autoraReady = (async () => { try { await loadFonts(); } catch (e) { console.warn(String(e)); } })();
 })();

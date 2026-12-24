@@ -11,9 +11,12 @@
 export type OfficeCommand = {
   n: number;
   who: "agent" | "person";
-  name: "open" | "agent_edit" | "person_edit" | "decline" | "revert";
+  /** `linked`: a live link brought its part up to date. */
+  name: "open" | "agent_edit" | "person_edit" | "decline" | "revert" | "linked";
   /** What it did, in a colleague's words. */
   summary: string;
+  /** The same as the person reads it in the piece's History, where `summary` is written for the agent (ids, command names). */
+  plain?: string;
   at: number;
   /** The desk's revision the command left the document at. */
   rev: number;

@@ -17,16 +17,15 @@
   position: absolute; left: 0; top: 0; width: max-content; z-index: -1;
   visibility: hidden; pointer-events: none; padding: 0 6px;
 }
-.rail-gauge .rail-nav-item { width: max-content; }
 /* A column like the list it copies, but not the list itself: a second .rail-nav in
    the rail is a second match for the tests (and for anything else) that looks for
    the menu, and the first one is invisible. */
 .rail-gauge-list { display: flex; flex-direction: column; gap: 1px; }
-/* Always with its words, in every state: this copy is what the words are
-   measured from, so it must never be the one folded to icons. */
-/* `inherit`, not `visible`: a child made visible shows through its hidden parent, and the copy's words were drawn over the
-   real menu's. */
-.rail .rail-gauge .rail-nav-item > span { display: inline; position: static; opacity: 1; visibility: inherit; transform: none; }
+/* Always whole, in every state: this copy is what the words are measured from, so it must never be the one folded to
+   icons (17-panes-desktop.css), rows and words alike. `inherit`, not `visible`: a child made visible shows through its
+   hidden parent, and the copy's words were drawn over the real menu's. */
+.rail:not(.is-drawer) .rail-gauge .rail-nav-item { width: max-content; height: auto; padding: 5px 8px; gap: 8px; transition: none; }
+.rail .rail-gauge .rail-nav-item > span { display: inline; position: static; opacity: 1; visibility: inherit; transform: none; transition: none; }
 
 .rail-top {
   display: flex; align-items: center; gap: 9px; height: 58px; padding: 0 14px;
@@ -82,8 +81,8 @@
   /* The header's job is done by the rail on this width: the wordmark, the
      session switcher and the settings button are all up there already. */
   .top .brand.in-top, .top .btn.in-top { display: none; }
-  .top { height: 52px; padding: 0 22px; }
-  :root { --read: 1120px; --top-h: 52px; }
+  .top { padding-inline: 22px; }
+  :root { --read: 1120px; --top-h: calc(52px + var(--notch)); }
   .thread-content { gap: 24px; }
   .shot-stage .frame { max-height: 480px; }
 }
@@ -153,15 +152,6 @@
 }
 .tool-unit { font-size: var(--fs-xs); color: var(--text-3); }
 
-.tool-names {
-  display: flex; gap: 5px; flex-wrap: wrap; margin: 10px 0 0;
-}
-.tool-names code {
-  font-family: var(--mono); font-size: var(--fs-2xs); color: var(--text-3);
-  background: var(--s2); border: 1px solid var(--border);
-  border-radius: var(--r-sm); padding: 2px 6px;
-}
-
 .tool-row .set-card {
   margin-top: 10px; background: var(--s2); animation: none;
 }
@@ -213,7 +203,7 @@
 }
 .update-text { flex: 1; min-width: 0; font-size: var(--fs-sm); color: var(--text-2); }
 .update-text b { color: var(--warn); font-weight: 650; }
-@media (max-width: 680px) {
+@media (--phone) {
   .update-notice { flex-wrap: wrap; padding: 9px 12px; }
   .update-text { flex: 1 1 100%; }
   .update-notice .btn.primary { flex: 1; justify-content: center; }

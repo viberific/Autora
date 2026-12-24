@@ -25,6 +25,20 @@ export const LOAD_WHAT: Record<LoadApp, string> = {
   panacea: "a file to work on",
 };
 
+/** What a device's own file dialog is told each app can open; no word for the canvas, which says itself what it cannot. A song, a model and a
+    game are JSON files with more to their names than an ending, which that dialog knows nothing of. */
+export const LOAD_ACCEPT: Partial<Record<LoadApp, string>> = {
+  pdf: ".pdf",
+  pages: ".docx,.pdf",
+  sheets: ".xlsx",
+  slides: ".pptx",
+  photo: "image/png,image/jpeg,image/webp,image/gif,image/bmp,image/tiff,.psd",
+  video: "video/*,audio/*,image/*",
+  studio: ".json",
+  cad: ".json,.glb,.gltf,.obj,.stl",
+  game: ".json,.glb,.gltf,.ttf,.otf,.woff,.woff2,image/*,audio/*",
+};
+
 /** JSON files that name the app they are for. */
 const OWNED_JSON = /\.(song|model|panacea)\.json$/;
 

@@ -62,22 +62,21 @@ async function main() {
     });
 
     await test("every change is a command in the log and an event, with who made it; the person can go back to before one", async () => {
-      const log = (await app.api("GET", `/api/cad/${s}/commands`)).body.commands as { n: number; name: string; who: string; summary: string }[];
-      const add = log.find((c) => c.name === "shape_add");
-      assert.ok(add && add.who === "agent", JSON.stringify(log));
-      const edit = log.find((c) => c.name === "person_edit");
-      assert.ok(edit && edit.who === "person" && /Renamed by hand/.test(edit.summary), JSON.stringify(log));
-      assert.ok(!log.some((c) => c.name === "scene_get"), "reading is not a command");
+      const log = (await app.api("GET", `/api/history/${s}/cad`)).body.rows as { n: number; who: string; what: string }[];
+      assert.ok(log.some((c) => c.who === "agent" && /^Shape added: /.test(c.what)), JSON.stringify(log));
+      const edit = log.find((c) => c.who === "person");
+      assert.ok(edit && /Renamed by hand/.test(edit.what), JSON.stringify(log));
+      assert.ok(!log.some((c) => /scene read/i.test(c.what)), "reading is not a change");
       const events = await app.events(s);
       const evs = events.filter((e) => e.kind === "cad.command");
       assert.ok(evs.some((e) => e.actor === "agent") && evs.some((e) => e.actor === "person"), "both reached the event log");
-      assert.equal((await app.api("POST", `/api/cad/${s}/revert`, { n: edit!.n })).status, 200);
+      assert.equal((await app.api("POST", `/api/history/${s}/cad`, { n: edit!.n })).status, 200);
       const { body } = await app.api("GET", `/api/cad/${s}/doc`);
       assert.equal(body.doc.bodies[0].name, "Stand", "back to before the rename");
-      assert.equal((await app.api("POST", `/api/cad/${s}/revert`, { n: 99999 })).status, 404);
-      assert.equal((await app.api("POST", `/api/cad/${s}/revert`, { n: "x" })).status, 400);
-      const after = (await app.api("GET", `/api/cad/${s}/commands`)).body.commands as { name: string; who: string }[];
-      assert.equal(after.at(-1)!.name, "history_revert");
+      assert.equal((await app.api("POST", `/api/history/${s}/cad`, { n: 99999 })).status, 404);
+      assert.equal((await app.api("POST", `/api/history/${s}/cad`, { n: "x" })).status, 400);
+      const after = (await app.api("GET", `/api/history/${s}/cad`)).body.rows as { what: string; who: string }[];
+      assert.match(after[0]!.what, /^Went back to before: /);
       // The person puts their rename back, so what follows sees the model it expects.
       body.doc.bodies[0].name = "Renamed by hand";
       assert.equal((await app.api("PUT", `/api/cad/${s}/doc`, { doc: body.doc })).status, 200);

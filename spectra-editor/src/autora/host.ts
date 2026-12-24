@@ -5,9 +5,9 @@
  * window answers commands and relays the engine's events, and both are useless
  * if this is not listening by the time the first one is asked for.
  */
-import { installEditText } from "./edittext";
+import "../../../src/frames/caret.js";
+import { takePages } from "./paper";
 import { receiveEvent, settle } from "./transport";
-import { pieceAsks } from "./piece-menu";
 
 let installed = false;
 
@@ -40,32 +40,64 @@ function relayPdfjsFetches(): void {
 }
 
 /** Tell the window what this frame is waiting for. */
-export function announce(kind: "ready" | "closing", detail?: unknown): void {
+export function announce(kind: "ready" | "closing" | "kept" | "saved", detail?: unknown): void {
   if (window.parent === window) return;
   window.parent.postMessage({ type: "autora:spectra:" + kind, ...(detail as object ?? {}) }, location.origin);
 }
 
+/** Autora's light or dark, as its page says (`--autora-scheme`, src/lib/frameTheme.ts); dark until it has. */
+let scheme: "light" | "dark" = "dark";
+const schemeQueries = new Set<SchemeQuery>();
+
+/** `matchMedia("(prefers-color-scheme: …)")`, answered by Autora's theme and told when it changes. */
+class SchemeQuery extends EventTarget implements MediaQueryList {
+  onchange: ((this: MediaQueryList, ev: MediaQueryListEvent) => unknown) | null = null;
+  constructor(readonly media: string, private readonly asks: "light" | "dark") { super(); }
+  get matches(): boolean { return scheme === this.asks; }
+  addListener(fn: ((this: MediaQueryList, ev: MediaQueryListEvent) => unknown) | null): void { this.addEventListener("change", fn as EventListener); }
+  removeListener(fn: ((this: MediaQueryList, ev: MediaQueryListEvent) => unknown) | null): void { this.removeEventListener("change", fn as EventListener); }
+  changed(): void {
+    const ev = new MediaQueryListEvent("change", { matches: this.matches, media: this.media });
+    this.dispatchEvent(ev);
+    this.onchange?.call(this, ev);
+  }
+}
+
 /**
- * The editor takes its light or dark from the operating system (`prefers-color-scheme`); Autora is dark in every theme,
- * so on a light machine the PDF window was a white island in a dark app. Said here, before the editor reads it: this
- * frame is always dark. (A theme the person picks inside the editor still wins: that is stored, and read first.)
+ * The editor takes its light or dark from the operating system (`prefers-color-scheme`), and Autora has its own: dark by
+ * night and light by day, or the one the person chose. Answered here, before the editor reads it, so the PDF is in the same
+ * light as the canvas it sits on. (A theme the person picks inside the editor still wins: that is stored, and read first.)
  */
-function followAutoraDark(): void {
+function followAutoraScheme(): void {
   const real = window.matchMedia.bind(window);
   window.matchMedia = (query: string) => {
-    if (/prefers-color-scheme:\s*light/.test(query)) return real("not all");
-    if (/prefers-color-scheme:\s*dark/.test(query)) return real("all");
-    return real(query);
+    const asks = /prefers-color-scheme:\s*(light|dark)/.exec(query)?.[1] as "light" | "dark" | undefined;
+    if (!asks) return real(query);
+    const answer = new SchemeQuery(query, asks);
+    schemeQueries.add(answer);
+    return answer;
   };
+}
+
+function takeScheme(next: unknown): void {
+  if ((next !== "light" && next !== "dark") || next === scheme) return;
+  scheme = next;
+  document.documentElement.dataset.autoraScheme = next; // autora.css: its light surfaces are for Autora's light theme only
+  for (const q of schemeQueries) q.changed();
+  /* And told outright: the editor's settings ask for the scheme, and to hear of a change, as they are read, which in the built page is before
+     this file, so what they listen to is the operating system. Its tool windows stayed dark in the light theme. */
+  void import("../renderer/panels/SettingsPanel").then((m) => m.applyTheme());
 }
 
 export function installHost(): void {
   if (installed) return;
   installed = true;
-  followAutoraDark();
+  followAutoraScheme();
   relayPdfjsFetches();
-  // The editor's interface: classes that put Spectra's own chrome away, and the floating tool bar, grid and trays (rail.tsx).
-  void import("./rail").then((m) => m.installRail());
+  // The PDF as a piece on the canvas: its pages and a right-click menu. What the window asks of it can come first, and waits for it.
+  const piece = import("./piece"), keeping = import("./keep");
+  void piece.then((m) => m.installPiece());
+  void import("./wording").then((m) => m.installWording());
 
   window.addEventListener("message", (event: MessageEvent) => {
     /* Only Autora may drive it: the window that holds this frame, at the address this page came from (the server lets no
@@ -87,6 +119,8 @@ export function installHost(): void {
             document.documentElement.style.setProperty(name, value);
           }
         }
+        takeScheme((vars as Record<string, unknown>)["--autora-scheme"]);
+        takePages((vars as Record<string, unknown>)["--autora-pages"]);
       }
       return;
     }
@@ -97,33 +131,6 @@ export function installHost(): void {
       done?.(new Response(m.body ?? null, { status: m.status ?? 502, headers: m.mime ? { "Content-Type": m.mime } : {} }));
       return;
     }
-    if (msg.type === "autora:spectra:locate" && typeof msg.id === "number") {
-      // Where a page is on this screen, for the agent's cursor in the window that holds the frame.
-      const page = Number((msg as { page?: number }).page);
-      const id = msg.id;
-      const cells = Array.from(document.querySelectorAll<HTMLElement>(".docview-row > .page[data-page-id]"));
-      const cell = Number.isInteger(page) && page >= 1 ? cells[page - 1] : undefined;
-      /* Brought into view so that the place on it the agent worked is on screen, a little above the middle: the page
-         is usually taller than the window, and its middle is not where anything was done. */
-      const fy = Number((msg as { fy?: number }).fy);
-      if (cell) {
-        let scroller: HTMLElement | null = cell.parentElement;
-        while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement;
-        const r = cell.getBoundingClientRect();
-        const target = r.top + (Number.isFinite(fy) ? Math.min(1, Math.max(0, fy)) : 0.5) * r.height;
-        if (scroller) scroller.scrollTop += target - innerHeight * 0.4;
-        else cell.scrollIntoView({ block: "center", inline: "nearest" });
-      }
-      // A frame later, once the scroll has landed.
-      requestAnimationFrame(() => {
-        const r = cell?.getBoundingClientRect();
-        window.parent.postMessage({
-          type: "autora:spectra:located", id,
-          rect: r && r.width > 0 ? { x: r.left, y: r.top, w: r.width, h: r.height, view: { w: innerWidth, h: innerHeight } } : null,
-        }, location.origin);
-      });
-      return;
-    }
     if (msg.type === "autora:spectra:save") {
       /* The window's Save: the editor's own Ctrl+S, then said once Save has nothing left to do. Asked of the editor's own Save
          command, which is on only while there is something unsaved: a piece shows no Save button to look at. */
@@ -132,27 +139,28 @@ export function installHost(): void {
         if (unsaved()) document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "s", code: "KeyS", ctrlKey: true, bubbles: true, cancelable: true }));
         const began = Date.now();
         const check = () => {
-          if (!unsaved() || Date.now() - began > 10_000) window.parent.postMessage({ type: "autora:spectra:saved", ok: !unsaved() }, location.origin);
+          if (!unsaved() || Date.now() - began > 10_000) announce("saved", { ok: !unsaved() });
           else setTimeout(check, 150);
         };
         setTimeout(check, 150);
       });
       return;
     }
-    if (msg.type === "autora:spectra:menu") {
-      // The piece's handle was right-clicked on the board: its menu opens here, where its entries are (piece.tsx).
-      const m = msg as { x?: unknown; y?: unknown };
-      const detail = { x: Number(m.x) || 24, y: Number(m.y) || 24 };
-      // Kept too, for a menu that is not drawn yet: the editor says it is ready before the piece's menu is listening.
-      pieceAsks().menu = detail;
-      window.dispatchEvent(new CustomEvent("autora-piece-menu", { detail }));
+    if (msg.type === "autora:spectra:keep") {
+      // The file is about to be copied, downloaded or printed: what was just done is written into it first, and Undo is left as it is.
+      void keeping.then((m) => m.keepNow()).then((ok) => announce("saved", { ok }));
       return;
     }
-    if (msg.type === "autora:spectra:held") {
-      // Whether the person holds the PDF, so the menu says Take control or Hand back.
-      const held = (msg as { held?: unknown }).held === true;
-      pieceAsks().held = held;
-      window.dispatchEvent(new CustomEvent("autora-piece-held", { detail: { held } }));
+    if (msg.type === "autora:spectra:menu") {
+      // The piece's handle was right-clicked on the board: its menu opens here, where its entries are.
+      const at = msg as { x?: unknown; y?: unknown };
+      void piece.then((m) => m.openAt(Number(at.x) || 24, Number(at.y) || 24));
+      return;
+    }
+    if (msg.type === "autora:spectra:now") {
+      // Whether the person has the PDF (Take control, or Hand back), whether it fills the canvas, and how large the canvas draws it.
+      const now = msg as { held?: unknown; maxed?: unknown; zoom?: unknown };
+      void piece.then((m) => m.told({ held: typeof now.held === "boolean" ? now.held : undefined, maxed: typeof now.maxed === "boolean" ? now.maxed : undefined, zoom: typeof now.zoom === "number" ? now.zoom : undefined }));
       return;
     }
     if (msg.type === "autora:spectra:result" && typeof msg.id === "number") {
@@ -161,6 +169,9 @@ export function installHost(): void {
       receiveEvent(msg.event, msg.payload);
     }
   });
+
+  // The page's theme, asked for now so that the editor is in it from the first thing it draws (src/lib/frameTheme.ts).
+  if (window.parent !== window) window.parent.postMessage({ type: "autora:theme?" }, location.origin);
 
   // What goes wrong in here is said to the window that holds the frame, which shows it: a frame that has failed is
   // otherwise only grey, and the reason is in a console nobody has open.
@@ -172,6 +183,6 @@ export function installHost(): void {
   window.addEventListener("error", (e) => complain(e.message || "an error"));
 
   window.addEventListener("pagehide", () => announce("closing"));
-  installEditText();
+  void keeping.then((m) => m.installKeep());
   announce("ready");
 }

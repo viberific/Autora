@@ -68,6 +68,8 @@ const app = express();
 app.use(express.json());
 let base = "";
 const post = (url: string, body?: unknown) => fetch(`${base}${url}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) });
+const { historyRoutes } = await import("../server/piecehistory");
+historyRoutes(app, { exists: () => true });
 oc.opencutRoutes(app, {
   exists: (id) => id === "v1",
   // The window: claims what it is sent and answers as the editor would.
@@ -169,7 +171,7 @@ try {
     const n = log().at(-1)!.n;
     const goal = fingerprint(undo.at(-1)!);
     edit(timeline(now.tracks[0]!.clips.map((c) => (c.id === "a" ? { ...c, duration: 0.25 } : c)) as ReturnType<typeof clip>[]));
-    const res = await post("/api/opencut/commands/revert?session=v1", { n });
+    const res = await post("/api/history/v1/video", { n });
     assert.equal(res.status, 200, JSON.stringify(await res.json().catch(() => null)));
     assert.equal(fingerprint(now), goal, "back to before the agent's clip, and before their trim that followed it");
     const last = log().at(-1)!;
@@ -177,10 +179,10 @@ try {
   });
 
   await test("unknown or malformed commands are refused, and the log is listed", async () => {
-    assert.equal((await post("/api/opencut/commands/revert?session=v1", { n: 999 })).status, 404);
-    assert.equal((await post("/api/opencut/commands/revert?session=v1", { n: "x" })).status, 400);
-    const listed = (await (await fetch(`${base}/api/opencut/commands?session=v1`)).json()) as { commands: unknown[] };
-    assert.equal(listed.commands.length, log().length);
+    assert.equal((await post("/api/history/v1/video", { n: 999 })).status, 404);
+    assert.equal((await post("/api/history/v1/video", { n: "x" })).status, 400);
+    const listed = (await (await fetch(`${base}/api/history/v1/video`)).json()) as { rows: unknown[] };
+    assert.equal(listed.rows.length, log().length);
   });
 
   await test("another project is its own log", async () => {

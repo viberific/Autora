@@ -59,7 +59,7 @@ export function AskCell({
       : a.cancelled
         ? a.who === "user" ? (isBrowser ? "You couldn't do this one" : "Skipped") : "Went unanswered"
         : isBrowser
-          ? a.who === "auto" ? (a.text || "Passed — carrying on") : "Done in the browser"
+          ? a.who === "auto" ? (a.text || "Passed, carrying on") : "Done in the browser"
           : [...a.choices, a.text].filter(Boolean).join(" · ");
     return (
       <div className={`ask is-settled ${a && !a.cancelled && !declinedOffer ? "is-answered" : ""}`}>
@@ -186,7 +186,7 @@ export function AskCell({
 
           <div className="ask-foot">
             <button className="ask-skip" disabled={disabled} onClick={() => void answer({ cancelled: true })}>
-              Skip — let it decide
+              Skip, let it decide
             </button>
           </div>
         </>

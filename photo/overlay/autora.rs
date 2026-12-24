@@ -7,9 +7,14 @@
 //!   { autoraPhoto: "load", name, bytes }   the working picture, as a .pcraft: it replaces what is open
 //!   { autoraPhoto: "hand", json }          the agent's edit, done here by hand with Visible work on (see `hand_*` below):
 //!                                          json is { id, commands: [{ id, params }], who: { name, color } }
-//!   { autoraPhoto: "menu" }                the piece's menu is opening (from its handle or the menu key): say what is in it
+//!   { autoraPhoto: "menu", x?, y? }        the piece's menu is opening (from its handle or the menu key, or at a place of the
+//!                                          picture while one is open already): say what is in it
+//!   { autoraPhoto: "look", light, ground, panel, line, text, soft, on } Autora's own light or dark and its colours ("#rrggbb"), now and
+//!                                          whenever they change: the ground round the picture, the sheets and the editor's dialogs take them
+//!   { autoraPhoto: "set", json }           a setting of the tool in hand changed in the menu (tools.rs `set`)
 //!   { autoraPhoto: "run", id }             an entry of the piece's menu was picked: a tool ("t:Brush"), a panel ("s:layers")
 //!                                          or one of the editor's commands ("c:image.adjustments.levels")
+//!   { autoraPhoto: "flush" }               send a change still waiting out its pause now; answered with "flushed"
 //!
 //! Editor -> page:
 //!   { autoraPhoto: "ready" }               the editor is up and listening
@@ -18,9 +23,10 @@
 //!                                          as a download, since a frame cannot start one the way a page can
 //!   { autoraPhoto: "handed", json, bytes } the agent's edit is done: json is { id, results }, bytes the picture after it
 //!   { autoraPhoto: "cursor", x, y }        where the agent's cursor is, in the frame's CSS pixels (for its few words)
+//!   { autoraPhoto: "tools", json }         the settings of the tool in hand again, once one of them is another (tools.rs `look`)
 //!   { autoraPhoto: "menu", json }          what the piece's menu has now: json is { at, tool, sheet, picture, canUndo,
-//!                                          canRedo, selection, items: [{ id, label, section, enabled }] }; `at` is where
-//!                                          a right-click on the picture was (CSS pixels of the frame), null when the page asked
+//!                                          canRedo, selection, items: [{ id, label, section, enabled }], tools }; `at` is where
+//!                                          a right-click or a held finger was (CSS pixels of the frame), null when the page asked
 //!
 //! The picture that is synced is the active document, so what the agent works on is what the person is looking at.
 
@@ -29,6 +35,7 @@ use std::time::Duration;
 
 use js_sys::{ArrayBuffer, Object, Reflect, Uint8Array};
 use photocraft_doc::DocId;
+use photocraft_engine::prefs::{CanvasColor, Theme};
 use photocraft_io::ExportOptions;
 use photocraft_ui_egui::{Inbox, PhotocraftApp};
 use wasm_bindgen::prelude::*;
@@ -53,10 +60,73 @@ struct Bridge {
     sent: Option<(DocId, u64)>,
     /// The revision seen on the previous frame, and when it first showed.
     seen: Option<((DocId, u64), f64)>,
+    /// The page asked for what is still waiting out its pause (it is saving, or about to go).
+    flush: bool,
 }
 
 thread_local! {
     static SYNC: RefCell<Bridge> = RefCell::new(Bridge::default());
+}
+
+/// Autora's colours, for what is drawn here: the ground round the picture and the sheets over it.
+#[derive(Clone, Copy)]
+struct Look {
+    light: bool,
+    ground: egui::Color32,
+    panel: egui::Color32,
+    line: egui::Color32,
+    text: egui::Color32,
+    soft: egui::Color32,
+    on: egui::Color32,
+}
+
+thread_local! {
+    /// The look, and whether the editor has yet to take it.
+    static LOOK: std::cell::Cell<(Look, bool)> = const { std::cell::Cell::new((
+        Look {
+            light: false,
+            ground: egui::Color32::BLACK,
+            panel: egui::Color32::from_rgb(14, 16, 22),
+            line: egui::Color32::from_rgb(42, 44, 50),
+            text: egui::Color32::from_rgb(237, 239, 245),
+            soft: egui::Color32::from_rgb(21, 24, 36),
+            on: egui::Color32::from_rgb(42, 40, 84),
+        },
+        false,
+    )) };
+}
+
+fn look() -> Look {
+    LOOK.get().0
+}
+
+/// What the page says Autora looks like; a colour it does not say, or says some other way, stays as it was.
+fn look_take(data: &JsValue) {
+    let mut l = look();
+    let get = |name: &str| Reflect::get(data, &name.into()).ok();
+    let colour = |name: &str, was: egui::Color32| get(name).and_then(|v| v.as_string()).and_then(|v| egui::Color32::from_hex(&v).ok()).unwrap_or(was);
+    l.light = get("light").and_then(|v| v.as_bool()).unwrap_or(l.light);
+    l.ground = colour("ground", l.ground);
+    l.panel = colour("panel", l.panel);
+    l.line = colour("line", l.line);
+    l.text = colour("text", l.text);
+    l.soft = colour("soft", l.soft);
+    l.on = colour("on", l.on);
+    LOOK.set((l, true));
+}
+
+/// The editor's own theme and the ground round the picture, as preferences of its own (its dialogs and menus follow them).
+fn look_give(app: &mut PhotocraftApp) {
+    let (l, new) = LOOK.get();
+    if !new {
+        return;
+    }
+    LOOK.set((l, false));
+    app.session.edit_prefs(|p| {
+        p.interface.theme = if l.light { Theme::StudioLight } else { Theme::Studio };
+        p.interface.canvas_color = CanvasColor::Custom;
+        p.interface.canvas_custom_color = format!("#{:02x}{:02x}{:02x}", l.ground.r(), l.ground.g(), l.ground.b());
+    });
 }
 
 fn window() -> Option<web_sys::Window> {
@@ -100,6 +170,7 @@ pub fn file(path: &str, bytes: &[u8]) -> Result<(), String> {
 /// Listen for the page, and say the editor is up. Called once, when the app is made.
 pub fn start(ctx: &egui::Context) {
     let (Some(me), true) = (window(), framed()) else { return };
+    count_fingers(&me);
     let ctx = ctx.clone();
     let on_message = Closure::<dyn FnMut(JsValue)>::new(move |ev: JsValue| {
         let Some(me) = window() else { return };
@@ -141,11 +212,29 @@ pub fn start(ctx: &egui::Context) {
         }
         // The piece's menu (`?piece=1`): what it has, and an entry of it picked.
         if kind.as_deref() == Some("menu") {
+            let n = |key: &str| Reflect::get(&data, &key.into()).ok().and_then(|v| v.as_f64()).map(|v| v as f32);
             RAIL.with(|p| {
                 let mut p = p.borrow_mut();
                 p.menu_wanted = true;
-                p.menu_at = None;
+                p.menu_at = n("x").zip(n("y"));
             });
+            ctx.request_repaint();
+            return;
+        }
+        if kind.as_deref() == Some("set") {
+            if let Some(change) = Reflect::get(&data, &"json".into()).ok().and_then(|v| v.as_string()).and_then(|s| serde_json::from_str(&s).ok()) {
+                RAIL.with(|p| p.borrow_mut().sets.push(change));
+                ctx.request_repaint();
+            }
+            return;
+        }
+        if kind.as_deref() == Some("flush") {
+            SYNC.with(|s| s.borrow_mut().flush = true);
+            ctx.request_repaint();
+            return;
+        }
+        if kind.as_deref() == Some("look") {
+            look_take(&data);
             ctx.request_repaint();
             return;
         }
@@ -174,6 +263,7 @@ pub fn start(ctx: &egui::Context) {
 
 /// Every frame, before the app runs: open what the page sent, in place of what is open.
 pub fn pump(app: &mut PhotocraftApp, inbox: &Inbox) {
+    look_give(app);
     if rail_on() {
         rail_pump(app);
         hand_pump(app);
@@ -206,6 +296,15 @@ pub fn tick(app: &PhotocraftApp, ctx: &egui::Context) {
     }
     hand_draw(ctx);
     report_pick(app);
+    let flush = SYNC.with(|s| std::mem::take(&mut s.borrow_mut().flush));
+    hand_over(app, ctx, flush);
+    if flush {
+        send("flushed", None, None).ok();
+    }
+}
+
+/// The person's picture, sent once it has changed and held still, or at once when the page asked.
+fn hand_over(app: &PhotocraftApp, ctx: &egui::Context, at_once: bool) {
     // The agent's hand is at work: what it changes goes back with its answer, not as the person's change.
     if hand_busy() {
         SYNC.with(|s| s.borrow_mut().seen = None);
@@ -215,6 +314,12 @@ pub fn tick(app: &PhotocraftApp, ctx: &egui::Context) {
     let Some(st) = app.session.active() else { return };
     let key = (st.doc.id, st.revision);
     let dirty = st.is_dirty();
+    // Words begun and not written are left out, and are no reason to keep it again.
+    let begun = tools::begun(app);
+    if begun.is_some() && !at_once {
+        ctx.request_repaint_after(Duration::from_millis(250));
+        return;
+    }
     let due = SYNC.with(|s| {
         let mut s = s.borrow_mut();
         // Clean means as opened (or as the page sent it): nothing the person did.
@@ -223,6 +328,7 @@ pub fn tick(app: &PhotocraftApp, ctx: &egui::Context) {
             return false;
         }
         match s.seen {
+            _ if at_once => true,
             Some((seen, since)) if seen == key => now - since >= QUIET_MS,
             _ => {
                 s.seen = Some((key, now));
@@ -236,7 +342,12 @@ pub fn tick(app: &PhotocraftApp, ctx: &egui::Context) {
         }
         return;
     }
-    match photocraft_io::export(&st.doc, WORK_NAME, &ExportOptions::default()) {
+    let without = begun.map(|id| {
+        let mut doc = (*st.doc).clone();
+        doc.remove(id);
+        doc
+    });
+    match photocraft_io::export(without.as_ref().unwrap_or(&*st.doc), WORK_NAME, &ExportOptions::default()) {
         Ok(done) => {
             if send("changed", Some(WORK_NAME), Some(&done.bytes)).is_ok() {
                 SYNC.with(|s| s.borrow_mut().sent = Some(key));
@@ -281,7 +392,10 @@ fn report_pick(app: &PhotocraftApp) {
 // The bar is drawn after the app each frame (`tick`, which can only look at the app) and what it asks for is queued; the
 // next frame's `pump` (which has the app) does it, through the editor's own commands.
 
-use photocraft_ui_egui::{icons, menus, Tool};
+use photocraft_ui_egui::{icons, menus, type_tool::autora as tools, Tool};
+
+/// How long after the menu opened, or was last used, the tool's settings are told again as they change.
+const TOOLS_MS: f64 = 60_000.0;
 
 /// What a tap on the bar asks for.
 enum Ask {
@@ -330,6 +444,13 @@ struct Rail {
     menu_at: Option<(f32, f32)>,
     /// Entries of the menu picked, by id, to do at the next frame.
     runs: Vec<String>,
+    /// Settings changed in the menu, to do at the next frame; when the last one was and which run of changes it is part of.
+    sets: Vec<serde_json::Value>,
+    set_at: f64,
+    set_run: u32,
+    /// The tool's settings as last told to the page, and until when they are told again as they change (a menu is open).
+    tools_told: String,
+    tools_until: f64,
     /// A right-click opened the piece's menu: the editor's own menu it opened under the pointer is put away.
     quiet_native: bool,
     /// A gesture in which a right-click does something of its own (a transform box, the Pen's path, a polygon being
@@ -509,6 +630,25 @@ fn rail_pump(app: &mut PhotocraftApp) {
             }
         }
     }
+    let sets = RAIL.with(|p| std::mem::take(&mut p.borrow_mut().sets));
+    if let (Some(ctx), false) = (ctx.as_ref(), sets.is_empty()) {
+        let now = js_sys::Date::now();
+        let run = RAIL.with(|p| {
+            let mut p = p.borrow_mut();
+            if now - p.set_at > 900.0 {
+                p.set_run += 1;
+            }
+            p.set_at = now;
+            p.tools_until = now + TOOLS_MS;
+            p.set_run
+        });
+        for change in &sets {
+            // One slider being dragged is one step to undo: the same setting, with no pause.
+            let which: Vec<&str> = change.as_object().into_iter().flatten().flat_map(|(k, v)| std::iter::once(k.as_str()).chain(v.as_object().into_iter().flatten().map(|(k, _)| k.as_str()))).collect();
+            tools::set(app, ctx, change, &format!("menu-{run}-{}", which.join("-")), per_css_px(ctx));
+        }
+    }
+    tools::settle(app);
     let gesture = app.ui.transform.is_some() || app.ui.pen.is_some() || !app.ui.polygon.is_empty();
     RAIL.with(|p| p.borrow_mut().gesture = gesture);
     for ask in asks {
@@ -610,11 +750,7 @@ fn pill_frame(k: f32) -> egui::Frame {
 
 /// A flat text button for sheets and the grid.
 fn soft(ui: &mut egui::Ui, text: &str, on: bool, w: f32, k: f32) -> egui::Response {
-    let (fill, ink) = if on {
-        (egui::Color32::from_rgba_unmultiplied(110, 91, 255, 54), egui::Color32::from_rgb(237, 239, 245))
-    } else {
-        (egui::Color32::from_rgb(21, 24, 36), egui::Color32::from_rgb(152, 161, 182))
-    };
+    let (fill, ink) = (if on { look().on } else { look().soft }, look().text);
     // egui's own minimum for a button (40 points wide) is bigger than a sixth of this bar: it is asked for smaller.
     ui.spacing_mut().interact_size = egui::vec2(4.0 * k, 4.0 * k);
     ui.spacing_mut().button_padding = egui::vec2(2.0 * k, 2.0 * k);
@@ -693,10 +829,10 @@ fn catalogue(app: &PhotocraftApp) -> std::rc::Rc<Catalogue> {
 #[allow(clippy::too_many_arguments)]
 fn draw_sheet(app: &PhotocraftApp, ctx: &egui::Context, open: Sheet, anchor: egui::Align2, offset: egui::Vec2, full: f32, close: bool, asks: &mut Vec<Ask>) {
     let k = per_css_px(ctx);
-    let panel = egui::Color32::from_rgb(14, 16, 22);
-    let edge = egui::Stroke::new(1.0, egui::Color32::from_white_alpha(28));
+    let edge = egui::Stroke::new(1.0, look().line);
     egui::Area::new(egui::Id::new("autora-sheet")).order(egui::Order::Foreground).anchor(anchor, offset).show(ctx, |ui| {
-        egui::Frame::NONE.fill(panel).stroke(edge).corner_radius(16.0 * k).inner_margin(12.0 * k).show(ui, |ui| {
+        egui::Frame::NONE.fill(look().panel).stroke(edge).corner_radius(16.0 * k).inner_margin(12.0 * k).show(ui, |ui| {
+            ui.visuals_mut().override_text_color = Some(look().text);
             ui.set_width(full);
             if close {
                 ui.horizontal(|ui| {
@@ -783,6 +919,15 @@ fn piece_frame(app: &PhotocraftApp, ctx: &egui::Context) {
     RAIL.with(|p| {
         p.borrow_mut().ctx.get_or_insert_with(|| ctx.clone());
     });
+    // A finger that rests sends nothing, so the frame its hold is due in is asked for: here, since what is asked before a frame
+    // begins (`fingers`) is dropped as it does.
+    if let Some((_, since)) = FINGERS.with(|f| f.borrow().from) {
+        let left = HOLD_MS - (js_sys::Date::now() - since);
+        // Also when it fell due since this frame's input was read: the next one sees it.
+        if left > -250.0 {
+            ctx.request_repaint_after(Duration::from_millis(left.max(0.0) as u64 + 10));
+        }
+    }
     let phone = phone_on();
     let k = per_css_px(ctx);
     let screen = ctx.content_rect();
@@ -847,8 +992,21 @@ fn piece_frame(app: &PhotocraftApp, ctx: &egui::Context) {
             "canRedo": can_redo,
             "selection": app.session.active().is_some_and(|s| s.doc.selection.is_some()),
             "items": items,
+            "tools": tools::look(app),
         });
         drop(send_json("menu", &json.to_string(), None));
+        RAIL.with(|p| {
+            let mut p = p.borrow_mut();
+            p.tools_told = json["tools"].to_string();
+            p.tools_until = js_sys::Date::now() + TOOLS_MS;
+        });
+    } else if RAIL.with(|p| p.borrow().tools_until > js_sys::Date::now()) {
+        // A typeface arriving, a slider's change, the words picked: the open menu shows it.
+        let now = tools::look(app).to_string();
+        if RAIL.with(|p| p.borrow().tools_told != now) {
+            drop(send_json("tools", &now, None));
+            RAIL.with(|p| p.borrow_mut().tools_told = now);
+        }
     }
 
     // A sheet the menu opened: by the right edge on a desktop, along the bottom on a phone.
@@ -1366,6 +1524,121 @@ fn hand_result(r: Result<serde_json::Value, String>) {
 /// The hand's input, into the frame's raw input (eframe's raw input hook, patched in by build-photo.mjs).
 pub fn raw_input(raw: &mut egui::RawInput) {
     HAND.with(|h| raw.events.append(&mut h.borrow_mut().events));
+    fingers(raw);
+}
+
+// ---- fingers -----------------------------------------------------------------------------------------------------
+// One finger is the tool's, as a mouse is. Resting where it came down, it is a right-click: the piece's menu opens there, as in
+// every other window. Joined by a second, the two move and zoom the picture, whatever the tool in hand. From either until the
+// last finger is lifted nothing is the tool's, and what it had begun (a brush's first dab) is put away.
+
+/// How long a finger rests, and how far it may stray in CSS pixels: as in Documents (office/shim/touch.js).
+const HOLD_MS: f64 = 450.0;
+const SLOP: f32 = 10.0;
+
+#[derive(Default)]
+struct Fingers {
+    /// How many there are, as the browser counts them.
+    down: u32,
+    /// One has just come down, as a pointer: the editor is run at once for that, before it is told it is a finger.
+    landing: bool,
+    /// Where one came down and when, while it has not strayed; and where it is.
+    from: Option<(egui::Pos2, f64)>,
+    at: egui::Pos2,
+    /// They have all been lifted since: the next one is the tool's again.
+    over: bool,
+}
+thread_local! {
+    static FINGERS: RefCell<Fingers> = RefCell::default();
+}
+
+fn count_fingers(me: &web_sys::Window) {
+    for name in ["touchstart", "touchend", "touchcancel"] {
+        let count = Closure::<dyn FnMut(JsValue)>::new(|ev: JsValue| {
+            let n = Reflect::get(&ev, &"touches".into()).ok().and_then(|t| Reflect::get(&t, &"length".into()).ok()).and_then(|v| v.as_f64());
+            FINGERS.with(|f| {
+                let mut f = f.borrow_mut();
+                f.down = n.unwrap_or(0.0) as u32;
+                f.landing &= f.down > 0;
+            });
+        });
+        let _ = me.add_event_listener_with_callback_and_bool(name, count.as_ref().unchecked_ref(), true);
+        count.forget();
+    }
+    let lands = Closure::<dyn FnMut(JsValue)>::new(|ev: JsValue| {
+        if Reflect::get(&ev, &"pointerType".into()).ok().and_then(|t| t.as_string()).as_deref() == Some("touch") {
+            FINGERS.with(|f| f.borrow_mut().landing = true);
+        }
+    });
+    let _ = me.add_event_listener_with_callback_and_bool("pointerdown", lands.as_ref().unchecked_ref(), true);
+    lands.forget();
+}
+
+fn fingers(raw: &mut egui::RawInput) {
+    use egui::{Event, PointerButton, TouchPhase};
+    let Some(ctx) = RAIL.with(|p| p.borrow().ctx.clone()) else { return };
+    let k = per_css_px(&ctx);
+    let now = js_sys::Date::now();
+    let mut aside = tools::aside();
+    let mut let_go = false;
+    let held = FINGERS.with(|f| {
+        let mut f = f.borrow_mut();
+        if f.over {
+            f.over = false;
+            aside = false;
+        }
+        for e in &raw.events {
+            let Event::Touch { phase, pos, .. } = e else { continue };
+            f.landing = false;
+            match phase {
+                TouchPhase::Start => (f.from, f.at) = ((f.down <= 1).then_some((*pos, now)), *pos),
+                TouchPhase::Move if f.from.is_some_and(|(p, _)| p.distance(*pos) > SLOP * k) => f.from = None,
+                TouchPhase::Move => f.at = *pos,
+                TouchPhase::End | TouchPhase::Cancel => f.from = None,
+            }
+        }
+        if f.down > 1 && !aside {
+            (aside, let_go, f.from) = (true, true, None);
+        }
+        let gesture = RAIL.with(|p| p.borrow().gesture);
+        let mut held = None;
+        if let Some((pos, since)) = f.from {
+            // Over the picture, not over a dialog or the layers, whose own controls it may be on.
+            let picture = ctx.layer_id_at(pos).is_none_or(|l| l.order == egui::Order::Background);
+            if aside || gesture || !picture || !piece_on() {
+            } else if now - since >= HOLD_MS {
+                (aside, let_go, f.from) = (true, true, None);
+                held = Some(pos);
+            }
+        }
+        tools::set_rests(f.landing || f.from.is_some());
+        f.over = aside && f.down == 0;
+        if f.over {
+            ctx.request_repaint();
+        }
+        held
+    });
+    tools::set_aside(aside);
+    if let Some(pos) = held {
+        RAIL.with(|p| {
+            let mut p = p.borrow_mut();
+            p.menu_wanted = true;
+            p.menu_at = Some((pos.x / k, pos.y / k));
+        });
+        if let Some(nav) = window().and_then(|w| Reflect::get(&w, &"navigator".into()).ok()) {
+            if let Some(vibrate) = Reflect::get(&nav, &"vibrate".into()).ok().and_then(|v| v.dyn_into::<js_sys::Function>().ok()) {
+                let _ = vibrate.call1(&nav, &10.into());
+            }
+        }
+    }
+    if aside {
+        raw.events.retain(|e| !matches!(e, Event::PointerMoved(_) | Event::PointerButton { button: PointerButton::Primary, .. }));
+        if let_go {
+            // The editor is not left thinking the finger still presses; the canvas takes nothing from it (tools.rs, `aside`).
+            let pos = FINGERS.with(|f| f.borrow().at);
+            raw.events.push(Event::PointerButton { pos, button: PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+        }
+    }
 }
 
 fn ease(t: f64) -> f64 {

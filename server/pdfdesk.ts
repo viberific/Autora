@@ -26,12 +26,14 @@ import { cleanName, getArtifact, renameArtifact, saveArtifact, MAX_ARTIFACT_BYTE
 import { outlineLines } from "./compose";
 import { flattenDesk, type DeskHooks, type DeskItem, type DeskSnapshot } from "./pdf";
 import { addCommand, extendRun, logText, openPersonRun, type OfficeCommand } from "./commandlog";
+import { historyRows, keepsHistory } from "./piecehistory";
 import { pickText, rememberPick, type Pick } from "./picked";
 import { markSeen } from "./windowseen";
 import { stateDir } from "./state";
 import { isSessionId } from "./session-types";
 import { errorMessage } from "../src/lib/errors";
 import { writeAtomic } from "./fsx";
+import { Later } from "./later";
 
 type Desk = DeskSnapshot & {
   /** Shown beside the conversation; the person can put it away. */
@@ -42,6 +44,8 @@ type Desk = DeskSnapshot & {
   baseRev: number;
   /** Goes up on every change. */
   rev: number;
+  /** Which document this is: the same through every change to it, whatever its file is called by then, and another one's when that is opened. */
+  doc: number;
   /** What the person did that the agent has not been told. */
   news: string[];
   since: number;
@@ -56,8 +60,6 @@ type Desk = DeskSnapshot & {
   dirty: boolean;
   /** The words the person has selected in the page, and when it was said; not kept on disk. */
   pick?: Pick;
-  /** When the editor asked to open a file (its own File > Open): the page shows Autora's picker. Not kept on disk. */
-  ask?: number;
   /** Every change as a command (who, what, the version just before), oldest first. See commandlog.ts. */
   log?: OfficeCommand[];
   /** The number the next command gets. */
@@ -122,7 +124,7 @@ function load(session: string): Desk | null {
       compose: meta.compose && typeof meta.compose === "object" && Array.isArray(meta.compose.blocks) ? meta.compose : null,
       outline: Array.isArray(meta.outline) ? meta.outline : null,
       open: meta.open === true, outName: String(meta.outName || meta.name || "document.pdf"),
-      baseRev: Number(meta.baseRev) || 1, rev: Number(meta.rev) || 1,
+      baseRev: Number(meta.baseRev) || 1, rev: Number(meta.rev) || 1, doc: Number(meta.doc) || Number(meta.since) || 1,
       news: Array.isArray(meta.news) ? meta.news.map(String) : [], since: Number(meta.since) || Date.now(), problem: null,
       marks: Array.isArray(meta.marks) ? meta.marks : [], versions: Array.isArray(meta.versions) ? meta.versions : [],
       vseq: Number(meta.vseq) || 0, dirty: meta.dirty === true,
@@ -135,32 +137,29 @@ function load(session: string): Desk | null {
   }
 }
 
-const writing = new Map<string, NodeJS.Timeout>();
 const lastBase = new Map<string, number>();
 
-function persist(session: string) {
-  if (writing.has(session)) return;
-  writing.set(session, setTimeout(() => {
-    writing.delete(session);
-    const desk = desks.get(session);
-    if (!desk) return;
-    try {
-      if (lastBase.get(session) !== desk.baseRev) {
-        writeAtomic(path.join(DIR, `${session}.pdf`), desk.base);
-        lastBase.set(session, desk.baseRev);
-      }
-      const { base: _base, problem: _problem, pick: _pick, ...meta } = desk;
-      writeAtomic(path.join(DIR, `${session}.json`), JSON.stringify(meta));
-    } catch (err) {
-      console.warn(`[pdfdesk] ${session}: could not save the window: ${errorMessage(err)}`);
+const writing = new Later<string>(300, (session) => {
+  const desk = desks.get(session);
+  if (!desk) return;
+  try {
+    if (lastBase.get(session) !== desk.baseRev) {
+      writeAtomic(path.join(DIR, `${session}.pdf`), desk.base);
+      lastBase.set(session, desk.baseRev);
     }
-  }, 300));
-}
+    const { base: _base, problem: _problem, pick: _pick, ...meta } = desk;
+    writeAtomic(path.join(DIR, `${session}.json`), JSON.stringify(meta));
+  } catch (err) {
+    console.warn(`[pdfdesk] ${session}: could not save the window: ${errorMessage(err)}`);
+  }
+});
+const persist = (session: string) => writing.soon(session);
 
 /** A session that is deleted takes its window with it. */
 export function dropDesk(session: string) {
   desks.delete(session);
   lastBase.delete(session);
+  folders.delete(session);
   try {
     for (const f of fs.readdirSync(DIR)) if (f === `${session}.json` || f === `${session}.pdf` || f.startsWith(`${session}.b`)) fs.rmSync(path.join(DIR, f), { force: true });
   } catch {}
@@ -232,16 +231,12 @@ function versionBase(session: string, v: Version): Buffer | null {
 
 // ------------------------------------------------- the flattened file --
 
-const rewriting = new Map<string, NodeJS.Timeout>();
-
-/** Write the window's file again, soon: a drag sends a few changes in a row. */
+/** Write the window's file again, soon: a drag sends a few changes in a row. The folder is the one last given. */
+const folders = new Map<string, string>();
+const rewriting = new Later<string>(600, (session) => rewriteNow(session, folders.get(session)!), true);
 function rewrite(session: string, cwd: string) {
-  const pending = rewriting.get(session);
-  if (pending) clearTimeout(pending);
-  rewriting.set(session, setTimeout(() => {
-    rewriting.delete(session);
-    void rewriteNow(session, cwd);
-  }, 600));
+  folders.set(session, cwd);
+  rewriting.soon(session);
 }
 
 async function rewriteNow(session: string, cwd: string) {
@@ -255,7 +250,7 @@ async function rewriteNow(session: string, cwd: string) {
     const keep = desk.working ? getArtifact(desk.working) : null;
     const art = saveArtifact({
       origin: "agent", name: keep?.name ?? desk.outName, data, mime: "application/pdf", session,
-      note: "Edited in the PDF window", app: "pdf",
+      note: "Edited in the PDF editor", app: "pdf",
     });
     desk.working = art.id;
     desk.problem = skipped.length ? `Left out of the file: ${skipped.slice(0, 3).join("; ")}` : null;
@@ -274,34 +269,10 @@ export function deskState(session: string) {
   if (!desk) return { open: false };
   return {
     open: desk.open, name: desk.name, working: desk.working, baseRev: desk.baseRev, rev: desk.rev,
-    ask: desk.ask ?? 0,
     items: desk.items, since: desk.since, problem: desk.problem,
     marks: desk.marks.map(({ before: _before, ...m }) => m),
     versions: desk.versions.map(({ items: _items, ...v }) => v),
   };
-}
-
-/**
- * The editor's own Open (its File menu, Ctrl+O).
- *
- * The window has no desktop file dialog: the editor asks the host to pick files and there is nothing behind that ask,
- * so Open did nothing at all -- the person's complaint on 2026-11-20 was 'the "Open" doesn't work in the pdf editor by
- * the way, only load and save'. The ask now becomes Autora's own picker in the page (SpectraWindow), and what is
- * chosen comes back through the ordinary load route, so the editor ends up with the file it was opened with.
- */
-export function askOpen(session: string): void {
-  const desk = load(session);
-  if (!desk) return;
-  desk.ask = Date.now();
-  changed(session);
-}
-
-/** The page has shown the picker: nothing is left to ask. */
-function clearAsk(session: string): void {
-  const desk = load(session);
-  if (!desk || !desk.ask) return;
-  desk.ask = 0;
-  changed(session);
 }
 
 export function deskBase(session: string): Buffer | null {
@@ -314,6 +285,9 @@ export function deskBase(session: string): Buffer | null {
  * each one), so handed only the pages it showed the agent's work as nothing at all: the cursor typed a name onto a
  * blank page. What it saves comes back as the pages (see personBase), with those marks part of them.
  */
+/** Which document the window has (Desk.doc). */
+export const deskDocumentId = (session: string): number | null => load(session)?.doc ?? null;
+
 export async function deskDocument(session: string, cwd: string): Promise<Buffer | null> {
   const desk = load(session);
   if (!desk) return null;
@@ -380,6 +354,7 @@ export function deskHooks(session: string): DeskHooks {
         open: true,
         baseRev: (was?.baseRev ?? 0) + 1,
         rev: (was?.rev ?? 0) + 1,
+        doc: carried && was ? was.doc : Date.now(),
         news: was?.news ?? [],
         since: sameFile && was ? was.since : Date.now(),
         problem: null,
@@ -404,7 +379,7 @@ export function deskHooks(session: string): DeskHooks {
       desks.set(session, desk);
       // What was there just before this change: the version the command is taken back to (null for a PDF just begun).
       const beforeV = was && carried && desk.vseq > 0 ? desk.vseq : null;
-      if (!was || !carried || review) snapshot(session, desk, review?.label ?? (was && carried ? "Changed by the agent" : "Opened"), "agent");
+      if (!was || !carried || review) snapshot(session, desk, review?.label ?? (was && carried ? "Changed by Autora" : "Opened"), "agent");
       record(session, desk, {
         who: "agent", name: was && carried ? "agent_edit" : "open", at: Date.now(), before: beforeV,
         lines: [review?.label ?? (was && carried ? "changed the PDF" : "opened the PDF")],
@@ -575,7 +550,10 @@ function squash(news: string[]): string[] {
   return out;
 }
 
-/** The pages changed in the window: deleted, turned, reordered, merged. */
+/** What the person did in the editor, as far as the file tells it. */
+const OWN_WORK = "changed the PDF in the window (marks, notes, answers in a form, or the pages themselves)";
+
+/** The file as the person left it in the window: marked, filled in, its pages deleted, turned, reordered or merged. */
 export function personBase(session: string, data: Buffer, items: unknown[], cwd: string): string | null {
   const desk = load(session);
   if (!desk) return "There is no PDF open in the window.";
@@ -591,14 +569,14 @@ export function personBase(session: string, data: Buffer, items: unknown[], cwd:
     else delete i.autora;
     return i;
   });
-  desk.news.push("changed the pages themselves (deleting, turning, reordering or merging pages)");
-  touched(session, "*", "pages", "changed the pages themselves (deleting, turning, reordering or merging pages)");
+  desk.news.push(OWN_WORK);
+  touched(session, "*", "pages", OWN_WORK);
   desk.compose = null;
   desk.outline = null;
   desk.baseRev++;
   desk.rev++;
   desk.dirty = true;
-  record(session, desk, { who: "person", name: "person_edit", at: Date.now(), before: beforeV, lines: ["changed the pages themselves (deleting, turning, reordering or merging pages)"] }, run);
+  record(session, desk, { who: "person", name: "person_edit", at: Date.now(), before: beforeV, lines: [OWN_WORK] }, run);
   persist(session);
   changed(session);
   rewrite(session, cwd);
@@ -746,7 +724,8 @@ export function renamePdf(session: string, wanted: unknown): { name: string } | 
   const before = desk.name;
   desk.name = name;
   desk.outName = name;
-  if (desk.working) renameArtifact(desk.working, name);
+  // Not changed yet, the file is the one it was opened from.
+  if (desk.working ?? desk.source) renameArtifact((desk.working ?? desk.source)!, name);
   desk.news.push(`renamed the PDF from ${before} to ${name}`);
   desk.news = desk.news.slice(-40);
   desk.rev++;
@@ -778,6 +757,13 @@ function bodyOf(req: Request): any {
 }
 
 export function deskRoutes(app: Express, opts: { exists: (session: string) => boolean; cwd: () => string }) {
+  keepsHistory("pdf", {
+    rows(session) {
+      const versions = new Set(load(session)?.versions.map((v) => v.n));
+      return historyRows(deskCommands(session), (c) => c.before !== null && versions.has(c.before), (c) => `/api/pdfdesk/${encodeURIComponent(session)}/version/${c.before}`);
+    },
+    back: (session, n) => revertDeskCommand(session, n, opts.cwd(), "person"),
+  });
   const known = (req: Request, res: Response): string | null => {
     const id = String(req.params.session);
     if (!isSessionId(id) || !opts.exists(id)) {
@@ -830,14 +816,6 @@ export function deskRoutes(app: Express, opts: { exists: (session: string) => bo
     res.json({ ok: true });
   });
 
-  /* The picker from the editor's own Open has been shown (or put away): nothing about the file changes. */
-  app.post("/api/pdfdesk/:session/ask", express.json({ limit: "1kb" }), (req, res) => {
-    const id = known(req, res);
-    if (!id) return;
-    if (req.body?.clear === true) clearAsk(id);
-    res.json({ ok: true });
-  });
-
   /* The page saying it has this window on screen (server/windowseen.ts): no change to the file. */
   app.post("/api/pdfdesk/:session/seen", express.json({ limit: "1kb" }), (req, res) => {
     const id = known(req, res);
@@ -853,22 +831,6 @@ export function deskRoutes(app: Express, opts: { exists: (session: string) => bo
     if (!id) return;
     const desk = load(id);
     if (desk?.open) desk.pick = rememberPick(req.body?.text);
-    res.json({ ok: true });
-  });
-
-  /* The log of what was done to the PDF, by whom (commandlog.ts); and going back to before a command. */
-  app.get("/api/pdfdesk/:session/commands", (req, res) => {
-    const id = known(req, res);
-    if (id) res.json({ commands: deskCommands(id) });
-  });
-
-  app.post("/api/pdfdesk/:session/commands/revert", express.json({ limit: "1kb" }), (req, res) => {
-    const id = known(req, res);
-    if (!id) return;
-    const n = Number(req.body?.n);
-    if (!Number.isInteger(n)) return res.status(400).json({ error: "n must be a command number from the log." });
-    const problem = revertDeskCommand(id, n, opts.cwd(), "person");
-    if (problem) return res.status(404).json({ error: problem });
     res.json({ ok: true });
   });
 
@@ -892,25 +854,35 @@ export function deskRoutes(app: Express, opts: { exists: (session: string) => bo
     res.json({ ok: true });
   });
 
-  app.post("/api/pdfdesk/:session/restore", express.json({ limit: "10kb" }), (req, res) => {
-    const id = known(req, res);
-    if (!id) return;
-    const problem = restoreVersion(id, Number(req.body?.n), opts.cwd());
-    if (problem) return res.status(400).json({ error: problem });
-    res.json({ ok: true });
-  });
+
+  const give = (res: Response, name: string, data: Uint8Array) => {
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename*=UTF-8''${encodeURIComponent(name)}`);
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Content-Security-Policy", "sandbox");
+    res.send(Buffer.from(data));
+  };
 
   app.get("/api/pdfdesk/:session/version/:n", (req, res) => {
     const id = known(req, res);
     if (!id) return;
     versionFile(id, Number(req.params.n), opts.cwd()).then((f) => {
       if (!f) return res.status(404).json({ error: "That version is not there any more." });
-      res.setHeader("Content-Type", "application/pdf");
-      res.setHeader("Content-Disposition", `attachment; filename="${f.name.replace(/[^\w. -]/g, "_")}"`);
-      res.setHeader("X-Content-Type-Options", "nosniff");
-      res.setHeader("Content-Security-Policy", "sandbox");
-      res.send(f.data);
+      give(res, f.name, f.data);
     }).catch(() => res.status(500).json({ error: "That version could not be made." }));
+  });
+
+  /* The PDF as it is now, with what is placed on it: Download and Print. There from the moment it is opened, when nothing has been changed and
+     Artifacts has no file of it yet. */
+  app.get("/api/pdfdesk/:session/file", (req, res) => {
+    const id = known(req, res);
+    if (!id) return;
+    const desk = load(id);
+    deskDocument(id, opts.cwd()).then((data) => {
+      if (!desk?.open || !data) return res.status(404).json({ error: "There is no PDF open in the window." });
+      give(res, cleanName(desk.name), data);
+    }).catch(() => res.status(500).json({ error: "The PDF could not be made." }));
   });
 
   /* Duplicate, from the PDF's File menu (S-W6, PD-2): the PDF as it is now, with what is placed on it, kept in Artifacts as

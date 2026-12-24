@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { appendTail } from "../../lib/logTail";
-import { every } from "../../lib/poll";
+import { every, readJson } from "../../lib/poll";
 
 type Line = { id: number; ts: number; level: "debug" | "info" | "warn" | "error"; component: string; message: string; session?: string };
 type Level = "" | Line["level"];
@@ -44,7 +44,7 @@ export function LogsPage() {
   // A new filter is a fresh read; live tail then asks only for what is newer.
   useEffect(() => {
     let alive = true;
-    fetch(query()).then((r) => r.json()).then((d) => {
+    readJson<any>(query()).then((d) => {
       if (!alive) return;
       setLines(d.lines); setComponents(d.components); latest.current = d.latest;
       atBottom.current = true;
@@ -62,7 +62,7 @@ export function LogsPage() {
       if (asking) return;
       asking = true;
       try {
-        const d = await fetch(query(latest.current)).then((r) => r.json());
+        const d = await readJson<any>(query(latest.current));
         if (!alive) return;
         latest.current = Math.max(latest.current, d.latest);
         setComponents(d.components);

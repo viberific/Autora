@@ -51,7 +51,7 @@ export function EffortPill({ effort, route, onChange, compact = false }: {
     ? route && !route.pinned ? `Auto chose ${route.label} for the ${route.live ? "message it is working on" : "last message"}: ${route.reason}.` : "Auto: picks Fast or how hard to think for each message."
     : `Thinking: ${shown.label}, for every message in this chat.`;
   return (
-    <div className="effort-wrap" ref={wrap}>
+    <div className="effort-wrap" ref={wrap} data-gives-way="2">
       <button
         type="button"
         className={`effort-pill${open ? " open" : ""}${auto && route?.live ? " is-live" : ""}`}

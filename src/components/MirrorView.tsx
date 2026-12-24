@@ -3,6 +3,7 @@ import { mirrorTraffic, subscribeMirror, type MirrorChannel } from "../lib/liveM
 import { MirrorDom, type MirrorRegion, type MirrorSnapshot } from "../lib/mirrorDom";
 import { NAMED_KEYS } from "../lib/pageInput";
 import { copyText } from "../lib/clipboard";
+import { elementScale } from "../lib/frameCoordinates";
 
 /** The frame's first document: no scripts, and nothing loaded from anywhere but Autora itself. Read when the frame
     is parsed, so it holds for everything the copy puts in it afterwards. */
@@ -303,6 +304,13 @@ export function MirrorView({
     };
     let wheel = { dx: 0, dy: 0, timer: 0 };
     const onWheel = (e: WheelEvent) => {
+      // A zoom is the canvas's, which hears nothing from inside a frame: handed up to it, at the same place.
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        const f = doc.defaultView?.frameElement as HTMLElement | null, r = f?.getBoundingClientRect(), k = f ? elementScale(f) : 1;
+        if (r) f!.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, ctrlKey: true, deltaY: e.deltaY, deltaMode: e.deltaMode, clientX: r.left + e.clientX * k, clientY: r.top + e.clientY * k }));
+        return;
+      }
       if (!live.current.usable) { e.preventDefault(); return; }
       // The copy scrolls itself where it can: that is local, and immediate. Where it cannot (a map, a page that
       // scrolls by script), the wheel goes to the real page.

@@ -22,7 +22,7 @@ const FILES: Record<string, number> = {
   "server/browser.ts": 3600,
   "server/gamedesk.ts": 1850,
   "server/llm.ts": 1600,
-  "server/officedesk.ts": 1700,
+  "server/officedesk.ts": 1600,
   "server/pdf.ts": 3100,
   "server/specs/cad.ts": 2750,
   "server/state.ts": 1650,
@@ -30,7 +30,7 @@ const FILES: Record<string, number> = {
   "src/App.tsx": 3000,
   "src/components/Settings.tsx": 1850,
   "src/components/Thread.tsx": 1700,
-  "src/components/panacea/Board.tsx": 2250,
+  "src/components/panacea/Board.tsx": 2200,
   "src/lib/derive.ts": 1600,
   "src/lib/voice.ts": 1700,
 };
@@ -38,14 +38,14 @@ const FILES: Record<string, number> = {
 /** Functions over FUNCTION_LINES, by "file name", at most this many lines. */
 const FUNCTIONS: Record<string, number> = {
   "src/App.tsx App": 2750,
-  "src/components/panacea/Board.tsx Board": 2150,
+  "src/components/panacea/Board.tsx Board": 2050,
   "server.ts startServer": 800,
   "src/components/ScreencastCell.tsx ScreencastCell": 1300,
   "src/lib/derive.ts derive": 1000,
   "src/components/AppPreview.tsx AppPreview": 1000,
-  "src/components/PanaceaWindow.tsx PanaceaWindow": 850,
+  "src/components/PanaceaWindow.tsx PanaceaWindow": 750,
   "src/components/Settings.tsx Settings": 800,
-  "src/components/panacea/ConversationFlow.tsx ConversationFlow": 700,
+  "src/components/panacea/ConversationFlow.tsx ConversationFlow": 500,
   "src/lib/voice.ts useSpeech": 650,
   "src/components/pages/ArtifactsPage.tsx ArtifactsPage": 650,
   "src/components/StudioWindow.tsx StudioWindow": 600,
@@ -58,7 +58,6 @@ const FUNCTIONS: Record<string, number> = {
   "src/components/SecretStore.tsx SecretStore": 450,
   "src/components/MirrorView.tsx MirrorView": 450,
   "src/components/KnowledgeWeb.tsx Graph": 450,
-  "server/spectra/commands.ts runCommand": 450,
 };
 
 /** Autora's own source: not the embedded editors' upstream trees, not tests. */

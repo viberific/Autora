@@ -46,6 +46,8 @@ async function main() {
       await page.waitForSelector('[data-pane="studio"] .st-window');
       await focusWork(page, "Music");
       assert.equal(await page.locator(".st-start").count(), 4);
+      const ground = await page.locator(".st-window").evaluate((el) => getComputedStyle(el).backgroundColor);
+      assert.doesNotMatch(ground, /rgba\(.*, 0\)|transparent/, "a ground of its own: the canvas's grid does not show through the song");
       await shot("1-empty");
     });
 
@@ -60,7 +62,7 @@ async function main() {
       await menu.waitFor();
     };
     const rows = () => groupNames(menu);
-    const icons = async () => (await menu.locator(".pa-board-menu-icons > button").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label")))) as string[];
+    const icons = async () => (await menu.locator(".pa-board-menu-icons > button").evaluateAll((bs) => bs.map((b) => b.getAttribute("data-icon")))) as string[];
     const into = async (group: string) => { await (await groupRow(menu, group)).click(); return menu.locator(OPEN_PANEL); };
 
     await test("there is no tool bar; the right-click menu holds only what the song needs: an empty song has the way to start", async () => {
@@ -93,8 +95,12 @@ async function main() {
     await test("a clip is renamed in place from the menu, and no track or clip carries a ⋯ menu or name bar of its own (S-M1, S-X2)", async () => {
       assert.equal(await page.locator(".st-more, .st-menu-wrap, .st-dock-bar, .st-clip-name-input").count(), 0, "no per-track menu or clip bar");
       await openMenu();
-      assert.ok((await rows()).includes("Instrument"), "the picked track's instrument is in the menu");
-      await (await into("Clip")).getByRole("menuitem", { name: "Rename", exact: true }).click();
+      const labels = await rows();
+      assert.ok(!labels.includes("Instrument"), "drums with notes can only be drums: no panel with one choice in it (S-M6)");
+      assert.ok(labels.includes("Step length"), `a drum clip's steps are named for what they set: ${labels}`);
+      const clip = await into("Clip");
+      assert.equal(await clip.getByRole("menuitem", { name: "Split in half", exact: true }).count(), 1, "the playhead is not in the clip, so the entry says where it splits");
+      await clip.getByRole("menuitem", { name: "Rename", exact: true }).click();
       const field = page.getByRole("textbox", { name: "Clip name" });
       await field.waitFor({ timeout: 5000 });
       await field.fill("Verse beat");
@@ -112,6 +118,7 @@ async function main() {
       await openMenu();
       assert.ok(!(await icons()).includes("Split"), "the clip tools are gone");
       assert.ok(!(await rows()).includes("Clip"));
+      assert.ok((await rows()).includes("Instrument"), "a track that can change has its instruments in the menu");
       assert.ok((await icons()).includes("Mixer"), "the song's own tools stay");
       await closeMenu();
       // Make a clip on the new track by dragging across its lane.
@@ -187,7 +194,7 @@ async function main() {
 
     await test("the mixer sets levels the agent sees", async () => {
       await openMenu();
-      await menu.getByRole("menuitem", { name: "Mixer", exact: true }).click();
+      await menu.locator('.pa-board-menu-icons > button[data-icon="Mixer"]').click();
       await page.waitForSelector(".st-strip");
       const fader = page.locator(".st-strip:not(.st-master) .st-fader").first();
       await fader.focus();
@@ -224,6 +231,31 @@ async function main() {
       assert.match((await handle.innerText()) || "", /\S/, "and it names the song");
     });
 
+    await test("the song zooms in time about the pointer with Ctrl+wheel and by keys, the page and the canvas do not, and no menu entry says it (S-M10)", async () => {
+      const lane = (await page.locator(".st-lane").first().boundingBox())!, at = { x: lane.x + 180, y: lane.y + 20 };
+      const now = () => page.evaluate((x) => {
+        const lane = document.querySelector(".st-lane")!, r = lane.getBoundingClientRect();
+        return { beat: parseFloat(getComputedStyle(lane).getPropertyValue("--beat")), under: (x - r.left) / r.width, whole: devicePixelRatio, world: document.querySelector<HTMLElement>(".pa-world")!.style.transform };
+      }, at.x);
+      const before = await now();
+      await page.mouse.move(at.x, at.y);
+      await page.keyboard.down("Control");
+      await page.mouse.wheel(0, -200);
+      await page.keyboard.up("Control");
+      await until("a wider beat", async () => (await now()).beat > before.beat * 1.4);
+      const after = await now();
+      assert.ok(Math.abs(after.under - before.under) < 0.01, `what was under the pointer is still there: ${before.under} -> ${after.under}`);
+      assert.equal(after.whole, before.whole, "the page is not zoomed");
+      assert.equal(after.world, before.world, "nor the canvas");
+      await page.locator(".st-window").focus();
+      await page.keyboard.press("Control+-");
+      await until("a step back", async () => (await now()).beat < after.beat);
+      await openMenu();
+      await into("View");
+      assert.doesNotMatch(await menu.innerText(), /zoom/i);
+      await closeMenu();
+    });
+
     await test("on a phone it sits in the pinned view without spilling sideways", async () => {
       const phone = await browser.newContext({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
       const p2 = await phone.newPage();
@@ -251,6 +283,17 @@ async function main() {
       assert.equal(await p2.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false);
       await sleep(500);
       if (shots) await p2.screenshot({ path: `${shots}/7-phone-full.png` });
+      // Two fingers zoom the song while it fills the screen, and leave no clip behind them.
+      const beat = () => p2.evaluate(() => parseFloat(getComputedStyle(document.querySelector(".st-lane")!).getPropertyValue("--beat")));
+      const was = await beat(), clips = await p2.locator(".st-clip").count(), arr = (await p2.locator(".st-arr-scroll").boundingBox())!;
+      const two = (gap: number) => [-1, 1].map((side, id) => ({ x: arr.x + arr.width * 0.65 + side * gap, y: arr.y + 60, radiusX: 4, radiusY: 4, force: 1, id }));
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: two(24) });
+      for (let gap = 28; gap <= 60; gap += 4) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: two(gap) });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await sleep(300);
+      assert.ok(await beat() > was * 1.8, `${was} -> ${await beat()}`);
+      assert.equal(await p2.locator(".st-clip").count(), clips);
+      assert.equal(await p2.evaluate(() => visualViewport!.scale), 1, "the page is not zoomed");
       await phone.close();
     });
 

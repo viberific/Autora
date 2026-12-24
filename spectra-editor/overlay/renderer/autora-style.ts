@@ -1,9 +1,9 @@
-// Autora (phone): the colour and thickness the phone's option tray sets for the next mark.
+// Autora: the colour and thickness the menu sets for the next mark.
 //
 // Spectra keeps its colour for new annotations in React state inside the canvas view and has no setting for how thick a
-// new pen stroke or shape outline is. The phone's tray (src/autora/phone.tsx) is a separate React root, so what it picks
-// is held here, in a module the canvas view and the page cells read. Nothing in it is set unless the tray sets it, so
-// on a desktop every read answers "no preference" and Spectra behaves exactly as before.
+// new pen stroke or shape outline is. The menu (src/autora/piece.ts, tool-values.ts) is outside that tree, so what it sets
+// is held here, in a module the canvas view and the page cells read. Until it sets something every read answers "no
+// preference" and Spectra uses its own.
 
 export type WidthMode = 'ink' | 'shape' | 'inkhighlight';
 
@@ -13,7 +13,7 @@ const listeners = new Set<() => void>();
 
 const emit = (): void => listeners.forEach((fn) => fn());
 
-/** The colour the tray chose for new marks: a hex string, null for "each tool's own", undefined when never set. */
+/** The colour chosen in the menu for new marks: a hex string, null for "each tool's own", undefined when never set. */
 export function getAutoraColor(): string | null | undefined {
   return color;
 }
@@ -24,7 +24,7 @@ export function setAutoraColor(next: string | null): void {
   emit();
 }
 
-/** Thickness in PDF points the tray chose for a mark kind, or undefined for Spectra's own. */
+/** Thickness in PDF points chosen for a mark kind, or undefined for Spectra's own. */
 export function getAutoraWidth(mode: WidthMode): number | undefined {
   return widths[mode];
 }
@@ -39,11 +39,6 @@ export function subscribeAutoraStyle(fn: () => void): () => void {
   return () => {
     listeners.delete(fn);
   };
-}
-
-/** Whether this window has Autora's interface (`html.autora-rail-ui`, set by src/autora/rail.tsx before the first paint): the phone's and the desktop's both. */
-export function isAutoraUi(): boolean {
-  return document.documentElement.classList.contains('autora-rail-ui');
 }
 
 export type Detect = 'word' | 'line';

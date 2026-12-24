@@ -78,7 +78,7 @@ async function main() {
       if (!(((await app.api("GET", "/api/settings")).body.tools.installed ?? {}) as Record<string, boolean>).pdf) { console.log("  skip  the PDF editor is not built here"); return; }
       assert.equal((await app.api("POST", `/api/sessions/${s}/new`, { kind: "pdf" })).status, 200);
       await page.waitForSelector('[data-pane="pdf"] .pdf-window');
-      // On a desktop the PDF is a piece with no window bar: Load is in its menu, under File (spectra-editor/src/autora/piece.tsx).
+      // On a desktop the PDF is a piece with no window bar: Load is in its menu, under File (spectra-editor/src/autora/piece.ts).
       await page.waitForSelector('.pw-engine[data-engine="pdf"] .pw-handle', { timeout: 15_000 });
       await pdfMenuEntry(page, "@load");
       const dialog = page.getByRole("dialog", { name: /Load a PDF/ });

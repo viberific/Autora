@@ -831,25 +831,25 @@ export function derive(events: AutoraEvent[]): Derived {
       }
 
       case Kind.ToolError: {
-        const p = e.payload;
+        const p = e.payload, fault = faultOf(e.payload);
         const span = e.span ? spansById.get(e.span) : undefined;
-        if (span) spanFailed(span, p, faultOf(e.payload), shells.get(span.id));
+        if (span) spanFailed(span, p, fault, shells.get(span.id));
         // A staged tool carries no cell of its own until it produces a frame
         // or a diff, so a browser call that failed outright would otherwise
         // fail silently -- which is the one outcome that must never be quiet.
         // The guard stopping a call is said in words wherever the call was.
         if (p.guarded) {
-          const fault = faultOf(e.payload);
           push({ kind: "note", seq: e.seq, tone: "warn", text: String(p.error ?? "Held by the guard."), ...(fault ? { fault } : {}) });
+        } else if (span && isStaged(span.name) && !shells.has(span.id) && span.fault?.kind === "model") {
+          // The model's own slip (a tool that does not exist), which it goes on from by itself: a step among the steps, not an alarm.
+          push({ kind: "tool", seq: e.seq, span });
         } else if (!span || (isStaged(span.name) && !shells.has(span.id))) {
           push({
             kind: "note", seq: e.seq,
             tone: p.denied ? "warn" : "bad",
-            // Colour codes out: logs from before the server stripped them
-            // showed Playwright's call log as "[2m ... [22m".
-            text: `${span?.name ?? "tool"}: ${
-              String(p.error ?? p.reason ?? "failed").replace(COLOUR, "")}`,
-            ...(faultOf(e.payload) ? { fault: faultOf(e.payload) } : {}),
+            // Colour codes out: logs from before the server stripped them showed Playwright's call log as "[2m ... [22m".
+            text: `${span?.name ?? "tool"}: ${String(p.error ?? p.reason ?? "failed").replace(COLOUR, "")}`,
+            ...(fault ? { fault } : {}),
           });
         }
         break;

@@ -1,0 +1,21 @@
+diff --git a/apps/docs/src/renderer/style-gallery.ts b/apps/docs/src/renderer/style-gallery.ts
+index bfc9c81..f39a509 100644
+--- a/apps/docs/src/renderer/style-gallery.ts
++++ b/apps/docs/src/renderer/style-gallery.ts
+@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react'
+ import type { DocDefaults, StyleInfo } from '@genoffice/docx-engine'
+ import type { StringKey, TFunc } from './i18n/locale'
+ import { cssFontFamily } from './line-metrics'
++import { darkPageColor } from './editor/dark-page'
+ 
+ export type StyleMap = ReadonlyMap<string, StyleInfo>
+ 
+@@ -198,6 +199,7 @@ export function stylePreviewCss(info: StyleInfo, docDefaults?: DocDefaults): CSS
+   if (d.caps === 'small') css.fontVariant = 'small-caps'
+   else if (d.caps === 'all') css.textTransform = 'uppercase'
+   const color = d.color ?? docDefaults?.color
+-  if (color && color !== 'auto') css.color = `#${color}`
++  // Autora: the lists of styles stand on Autora's own ground: in the dark a style's ink is turned as the page turns it.
++  if (color && color !== 'auto') css.color = `light-dark(#${color}, ${darkPageColor(color)})`
+   return css
+ }

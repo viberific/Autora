@@ -54,9 +54,12 @@ async function main() {
     });
 
     await test("with no model connected the message box offers a way to connect one, and it goes to Settings", async () => {
-      // A fresh chat with nothing connected (usability trial F1: "Connect a model to start…" was only a placeholder).
-      await app.api("PATCH", "/api/settings", { provider: "openai", models: { openai: "gpt-4o-mini" } });
+      // Nothing connected (usability trial F1: "Connect a model to start…" was only a placeholder), in a chat that has begun:
+      // an empty one has the card with the providers instead (ui-first-run.test.ts).
       const s2 = await app.newSession("No model", "build");
+      app.script.push({ text: "Hello." });
+      await app.turn(s2, "hi");
+      await app.api("PATCH", "/api/settings", { provider: "openai", models: { openai: "gpt-4o-mini" } });
       await page.goto(`${app.base}/?session=${s2}`);
       await page.waitForSelector('textarea[aria-label="Ask Autora"]');
       const connect = page.getByRole("button", { name: "Connect a model" });

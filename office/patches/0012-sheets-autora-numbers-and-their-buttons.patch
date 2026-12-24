@@ -1,0 +1,347 @@
+diff --git a/apps/sheets/src/renderer/App.tsx b/apps/sheets/src/renderer/App.tsx
+index df5d2d8..ba8b7c4 100644
+--- a/apps/sheets/src/renderer/App.tsx
++++ b/apps/sheets/src/renderer/App.tsx
+@@ -301,6 +301,7 @@ import { installFormulaNewlineDisplay } from './formula-newline-display'
+ import { installCfDisplayKeyCompare } from './cf-duplicate-key'
+ import { installCfFormulaFold } from './cf-formula-fold'
+ import { keepPicksOnSheet } from './sheet-picks'
++import { widenColumnsForNumbers } from './widen-columns'
+ import { installSheetRenameFix } from './sheet-rename-fix'
+ import { installArrowCollapse } from './arrow-collapse-fix'
+ import { installCtrlDragFill } from './ctrl-drag-fill'
+@@ -1665,6 +1666,7 @@ export function App({
+     installFilterRangeOutlineSuppression(runtime)
+     installDarkColours()
+     keepPicksOnSheet(runtime)
++    widenColumnsForNumbers(runtime)
+     loadSnapshotIntoUniver(runtime, initialSnapshot, 'new-workbook', 'Untitled')
+     univerRef.current = runtime
+     /* Autora: Univer's own menus are off (its right-click menu is Autora's), and these are the commands that were only there: the
+diff --git a/apps/sheets/src/renderer/ExcelShell.tsx b/apps/sheets/src/renderer/ExcelShell.tsx
+index 7fe4418..ae5a728 100644
+--- a/apps/sheets/src/renderer/ExcelShell.tsx
++++ b/apps/sheets/src/renderer/ExcelShell.tsx
+@@ -2592,6 +2592,9 @@ function Ribbon({
+   const fontSizes = [9, 10, 11, 12, 14, 16, 18, 22, 26]
+   const echoFamily = selectionFormat?.fontFamily ?? 'Aptos'
+   const echoSize = selectionFormat?.fontSize ?? 11
++  // Autora: these buttons say what the cell is, as Bold does. ([$-409] is a language, not a currency.)
++  const numberPattern = selectionFormat?.numberFormat ?? ''
++  const isMoney = /[$¥€£]/.test(numberPattern.replace(/\[\$-[^\]]*\]/g, ''))
+   const fontGroups = fontFamilyGroups(systemFontFamilies, echoFamily)
+   const familyOptions = [
+     ...fontGroups.common.map((family) => ({ value: family, label: family })),
+@@ -2791,6 +2794,7 @@ function Ribbon({
+             </button>
+             <button
+               data-tip={t('appDoubleUnderline')}
++              className={selectionFormat?.doubleUnderline ? 'is-active' : ''}
+               onClick={() => onCommand('underline:double')}
+             >
+               <u style={{ textDecorationStyle: 'double' }}>D</u>
+@@ -2883,6 +2887,7 @@ function Ribbon({
+             <button
+               data-tip={t('appTopAlign')}
+               aria-label={t('appTopAlign')}
++              className={selectionFormat?.verticalAlignment === 'top' ? 'is-active' : ''}
+               onClick={() => onCommand('valign:top')}
+             >
+               <ToolSymbol symbol="⤒" />
+@@ -2890,6 +2895,7 @@ function Ribbon({
+             <button
+               data-tip={t('appMiddleAlign')}
+               aria-label={t('appMiddleAlign')}
++              className={selectionFormat?.verticalAlignment === 'center' ? 'is-active' : ''}
+               onClick={() => onCommand('valign:middle')}
+             >
+               <ToolSymbol symbol="↕" />
+@@ -2897,6 +2903,7 @@ function Ribbon({
+             <button
+               data-tip={t('appBottomAlign')}
+               aria-label={t('appBottomAlign')}
++              className={selectionFormat?.verticalAlignment === 'bottom' ? 'is-active' : ''}
+               onClick={() => onCommand('valign:bottom')}
+             >
+               <ToolSymbol symbol="⤓" />
+@@ -2929,6 +2936,7 @@ function Ribbon({
+             <button
+               data-tip={t('appAlignLeft')}
+               aria-label={t('appAlignLeft')}
++              className={selectionFormat?.horizontalAlignment === 'left' ? 'is-active' : ''}
+               onClick={() => onCommand('align:left')}
+             >
+               <ToolSymbol symbol="≡" />
+@@ -2936,6 +2944,7 @@ function Ribbon({
+             <button
+               data-tip={t('appAlignCenter')}
+               aria-label={t('appAlignCenter')}
++              className={selectionFormat?.horizontalAlignment === 'center' ? 'is-active' : ''}
+               onClick={() => onCommand('align:center')}
+             >
+               <ToolSymbol symbol="≣" />
+@@ -2943,6 +2952,7 @@ function Ribbon({
+             <button
+               data-tip={t('appAlignRight')}
+               aria-label={t('appAlignRight')}
++              className={selectionFormat?.horizontalAlignment === 'right' ? 'is-active' : ''}
+               onClick={() => onCommand('align:right')}
+             >
+               <ToolSymbol symbol="☰" />
+@@ -2974,6 +2984,7 @@ function Ribbon({
+             <button
+               data-tip={t('appCurrency')}
+               aria-label={t('appCurrency')}
++              className={isMoney ? 'is-active' : ''}
+               onClick={() => onCommand(`format:${accountingStyle(RIBBON_CURRENCY_SYMBOL)}`)}
+             >
+               $
+@@ -2981,6 +2992,7 @@ function Ribbon({
+             <button
+               data-tip={t('appPercentTitle')}
+               aria-label={t('appPercentTitle')}
++              className={numberPattern.includes('%') ? 'is-active' : ''}
+               onClick={() => onCommand(`format:${PERCENT_STYLE}`)}
+             >
+               %
+@@ -2988,6 +3000,7 @@ function Ribbon({
+             <button
+               data-tip={t('appThousands')}
+               aria-label={t('appThousands')}
++              className={!isMoney && numberPattern.includes('#,##') ? 'is-active' : ''}
+               onClick={() => onCommand(`format:${COMMA_STYLE}`)}
+             >
+               ,
+diff --git a/apps/sheets/src/renderer/decimals.ts b/apps/sheets/src/renderer/decimals.ts
+new file mode 100644
+index 0000000..82527af
+--- /dev/null
++++ b/apps/sheets/src/renderer/decimals.ts
+@@ -0,0 +1,86 @@
++/**
++ * Autora: one decimal more or fewer in the cells picked. Univer's own command takes a cell with no format of its own (every plain cell
++ * of an .xlsx file says "General") to have nine decimals already, so that one more turned 9 into 9.0000000000, which no column holds:
++ * the cell read ########. Here such a cell starts from the decimals its number shows.
++ */
++import { isDefaultFormat, numfmt } from '@univerjs/core'
++import { INumfmtService } from '@univerjs/sheets'
++import type { UniverRuntime } from './univer-state'
++
++/** A format in pieces: what is in brackets or in quotation marks, or follows \ _ or *, is never the place of a digit. */
++const PIECES = /\[[^\]]*\]|"[^"]*"|[\\_*][^]|[^]/g
++const isPlace = (piece: string | undefined): boolean => piece === '0' || piece === '#' || piece === '?'
++
++/** A format with `by` decimals more (or fewer), in each of its sections: for numbers above nought, below it, and nought itself. */
++export function stepDecimals(pattern: string, by: number): string {
++  const sections: string[][] = [[]]
++  for (const piece of pattern.match(PIECES) ?? []) {
++    if (piece === ';') sections.push([])
++    else sections.at(-1)!.push(piece)
++  }
++  return sections.map((section) => stepSection(section, by).join('')).join(';')
++}
++
++function stepSection(pieces: string[], by: number): string[] {
++  const first = pieces.findIndex(isPlace)
++  // Words, a date, or a fraction: no decimals to step.
++  if (first < 0 || pieces.includes('/')) return pieces
++  const point = pieces.indexOf('.')
++  if (point >= 0) {
++    let end = point + 1
++    while (isPlace(pieces[end])) end += 1
++    const places = pieces.slice(point + 1, end)
++    const next = by > 0 ? [...places, ...Array<string>(by).fill('0')] : places.slice(0, by)
++    return [...pieces.slice(0, point), ...(next.length ? ['.', ...next] : []), ...pieces.slice(end)]
++  }
++  let last = first
++  for (let i = first; isPlace(pieces[i]) || pieces[i] === ','; i += 1) if (isPlace(pieces[i])) last = i
++  const run = pieces.slice(first, last + 1)
++  // The dash accounting shows for nought: its question marks only keep it in line with the decimals of the numbers over it.
++  if (run.every((piece) => piece === '?')) {
++    return [...pieces.slice(0, first), ...Array<string>(Math.max(0, run.length + by)).fill('?'), ...pieces.slice(last + 1)]
++  }
++  return by > 0 ? [...pieces.slice(0, last + 1), '.', ...Array<string>(by).fill('0'), ...pieces.slice(last + 1)] : pieces
++}
++
++/** One decimal more (1) or fewer (-1) in every cell picked. Those with no format all get as many as the cell in hand, or the first number. */
++export function changeDecimals(runtime: UniverRuntime, by: 1 | -1): void {
++  const book = runtime.univerAPI.getActiveWorkbook()
++  const sheet = book?.getActiveSheet()
++  const selection = sheet?.getSelection()
++  if (!book || !sheet || !selection) return
++  const formats = runtime.univer.__getInjector().get(INumfmtService)
++  const grid = sheet.getSheet()
++  const plain: { row: number; col: number }[] = []
++  const values: { row: number; col: number; pattern: string }[] = []
++  for (const range of selection.getActiveRangeList()) {
++    const { startRow, endRow, startColumn, endColumn } = range.getRange()
++    for (let row = startRow; row <= endRow; row += 1) {
++      for (let col = startColumn; col <= endColumn; col += 1) {
++        const pattern = formats.getValue(book.getId(), sheet.getSheetId(), row, col)?.pattern
++        if (!pattern || isDefaultFormat(pattern)) plain.push({ row, col })
++        else {
++          const next = stepDecimals(pattern, by)
++          if (next !== pattern) values.push({ row, col, pattern: next })
++        }
++      }
++    }
++  }
++  const numberAt = (cell: { row: number; col: number }): unknown => grid.getCellRaw(cell.row, cell.col)?.v
++  const hand = selection.getCurrentCell()
++  const numbers = plain.filter((cell) => typeof numberAt(cell) === 'number')
++  const like = numbers.find((cell) => cell.row === hand?.actualRow && cell.col === hand.actualColumn) ?? numbers[0]
++  let shown = 0
++  if (like) {
++    // As it is shown: a long number is cut to the width of its column.
++    const text = sheet.getRange(like.row, like.col).getDisplayValue()
++    const whole = /^#+$/.test(text) ? numfmt.format('General', numberAt(like)) : text
++    shown = /\.(\d+)$/.exec(whole)?.[1]?.length ?? 0
++  }
++  const decimals = shown + by
++  if (decimals >= 0) {
++    const pattern = decimals ? `0.${'0'.repeat(decimals)}` : '0'
++    for (const cell of plain) values.push({ ...cell, pattern })
++  }
++  if (values.length) void runtime.univerAPI.executeCommand('sheet.command.numfmt.set.numfmt', { values })
++}
+diff --git a/apps/sheets/src/renderer/ribbon-actions.ts b/apps/sheets/src/renderer/ribbon-actions.ts
+index 04dae95..571f647 100644
+--- a/apps/sheets/src/renderer/ribbon-actions.ts
++++ b/apps/sheets/src/renderer/ribbon-actions.ts
+@@ -18,6 +18,7 @@ import type { WorkbookOperation } from '@genoffice/xlsx-gateway/domain/workbook-
+ import type { ApplyOutcome } from '@genoffice/xlsx-gateway/domain/workbook.types'
+ import { SET_ROW_IS_AUTO_HEIGHT_COMMAND } from './autofit-multi-row'
+ import { fullColumnSpans, fullRowSpans } from './autofit-selection'
++import { changeDecimals } from './decimals'
+ import { applyFormatPainterClick } from './format-painter'
+ import { nextSheetName } from './op-executor'
+ import {
+@@ -463,13 +464,7 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
+       return
+     case 'decimal-inc':
+     case 'decimal-dec':
+-      // Univer's decimal commands read the displayed value's decimals for
+-      // General; SetNumfmt mutations journal like any format edit.
+-      void runtime.univerAPI.executeCommand(
+-        command === 'decimal-inc'
+-          ? 'sheet.command.numfmt.add.decimal.command'
+-          : 'sheet.command.numfmt.subtract.decimal.command',
+-      )
++      changeDecimals(runtime, command === 'decimal-inc' ? 1 : -1)
+       return
+     case 'filter-toggle':
+       void runtime.univerAPI.executeCommand('sheet.command.smart-toggle-filter')
+diff --git a/apps/sheets/src/renderer/selection-format.ts b/apps/sheets/src/renderer/selection-format.ts
+index 649451c..0f26c4e 100644
+--- a/apps/sheets/src/renderer/selection-format.ts
++++ b/apps/sheets/src/renderer/selection-format.ts
+@@ -1,4 +1,4 @@
+-import { BooleanNumber, type IStyleData, WrapStrategy } from '@univerjs/core'
++import { BooleanNumber, type IStyleData, TextDecoration, WrapStrategy } from '@univerjs/core'
+ 
+ import { isAccountingPattern } from './numfmt-dialog'
+ 
+@@ -24,6 +24,7 @@ export interface SelectionFormat {
+   readonly bold: boolean
+   readonly italic: boolean
+   readonly underline: boolean
++  readonly doubleUnderline: boolean
+   readonly strike: boolean
+   readonly wrap: boolean
+   /// Neutral (wire) alignment names, or null when unset.
+@@ -88,6 +89,7 @@ export function toSelectionFormat(
+     bold: style.bl === BooleanNumber.TRUE,
+     italic: style.it === BooleanNumber.TRUE,
+     underline: style.ul?.s === BooleanNumber.TRUE,
++    doubleUnderline: style.ul?.s === BooleanNumber.TRUE && style.ul.t === TextDecoration.DOUBLE,
+     strike: style.st?.s === BooleanNumber.TRUE,
+     wrap: style.tb === WrapStrategy.WRAP,
+     horizontalAlignment: (style.ht != null && HORIZONTAL_NAMES[style.ht]) || null,
+@@ -112,6 +114,7 @@ export function selectionFormatEquals(
+     a.bold === b.bold &&
+     a.italic === b.italic &&
+     a.underline === b.underline &&
++    a.doubleUnderline === b.doubleUnderline &&
+     a.strike === b.strike &&
+     a.wrap === b.wrap &&
+     a.horizontalAlignment === b.horizontalAlignment &&
+diff --git a/apps/sheets/src/renderer/widen-columns.ts b/apps/sheets/src/renderer/widen-columns.ts
+new file mode 100644
+index 0000000..13b6c4f
+--- /dev/null
++++ b/apps/sheets/src/renderer/widen-columns.ts
+@@ -0,0 +1,74 @@
++/**
++ * Autora: a number or a date too long for its column is drawn as ########. One that has just been typed, or just been given another format
++ * or more decimals, widens its column to fit, as a spreadsheet does. Only the cells just changed are looked at, a column only ever grows,
++ * and one Undo takes back the change and the widening together.
++ */
++import { IUndoRedoService } from '@univerjs/core'
++import { FontCache, getFontStyleString } from '@univerjs/engine-render'
++
++import { formatForMeasure } from './numfmt-fix'
++import { journalSuppression, type UniverRuntime } from './univer-state'
++
++interface Cell {
++  row: number
++  col: number
++}
++interface Rect {
++  startRow: number
++  endRow: number
++  startColumn: number
++  endColumn: number
++}
++/** A change this large is data coming in, not something typed: its columns are left as they are. */
++const MOST = 500
++/** The room at a cell's sides, as the rule for ######## counts it (numfmt-fix.ts). */
++const SIDES = 5
++
++function cellsOf(id: string, params: unknown): Cell[] {
++  const { values, range } = (params ?? {}) as { values?: Cell[]; range?: Rect }
++  if (id === 'sheet.command.numfmt.set.numfmt') return values && values.length <= MOST ? values : []
++  if (id !== 'sheet.command.set-range-values' || !range) return []
++  const rows = range.endRow - range.startRow + 1
++  const columns = range.endColumn - range.startColumn + 1
++  if (!(rows * columns <= MOST)) return []
++  return Array.from({ length: rows * columns }, (_, i) => ({
++    row: range.startRow + Math.floor(i / columns),
++    col: range.startColumn + (i % columns),
++  }))
++}
++
++export function widenColumnsForNumbers(runtime: UniverRuntime): void {
++  runtime.univerAPI.addEvent(runtime.univerAPI.Event.CommandExecuted, (event) => {
++    if (journalSuppression.active) return
++    const cells = cellsOf(event.id, event.params)
++    if (cells.length === 0) return
++    const { unitId, subUnitId } = (event.params ?? {}) as { unitId?: string; subUnitId?: string }
++    const book = unitId ? runtime.univerAPI.getUniverSheet(unitId) : runtime.univerAPI.getActiveWorkbook()
++    const sheet = subUnitId ? book?.getSheetBySheetId(subUnitId) : book?.getActiveSheet()
++    if (!book || !sheet) return
++    const grid = sheet.getSheet()
++    const needed = new Map<number, number>()
++    for (const { row, col } of cells) {
++      const value = grid.getCellRaw(row, col)?.v
++      if (typeof value !== 'number' || grid.getMergedCell(row, col)) continue
++      const range = sheet.getRange(row, col)
++      if (!/^#+$/.test(range.getDisplayValue())) continue
++      const { fontString } = getFontStyleString(grid.getComposedCellStyle(row, col))
++      const wide = (text: string): number => FontCache.getMeasureText(text, fontString).width
++      const width = Math.ceil(wide(formatForMeasure(range.getNumberFormat(), value)) + wide('0') + SIDES)
++      if (width > Math.max(grid.getColumnWidth(col), needed.get(col) ?? 0)) needed.set(col, width)
++    }
++    if (needed.size === 0) return
++    // Batching as it is once a first change is in: what follows joins that one.
++    const undo = runtime.univer.__getInjector().get(IUndoRedoService) as unknown as {
++      _batchingStatus: Map<string, number>
++    }
++    const joined = !undo._batchingStatus.has(book.getId())
++    if (joined) undo._batchingStatus.set(book.getId(), 1)
++    try {
++      for (const [col, width] of needed) sheet.setColumnWidth(col, width)
++    } finally {
++      if (joined) undo._batchingStatus.delete(book.getId())
++    }
++  })
++}

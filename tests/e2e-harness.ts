@@ -77,12 +77,13 @@ export async function settled(page: { evaluate: (fn: any, arg?: any) => Promise<
  * not open, walks into All commands and `group` (File by default) until the entry is there, and clicks it. On a phone the window has no bar (DO-7),
  * so Page view, Maximise and Close are reached this way.
  */
-export async function officeMenuPick(frame: { evaluate: (fn: any, arg?: any) => Promise<any> }, entry: string, group = "File"): Promise<void> {
+export async function officeMenuPick(frame: { evaluate: (fn: any, arg?: any) => Promise<any> }, entry: string, group = "File", again = 2): Promise<void> {
   const has = (q: string) => frame.evaluate((sel: string) => !!document.querySelector(sel), q);
   if (!(await has("#autora-pmenu .pm-panel"))) {
     // The keys first (Shift+F10, S-M1), then a right-click in the middle of the work.
     await frame.evaluate(() => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true })));
-    await sleep(300);
+    // Waited for, not guessed at: a right-click on top of a menu that was only slow puts another in its place under the picks below.
+    for (let i = 0; i < 30 && !(await has("#autora-pmenu .pm-panel")); i++) await sleep(50);
     if (!(await has("#autora-pmenu .pm-panel"))) {
       await frame.evaluate(() => {
         const x = innerWidth / 2, y = innerHeight / 2;
@@ -97,7 +98,10 @@ export async function officeMenuPick(frame: { evaluate: (fn: any, arg?: any) => 
     for (let i = 0; i < 15 && !(await has(`#autora-pmenu .pm-group[data-group="${step}"].open, #autora-pmenu [data-entry="${entry}"]`)); i++) await sleep(200);
   }
   const ok = await frame.evaluate((e: string) => { const b = document.querySelector(`#autora-pmenu [data-entry="${e}"]`) as HTMLElement | null; b?.click(); return !!b; }, entry);
-  if (!ok) throw new Error(`the menu has no ${entry}`);
+  if (ok) return;
+  // A resize closes a menu, and under load the one of a Maximise can come a second after it: opened again then.
+  if (again > 0 && !(await has("#autora-pmenu .pm-panel"))) return officeMenuPick(frame, entry, group, again - 1);
+  throw new Error(`the menu has no ${entry}`);
 }
 
 export const turnStart = (req: Seen): boolean => req.messages[req.messages.length - 1]?.role !== "tool";
@@ -320,6 +324,8 @@ export async function startApp(opts: { env?: Record<string, string>; port?: numb
   await ready();
   const set = await app.api("PATCH", "/api/settings", {
     provider: "local", models: { local: "fake-1" }, base_urls: { local: `http://127.0.0.1:${llmPort}/v1` },
+    // Auto is light by day and dark from seven in the evening (src/lib/theme.ts): a test does not depend on when it is run.
+    appearance: { mode: "light" },
   });
   // The look back after a turn is its own model call and would take a scripted reply.
   await app.api("PATCH", "/api/memory-settings", { learning: false });

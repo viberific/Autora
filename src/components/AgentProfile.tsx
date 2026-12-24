@@ -118,16 +118,16 @@ export function MindHero({ agent, lead, current, choices, onPick, recent }: {
   const traits = agent?.traits;
   return (
     <section className="set-card mind-hero" aria-label={`${name}'s mind`}>
-      <div className="agent-profile-head">
-        {lead ? (
-          <span className="agent-mark" style={{ width: 40, height: 40 }} aria-hidden="true">
-            <AutoraMark size={46} state="rest" />
-          </span>
-        ) : agent ? <AgentDot id={agent.id} name={agent.name} size={40} /> : null}
-        <MindPicker name={name} current={current} choices={choices} onPick={onPick} />
-      </div>
       <div className="mind-hero-body">
         <div className="mind-hero-about">
+          <div className="agent-profile-head">
+            {lead ? (
+              <span className="agent-mark" style={{ width: 40, height: 40 }} aria-hidden="true">
+                <AutoraMark size={46} state="rest" />
+              </span>
+            ) : agent ? <AgentDot id={agent.id} name={agent.name} size={40} /> : null}
+            <MindPicker name={name} current={current} choices={choices} onPick={onPick} />
+          </div>
           <p className="mind-hero-role">{role}</p>
           <p className="mind-hero-score">{score}</p>
           {traits && (
@@ -203,7 +203,7 @@ export function AgentProfile({ agent, choices, onPick, onMap }: {
           <ul>
             {shown.map((m) => (
               <li key={m.id}>
-                <span>{m.text}{m.from ? <small> — {m.from}</small> : null}</span>
+                <span>{m.text}{m.from ? <small> · {m.from}</small> : null}</span>
                 <button
                   type="button" className="btn-x"
                   onClick={() => { setMemories((l) => (l ? l.filter((x) => x.id !== m.id) : l)); void forgetMemory(agent.id, m.id).catch(() => undefined); }}

@@ -2,10 +2,17 @@ import { byReference, picturesOf } from "../lib/cadPictures";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useWindowFull } from "../lib/fullscreen";
+import { beforeLeaving } from "../lib/leaving";
+import { asPage, madeElsewhere, overtaken } from "../lib/page";
+import { AWAY, useAway } from "../lib/away";
+import { together } from "../lib/together";
+import { useFrameFlush } from "../lib/frameFlush";
 import { keptAs, settle } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
 import { cadStateNow, onCadState, useCadState } from "../lib/caddesk";
 import { onPieceAction, setPieceStatus } from "../lib/pieceBus";
+import { usePieceName } from "../lib/pieceName";
+import { schemeNow } from "../lib/scheme";
 import { fileGroup, lastIcons } from "./panacea/pieceMenu";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
 import { MenuControls, menuControls, type MenuControl } from "./panacea/MenuControls";
@@ -14,6 +21,8 @@ import {
   IconMaximize, IconMinus, IconMousePointer, IconPalette, IconPlus, IconRepeat, IconRotateCcw, IconRotateCw, 
   IconSearch, IconSliders, IconSparkle, IconTidy, IconTrash, IconUser, 
 } from "./Icons";
+import { UNSENT, sendWords } from "../lib/sendWords";
+import { showHistory } from "../lib/pieceHistory";
 
 /** One of the frame's entries (autora-3d/src/autora/piece.ts, PieceEntry). */
 interface FrameEntry { id: string; label: string; group: string; on?: boolean; keys?: string; heading?: string }
@@ -22,6 +31,8 @@ interface FramePanel { id: string; label: string; controls: MenuControl[] }
 /** An icon of the menu's top row: an entry's id, or `panel:<id>`, with why it is there now (S-M2b). */
 interface FrameIcon { id: string; why: string }
 interface FrameMenu { entries: FrameEntry[]; panels: FramePanel[]; icons: FrameIcon[] }
+/** The model, as the frame and the server send it. */
+type Model = Parameters<typeof byReference>[0];
 
 /** What a frame's message holds, kept only where it has the right shape. */
 function menuOf(msg: Record<string, unknown>): FrameMenu {
@@ -93,15 +104,14 @@ const quickIcon = (id: string): ReactNode => {
     default: return <IconCube size={16} />;
   }
 };
-/** Where a chat's 3D piece keeps the name the person gave it on its handle (the model itself has none). */
-const nameKey = (session: string) => `autora-cad-name:${session}`;
 
-/** The colours Autora sends the frame: the custom properties its own pages are drawn from (autora-3d/src/embed.ts maps them). */
-const THEME_TOKENS = ["--bg", "--s1", "--s2", "--s4", "--text", "--text-2", "--text-3", "--accent", "--accent-deep", "--accent-light"];
+/** The colours Autora sends the frame: the custom properties its own pages are drawn from (autora-3d/src/embed.ts maps them),
+ *  and whether they are light or dark. */
+const THEME_TOKENS = ["--bg", "--s1", "--s2", "--s4", "--text", "--text-2", "--text-3", "--accent", "--accent-deep", "--accent-light", "--danger", "--warn"];
 
 function themeNow(): Record<string, string> {
   const style = getComputedStyle(document.documentElement);
-  const out: Record<string, string> = {};
+  const out: Record<string, string> = { scheme: schemeNow() };
   for (const token of THEME_TOKENS) {
     const value = style.getPropertyValue(token).trim();
     if (value) out[token] = value;
@@ -138,6 +148,9 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
   const cad = useCadState();
   const frame = useRef<HTMLIFrameElement>(null);
   const ready = useRef(false);
+  /** Light or dark as the window opened, in the frame's address for its first paint: a change after goes by message, since a
+      new address would load the modeller again. */
+  const [scheme] = useState(schemeNow);
   /** The newest revision the frame is known to have: loaded into it, or made in it. */
   const known = useRef(-1);
   const [trouble, setTrouble] = useState<string | null>(null);
@@ -156,62 +169,91 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
   const [loadNonce, setLoadNonce] = useState(0);
   const [keeping, setKeeping] = useState(false);
   const [unsaved, setUnsaved] = useState(false);
-  const [name, setName] = useState(() => { try { return localStorage.getItem(nameKey(sessionId)) ?? ""; } catch { return ""; } });
+  const [name, rename] = usePieceName("cad", sessionId, cad.name);
   const post = useCallback((msg: Record<string, unknown>) => {
     frame.current?.contentWindow?.postMessage(msg, window.location.origin);
   }, []);
-  /** The model as the server has it, sent to the frame. */
+  const { flush, flushed } = useFrameFlush(useCallback(() => { if (ready.current) post({ autora3d: "flush" }); return ready.current; }, [post]));
+  /** The model as it was at `known`: what a change made here and one made elsewhere are put together from (lib/together.ts). */
+  const agreed = useRef<Model | null>(null);
+  /** The model has moved on elsewhere while a change made here was on its way: taken in after it, if that did not. */
+  const behind = useRef(false);
+  /** The model as the server has it. */
+  const read = useCallback(async (by: (send: () => Promise<Response>) => Promise<Response> = (send) => send()): Promise<Model> => {
+    const res = await by(() => fetch(`/api/cad/${encodeURIComponent(sessionId)}/doc`));
+    const body = (await res.json().catch(() => null)) as { doc?: Model; rev?: number; error?: string } | null;
+    if (!res.ok || !body?.doc) throw new Error(body?.error ?? `Autora answered ${res.status}`);
+    known.current = Number(body.rev ?? 0);
+    agreed.current = body.doc;
+    for (const k of picturesOf(body.doc).keys()) serverHas.current.add(k);
+    return body.doc;
+  }, [sessionId]);
+  /** The same, sent to the frame. */
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/cad/${encodeURIComponent(sessionId)}/doc`);
-      const body = (await res.json().catch(() => null)) as { doc?: unknown; rev?: number; error?: string } | null;
-      if (!res.ok || !body?.doc) throw new Error(body?.error ?? `Autora answered ${res.status}`);
-      known.current = Number(body.rev ?? 0);
-      for (const k of picturesOf(body.doc as Parameters<typeof picturesOf>[0]).keys()) serverHas.current.add(k);
-      post({ autora3d: "load", doc: body.doc });
+      post({ autora3d: "load", doc: await read() });
       setTrouble(null);
     } catch (err) {
       setTrouble(`The model could not be loaded: ${err instanceof Error ? err.message : String(err)}`);
     }
-  }, [post, sessionId]);
+  }, [post, read]);
 
   /* What the person changed, saved. One request at a time, always the newest: a quick run of edits is one save. */
   const saving = useRef(false);
   const waiting = useRef<unknown>(null);
   /** The surface pictures the server holds: a save sends those by key, not again in full (lib/cadPictures.ts). */
   const serverHas = useRef(new Set<string>());
+  const through = useAway((away) => { setUnsaved(away); setTrouble(away ? AWAY : null); });
   const save = useCallback(async (doc: unknown) => {
     waiting.current = doc;
     if (saving.current) return;
     saving.current = true;
+    let told = false;
     try {
       while (waiting.current) {
-        const next = waiting.current;
-        waiting.current = null;
-        const slim = byReference(next as Parameters<typeof byReference>[0], serverHas.current);
-        const res = await fetch(`/api/cad/${encodeURIComponent(sessionId)}/doc`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ doc: slim.doc }),
+        let next = waiting.current, slim = byReference(next as Model, serverHas.current);
+        const res = await through(() => {
+          // What is newest by now, when it is sent again.
+          if (waiting.current) { next = waiting.current; slim = byReference(next as Model, serverHas.current); }
+          waiting.current = null;
+          return fetch(`/api/cad/${encodeURIComponent(sessionId)}/doc`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json", ...asPage },
+            body: JSON.stringify({ doc: slim.doc, rev: known.current }),
+          });
         });
-        const body = (await res.json().catch(() => null)) as { rev?: number; error?: string; missing?: string[] } | null;
+        const body = (await res.json().catch(() => null)) as { rev?: number; error?: string; missing?: string[]; why?: string } | null;
         if (res.status === 409 && Array.isArray(body?.missing)) {
           // The server let go of some pictures: send this model again with those whole (unless a newer one is waiting).
           for (const k of body.missing) serverHas.current.delete(k);
           waiting.current ??= next;
           continue;
         }
+        if (res.status === 409) {
+          // Autora, or the person on another page, changed the model since this page last had it: both changes are kept, and saved as one.
+          const began = agreed.current, theirs = await read(through);
+          await flush();
+          const both = together(began ?? theirs, (waiting.current ?? next) as Model, theirs);
+          waiting.current = JSON.stringify(both.doc) === JSON.stringify(theirs) ? null : both.doc;
+          behind.current = false;
+          post({ autora3d: "load", doc: both.doc });
+          if (both.lost.length) setTrouble(`${overtaken(body?.why, "The same thing")}, so your last change to it here was not kept.`);
+          told = both.lost.length > 0;
+          continue;
+        }
         if (!res.ok) throw new Error(body?.error ?? `Autora answered ${res.status}`);
         for (const k of slim.sent) serverHas.current.add(k);
         known.current = Math.max(known.current, Number(body?.rev ?? 0));
-        setTrouble(null);
+        agreed.current = next as Model;
+        if (!told) setTrouble(null);
       }
     } catch (err) {
       setTrouble(`Your last change was not saved: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       saving.current = false;
     }
-  }, [sessionId]);
+    if (behind.current) { behind.current = false; void load(); }
+  }, [flush, load, post, read, sessionId, through]);
 
   // What the frame says.
   useEffect(() => {
@@ -225,6 +267,8 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
         void load();
       } else if (msg.autora3d === "changed" && msg.doc) {
         void save(msg.doc);
+      } else if (msg.autora3d === "flushed") {
+        flushed();
       } else if (msg.autora3d === "save") {
         // Ctrl+S in the model (the frame kept the browser's Save dialog shut): the menu's Save.
         saveRef.current();
@@ -259,18 +303,20 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [load, menuHost, post, save, sessionId]);
+  }, [flushed, load, menuHost, post, save, sessionId]);
 
-  // What the agent did: the server says the model moved on, and who moved it.
+  // What the agent did, or the person on another page: the server says the model moved on, and who moved it.
   useEffect(
     () =>
       onCadState(() => {
         const now = cadStateNow();
         if (!now.open || now.rev === undefined || !ready.current) return;
-        if (now.by === "agent" && now.rev > known.current) void load();
-        else known.current = Math.max(known.current, now.rev);
+        if (madeElsewhere(now) && now.rev > known.current) {
+          // What the frame still holds is sent first: that is refused as made from an older model, and the two are put together.
+          void flush().then(() => { if (saving.current) behind.current = true; else void load(); });
+        } else known.current = Math.max(known.current, now.rev);
       }),
-    [load],
+    [flush, load],
   );
 
   // Autora's theme, followed as it is changed in Settings.
@@ -282,12 +328,17 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
     return () => watch.disconnect();
   }, [post]);
 
-  /** Save: the last edit (sent a quarter second after it) is in, then the model is kept in Artifacts. */
+  /** The last edit, sent a quarter second after it, is on the server: asked for when the model is saved, and before the window goes. */
+  const written = useCallback(async () => {
+    await flush();
+    for (let waited = 0; (saving.current || waiting.current) && waited < 30_000; waited += 50) await settle(50);
+  }, [flush]);
+  useEffect(() => beforeLeaving(written, true), [written]);
+  /** Save: the last edit is in, then the model is kept in Artifacts. */
   const keep = useCallback(async () => {
-    await settle(400);
-    for (let waited = 0; (saving.current || waiting.current) && waited < 30_000; waited += 100) await settle(100);
+    await written();
     return keptAs(await fetch(`/api/cad/${encodeURIComponent(sessionId)}/keep`, { method: "POST" }));
-  }, [sessionId]);
+  }, [sessionId, written]);
 
   const shapes = cad.shapes ?? 0;
   /* The board's handle and the menu ask; this window does what is its own (Board.tsx does Maximise, Close, Rename's field). */
@@ -307,16 +358,10 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
       case "menu": post({ autora3d: "menu-at" }); return true;
       case "save": saveNow(); return true;
       case "load": setLoadNonce((n) => n + 1); return true;
-      case "rename-to":
-        if (typeof arg === "string" && arg.trim()) {
-          const next = arg.trim().slice(0, 80);
-          setName(next);
-          try { localStorage.setItem(nameKey(sessionId), next); } catch { /* private browsing: the name lasts this visit */ }
-        }
-        return true;
+      case "rename-to": rename(arg); return true;
       default: return false;
     }
-  }), [post, saveNow, sessionId]);
+  }), [post, saveNow, rename]);
   useEffect(() => { setPieceStatus("cad", { saving: keeping, unsaved, name }); }, [keeping, unsaved, name]);
 
   /** The settings an icon asked for: its group opens scrolled to it. */
@@ -365,7 +410,7 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
     const clear = byId.get("clear");
     items.push(fileGroup({ key: "cad",
       save: { act: saveNow, off: shapes === 0 }, open: () => setLoadNonce((n) => n + 1),
-      undo: { act: tool("undo"), off: !byId.has("undo") }, redo: { act: tool("redo"), off: !byId.has("redo") },
+      undo: { act: tool("undo"), off: !byId.has("undo") }, redo: { act: tool("redo"), off: !byId.has("redo") }, history: () => showHistory({ session: sessionId, mode: "cad" }),
       piece: clear && clear.group === "File" ? [{ ...entry(clear), icon: <IconTrash size={15} /> }] : [],
       out: m.entries.filter((e) => e.group === "File" && e.id.startsWith("export:")).map((e) => ({ ...entry(e), icon: <IconDownload size={15} /> })) }));
     // BoardMenu closes itself before an entry runs: the frame is told so it stops sending updates.
@@ -378,10 +423,8 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
     closeMenu();
     const words = text.trim().slice(0, 4000);
     if (!words) return;
-    void fetch(`/api/sessions/${encodeURIComponent(sessionId)}/message`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: `[Autora 3D${name ? `: ${name.slice(0, 80)}` : ""}] ${words}`, fromDoc: true }),
-    }).then((r) => { if (!r.ok) setTrouble("That did not reach Autora. Try again."); }).catch(() => setTrouble("That did not reach Autora. Try again."));
+    void sendWords(sessionId, `[Autora 3D${name ? `: ${name.slice(0, 80)}` : ""}] ${words}`, { words, fromDoc: true })
+      .then((ok) => { if (!ok) setTrouble(UNSENT); });
   }, [closeMenu, name, sessionId]);
 
   return (
@@ -391,7 +434,7 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
       <iframe
         ref={frame}
         className="pdf-frame"
-        src={`/autora-3d/index.html?embed=autora&session=${encodeURIComponent(sessionId)}${phone ? "&phone=1" : ""}&piece=1`}
+        src={`/autora-3d/index.html?embed=autora&session=${encodeURIComponent(sessionId)}${phone ? "&phone=1" : ""}&piece=1&scheme=${scheme}`}
         title={`${name || "3D"}, in Panacea · 3D${status ? ` (${status})` : ""}`}
         /* No sandbox attribute: this is Autora's own page, served from this origin under its own policy (server/caddesk.ts
            serveCad: scripts from itself only, framed by this app only), and a sandbox that keeps the origin is no sandbox. It

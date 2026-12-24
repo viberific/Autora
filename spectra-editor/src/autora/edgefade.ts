@@ -2,7 +2,7 @@
  * A PDF on the canvas scrolls without a bar (docs/PANACEA-SPEC.md, S-M11; MN-6): its pages' scroller draws no scroll bar, and
  * the edge with more beyond it fades, as a document's does in Pages (office/shim/rail.js, `pm-more-up` / `pm-more-down`).
  * The scroller is Spectra's own and has no name of its own, so it is found from the pages it holds, and found again when the
- * viewer is drawn anew (another file opened). Only on the canvas (`?piece=1`): a phone's PDF window keeps its bar.
+ * viewer is drawn anew (another file opened).
  */
 const MARK = "autora-scroll";
 

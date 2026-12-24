@@ -31,6 +31,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { transformSync } from "esbuild";
 import { checkout, pin, root, src } from "./gdevelop-checkout.mjs";
 import { PATCHES } from "../gdevelop-editor/patches.mjs";
 
@@ -39,12 +40,16 @@ const work = path.join(editor, "work");
 const app = path.join(work, "newIDE/app");
 const overlay = path.join(editor, "overlay");
 const stamp = path.join(editor, ".prepared");
+/** The editor takes the caret only when the person gives it: the same script the PDF and Images have. Autora/bridge.js imports it. */
+const caret = path.join(root, "src/frames/caret.js");
+/** Two changes made to the game at once, both kept: what the canvas, songs and 3D models use too. */
+const together = path.join(root, "src/lib/together.ts");
 const log = (m) => console.log(`[gdevelop-editor] ${m}`);
 
 /** What the prepared tree is made of: the pin, every byte of the overlay and the patches, and this script. */
 function fingerprint() {
   const h = createHash("sha256").update(JSON.stringify(pin)).update(fs.readFileSync(new URL(import.meta.url)));
-  h.update(fs.readFileSync(path.join(editor, "patches.mjs")));
+  h.update(fs.readFileSync(path.join(editor, "patches.mjs"))).update(fs.readFileSync(caret)).update(fs.readFileSync(together));
   const walk = (dir) => {
     for (const name of fs.readdirSync(dir).sort()) {
       const full = path.join(dir, name);
@@ -106,10 +111,15 @@ fs.mkdirSync(work, { recursive: true });
 for (const dir of ["newIDE/app", "newIDE/electron-app/app", "GDJS", "Extensions"]) {
   fs.cpSync(path.join(src, dir), path.join(work, dir), { recursive: true });
 }
+// How the game engine's own .tsx files are compiled (its scene in 3D and its debugger make their elements with a small `h`, not with
+// React): without it "See it in 3D" stopped at its first picture, "React is not defined".
+fs.copyFileSync(path.join(src, "tsconfig.json"), path.join(work, "tsconfig.json"));
 // The dependencies live beside the scripts, once; GDevelop's scripts look for them in newIDE/app/node_modules.
 fs.symlinkSync(path.join(editor, "node_modules"), path.join(app, "node_modules"), process.platform === "win32" ? "junction" : "dir");
 
 fs.cpSync(overlay, work, { recursive: true });
+fs.copyFileSync(caret, path.join(app, "src/Autora/caret.js"));
+fs.writeFileSync(path.join(app, "src/Autora/together.js"), transformSync(fs.readFileSync(together, "utf8"), { loader: "ts", format: "esm", target: "es2020" }).code);
 
 // English only: the other 118 languages are a hundred megabytes of the editor's build, and Autora's own pages are English.
 const locales = path.join(app, "src/locales");
@@ -151,6 +161,9 @@ for (const file of ["libGD.js", "libGD.wasm"]) {
 
 for (const file of preparedFiles) {
   if (!fs.existsSync(file)) throw new Error(`GDevelop preparation did not produce ${file}`);
+}
+if (fs.readFileSync(path.join(app, "resources/GDJS/Runtime/InGameEditor/InGameEditor.js"), "utf8").includes("React.createElement")) {
+  throw new Error("GDevelop's scene in 3D was compiled for React, which a game does not have: its tsconfig.json was not used");
 }
 fs.writeFileSync(stamp, `${want}\n`);
 log(`editor prepared from ${pin.sha.slice(0, 12)}`);

@@ -11,7 +11,6 @@
  * else, so that any one of the three alone or any mix of them takes the same
  * path: a list of surfaces, at most one per kind, newest first-shown.
  */
-import { useSyncExternalStore } from "react";
 import type { Bucket, Cell } from "./derive";
 
 /** An Office window is a surface of its own for each app (docx = Pages, pptx = Slides, xlsx = Sheets):
@@ -110,23 +109,4 @@ export function newestSurface(surfaces: readonly Surface[]): Surface | null {
     if (!best || surface.cell.seq > best.cell.seq) best = surface;
   }
   return best;
-}
-
-/** The width below which the app is a phone: the same line the stylesheet's
-    other phone rules use. */
-const PHONE = "(max-width: 680px)";
-
-const subscribe = (notify: () => void) => {
-  if (typeof matchMedia !== "function") return () => undefined;
-  const query = matchMedia(PHONE);
-  query.addEventListener("change", notify);
-  return () => query.removeEventListener("change", notify);
-};
-
-export function usePhone(): boolean {
-  return useSyncExternalStore(
-    subscribe,
-    () => typeof matchMedia === "function" && matchMedia(PHONE).matches,
-    () => false,
-  );
 }

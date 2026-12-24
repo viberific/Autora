@@ -18,6 +18,8 @@ type StudioState = {
   tracks?: number;
   /** This revision was made by the agent's hand in the window, which has it already: take it without lighting it up. */
   quiet?: number;
+  /** The page this revision was made on by hand (lib/page.ts): any other page with the chat open reads the work again. */
+  from?: string;
 };
 
 /** One thing the agent asked the window to do. */

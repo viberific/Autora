@@ -6,10 +6,11 @@
    a little spring and leave quietly. Density follows the person
    (data-density="dense" once they live in the advanced settings).
    ========================================================================== */
-.pa-window {
-  flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); outline: none;
-  --pa-pad: 14px; --pa-gap: 12px; --pa-track: 4px;
-}
+/* On the page and not only in the window: a phone's menu, with its settings, is drawn over the page. */
+:root { --pa-pad: 14px; --pa-gap: 12px; --pa-track: 4px; }
+.pa-window { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); outline: none; }
+/* Over the pieces, which would cover an outline of its own. */
+.pa-window[data-tabbed]::after { content: ""; position: absolute; inset: 0; z-index: var(--z-panel); border: 2px solid var(--accent); pointer-events: none; }
 .pa-window[data-density="dense"] { --pa-pad: 10px; --pa-gap: 8px; --pa-track: 3px; }
 .pa-board {
   position: relative; flex: 1; min-height: 0; overflow: clip; outline: none; cursor: default; touch-action: none;
@@ -53,6 +54,10 @@
 /* A piece is a tab stop, so its menu is one key away (Shift+F10, the menu key): the ring says which one has the keys. */
 .pa-surface:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
 .pa-surface.is-max, .pw-engine.is-max { z-index: 4; }
+/* Maximised, a piece is all there is to see (S-W4): no edge of its own, and no dots of the canvas beside a photo that keeps its shape. */
+.pa-board:has(> .pa-world.is-full) { background: var(--s1); }
+.pa-board:has(> .pa-world.is-full > .is-image.is-max) { background: var(--bg); }
+.pa-world.is-full > .pa-surface.is-max { border: 0; border-radius: 0; box-shadow: none; }
 .pa-resize {
   /* The same size on screen however far out the board is zoomed (--pa-z is the zoom). */
   position: absolute; right: 0; bottom: 0; width: calc(22px / var(--pa-z, 1)); height: calc(22px / var(--pa-z, 1)); z-index: 2; cursor: nwse-resize; touch-action: none;
@@ -141,29 +146,68 @@
 .pa-link-mode .pa-link-mode-x { padding: 4px 8px; color: var(--text-3); }
 .pw-link-catch { position: absolute; inset: 0; z-index: 5; border: 0; padding: 0; background: transparent; cursor: pointer; }
 .pw-engine[data-link="no"] > .pw-link-catch { cursor: not-allowed; }
+/* A phone's canvas from far off: a tap on a piece goes to it (FarCovers.tsx). Its name stands above it, and can still be held and moved. */
+.pa-far-cover { position: absolute; z-index: 5; border: 0; padding: 0; border-radius: var(--r-lg); background: transparent; cursor: pointer; }
+/* A piece's History (HistoryList.tsx, S-G7): the menu's own look, over the piece's corner. The layer under it takes the press that puts it away. */
+.history-layer { position: fixed; inset: 0; z-index: var(--z-menu); width: auto; height: auto; margin: 0; padding: 0; border: 0; background: transparent; overflow: hidden; color: inherit; }
+.history {
+  position: absolute; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; outline: none;
+  border: 1px solid var(--border-strong); border-radius: var(--r); background: var(--solid-2); box-shadow: var(--glass-shadow); animation: paArrive var(--dur-2) var(--ease) both;
+}
+.history h2 { flex: none; margin: 0; padding: 10px 14px 8px; font-size: var(--fs-sm); font-weight: 600; color: var(--text); border-bottom: 1px solid var(--glass-line); }
+.history ol { list-style: none; margin: 0; padding: 4px 6px; overflow: hidden auto; overscroll-behavior: contain; }
+.history li { display: flex; align-items: center; gap: 4px; padding: 7px 4px 7px 8px; border-radius: var(--r-xs); }
+.history li + li { border-top: 1px solid var(--glass-line); border-radius: 0; }
+.history li > div { flex: 1; min-width: 0; }
+.history li p { margin: 0; font-size: var(--fs-sm); color: var(--text); overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.history li small { font-size: var(--fs-xs); color: var(--text-3); }
+.history-act { flex: none; display: grid; place-items: center; min-width: 28px; height: 28px; box-sizing: border-box; padding: 0 8px; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--text-2); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+a.history-act { padding: 0; }
+.history-act:is(:hover, :focus-visible) { background: var(--accent-soft); color: var(--accent-light); }
+.history-act:disabled { opacity: 0.45; cursor: default; }
+@media (pointer: coarse) { .history-act { min-width: 44px; height: 44px; } }
+.history-none, .history-trouble { margin: 0; padding: 12px 14px; font-size: var(--fs-sm); color: var(--text-3); }
+.history-trouble { flex: none; border-top: 1px solid var(--glass-line); color: var(--warn); }
 /* The board's right-click menu (BoardMenu.tsx): the same glass as Send to, a short list with groups that open beside it. */
+/* A finger that taps the work puts the menu away. An editor in a frame would keep the tap to itself: with the menu open it does not get it. */
+@media (pointer: coarse) { body:has(.pa-board-menu) iframe { pointer-events: none; } }
 .pa-board-menu { position: absolute; z-index: var(--z-menu); }
+/* Above the conversation too (lib/topLayer.ts): placed on the window then, from the board it belongs to. */
+:is(.pa-board-menu, .pa-link-menu, .pa-summon)[popover] { position: fixed; right: auto; bottom: auto; }
 /* The point it is about, when it came from a right-click: a small ring, never over the menu's own list. */
 .pa-board-menu-at { position: absolute; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--accent); opacity: 0.7; pointer-events: none; }
-/* Solid, as the Pages piece's menu is (office/shim/rail.js, #autora-pmenu): read over a bright photo as well as over the grid. */
+/* Solid, as the editors' menu is (src/frames/menu.css, the same sizes: tests/ui-menus-alike.test.ts): read over a bright photo as well as over the grid. */
 .pa-board-menu-list {
-  min-width: 176px; max-width: 232px; padding: 4px; display: flex; flex-direction: column;
+  min-width: 176px; max-width: 248px; padding: 4px; display: flex; flex-direction: column;
   border: 1px solid var(--border-strong); border-radius: var(--r); background: var(--solid-2);
   box-shadow: var(--glass-shadow); animation: paArrive var(--dur-2) var(--ease) both;
 }
-.pa-board-menu-sub { position: absolute; }
-/* A long group (Images' Filter, its Layer commands) scrolls inside itself rather than running off the screen. */
-.pa-board-menu-sub:not(.pa-board-menu-controls) { max-height: min(70vh, 560px); overflow-y: auto; overscroll-behavior: contain; }
+/* A long group (Images' Filter, its Layer commands), or the menu itself on a phone on its side, scrolls inside itself rather than running off the screen, with no bar: the edge
+   with more beyond it fades (S-M11), over the rows and never over the menu's own border, as in the editors' menus. */
+.pa-board-menu-list { --pad-x: 4px; --pad-y: 4px; --between: 0px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
+.pa-board-menu-sub { position: absolute; max-height: min(70vh, 560px); }
+.pa-board-menu-list::-webkit-scrollbar { display: none; }
+.pa-board-menu-list::before, .pa-board-menu-list::after {
+  content: ""; position: sticky; z-index: 2; flex: none; height: 24px; pointer-events: none; opacity: 0; transition: opacity var(--dur-1) var(--ease);
+}
+.pa-board-menu-list::before { top: calc(-1 * var(--pad-y)); margin: calc(-1 * var(--pad-y)) calc(-1 * var(--pad-x)) calc(var(--pad-y) - 24px - var(--between)); background: linear-gradient(to bottom, var(--solid-2), transparent); }
+.pa-board-menu-list::after { bottom: calc(-1 * var(--pad-y)); margin: calc(var(--pad-y) - 24px - var(--between)) calc(-1 * var(--pad-x)) calc(-1 * var(--pad-y)); background: linear-gradient(to top, var(--solid-2), transparent); }
+.pa-board-menu-list.more-up::before, .pa-board-menu-list.more-down::after { opacity: 1; }
 /* Each open level is placed beside the last by BoardMenu (left and top, measured). With no room beside it (a phone) it opens
    over the list, a little in, so both edges stay on the screen. */
 .pa-board-menu-sub.is-over { z-index: 1; }
 .pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls) { display: flex; flex-direction: column; }
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button {
   display: flex; align-items: center; gap: 8px; padding: 7px 8px; border: 0; border-radius: var(--r-xs); background: transparent;
-  color: var(--text); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; white-space: nowrap;
+  color: var(--text); font: inherit; font-size: var(--fs-sm); line-height: 1.35; text-align: left; cursor: pointer; white-space: nowrap;
 }
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > span { flex: 1; }
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > i { font-style: normal; color: var(--text-3); }
+/* The keys walk the menu while the mouse lies where it was left: one row is lit, the one in the keys (BoardMenu.tsx, `data-keys`). */
+.pa-board-menu[data-keys] :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button:hover:not(:focus-visible, .is-open) { background: transparent; color: var(--text); }
+.pa-board-menu[data-keys] .pa-board-menu-icons > button:hover:not(:focus-visible, .is-on) { background: transparent; color: var(--text-2); }
+/* The column of icons, kept by a row that has none so every name starts at the same place. */
+.pa-board-menu-slot { flex: none; width: calc(15px * var(--is, 1)); }
 /* An entry's shortcut (S-S4), quiet at the row's end. */
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > kbd { font: inherit; font-size: var(--fs-2xs); color: var(--text-3); margin-left: 12px; }
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button:is(:hover, :focus-visible, .is-open) { background: var(--accent-soft); color: var(--accent-light); outline: none; }
@@ -174,8 +218,8 @@
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button[aria-checked="true"] > svg:last-of-type { color: var(--accent-light); }
 /* Between a group's blocks (File's four, S-W3). */
 .pa-board-menu-sep { height: 1px; margin: 4px 6px; background: var(--glass-line); flex: none; }
-/* A piece's menu (a photo, a table, a board): the icons most likely wanted along its top, the same six-across row as the
-   Pages menu (office/shim/rail.js, .pm-icons); Ask Autora at its foot; a settings group's real controls open beside it. */
+/* A piece's menu (a photo, a table, a board): the icons most likely wanted along its top, the same two rows of five as the
+   editors' menus (src/frames/menu.css, .pm-icons), under Ask Autora; a settings group's real controls open beside it. */
 /* A pin on each entry (S-M5): shown while the entry is pointed at or has the keys, and always once it is pinned. */
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > i.pa-board-menu-pin { display: inline-flex; margin-left: 8px; opacity: 0; cursor: pointer; }
 :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button:is(:hover, :focus-visible) > i.pa-board-menu-pin { opacity: 0.7; }
@@ -189,8 +233,10 @@
 /* A pinned quick tool says so (S-M2b): a small dot in its corner. A right-click or P on it unpins it. */
 .pa-board-menu-icons > button:is(.is-pinned, .is-used) { position: relative; }
 .pa-board-menu-icons > button:is(.is-pinned, .is-used)::after { content: ""; position: absolute; top: 4px; right: 4px; width: 4px; height: 4px; border-radius: 50%; background: var(--accent-light); opacity: 0.8; }
-/* Used often: the same dot, quieter, as the Documents menu's (office/shim/rail.js .pm-why.used). */
+/* Used often: the same dot, quieter, as the editors' menus' (src/frames/menu.css, .pm-why.used). */
 .pa-board-menu-icons > button.is-used::after { background: var(--text-2); opacity: 0.6; }
+/* Wide enough for the words that say what the field is for. */
+.pa-board-menu-list:has(> .pa-board-menu-ask) { width: 248px; }
 .pa-board-menu-ask { margin-bottom: 4px; padding: 2px 2px 6px; border-bottom: 1px solid var(--glass-line); }
 .pa-board-menu-ask .pa-input { width: 100%; height: 30px; box-sizing: border-box; padding: 0 8px; }
 /* What typing in Ask Autora found (S-M9): the tools whose names fit, then the row that sends the words to Autora. One row
@@ -210,9 +256,19 @@
 .pa-board-menu-hits > button:first-child.is-ask { border-top: 0; border-radius: var(--r-xs); }
 .pa-board-menu-hit-dot { flex: 0 0 auto; width: 15px; height: 15px; display: grid; place-items: center; }
 .pa-board-menu-hit-dot::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--text-3); }
+/* A finger's menu: rows, field and pins it can hit, as in the editors' menus (S-F2, S-M7). The icons keep their size and their two rows
+   of five on every screen (the person's choice), a pin shows without a hover, and there are no keys to name. */
+@media (pointer: coarse) {
+  :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button, .pa-board-menu-hits > button { min-height: 40px; }
+  .pa-board-menu-ask .pa-input { height: 38px; }
+  .pa-board-menu-ask .pa-input::placeholder { font-size: var(--fs-base); }
+  :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > i.pa-board-menu-pin { width: 34px; height: 34px; margin: -7px 0; align-items: center; justify-content: center; opacity: 0.45; }
+  :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls), .pa-board-menu-hits) > button > kbd { display: none; }
+}
 .pa-board-menu-controls {
   --pa-ctl-h: 30px; --pa-field: var(--s2); --pa-line: var(--glass-line);
-  width: 280px; max-width: 280px; max-height: min(520px, 80vh); overflow: auto; padding: 10px 12px 12px; gap: var(--pa-gap);
+  --pad-x: 12px; --pad-y: 12px; --between: var(--pa-gap);
+  width: 280px; max-width: 280px; max-height: min(520px, 80vh); padding: 12px; gap: var(--pa-gap);
 }
 /* A frame's settings drawn in the menu (MenuControls.tsx: 3D's Material, Size & position, Parts...), from the panels' atoms. */
 .pa-menu-controls .pa-menu-btn { width: 100%; padding: 0 10px; color: var(--text); font: 500 var(--fs-xs) var(--sans); text-align: left; cursor: pointer; }
@@ -220,6 +276,24 @@
 .pa-menu-controls .pa-menu-num { width: 6.5em; flex: none; text-align: right; font-variant-numeric: tabular-nums; }
 .pa-menu-swatches { grid-template-columns: repeat(auto-fill, minmax(28px, 1fr)); gap: 6px; }
 .pa-menu-swatches .pa-swatch i { width: 24px; height: 24px; }
+/* A typeface (Typefaces.tsx): the one in use, and under it all of them, each a picture of its own name cut from a sheet. */
+.pa-menu-controls .pa-face-now { display: flex; align-items: center; justify-content: space-between; height: 34px; overflow: hidden; }
+.pa-face-now > svg { flex: none; color: var(--text-3); transform: rotate(90deg); }
+.pa-face-now[aria-expanded="true"] > svg { transform: rotate(-90deg); }
+.pa-face-picture { flex: none; height: 40px; margin-block: -4px; background: currentColor; mask-repeat: no-repeat; -webkit-mask-repeat: no-repeat; transform-origin: left center; }
+.pa-face-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pa-face-find { position: relative; display: block; margin-top: 6px; }
+.pa-face-find > svg { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); color: var(--text-3); pointer-events: none; }
+.pa-face-find > .pa-input { width: 100%; padding-left: 28px; }
+.pa-face-list { position: relative; height: 224px; margin-top: 6px; overflow: auto; overscroll-behavior: contain; }
+.pa-face-list > div { position: relative; }
+.pa-face-list button {
+  position: absolute; left: 0; right: 0; height: 32px; display: flex; align-items: center; padding: 0 9px; border: 0; border-radius: var(--r-sm);
+  background: transparent; color: var(--text); font: 500 var(--fs-xs) var(--sans); overflow: hidden; cursor: pointer;
+}
+.pa-face-list button:is(:hover, .is-at) { background: var(--s3); }
+.pa-face-list button.is-on { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.pa-face-list button[aria-busy="true"] { animation: diff-pulse 1.1s var(--ease) infinite; }
 .pa-menu-list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 240px; overflow: auto; }
 .pa-menu-list li { display: flex; align-items: center; gap: 2px; min-width: 0; }
 .pa-menu-list li > button:first-child {
@@ -229,6 +303,7 @@
 .pa-menu-list li > button:first-child > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pa-menu-list li > button:first-child > small { color: var(--text-3); font-size: var(--fs-2xs); white-space: nowrap; }
 .pa-menu-list li > button:first-child > img { width: 28px; height: 28px; border-radius: var(--r-xs); object-fit: cover; flex: none; }
+.pa-menu-list li > button:first-child > i { width: 44px; height: 14px; border-radius: var(--r-xs); box-shadow: inset 0 0 0 1px var(--border); flex: none; }
 .pa-menu-list li > button:first-child:is(:hover, :focus-visible) { background: var(--s3); outline: none; }
 .pa-menu-list li.is-on > button:first-child { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
 .pa-menu-list-act {
@@ -248,11 +323,14 @@
 }
 @keyframes paHint { 0% { opacity: 0; transform: translateY(4px); } 8%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 .pa-board-menu-h { margin: 0 0 2px; font-size: var(--fs-2xs); font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); }
+/* Over a run of entries (New's Write, Media, Build): level with their icons, with room before the next run. */
+.pa-board-menu-sub:not(.pa-board-menu-controls) > .pa-board-menu-h { padding: 10px 8px 3px; margin: 0; }
+.pa-board-menu-sub:not(.pa-board-menu-controls) > .pa-board-menu-h:first-child { padding-top: 5px; }
 /* Joined windows (lib/panacea/joins.ts): the person's own link, thick and solid with a round end at each window and an
    Unjoin button halfway; a sent copy leaves no line. Under the windows, so it takes none of their clicks. */
 .pa-joins { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 0; }
-.pa-join line { stroke: var(--live); stroke-width: 2.5; stroke-linecap: round; opacity: 0.45; transition: opacity var(--dur-1) var(--ease), stroke-width var(--dur-1) var(--ease); }
-.pa-join.is-lit line { stroke-width: 5; opacity: 0.9; }
+.pa-join path { fill: none; stroke: var(--live); stroke-width: 2.5; stroke-linecap: round; opacity: 0.45; transition: opacity var(--dur-1) var(--ease), stroke-width var(--dur-1) var(--ease); }
+.pa-join.is-lit path { stroke-width: 5; opacity: 0.9; }
 .pa-join circle, .pa-join polygon { opacity: 0.6; transition: opacity var(--dur-1) var(--ease); }
 .pa-join.is-lit circle, .pa-join.is-lit polygon { opacity: 1; }
 .pa-join circle, .pa-join polygon { fill: var(--live); stroke: var(--bg); stroke-width: 2px; vector-effect: non-scaling-stroke; }
@@ -315,17 +393,20 @@
 .pa-brd-links line.is-pulling { stroke: var(--accent); stroke-dasharray: 5 4; }
 .pa-brd-links text { fill: var(--text-3); font-size: var(--fs-2xs); text-anchor: middle; }
 .pa-brd-card {
+  --tone: var(--s2); --tone-fill: color-mix(in srgb, var(--tone) 22%, var(--s2));
   position: absolute; box-sizing: border-box; min-height: 56px; padding: 10px 12px; border-radius: var(--r-sm); border: 1px solid var(--border-strong);
-  background: var(--s2); color: var(--text); font-size: var(--fs-sm); line-height: 1.4; box-shadow: var(--shadow-sm); cursor: grab; user-select: none;
+  background: var(--tone-fill); color: var(--text); font-size: var(--fs-sm); line-height: 1.4; box-shadow: var(--shadow-sm); cursor: grab; user-select: none;
   transition: box-shadow var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
 }
 .pa-brd-card p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .pa-brd-card p i { color: var(--text-3); }
-.pa-brd-card.is-yellow { background: color-mix(in srgb, var(--warn) 18%, var(--s2)); }
-.pa-brd-card.is-green { background: color-mix(in srgb, var(--live) 18%, var(--s2)); }
-.pa-brd-card.is-blue { background: color-mix(in srgb, var(--accent-2) 20%, var(--s2)); }
-.pa-brd-card.is-pink { background: color-mix(in srgb, var(--danger) 16%, var(--s2)); }
-.pa-brd-card.is-violet { background: color-mix(in srgb, var(--accent) 20%, var(--s2)); }
+.pa-brd-card.is-yellow { --tone: var(--tone-yellow); }
+.pa-brd-card.is-green { --tone: var(--tone-green); }
+.pa-brd-card.is-blue { --tone: var(--tone-blue); }
+.pa-brd-card.is-pink { --tone: var(--tone-pink); }
+.pa-brd-card.is-violet { --tone: var(--tone-violet); }
+/* A card's colours in its menu: the colour itself, as big as the glyphs beside the other entries. */
+.pa-tone { width: 13px; height: 13px; margin: 1px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--border-strong); }
 .pa-brd-card.is-ask { background: var(--sink); border-style: dashed; border-color: var(--accent-line); color: var(--text-2); }
 .pa-brd-card.is-selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-line), var(--shadow); }
 .pa-brd-card.is-moving { cursor: grabbing; box-shadow: var(--shadow); z-index: 2; }
@@ -490,11 +571,13 @@
 .pa-chips button { border: 1px solid var(--border); background: transparent; color: var(--text-2); font: 500 var(--fs-xs) var(--sans); padding: 4px 10px; border-radius: var(--r-pill); cursor: pointer; transition: all var(--dur-1) var(--ease); }
 .pa-chips button:hover { border-color: var(--border-strong); color: var(--text); }
 .pa-chips button.is-on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--text); }
+.pa-chips .pa-chips-more { border-color: transparent; color: var(--text-3); }
 
 .pa-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 8px; }
 .pa-swatch { display: flex; flex-direction: column; align-items: center; gap: 4px; border: 0; background: transparent; color: var(--text-3); font: var(--fs-2xs) var(--sans); cursor: pointer; padding: 0; }
 .pa-swatch i { width: 36px; height: 36px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15); transition: transform var(--dur-1) var(--ease-spring), box-shadow var(--dur-1) var(--ease); }
-.pa-swatch span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A name of two words stands on two lines ("Golden hour") rather than being cut. */
+.pa-swatch span { max-width: 100%; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
 .pa-swatch:hover i { transform: scale(1.08); }
 .pa-swatch.is-on { color: var(--text); }
 .pa-swatch.is-on i { box-shadow: 0 0 0 2px var(--s1), 0 0 0 4px var(--accent); }
@@ -598,7 +681,7 @@
 
 /* --- the picker, the chrome along the bottom --- */
 .pa-summon {
-  position: absolute; z-index: 10; width: min(300px, calc(100% - 16px)); margin: -18px 0 0 -18px; padding: 6px; background: var(--s1);
+  position: absolute; z-index: 10; width: min(300px, calc(100% - 16px)); padding: 6px; background: var(--s1);
   border: 1px solid var(--border-strong); border-radius: var(--r); box-shadow: var(--shadow-lg); animation: paArrive var(--dur-2) var(--ease-spring) both;
 }
 .pa-summon-q { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--s2); color: var(--text); font: var(--fs-base) var(--sans); }
@@ -609,11 +692,6 @@
 .pa-summon-list button.is-on { background: var(--s3); }
 .pa-summon .pa-note { padding: 8px; }
 
-.pa-dock { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; align-items: flex-end; gap: 10px; pointer-events: none; }
-.pa-dock > * { pointer-events: auto; }
-.pa-dock { transition: opacity var(--dur-2) var(--ease), transform var(--dur-2) var(--ease); }
-.hands-at-work .pa-dock { opacity: 0; transform: translateY(8px); }
-.hands-at-work .pa-dock, .hands-at-work .pa-dock > * { pointer-events: none; }
 .pa-ask { flex: 1; max-width: 520px; margin: 0 auto; display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 14px; background: var(--s1); border: 1px solid var(--border-strong); border-radius: var(--r-pill); box-shadow: var(--shadow); }
 .pa-ask:focus-within { border-color: var(--accent-line); box-shadow: var(--shadow), 0 0 0 3px rgba(var(--accent-rgb), 0.14); }
 .pa-ask input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: var(--fs-base) var(--sans); outline: none; padding: 6px 0; }
@@ -622,16 +700,20 @@
 /* The canvas's controls live in the app's header (App.tsx's slot): its name, whether it is saved, Load and Save, in
    line with the header's own pills. With no native work they are not there at all, so they cost the header no room. */
 .top-canvas-slot { display: contents; }
-.pa-canvas-bar { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; animation: fade var(--dur-2) var(--ease) both; }
+.pa-canvas-bar { flex: none; display: flex; align-items: center; gap: 8px; animation: fade var(--dur-2) var(--ease) both; }
 .pa-canvas-bar[data-idle] { display: none; }
 .pa-canvas-bar .st-song-name.is-same { display: none; }
 .pa-canvas-bar:is(:hover, :focus-within) .st-song-name.is-same { display: revert; }
 .pa-canvas-bar .st-song-name { max-width: 200px; }
 @media (max-width: 1240px) { .pa-canvas-bar .pdf-bar-note { display: none; } }
-.pa-selbar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 12px; background: var(--s1); border: 1px solid var(--border-strong); border-radius: var(--r-pill); box-shadow: var(--shadow); font-size: var(--fs-xs); color: var(--text-2); animation: paArrive var(--dur-2) var(--ease) both; }
+/* Both stand at the top of the room for work, in its middle: clear of the dock, of the pieces' handles and of the conversation
+   beside them. (translate, not transform: arriving animates transform.) */
+.pa-selbar, .pa-toast { position: absolute; top: 12px; left: 50%; translate: -50% 0; z-index: 6; }
+.pa-selbar { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 12px; background: var(--s1); border: 1px solid var(--border-strong); border-radius: var(--r-pill); box-shadow: var(--shadow); font-size: var(--fs-xs); color: var(--text-2); animation: paArrive var(--dur-2) var(--ease) both; }
 .pa-selbar button { border: 0; background: var(--s3); color: var(--text); font: 500 var(--fs-xs) var(--sans); padding: 5px 10px; border-radius: var(--r-pill); cursor: pointer; }
 .pa-selbar button:hover { background: var(--s4); }
-.pa-toast { position: absolute; top: 12px; right: 12px; padding: 8px 14px; background: var(--s2); border: 1px solid var(--border-strong); border-radius: var(--r-pill); box-shadow: var(--shadow); font-size: var(--fs-sm); color: var(--text); animation: paArrive var(--dur-2) var(--ease) both; }
+.pa-toast { width: max-content; max-width: min(460px, calc(100% - 160px)); box-sizing: border-box; padding: 8px 16px; background: var(--s2); border: 1px solid var(--border-strong); border-radius: var(--r-xl); box-shadow: var(--shadow); font-size: var(--fs-sm); line-height: 1.4; color: var(--text); text-align: center; animation: paArrive var(--dur-2) var(--ease) both; }
+@media (--phone) { .pa-toast { left: 12px; translate: none; max-width: calc(100% - 76px); } }
 @media (prefers-reduced-motion: reduce) {
   .pa-panel, .pa-surface, .pa-summon, .pw-jump-dock { animation: none; }
   .pa-canvas-bar { animation: none; }

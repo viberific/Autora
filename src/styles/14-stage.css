@@ -133,7 +133,7 @@
 /* What the agent is about to do on the page, on a phone: a line under the
    picture rather than a pill over it, so none of the page is hidden. */
 .shot-caption-bar { display: none; }
-@media (max-width: 680px) {
+@media (--phone) {
   .shot-caption { display: none; }
   .shot-caption-bar {
     display: block; min-height: 30px; padding: 6px 12px;
@@ -235,7 +235,7 @@
    centred in the window like any other modal, with the page dimmed behind:
    anchored to a small pill near an edge they hung off to one side. Fixed
    position, so what they are anchored to no longer matters. */
-@media (max-width: 680px) {
+@media (--phone) {
   .mode-menu {
     position: fixed !important;
     left: 50% !important; top: 50% !important; bottom: auto !important;

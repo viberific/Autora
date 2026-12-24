@@ -1,18 +1,28 @@
 /* Panes you can drag, and the desktop's message box and work feed. */
 
 /* ============================================================================
-   Panes you can drag (desktop): the menu, the conversation, the window beside it
+   Panes you can drag (desktop): the menu, the conversation
    ============================================================================ */
 .pane-handle { display: none; flex: 0 0 6px; width: 6px; margin: 0 -3px; position: relative; z-index: var(--z-panel); cursor: col-resize; touch-action: none; outline: none; }
 .pane-handle::after { content: ""; position: absolute; inset: 0 2px; border-radius: 2px; background: transparent; transition: background var(--dur-1) var(--ease); }
-.pane-handle:hover::after, .pane-handle:focus-visible::after, body.is-resizing .pane-handle::after { background: var(--accent); }
+.pane-handle:hover::after, .pane-handle:focus-visible::after, body.is-resizing .pane-handle:active::after { background: var(--accent); }
 body.is-resizing { cursor: col-resize; user-select: none; }
+/* The top edge of a pane along the foot (the conversation, on a tablet held upright). */
+.pane-handle.is-flat { width: auto; height: 6px; margin: -3px 0; cursor: row-resize; }
+.pane-handle.is-flat::after { inset: 2px 0; }
+body.is-resizing-up { cursor: row-resize; }
 /* A frame under the pointer would swallow the drag. */
 body.is-resizing iframe { pointer-events: none; }
-.pane-handle.is-chat { display: none; }
+@media (--not-phone) { .pane-handle.is-chat { display: block; } }
+/* A finger has no hover to find the seam by, and needs more of it: a short grip shows where it is, and it is caught well beside it. */
+@media (pointer: coarse) {
+  .pane-handle.is-chat::before { content: ""; position: absolute; inset: 0 -9px; }
+  .pane-handle.is-chat.is-flat::before { inset: -9px 0; }
+  .pane-handle.is-chat::after { inset: calc(50% - 20px) 1px; background: var(--text-3); }
+  .pane-handle.is-chat.is-flat::after { inset: 1px calc(50% - 20px); }
+}
 @media (min-width: 1180px) {
   .pane-handle.is-rail { display: block; }
-  .pane-handle.is-chat { display: block; }
   .rail-slot { flex-basis: var(--rail-w, 48px); }
   /* A width the person dragged to is theirs: words that have not folded to icons yet (a reload, before they are measured)
      never push the menu wider than it was left. Untouched, the menu is as wide as its words. */
@@ -193,7 +203,7 @@ body.is-resizing iframe { pointer-events: none; }
   .composer textarea { min-height: 22px; font-size: var(--fs-base); line-height: 1.45; padding-top: 0; }
   /* The conversation reads at the size the rest of the desktop app does (the
      menu, the panels, the work feed), not a step above it. Phones keep their
-     larger reading size (max-width: 680px above). */
+     larger reading size (the phone's rules above). */
   .msg-text { font-size: var(--fs-base); }
   /* One scale beside it: every sentence in the chat is body size (a note, the
      question a card asks and why), detail under it one step down, labels one
@@ -301,7 +311,7 @@ body.is-resizing iframe { pointer-events: none; }
   .app.rail-mini .rail-slot { flex-basis: 48px; }
   .app.rail-mini .pane-handle.is-rail { display: none; }
 }
-.rail.is-mini .rail-top { height: var(--top-h, 52px); padding: 0; justify-content: center; }
+.rail.is-mini .rail-top { height: var(--top-h); padding: var(--notch) 0 0; justify-content: center; }
 /* Folded, the top of the strip is the mark alone: its buttons are in the header (.top-rail-acts). */
 .rail.is-mini .rail-top .spacer, .rail.is-mini .rail-top .brand-word, .rail.is-mini .rail-top .rail-icon-btn { display: none; }
 /* The rows themselves widen and narrow with the menu rather than snapping: the
@@ -499,7 +509,8 @@ body.is-resizing .rail .rail-nav-item, body.is-resizing .rail .rail-nav-item > s
 .st-menu-controls { display: flex; flex-direction: column; gap: 10px; padding: 8px; min-width: 200px; }
 .st-menu-controls input[type="range"] { width: 120px; accent-color: var(--accent); }
 .pa-board-menu .st-song { padding: 6px; }
-.st-window.is-windowless { border-radius: var(--r-sm); }
+/* A ground of its own: its strips are solid, and the canvas's grid showed through between them, under the tracks' own. */
+.st-window.is-windowless { border-radius: var(--r-sm); background: var(--bg); overflow: hidden; }
 .st-playhead {
   position: absolute; top: 0; bottom: 0; width: 0; pointer-events: none; z-index: 6;
   left: calc(var(--head) + var(--ph) * var(--bw)); border-left: 1.5px solid var(--accent-light);
@@ -509,16 +520,15 @@ body.is-resizing .rail .rail-nav-item, body.is-resizing .rail .rail-nav-item > s
 
 /* the empty song */
 .st-empty { flex: 1 1 0; min-height: 0; display: grid; place-items: center; padding: 16px; overflow: auto; }
-.st-empty-card { max-width: 560px; text-align: center; display: grid; gap: 10px; }
+.st-empty-card { width: min(560px, 100%); text-align: center; display: grid; gap: 10px; }
 .st-empty-card h3 { margin: 0; font-size: var(--fs-3xl); letter-spacing: -0.01em; }
-.st-empty-card p { margin: 0; color: var(--text-2); font-size: var(--fs-base); }
 .st-starts { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px; margin: 6px 0; }
 .st-start {
   display: grid; gap: 3px; padding: 14px 10px; border-radius: var(--r); background: var(--s2); border: 1px solid var(--border);
   text-align: center;
 }
 .st-start b { color: var(--text); font-size: var(--fs-md); }
-.st-start span { font-size: var(--fs-xs); color: var(--text-3); }
+.st-start span { font-size: var(--fs-xs); color: var(--text-3); text-wrap: balance; }
 .st-start:hover { border-color: var(--accent-line); background: var(--accent-soft); transform: translateY(-1px); }
 .st-link { background: none; border: 0; color: var(--accent-light); font-size: var(--fs-sm); text-decoration: underline; text-underline-offset: 3px; justify-self: center; }
 
@@ -562,8 +572,9 @@ body.is-resizing .rail .rail-nav-item, body.is-resizing .rail .rail-nav-item > s
 .st-roll-playhead { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1.5px solid var(--accent-light); pointer-events: none; z-index: 2; }
 
 /* drum grid */
-.st-drum-body { display: flex; flex-direction: column; min-width: max-content; padding-bottom: 6px; }
-.st-drum-row { display: flex; align-items: stretch; border-bottom: 1px solid var(--border); }
+/* The rows share the height there is, up to a comfortable one: no empty strip under the last. */
+.st-drum-body { display: flex; flex-direction: column; min-width: max-content; min-height: 100%; }
+.st-drum-row { flex: 1 0 auto; max-height: 48px; display: flex; align-items: stretch; border-bottom: 1px solid var(--border); }
 .st-drum-name {
   position: sticky; left: 0; z-index: 2; flex: 0 0 92px; text-align: left; padding: 0 10px; background: var(--s2); border: 0;
   border-right: 1px solid var(--border-strong); color: var(--text-2); font: 600 var(--fs-sm) var(--sans); cursor: pointer;
@@ -619,7 +630,7 @@ body.is-resizing .rail .rail-nav-item, body.is-resizing .rail .rail-nav-item > s
 .st-window.is-phone .st-name { font-size: 12px; }
 
 .st-window.is-phone .st-song-name { flex-basis: 140px; }
-@media (max-width: 680px) {
+@media (--phone) {
   .st-clock { min-width: 0; font-size: 11px; }
   .st-field { font-size: 10px; }
 }
