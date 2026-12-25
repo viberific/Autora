@@ -25,6 +25,7 @@ import { bottomRange, faceMeasure, moveBottom, offsetWall, sameFace, wallBase } 
 import { EdgePath, defaultBevelSize, maxBevelSize, edgeKey, edgeSize, edgeStyle, edgesAroundFace, edgesOfKind, listEdges, primaryEdge, toggleEdge } from '../utils/edges';
 import { getBase, holeIndex, holeLoops, isHoleIndex, outwardNormal, wallEnds } from '../utils/outline';
 import { DrawApi, createDrawTool } from './drawTool';
+import { createStrengthView, type StrengthFound, type StrengthOptions, type StrengthView } from './strengthView';
 import { createTryView, type TryOptions, type TryView } from './tryView';
 import { jointMarks } from './jointMarks';
 import { DrawnOutline } from '../utils/draw';
@@ -120,6 +121,8 @@ export interface ViewerApi {
   mmPerPixel(): number;
   /** While the model is being tried: where its parts and joints have got to. Null before it is running. */
   tried(): ReturnType<TryView['state']>;
+  /** While its strength is tested: what was found. Null until then. */
+  strained(): ReturnType<StrengthView['state']>;
 }
 
 /** What a press touches, worked out as a press works it out. */
@@ -203,6 +206,10 @@ export interface ModelViewer3DProps {
   tryout?: TryOptions | null;
   /** It stopped on its own, and why. */
   onTryEnd?: (why?: string) => void;
+  /** A strength test (strengthView.ts): a load on the shapes, which bend and colour with it. Never at the same time as `tryout`. */
+  strength?: StrengthOptions | null;
+  onStrength?: (patch: Partial<StrengthOptions>) => void;
+  onStrengthFound?: (found: StrengthFound | null) => void;
   /** Pick exactly these shapes (or add them, or take them out). */
   onPickParts?: (ids: string[], extend: boolean) => void;
 }
@@ -442,6 +449,9 @@ export default function ModelViewer3D({
   jointId,
   tryout,
   onTryEnd,
+  strength,
+  onStrength,
+  onStrengthFound,
   onPickParts,
   piece = false,
   onMenu,
@@ -605,11 +615,14 @@ export default function ModelViewer3D({
     joints,
     tryout,
     onTryEnd,
+    strength,
+    onStrength,
+    onStrengthFound,
     onPickParts,
   };
   /** The model while it is being tried, and the one before it on its way back to where it was drawn. */
-  const tryRef = useRef<TryView | null>(null);
-  const homingRef = useRef<TryView | null>(null);
+  const tryRef = useRef<TryView | StrengthView | null>(null);
+  const homingRef = useRef<TryView | StrengthView | null>(null);
   const hoverShapesRef = useRef<(ids: string[]) => void>(() => {});
 
   // ---- Scene setup (once) -------------------------------------------------
@@ -2264,7 +2277,8 @@ export default function ModelViewer3D({
           return out;
         },
         mmPerPixel: () => mmPerPixel(),
-        tried: () => tryRef.current?.state() ?? null,
+        tried: () => { const s = tryRef.current?.state(); return s && 'parts' in s ? s : null; },
+        strained: () => { const s = tryRef.current?.state(); return s && 'holdsKg' in s ? s : null; },
         emptySpot: () => {
           const r = renderer.domElement.getBoundingClientRect();
           for (const [fx, fy] of [[0.85, 0.8], [0.15, 0.8], [0.85, 0.3], [0.15, 0.3], [0.5, 0.88], [0.5, 0.15]]) {
@@ -2519,7 +2533,8 @@ export default function ModelViewer3D({
 
   const repeating = !!repeat;
   const drawing = !!draw;
-  const trying = !!tryout;
+  const testing = !!strength;
+  const trying = !!tryout || testing;
   const handsOff = repeating || drawing || trying;
   // Opening a repeat brings the whole row into view; dragging it afterwards never moves the camera.
   useEffect(() => {
@@ -2952,30 +2967,33 @@ export default function ModelViewer3D({
     homingRef.current?.leave(true);
     homingRef.current = null;
     clearHoverRef.current();
-    const view = createTryView(
-      {
-        api,
-        entries: () => entriesRef.current,
-        model: () => ({ bodies: live.current.bodies, groups: live.current.groups ?? [], joints: live.current.joints }),
-        picked: () => live.current.selectedBodyIds,
-        several: () => !!live.current.pickSeveral,
-        onPick: (ids, extend) => live.current.onPickParts?.(ids, extend),
-        onHover: (ids) => hoverShapesRef.current(ids),
-        onEnd: (why) => live.current.onTryEnd?.(why),
-        accent: accentLight,
-      },
-      live.current.tryout!
-    );
+    const host = {
+      api,
+      entries: () => entriesRef.current,
+      model: () => ({ bodies: live.current.bodies, groups: live.current.groups ?? [], joints: live.current.joints }),
+      picked: () => live.current.selectedBodyIds,
+      several: () => !!live.current.pickSeveral,
+      onPick: (ids: string[], extend: boolean) => live.current.onPickParts?.(ids, extend),
+      onHover: (ids: string[]) => hoverShapesRef.current(ids),
+      onEnd: (why?: string) => live.current.onTryEnd?.(why),
+      accent: accentLight,
+    };
+    const view = live.current.strength
+      ? createStrengthView({ ...host, onChange: (patch) => live.current.onStrength?.(patch), onFound: (found) => live.current.onStrengthFound?.(found) }, live.current.strength)
+      : createTryView(host, live.current.tryout!);
     tryRef.current = view;
     return () => {
       tryRef.current = null;
       homingRef.current = view;
       view.leave();
     };
-  }, [trying, isSceneReady, tryout?.again]);
+  }, [trying, testing, isSceneReady, tryout?.again]);
   useEffect(() => {
-    if (tryout) tryRef.current?.set(tryout);
-  }, [tryout]);
+    const view = tryRef.current;
+    if (!view) return;
+    if (strength && 'strained' in view) view.set(strength);
+    else if (tryout && !('strained' in view)) view.set(tryout);
+  }, [tryout, strength]);
   /* The model changed while it is alive. What it is made of, how a joint is set and another size it takes in its stride; a shape
      or a joint that comes or goes ends it. A new colour or name is no matter to it, but the shapes were just put where they are drawn. */
   const triedRef = useRef<{ bodies: Body3D[]; groups?: ShapeGroup[]; joints?: Joint[] } | null>(null);
@@ -3113,7 +3131,9 @@ export default function ModelViewer3D({
   useEffect(() => {
     clearHoverRef.current();
     onHint?.(
-      trying
+      testing
+        ? 'Press a spot to put the load there · drag the end of the arrow to change it · Esc stops'
+        : trying
         ? 'Drag a part to move it · drag empty space to turn the view · Esc stops'
         : draw
         ? draw.form === 'shape'
@@ -3135,7 +3155,7 @@ export default function ModelViewer3D({
           ? 'Drag to move · hold another shape to add it · arrow = height · dots = walls · ring = rotate'
           : 'Click a shape to select it · drag empty space to orbit'
     );
-  }, [selectedBodyIds, selectedFace, moveOn, repeating, drawing, trying, draw?.form, draw?.points.length, draw?.planeY, onHint]);
+  }, [selectedBodyIds, selectedFace, moveOn, repeating, drawing, trying, testing, draw?.form, draw?.points.length, draw?.planeY, onHint]);
 
   const pickerBody = selectedEdges.length ? bodies.find((b) => b.id === selectedEdges[0].bodyId) : undefined;
   const pickerStyle: BevelStyle = pickerBody ? edgeStyle(pickerBody, selectedEdges.find((e) => e.kind !== 'corner') ?? selectedEdges[0]) ?? 'round' : 'round';

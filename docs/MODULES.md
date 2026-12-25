@@ -697,8 +697,23 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   which the frame's Content-Security-Policy refuses: `autora-3d/scripts/mujoco-glue.mjs` writes them out when it is built (and
   fails the build if that code changes), so the policy stays as it is; model numbers are z up and mm, the scene y up, the engine
   metres; `selectedBodyIds` may name a shape that has just gone (an undo), so a menu panel asks about `selected`. The engine is an
-  estimate for stiff solids: it never says a thing is strong. Tests: `tests/physics-3d.test.ts`, `tests/cad.test.ts`,
+  estimate for stiff solids: it never says a thing is strong (that is the strength test, below). Tests: `tests/physics-3d.test.ts`, `tests/cad.test.ts`,
   `tests/ui-cad-piece.test.ts`.
+  **Testing strength** (`autora-3d/src/physics/strength.ts` and the files it stands on, `loadtest.ts`, `components/strengthView.ts`,
+  `autora-3d/patches/strength.patch`, applied after the physics patch): our own small finite element solver, for one glued piece
+  under a steady load. `cutUp` (`blocks.ts`) fills any closed solid, exact or sculpted, with blocks whose cuts follow its flat faces,
+  each as full as the solid fills it; `elementOf` (`element.ts`) is one block as springs, with bending shapes (Wilson and Taylor) so
+  one block through a plate is enough; `Springs` (`springs.ts`) joins them and solves by conjugate gradients with lumps of corners
+  solved outright first. `StrengthTest.solve` puts the load on, finds what it stands on (the ground or the shapes under it), says
+  when it would tip (by balance, before anything is solved), lets go of feet that would pull on the ground, and lets feet slide
+  past what friction holds; it keeps the answer for one newton and for its own weight, so `at(newtons)` and `field(newtons)` are
+  instant and the slider and arrow are live. The window solves with about 3,000 blocks, the agent (`physics_load`) with 5,000.
+  `createStrengthView` answers the same calls as `createTryView` (`ModelViewer3D`'s `tryRef` holds either), hides the tested roots
+  and draws its own bent, coloured surface; `leave()` shows them again, so nothing of the model is touched. Traps: how far the forces
+  are from balancing says nothing about a long thin part, so `moves` stops on work done (it once stopped at half the bend); corners
+  under the load and where it is held are left out when looking for the weakest, since stress there only measures the block size; a
+  new solve bumps `turn`, and the old one throws `Dropped` at its next pause. Checked against beam theory in
+  `tests/strength-3d.test.ts`: keep it within those bounds.
 - `server/studio.ts`, `server/specs/studio.ts`, `src/lib/studio/`, `src/components/StudioWindow.tsx` + `src/components/studio/`:
   **Autora Music**, the music window, and the agent's `studio_*` tools. A song is tracks of clips of notes, in beats
   (`src/lib/studio/model.ts`: plain JSON, no DOM/React/Node, imported by the server *and* the page, so there is one idea of a valid

@@ -303,6 +303,13 @@ await test("the 3D manual teaches Try it, what parts are made of and joints, and
   }
 });
 
+await test("the 3D manual teaches the strength test, and what it leaves out", () => {
+  const cad = manualText("cad");
+  for (const needle of ["Strength: see Testing strength", "Test its strength", "drags the end of the arrow", "It pushes", "Spread over", "Held by", "Show the bend bigger", "Stop testing", "cad_physics_load", "3 times what it is for", "buckling", "needs a proper check"]) {
+    assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
+  }
+});
+
 await test("the 3D manual teaches the menu's Rig and the cad_rig_* tools", () => {
   const cad = manualText("cad");
   for (const needle of ["the menu's Model, Rig", "Add skeleton", "bip29", "cad_rig_bind", "cad_rig_pose", "cad_rig_bone_set", "rig:true", "stale"]) {

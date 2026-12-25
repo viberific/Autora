@@ -104,6 +104,7 @@ description: >-
   materials (glass, velvet, skin, rubber), patterns or your own pictures, and can grow
   hair or fur that you groom. Try it brings the model alive where it stands, with real
   weight, grip, hinges and motors: play with its parts, then Stop puts them all back.
+  Test its strength puts a load on it and shows in colour where it would bend or break.
   Exports STL for
   printing and GLB for games. Configure its capability on the Tools page.
 
@@ -219,6 +220,9 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.515: See how strong your 3D models are. Right-click, Model, Strength, Test its strength: an arrow shows a weight resting on your model, and the model bends and colours with it, from calm blue to red where it would give way. Press any spot to move the weight there, and drag the end of the arrow to make it heavier, lighter or push another way; beside it you read the weight, whether it holds and how far it really bends. The menu says how much it takes before which part gives way, or when it would tip over first, and lets you set an exact weight, spread it over a whole face, or say which end is bolted to a wall. Change what a part is made of and the answer changes with it. It works on exact and sculpted shapes, with a mouse or a finger, and Stop testing leaves your model just as it was. Autora can do the same: ask how much a shelf will hold, and when you ask it to build something that carries weight it tests that too. It is an estimate for a steady load, not a safety check.
+
+
   0.9.514: 3D models come alive. Press Try it (first in the 3D menu, or T) and the model gets real weight, grip and bounce, right where it stands: lift a part and set it down on another, stack, throw, tip things over, and pull a lid open on its hinge. A click picks one part to play with, the scroll wheel lifts what you hold, and there is slow motion and the Moon's gravity. Stop puts every part back exactly where it was; trying never changes your model. Two new settings go with it. Made of (under Shape) says what a part really is, from plastic, pine and oak to rubber, steel, glass and ice, and shows its weight. Joints (under Model) join two picked parts with a hinge, slider, ball joint or bolt, with stops, springs, motors and parts that turn together. It works on exact shapes and sculpted ones alike, and on a phone. Autora can use all of it too: ask whether something will stand or tip over and it tries it and tells you, and when you ask it to build something it tests its own work. On what you build yourself it does nothing until you ask.
 
 

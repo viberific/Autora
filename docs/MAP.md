@@ -114,7 +114,7 @@ task is about the PDF editor's shim or overlay.
 | Typefaces | `fonts.ts` (Google Fonts fetched once and kept, for Video and Images) |
 | Free sound effects | `sounds.ts` (Openverse and Freesound, for Video's Sounds) |
 | Photo | `photodesk.ts` (the picture per chat, routes, the command-line runner, `runPhotoTool`, `servePhoto`), `specs/photo.ts`; the editor is built by `scripts/build-photo.mjs` from `photo/` (pin + Rust overlay) |
-| Autora 3D | `caddesk.ts` (the model per chat, routes, `runCadTool`), `specs/cad.ts` and `specs/cadphysics.ts` (GENERATED tool lists), `autora-3d/` (the modeller's source: a copy, see below; `autora-3d/src/physics/` is Try it, joints and materials, for the window and the agent) |
+| Autora 3D | `caddesk.ts` (the model per chat, routes, `runCadTool`), `specs/cad.ts` and `specs/cadphysics.ts` (GENERATED tool lists), `autora-3d/` (the modeller's source: a copy, see below; `autora-3d/src/physics/` is Try it, the strength test, joints and materials, for the window and the agent) |
 | A piece's History | `piecehistory.ts` (the one route, the words), `commandlog.ts` (what each desk logs); page: `lib/pieceHistory.ts`, `components/HistoryList.tsx` |
 | Office | `office.ts` (CLI tools), `officedesk.ts` (window), `officeengine.ts` (the engines behind Slides and Sheets, a view for each page), `officehost.ts` (Electron stand-in engine), `officerender.ts` (headless PDF), `officepages.ts` (phone pictures) |
 | Static files | `staticfiles.ts` (compressed, cached `express.static`) |

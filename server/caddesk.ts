@@ -544,7 +544,7 @@ export function cadBriefing(on: boolean): string {
     "cad_rig_add gives the model a 29-bone skeleton (bip29), cad_rig_bind ties the shapes to it, cad_rig_pose previews a pose, and cad_export with rig:true writes a skinned GLB. " +
     "cad_surface_set: glass, velvet, skin, patterns, pictures; cad_hair_set: hair or fur (the person grooms it); cad_scene_look: the light. " +
     "cad_physics_set says what a part is really made of (its weight, grip and bounce, or bolted down), cad_joint_set holds two parts together by a hinge, slider, ball joint or motor, " +
-    "and cad_physics_try lets the model go under real gravity and says whether it stood, tipped or moved as it should: test what you were asked to build with it; on the person's own model offer in a line and wait. " +
+    "and cad_physics_try lets the model go under real gravity and says whether it stood, tipped or moved as it should: cad_physics_load puts a weight on it and says whether it holds, how far it bends and what is weakest: test what you were asked to build with both; on the person's own model offer in a line and wait. " +
     "Shapes are flat outlines pushed up to a height, in millimetres, x right, y away, z up. Model what the person asks to " +
     "make, print or design with these, not code. The window opens beside the chat on first use and the person can work " +
     "in it too: call cad_scene_get again before relying on what you saw earlier. Check a part with cad_shape_measure " +

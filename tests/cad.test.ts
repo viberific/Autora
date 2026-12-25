@@ -267,7 +267,9 @@ await test("a hinge the agent makes is in the window's model and comes back from
   const rev = cad.cadState(T).rev;
   const tried = await go("cad_physics_try", { seconds: 1, expect: [{ what: "stands", shape: box }, { what: "stays", shape: lid }] });
   assert.equal(tried.passed, "2 of 2", JSON.stringify(tried));
-  assert.equal(cad.cadState(T).rev, rev, "a try is not a change");
+  const held = await go("cad_physics_load", { ids: [box], kg: 5 });
+  assert.equal(held.holds, true, JSON.stringify(held));
+  assert.equal(cad.cadState(T).rev, rev, "neither a try nor a strength test is a change");
   const now = await go("cad_physics_get");
   assert.equal(now.joints.length, 1, "and the hinge came back with the window's model");
   cad.dropCad(T);

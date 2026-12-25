@@ -520,7 +520,7 @@ export const TOOL_SPECS: ToolSpec[] = [
   {
     name: 'physics_try',
     description:
-      'Let go of the model for some seconds with real weight, grip and joints, and report what happened: whether it settled, how far each piece moved, turned or tipped over, how far each joint went, and which of your checks passed. Nothing in the model changes. Try it standing first, then with what it is for: a load on the shelf, a push, a tilted table, its motors running. Give expect so the answer is a plain pass or fail. It is a good estimate, not a safety test, and says nothing about whether a part would break.',
+      'Let go of the model for some seconds with real weight, grip and joints, and report what happened: whether it settled, how far each piece moved, turned or tipped over, how far each joint went, and which of your checks passed. Nothing in the model changes. Try it standing first, then with what it is for: a load on the shelf, a push, a tilted table, its motors running. Give expect so the answer is a plain pass or fail. It is a good estimate, not a safety test; whether a part would break is for physics_load to say.',
     inputSchema: obj({
       seconds: { type: 'number', description: 'How long, 0.1 to 20 (default 3).' },
       gravity: { type: 'number', description: 'm/s²: the Earth 9.81 (default), the Moon 1.62, 0 for none.' },
@@ -534,6 +534,22 @@ export const TOOL_SPECS: ToolSpec[] = [
         description: 'What should be true. stands: the shape has not tipped over. stays: it ends within value mm of where it is drawn (default 2). moves: it goes at least value mm (default 1). reaches: the joint gets to value (degrees or mm).',
         items: obj({ what: { type: 'string', enum: ['stands', 'stays', 'moves', 'reaches'] }, shape: { type: 'string' }, joint: { type: 'string' }, value: { type: 'number' } }, ['what']),
       },
+    }),
+    readOnly: true,
+  },
+  {
+    name: 'physics_load',
+    description:
+      'Put a load on the model and find out whether it holds: how much it takes before it gives way (bends for good or breaks), whether it tips over first, how far it bends, and which shape is weakest and where. What is tested is one glued piece in the materials set with physics_set, so set those first. Use it for anything that carries weight: a shelf, a hook, a bracket, a chair. Aim to hold 3 times what it is for, more where a person leans or sits on it; if it falls short, thicken or brace the weakest shape, or change its material, and test again. Nothing in the model changes.',
+    inputSchema: obj({
+      ids: { type: 'array', items: { type: 'string' }, description: 'The shapes or groups to test, which must touch. Leave out for the whole model. What else is there holds it up.' },
+      kg: { type: 'number', description: 'The load, as a weight (or give newtons).' },
+      newtons: { type: 'number' },
+      load_on: { type: 'string', description: 'The shape or group the load is on: the middle of its top. Without it, the middle of the top of what is tested.' },
+      at: { ...point3, description: 'Or exactly where, in mm. Test the worst place too: the end of a shelf, the front edge of a seat.' },
+      over: { type: 'string', enum: ['spot', 'face'], description: 'Pressing on a spot (default), or shared out over the whole flat face there.' },
+      towards: { description: '"down" (default), "up", or degrees round from x (0 right, 90 away, 180 left, 270 to the front).', oneOf: [{ type: 'number' }, { type: 'string', enum: ['up', 'down'] }] },
+      held: { type: 'string', enum: ['stands', 'left', 'right', 'front', 'back', 'top', 'bottom'], description: '"stands" (default): it rests on the ground or on what is under it. Or the end of it that is bolted to something: a wall hook is held at its back.' },
     }),
     readOnly: true,
   },
@@ -591,6 +607,12 @@ export const TOOL_SPECS: ToolSpec[] = [
   {
     name: 'ui_try',
     description: 'Start or stop Try it in the live app (the shapes come alive on the canvas; stopping puts every one back). Says where each part is now (its centre, mm) and how far each joint has gone.',
+    inputSchema: obj({ on: { type: 'boolean', description: 'Leave out to only look' } }),
+    uiOnly: true,
+  },
+  {
+    name: 'ui_strength',
+    description: 'Start or stop the strength test in the live app. Says what it has found so far.',
     inputSchema: obj({ on: { type: 'boolean', description: 'Leave out to only look' } }),
     uiOnly: true,
   },
@@ -739,6 +761,8 @@ export function runDocTool(ctx: ToolContext, name: string, rawArgs: unknown): To
       return done(physicsOps.setJoint(doc, ids, a as physicsOps.JointArgs));
     case 'joint_remove':
       return done(physicsOps.removeJoint(doc, a as { id: string }));
+    case 'physics_load':
+      return fail('physics_load cannot be part of a batch.', 'Make the changes first, then call it by itself.');
     case 'physics_try':
       return fail('physics_try cannot be part of a batch.', 'Make the changes first, then call it by itself.');
     case 'rig_get':

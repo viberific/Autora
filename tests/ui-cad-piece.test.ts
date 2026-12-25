@@ -92,6 +92,13 @@ async function main() {
       return menu.locator(`${OPEN_PANEL} [role=menuitem]`).evaluateAll((bs) => bs.map((b) => b.querySelector("span")?.textContent?.trim() ?? ""));
     };
     const rows = async () => groupNames(menu);
+    /** The settings a group holds, by the names above them. */
+    const sections = async (group: string) => {
+      await (await groupRow(menu, new RegExp(`^${group}`))).click();
+      const sheet = menu.locator(".pa-board-menu-controls");
+      await sheet.waitFor({ timeout: 5_000 });
+      return sheet.locator("[data-menu-section]").evaluateAll((els) => els.map((e) => e.getAttribute("data-menu-section") ?? ""));
+    };
 
     await test("at rest it is the model and nothing else: no bar, pane, rail, cube or starting words (S-W1, S-P2, S-P4)", async () => {
       const win = page.locator('.pw-engine[data-engine="cad"] .pdf-window');
@@ -135,13 +142,6 @@ async function main() {
       }
       // A short menu: the settings are three groups, not a row each.
       assert.ok(top.length <= 10, `ten rows at most: ${top.join(" | ")}`);
-      /** The settings a group holds, by the names above them. */
-      const sections = async (group: string) => {
-        await (await groupRow(menu, new RegExp(`^${group}`))).click();
-        const sheet = menu.locator(".pa-board-menu-controls");
-        await sheet.waitFor({ timeout: 5_000 });
-        return sheet.locator("[data-menu-section]").evaluateAll((els) => els.map((e) => e.getAttribute("data-menu-section") ?? ""));
-      };
       const shape = await sections("Shape");
       for (const want of ["Size & position", "Properties", "Made of"]) assert.ok(shape.includes(want), `Shape has ${want}: ${shape.join(", ")}`);
       assert.ok(shape.includes("Push & pull"), "the right-click picked the face under it, so Push & pull is there");
@@ -150,7 +150,7 @@ async function main() {
       const surface = await sections("Surface");
       for (const want of ["Material", "Texture", "Hair"]) assert.ok(surface.includes(want), `Surface has ${want}: ${surface.join(", ")}`);
       const model = await sections("Model");
-      for (const want of ["Try it", "Joints", "Parts", "Library", "Light", "Rig"]) assert.ok(model.includes(want), `Model has ${want}: ${model.join(", ")}`);
+      for (const want of ["Try it", "Strength", "Joints", "Parts", "Library", "Light", "Rig"]) assert.ok(model.includes(want), `Model has ${want}: ${model.join(", ")}`);
       const add = await under("Add");
       for (const want of ["Box", "Sphere", "Cylinder", "Draw a shape"]) assert.ok(add.some((a) => a.startsWith(want)), `Add has ${want}`);
       const edit = await under("Edit");
@@ -268,6 +268,50 @@ async function main() {
       await waitFor("it to stop", async () => !(await at()).parts);
       assert.equal(JSON.stringify((await doc()).bodies), kept, "the model is as it was");
       assert.deepEqual(refused, []);
+    });
+
+    await test("Strength: a load is put on from the menu, pulled heavier by its arrow, answered in the menu, and Stop leaves the model alone", async () => {
+      const kept = JSON.stringify((await doc()).bodies);
+      type Found = { testing: boolean; kg?: number; way?: number[]; holdsKg?: number; label?: string; knob?: { x: number; y: number } };
+      const found = async () => f.evaluate(async () => {
+        const r = await (window as unknown as { craft3d: { execute: (n: string, a: unknown) => Promise<{ result: Found }> } }).craft3d.execute("ui_strength", {});
+        return r.result;
+      });
+      const c = await canvasCentre(f);
+      await page.mouse.click(c.x, c.y, { button: "right" });
+      await menu.waitFor({ timeout: 5_000 });
+      await sections("Model");
+      await menu.locator(".pa-board-menu-controls").getByRole("button", { name: "Test its strength" }).click();
+      await shut();
+      await waitFor("an answer", async () => (await found()).holdsKg !== undefined);
+      const first = await found();
+      assert.deepEqual(first.way, [0, 0, -1], "it starts as a weight, pushing down");
+      const frame = (await page.locator("iframe").last().boundingBox())!;
+      const knob = { x: frame.x + first.knob!.x, y: frame.y + first.knob!.y };
+      await page.mouse.move(knob.x, knob.y);
+      await page.mouse.down();
+      for (let i = 1; i <= 10; i++) { await page.mouse.move(knob.x, knob.y - 3 * i); await sleep(16); }
+      await page.mouse.up();
+      await waitFor("a heavier load", async () => ((await found()).kg ?? 0) > first.kg! * 1.1);
+      assert.deepEqual((await found()).way, [0, 0, -1], "pulled straight up, it still pushes straight down");
+      await shot(page, "7-strength");
+      await page.mouse.click(c.x, c.y, { button: "right" });
+      await menu.waitFor({ timeout: 5_000 });
+      const running = await rows();
+      assert.ok(!running.some((t) => /^(Add|Edit|Combine|Send to)/.test(t)), running.join(" | "));
+      await shot(page, "8-strength-menu");
+      await sections("Model");
+      await shot(page, "9-strength-settings");
+      const panel = menu.locator(".pa-board-menu-controls");
+      assert.match(await panel.innerText(), /before .+ gives way|No load this way/);
+      for (const want of ["It pushes", "Spread over", "Held by"]) assert.ok((await panel.innerText()).includes(want), want);
+      await shut();
+      await page.mouse.click(c.x, c.y, { button: "right" });
+      await menu.waitFor({ timeout: 5_000 });
+      await menu.locator(".pa-board-menu-icons > button[data-icon='Stop testing']").click();
+      await shut();
+      await waitFor("it to stop", async () => !(await found()).testing);
+      assert.equal(JSON.stringify((await doc()).bodies), kept, "the model is as it was");
     });
 
     await test("Delete and Clear the model do it at once, and one Undo brings it back: no question for what can be undone", async () => {

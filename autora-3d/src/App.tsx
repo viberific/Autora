@@ -35,6 +35,7 @@ import { DEFAULT_GROOM, type GroomBrush } from './utils/hair';
 import { useHistory } from './hooks/useHistory';
 import * as rigOps from './core/rigOps';
 import * as physicsOps from './core/physicsOps';
+import type { StrengthFound, StrengthOptions } from './components/strengthView';
 import type { TryOptions } from './components/tryView';
 import { moveBoneHead } from './utils/rig';
 import { defaultSession } from './utils/repeat';
@@ -239,9 +240,15 @@ export default function App() {
   const [trying, setTrying] = useState(false);
   const [tryOptions, setTryOptions] = useState<TryOptions>({ gravity: 'earth', motors: true, slow: false, again: 0 });
   const tryout = useMemo(() => (trying ? tryOptions : null), [trying, tryOptions]);
+  /** A strength test: a load on the model, and what came of it. The load starts afresh each time; how it is held is remembered. */
+  const [testing, setTesting] = useState(false);
+  const [strengthOptions, setStrengthOptions] = useState<StrengthOptions>({ newtons: null, way: [0, 0, -1], held: 'stands', over: 'spot', big: true });
+  const [strengthFound, setStrengthFound] = useState<StrengthFound | null>(null);
+  const strength = useMemo(() => (testing ? strengthOptions : null), [testing, strengthOptions]);
   /** The joint being set in the menu. */
   const [jointId, setJointId] = useState<string | null>(null);
   const told = useRef(false);
+  const toldTest = useRef(false);
 
   const editingRepeatOf = repeat?.bodyId ?? null;
 
@@ -355,6 +362,10 @@ export default function App() {
       if (name === 'ui_try') {
         if (args.on !== undefined && !!args.on !== trying) toggleTry();
         return { trying: args.on === undefined ? trying : !!args.on, ...(api?.tried() ?? {}) };
+      }
+      if (name === 'ui_strength') {
+        if (args.on !== undefined && !!args.on !== testing) toggleStrength();
+        return { testing: args.on === undefined ? testing : !!args.on, ...(api?.strained() ?? {}) };
       }
       if (name === 'ui_xray') {
         setXray(!!args.on);
@@ -858,22 +869,37 @@ export default function App() {
     }
   };
 
-  const toggleTry = () => {
-    if (trying) {
-      setTrying(false);
-      return;
-    }
+  /** Whatever was going on is put away: from here on the parts are played with, not changed. False when there are none. */
+  const handsOff = () => {
     if (!displayBodies.some((b) => b.visible)) {
       notify('Add a shape first, then try it.');
-      return;
+      return false;
     }
-    // Whatever was going on is put away: from here on the parts are played with, not changed.
     if (repeat) handleFinishRepeat();
     setDraw(null);
     setOpenMenu(null);
     setGroomOn(false);
     setSelectedEdges([]);
     setSelectedFace(null);
+    return true;
+  };
+  const toggleStrength = () => {
+    setTrying(false);
+    setStrengthFound(null);
+    if (testing) return setTesting(false);
+    if (!handsOff()) return;
+    setStrengthOptions((o) => ({ ...o, newtons: null, way: [0, 0, -1] }));
+    setTesting(true);
+    if (!toldTest.current) notify('Press a spot to put the load there. Drag the end of the arrow for more or less.');
+    toldTest.current = true;
+  };
+  const toggleTry = () => {
+    setTesting(false);
+    if (trying) {
+      setTrying(false);
+      return;
+    }
+    if (!handsOff()) return;
     setTrying(true);
     if (!told.current) notify(phone ? 'Drag any part. Stop, in the menu, puts everything back.' : 'Drag any part. Esc puts everything back.');
     told.current = true;
@@ -915,7 +941,7 @@ export default function App() {
       } else if (key === 'y') {
         e.preventDefault();
         doRedo();
-      } else if (key === 'd' && selectedBodyId && !trying) {
+      } else if (key === 'd' && selectedBodyId && !trying && !testing) {
         e.preventDefault();
         handleCloneBody(selectedBodyId);
       }
@@ -923,6 +949,11 @@ export default function App() {
     }
     if (e.altKey) return;
 
+    if (testing) {
+      if (key === 'escape') toggleStrength();
+      else if (key === 't') toggleTry();
+      return;
+    }
     if (trying) {
       // What would change the shapes waits until it has stopped.
       if (key === 'escape' || key === 't') toggleTry();
@@ -1218,6 +1249,11 @@ export default function App() {
       onTry: toggleTry,
       onAgain: tryAgain,
       onOptions: (patch) => setTryOptions((o) => ({ ...o, ...patch })),
+      testing,
+      strength: strengthOptions,
+      found: strengthFound,
+      onTest: toggleStrength,
+      onStrength: (patch) => setStrengthOptions((o) => ({ ...o, ...patch })),
       joints: doc.joints ?? [],
       jointId,
       onJoint: setJointId,
@@ -1317,8 +1353,13 @@ export default function App() {
                   tryout={tryout}
                   onTryEnd={(why) => {
                     setTrying(false);
+                    setTesting(false);
+                    setStrengthFound(null);
                     if (why) notify(why);
                   }}
+                  strength={strength}
+                  onStrength={(patch) => setStrengthOptions((o) => ({ ...o, ...patch }))}
+                  onStrengthFound={setStrengthFound}
                   onPickParts={pickParts}
                 />
 

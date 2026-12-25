@@ -22,7 +22,7 @@ export const plainName = (name: string): string => name.replace(/\.(docx|xlsx|pp
 /** What each verb of a tool's action is once it is done. */
 const DONE: Record<string, string> = {
   add: "added", bevel: "bevelled", bind: "bound", blend: "blended", build: "built", clear: "cleared", copy: "copied", create: "created", cut: "cut", delete: "deleted", draw: "drawn",
-  duplicate: "duplicated", export: "exported", get: "read", hide: "shown or hidden", import: "imported", invert: "inverted", join: "joined", list: "listed", measure: "measured",
+  duplicate: "duplicated", export: "exported", get: "read", hide: "shown or hidden", import: "imported", invert: "inverted", join: "joined", list: "listed", load: "loaded", measure: "measured",
   move: "moved", mute: "muted or unmuted", paste: "pasted", place: "placed", pose: "posed", push: "pushed", redo: "put back", remove: "removed", rename: "renamed", reorder: "reordered",
   resize: "resized", save: "saved", separate: "separated", set: "set", smooth: "smoothed", split: "split", subtract: "subtracted", switch: "switched", toggle: "switched", trim: "trimmed",
   try: "tried", turn: "turned", undo: "taken back", unlink: "unlinked",

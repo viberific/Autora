@@ -99,10 +99,12 @@ the model live (S-M3). A right-click, a finger held still, Shift+F10 or the menu
 - Settings, in three groups so the menu stays short (Brian, 2026-12-18), each opening its controls beside the list, one
   setting under the other: **Shape** (Size & position, Properties, Made of, Push & pull, Edges, Sculpt), **Surface** (Material, Texture,
   Hair) and **Model** (**Parts**: what the parts pane held, objects and shapes by name, Edit inside, Save to library, the
-  object's name; Try it: gravity, slow motion, motors; Joints; **Library**: Save the pick, Edit the object, Separate, the kept objects with Keep in every project and
+  object's name; Try it: gravity, slow motion, motors; Strength: the load, which way, spread, what holds it; Joints; **Library**: Save the pick, Edit the object, Separate, the kept objects with Keep in every project and
   Remove; Light; Rig). An icon for one setting opens its group at that setting.
 - While the model is being tried: Stop and Start over, then only View, Made of, Joints' settings, Try it's, Parts and Light. What
   would change the shapes is left out until it has stopped.
+- While its strength is tested: Stop testing, then Strength's settings and answer, Made of, Parts, Light and View. The load itself is put
+  and pulled on the canvas.
 - **View**: Fit everything, Corner, Front, Back, Left, Right, Top, Bottom, See through (the view cube's).
 - **Send to**: Games, falling, fixed in place or with no physics.
 - **File**: Save, Undo, Redo, Rename, Link to…, Open a file…, Export STL, GLB, OBJ or the model as JSON, Clear the model,
