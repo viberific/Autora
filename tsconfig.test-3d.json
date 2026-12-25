@@ -3,6 +3,7 @@
   "extends": "./tsconfig.test.json",
   "include": [
     "tests/cad-pictures.test.ts",
+    "tests/finish-3d.test.ts",
     "tests/mesh-import.test.ts",
     "tests/sculpt-brush.test.ts",
     "tests/sculpt.test.ts",

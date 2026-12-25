@@ -15,6 +15,7 @@ import { HEAL, healTriangles, weldVertices } from './meshHeal';
 import { manifoldReady, subtractAll } from './manifoldBoolean';
 import { buildCornerCutter } from './cornerBevel';
 import { meshGeometry } from './meshImport';
+import { softSolid } from './softEdges';
 
 const toPath = <T extends THREE.Path>(path: T, pts: { x: number; y: number }[]): T => {
   path.moveTo(pts[0].x, pts[0].y);
@@ -331,9 +332,10 @@ function resolveBevels(body: Body3D): ResolvedBevel[] {
 
 /**
  * Solid geometry for a body, Y-up, underside at `elevation`, top at elevation + height.
- * Only edges listed in `edgeBevels` are beveled. `fast` skips the bevel cuts, for live previews while dragging.
+ * Only edges listed in `edgeBevels` are beveled. `fast` skips the bevel cuts, for live previews while dragging;
+ * `soft` shades its edges as a little rounded (softEdges.ts), for the view alone.
  */
-export function buildBodyGeometry(body: Body3D, options: { fast?: boolean } = {}): THREE.BufferGeometry | null {
+export function buildBodyGeometry(body: Body3D, options: { fast?: boolean; soft?: boolean } = {}): THREE.BufferGeometry | null {
   if (body.mesh) {
     // An imported mesh is the solid itself: no outline to push up, no bevels. Organic forms read best smooth, so only sharp folds crease.
     const raw = meshGeometry(body);
@@ -354,6 +356,14 @@ export function buildBodyGeometry(body: Body3D, options: { fast?: boolean } = {}
   if (!shape) return null;
 
   const height = Math.max(1, body.extrusionHeight || 20);
+  if (options.soft && (options.fast || !(body.edgeBevels?.length || body.cornerBevels?.length))) {
+    const drawn = softSolid(shape, height);
+    if (drawn) {
+      drawn.translate(0, body.elevation ?? 0, 0);
+      addBoxUVs(drawn);
+      return drawn;
+    }
+  }
   let geometry: THREE.BufferGeometry;
   try {
     geometry = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false, curveSegments: 12 });

@@ -709,6 +709,15 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   `apartOf` (`physics/apart.ts`) says how far each part goes: the part the others hang from stays, each comes off along its joint
   or the shortest way until its box is clear of all before it; `createApartView` answers the same calls as `createTryView`.
   A shape drawn on a wall can be cut and joined in the wall's own flat space (`onItsWall` in `core/ops.ts`). Tests: `tests/apart-3d.test.ts`.
+  **The finish** (`autora-3d/patches/finish.patch`, applied after the apart patch): when nothing has moved for a moment, `createFinish`
+  (`components/finish.ts`) draws the view up to 64 times (for about a second at most, so around a dozen without a graphics chip), each with the lamp elsewhere on a disc, a
+  second shadowed light (`dome`) somewhere over the model, the eye less than a dot aside and, in a place, elsewhere on a lens, and
+  shows the average: soft shadows, shade where parts meet, smooth edges, scenery out of focus. Anything that calls for a new
+  picture calls `reset`, so moving costs nothing more; a picture that is kept (`ui_screenshot`) is finished too, for 1.5 s at most.
+  `dome` is only visible in those drawings, so the quick view does not pay for it, and nothing is finished while a finger is down.
+  `softSolid`
+  (`utils/softEdges.ts`) shades a drawn solid's edges as a little rounded, for the view alone (`buildBodyGeometry`'s `soft`): never
+  for what is measured, cut or exported, nor with a skeleton, which holds the plain solid's points. Tests: `tests/finish-3d.test.ts`.
   **Testing strength** (`autora-3d/src/physics/strength.ts` and the files it stands on, `loadtest.ts`, `components/strengthView.ts`,
   `autora-3d/patches/strength.patch`, applied after the physics patch): our own small finite element solver, for one glued piece
   under a steady load. `cutUp` (`blocks.ts`) fills any closed solid, exact or sculpted, with blocks whose cuts follow its flat faces,

@@ -4,6 +4,7 @@
  */
 
 import * as THREE from 'three';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { SceneLook } from '../types';
 import type { PlaceKind } from '../physics/about';
 
@@ -46,6 +47,29 @@ function picture(w: number, h: number, draw: (g: CanvasRenderingContext2D, w: nu
   if (tiles) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 8;
   return t;
+}
+
+/** A ball of leaves: clumps standing out of it, light on their backs and dark in between and underneath. */
+function crown(): THREE.BufferGeometry {
+  const ball = mergeVertices(new THREE.IcosahedronGeometry(1, 5).deleteAttribute('uv').deleteAttribute('normal'), 1e-4);
+  const roll = dice(23);
+  const clumps = Array.from({ length: 42 }, () => ({ at: new THREE.Vector3().setFromSphericalCoords(1, Math.acos(1 - 2 * roll()), roll() * Math.PI * 2), wide: 0.3 + roll() * 0.22 }));
+  const at = ball.getAttribute('position');
+  const tones = new Float32Array(at.count * 3);
+  const p = new THREE.Vector3();
+  for (let i = 0; i < at.count; i++) {
+    p.fromBufferAttribute(at, i).normalize();
+    let out = 0;
+    for (const c of clumps) { const d = p.distanceTo(c.at) / c.wide; if (d < 1) out = Math.max(out, Math.sqrt(1 - d * d) * c.wide); }
+    const fine = Math.sin(p.x * 41 + p.y * 17) * Math.sin(p.y * 37 + p.z * 23) * Math.sin(p.z * 43 + p.x * 13) * 0.05;
+    const tone = Math.min(1.15, 0.42 + out * 1.9 + fine * 3) * (0.72 + 0.28 * p.y);
+    tones.set([tone, tone, tone * 0.92], i * 3);
+    p.multiplyScalar(0.8 + out * 0.75 + fine);
+    at.setXYZ(i, p.x, p.y, p.z);
+  }
+  ball.setAttribute('color', new THREE.BufferAttribute(tones, 3));
+  ball.computeVertexNormals();
+  return ball;
 }
 
 /** Specks over a colour: gravel, soil, cloth. */
@@ -94,7 +118,7 @@ function boards(g: CanvasRenderingContext2D, w: number, h: number, count: number
 /** `ground` is what the land fades into far off: the nearest hills, so there is no seam where the two meet. */
 interface Sky { top: string; low: string; ground: string }
 const SKIES: Record<PlaceOptions['hour'], Sky> = {
-  day: { top: '#5d9bd8', low: '#dcebf5', ground: '#8dac8c' },
+  day: { top: '#5d9bd8', low: '#e4f0f8', ground: '#97b78c' },
   dusk: { top: '#1c2547', low: '#e39a72', ground: '#4a4152' },
   night: { top: '#050812', low: '#1d2743', ground: '#101726' },
 };
@@ -271,11 +295,11 @@ export function createPlace(scene: THREE.Scene, camera: THREE.Camera, o: PlaceOp
 
   /** A tree of a few round masses, many at once. */
   const trees = (places: { x: number; z: number; tall: number }[], into: THREE.Object3D) => {
-    const tones = hour === 'day' ? ['#5f8f52', '#75a05a', '#4d7f4e'] : hour === 'dusk' ? ['#3c4a45', '#4a5248', '#34423f'] : ['#17231f', '#1c2a22', '#14201d'];
+    const tones = hour === 'day' ? ['#79ad62', '#93bf6a', '#649d5e'] : hour === 'dusk' ? ['#3c4a45', '#4a5248', '#34423f'] : ['#17231f', '#1c2a22', '#14201d'];
     const bark = paint(hour === 'day' ? '#7a5f49' : '#2f2830');
-    const leaf = paint('#ffffff', { flatShading: true });
+    const leaf = paint('#ffffff', { vertexColors: true, roughness: 1 });
     const trunks = new THREE.InstancedMesh(keep(new THREE.CylinderGeometry(0.035, 0.055, 0.5, 7).translate(0, 0.25, 0)), bark, places.length);
-    const crowns = new THREE.InstancedMesh(keep(new THREE.IcosahedronGeometry(1, 2)), leaf, places.length * 4);
+    const crowns = new THREE.InstancedMesh(keep(crown()), leaf, places.length * 4);
     const roll = dice(31);
     const m = new THREE.Matrix4();
     const c = new THREE.Color();
@@ -284,7 +308,7 @@ export function createPlace(scene: THREE.Scene, camera: THREE.Camera, o: PlaceOp
       const tone = tones[Math.floor(roll() * tones.length)];
       [[0, 0.62, 0, 0.25], [0.15, 0.52, 0.06, 0.18], [-0.14, 0.55, -0.05, 0.19], [0.02, 0.8, -0.02, 0.17]].forEach(([x, y, z, r], k) => {
         const s = r * p.tall * (0.9 + roll() * 0.25);
-        crowns.setMatrixAt(i * 4 + k, m.makeScale(s, s * 0.92, s).setPosition(p.x + x * p.tall, y * p.tall, p.z + z * p.tall));
+        crowns.setMatrixAt(i * 4 + k, m.makeRotationY(roll() * 6.3).scale(new THREE.Vector3(s, s * 0.92, s)).setPosition(p.x + x * p.tall, y * p.tall, p.z + z * p.tall));
         crowns.setColorAt(i * 4 + k, c.set(tone).offsetHSL(0, 0, (roll() - 0.5) * 0.05));
       });
     });
@@ -302,7 +326,7 @@ export function createPlace(scene: THREE.Scene, camera: THREE.Camera, o: PlaceOp
     for (const x of [trunks, crowns, shade]) { x.raycast = () => {}; x.castShadow = false; x.frustumCulled = false; used.push(x); into.add(x); }
   };
   const lawn = () => picture(256, 256, (g, w, h) => {
-    grain(g, w, h, hour === 'day' ? '#7fa05f' : hour === 'dusk' ? '#4b5347' : '#18211e', hour === 'day' ? 26 : 12, 2);
+    grain(g, w, h, hour === 'day' ? '#8fb268' : hour === 'dusk' ? '#4b5347' : '#18211e', hour === 'day' ? 26 : 12, 2);
     const roll = dice(6);
     g.lineWidth = 1;
     for (let i = 0; i < 700; i++) {
@@ -318,8 +342,8 @@ export function createPlace(scene: THREE.Scene, camera: THREE.Camera, o: PlaceOp
   /** How far the ground goes before it looks the same again: it moves on by whole ones, so it seems to stay. */
   let step = 0;
   let look: SceneLook = { environment: hour === 'day' ? 'daylight' : 'studio', exposure: hour === 'day' ? 1 : hour === 'dusk' ? 0.8 : 0.55 };
-  /** A sun of its own: low and warm in the evening, so the model stays as clear to see as by day. */
-  let sun: { color: string; intensity: number; position: [number, number, number] } | null = hour === 'day' ? null : hour === 'dusk' ? { color: '#ffc094', intensity: 1.5, position: [330, 230, 240] } : { color: '#a9bcff', intensity: 0.9, position: [-240, 380, 240] };
+  /** A sun of its own, from the left of the view a model opens in: low and warm in the evening, so the model stays as clear to see as by day. */
+  let sun: { color: string; intensity: number; position: [number, number, number] } | null = hour === 'day' ? { color: '#fff1d6', intensity: 3, position: [-270, 400, 220] } : hour === 'dusk' ? { color: '#ffc094', intensity: 2.6, position: [-330, 250, 220] } : { color: '#a9bcff', intensity: 0.9, position: [-240, 380, 240] };
   let haze = SKIES[hour].ground;
 
   if (kind === 'road') {

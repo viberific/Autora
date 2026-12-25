@@ -27,6 +27,7 @@ import { getBase, holeIndex, holeLoops, isHoleIndex, outwardNormal, wallEnds } f
 import { DrawApi, createDrawTool } from './drawTool';
 import { createStrengthView, type StrengthFound, type StrengthOptions, type StrengthView } from './strengthView';
 import { createApartView, type ApartOptions, type ApartView } from './apartView';
+import { createFinish } from './finish';
 import { createPlace, type Place, type PlaceOptions } from './places';
 import { createTryView, type TryOptions, type TryView } from './tryView';
 import { aboutOf, type PlaceKind } from '../physics/about';
@@ -671,8 +672,9 @@ export default function ModelViewer3D({
     const fullRatio = Math.min(window.devicePixelRatio, 2);
     renderer.setSize(width, height);
     renderer.setPixelRatio(fullRatio);
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.95;
+    // Colours stay the ones that were picked, as in a product picture, and only the brightest are rolled off.
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.toneMappingExposure = 1.2;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     // Shadows only change when something moves, so they are redrawn on request.
@@ -687,6 +689,27 @@ export default function ModelViewer3D({
     let envTexture: THREE.Texture | null = null;
     let lit = '';
     const key = new THREE.DirectionalLight('#ffffff', 1.15);
+    // There only while a still picture is being finished (finish.ts), so the quick picture does not pay for it.
+    const dome = new THREE.DirectionalLight('#ffffff', 0);
+    dome.castShadow = true;
+    dome.shadow.mapSize.set(768, 768);
+    // Wide and soft: a computer that manages only a few of its shadows must not show them as steps.
+    dome.shadow.radius = 14;
+    dome.shadow.autoUpdate = false;
+    dome.visible = false;
+    dome.shadow.bias = -0.0005;
+    scene.add(dome, dome.target);
+    const finish = createFinish(renderer, scene, camera, { key, dome });
+    /** What the finish needs to know: what the eye is on, and how wide the lens is (only where there is scenery to blur). */
+    const seen = () => ({ focus: camera.position.distanceTo(controlsRef.current?.target ?? middle), lens: place ? 0.007 : 0 });
+    let stillSince = 0;
+    /** A finger or button is down: whoever is about to do something comes first. */
+    let pressed = false;
+    const press = () => { pressed = true; };
+    const letUp = () => { pressed = false; stillSince = performance.now(); };
+    renderer.domElement.addEventListener('pointerdown', press, { capture: true });
+    window.addEventListener('pointerup', letUp, { capture: true });
+    window.addEventListener('pointercancel', letUp, { capture: true });
     // ---- The stage: haze, light, shadows and floor as big as the model asks for, and the surroundings while it is tried ----
     /** How much bigger than a thing on a desk it is (1 up to about 40 cm): everything round it grows by that. */
     let grown = 1;
@@ -933,12 +956,14 @@ export default function ModelViewer3D({
       const now = performance.now();
       const took = now - drawnAt;
       drawnAt = now;
-      if (!place) { coarse = 1; pace = 0; return; }
-      if (took < 1000) pace = pace ? pace * 0.8 + took * 0.2 : took;
+      if (!place && !tryRef.current) { coarse = 1; pace = 0; return; }
+      // The first after a rest is the sharp one.
+      if (took > 450) return;
+      pace = pace ? pace * 0.8 + took * 0.2 : took;
       if (pace > 45 && coarse > 0.4) { coarse *= 0.75; pace = 0; }
       if (coarse === 1) return;
       if (renderer.getPixelRatio() !== fullRatio * coarse) renderer.setPixelRatio(fullRatio * coarse);
-      sharpAgainIn(500);
+      sharpAgainIn(480);
     };
 
     const raycaster = new THREE.Raycaster();
@@ -2347,7 +2372,8 @@ export default function ModelViewer3D({
       live.current.apiRef.current = {
         view: (v) => frameView(v === 'fit' ? 'keep' : v),
         screenshot: () => {
-          renderer.render(scene, camera);
+          controlsRef.current?.update();
+          finish.now(seen());
           return renderer.domElement.toDataURL('image/png');
         },
         screenOf: (ids) => {
@@ -2552,7 +2578,13 @@ export default function ModelViewer3D({
         needsRender = true;
       }
       const moved = controls.update();
-      if (!moved && !needsRender) return; // nothing changed: skip the frame entirely
+      if (!moved && !needsRender) {
+        // Nothing changed: the picture is made finer until there is nothing to gain, and then left alone.
+        if (!drag && !pressed && performance.now() - stillSince > 250 && !document.hidden) finish.step(seen());
+        return;
+      }
+      finish.reset();
+      stillSince = performance.now();
 
       if (shadowsDirty) {
         renderer.shadowMap.needsUpdate = true;
@@ -2587,6 +2619,9 @@ export default function ModelViewer3D({
       [place, ...oldPlaces].forEach((x) => x?.dispose());
       controlsRef.current = null;
       grid?.dispose();
+      finish.dispose();
+      window.removeEventListener('pointerup', letUp, { capture: true });
+      window.removeEventListener('pointercancel', letUp, { capture: true });
       envTexture?.dispose();
       pmrem.dispose();
       renderer.dispose();
@@ -2614,8 +2649,10 @@ export default function ModelViewer3D({
     visible.forEach((body, id) => {
       const existing = entries.get(id);
       const fast = id === fastId;
-      if (existing?.body === body && existing.signature.endsWith('|fast') === fast) return; // untouched object
-      const signature = bodySignature(body) + (fast ? '|fast' : '');
+      // A skeleton holds the plain solid's points, so a model with one is drawn from those.
+      const boned = rig ? '|boned' : '';
+      if (existing?.body === body && existing.signature.endsWith('|fast') === fast && existing.signature.includes('|boned') === !!rig) return; // untouched object
+      const signature = bodySignature(body) + boned + (fast ? '|fast' : '');
       if (existing && existing.signature === signature) {
         const mesh = existing.group.children[0] as THREE.Mesh;
         const look = lookSignature(body);
@@ -2645,7 +2682,7 @@ export default function ModelViewer3D({
         entries.delete(id);
       }
 
-      const geometry = buildBodyGeometry(body, { fast });
+      const geometry = buildBodyGeometry(body, { fast, soft: !rig });
       if (!geometry) return;
       const solid = surfaceMaterial(body, () => invalidateRef.current(true));
       const mesh = new THREE.Mesh(geometry, solid);
@@ -2678,7 +2715,7 @@ export default function ModelViewer3D({
     const added = known ? [...visible.keys()].some((id) => !known.has(id)) : false;
     knownIdsRef.current = new Set(visible.keys());
     if (added) frameViewRef.current('keep');
-  }, [bodies, isSceneReady, fastId]);
+  }, [bodies, isSceneReady, fastId, !!rig]);
 
   useEffect(() => {
     refreshOutlinesRef.current();

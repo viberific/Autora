@@ -220,6 +220,9 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.517: 3D models look like a studio photograph. Let the view stand still for a moment and it settles into a finished picture: soft shadows, gentle shade where parts meet, smooth outlines, and light that catches the edges of everything you build. Colours are truer, the light comes from a real studio's lamps, and when you try a model somewhere, the scenery is softly out of focus, with fuller trees and warmer sun. Move anything and it is as quick as before. Nothing about your model changes: its sizes, files and prints are exactly the same.
+
+
   0.9.516: See inside your 3D models, and try them somewhere real. Right-click, View, Take apart (or E) slides every part out the way it comes off, with a thin line back to where it belongs; point at a part for its name, click to pick it, and set how far they go. See through (or X) now comes first in View, is much clearer, and works while a model is running or taken apart. Try it puts your model somewhere it would be at home, at its true size: a bike on a road, a table in a room, a small part on a workbench beside a ruler and a mug, a shed in a park, and the Moon or space when you change the gravity. It is day in light mode and evening in dark mode, and Around it, in Model, Try it, lets you choose another place or none. The view goes along with anything that rolls away, and a bicycle is held upright as a rider would hold it, unless you let go. Life-size models no longer fade into the haze. Shapes drawn on a wall can now be cut and joined like any other, and the strength test can hold a crank, a lever or a lid by its joints. None of it changes your model: Stop, or Put back together, leaves it just as it was.
 
 

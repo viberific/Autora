@@ -113,6 +113,29 @@ async function main() {
       await shot(page, "1-rest");
     });
 
+    await test("standing still, the picture is made finer and then left alone; turning it is quick again", async () => {
+      const box = (await page.locator('.pw-engine[data-engine="cad"] iframe').first().boundingBox())!;
+      const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      const clip = { x: middle.x - 150, y: middle.y - 150, width: 300, height: 300 };
+      const look = () => page.screenshot({ clip });
+      /** Until two pictures in a row, a while apart, are the same. */
+      const settled = async () => {
+        let last = await look();
+        await waitFor("the picture to come to rest", async () => { await page.waitForTimeout(700); const now = await look(); const same = now.equals(last); last = now; return same; });
+        return last;
+      };
+      const still = await settled();
+      await page.mouse.move(box.x + 30, box.y + box.height - 30);
+      await page.mouse.wheel(0, -60);
+      await page.waitForTimeout(120);
+      const moving = await look();
+      assert.ok(!moving.equals(still), "the view moved");
+      assert.ok(!(await settled()).equals(moving), "it is finer once it stands still");
+      await page.mouse.wheel(0, 60);
+      await settled();
+      await shot(page, "1b-finished");
+    });
+
     await test("a plain click opens nothing (S-T2)", async () => {
       const c = await canvasCentre(f);
       await page.mouse.click(c.x + 300, c.y - 200);
