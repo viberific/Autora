@@ -1,0 +1,2486 @@
+diff --git a/autora-3d/src/App.tsx b/autora-3d/src/App.tsx
+index e43874a..2d1c040 100644
+--- a/autora-3d/src/App.tsx
++++ b/autora-3d/src/App.tsx
+@@ -35,6 +35,7 @@ import { DEFAULT_GROOM, type GroomBrush } from './utils/hair';
+ import { useHistory } from './hooks/useHistory';
+ import * as rigOps from './core/rigOps';
+ import * as physicsOps from './core/physicsOps';
++import type { StrengthFound, StrengthOptions } from './components/strengthView';
+ import type { TryOptions } from './components/tryView';
+ import { moveBoneHead } from './utils/rig';
+ import { defaultSession } from './utils/repeat';
+@@ -239,9 +240,15 @@ export default function App() {
+   const [trying, setTrying] = useState(false);
+   const [tryOptions, setTryOptions] = useState<TryOptions>({ gravity: 'earth', motors: true, slow: false, again: 0 });
+   const tryout = useMemo(() => (trying ? tryOptions : null), [trying, tryOptions]);
++  /** A strength test: a load on the model, and what came of it. The load starts afresh each time; how it is held is remembered. */
++  const [testing, setTesting] = useState(false);
++  const [strengthOptions, setStrengthOptions] = useState<StrengthOptions>({ newtons: null, way: [0, 0, -1], held: 'stands', over: 'spot', big: true });
++  const [strengthFound, setStrengthFound] = useState<StrengthFound | null>(null);
++  const strength = useMemo(() => (testing ? strengthOptions : null), [testing, strengthOptions]);
+   /** The joint being set in the menu. */
+   const [jointId, setJointId] = useState<string | null>(null);
+   const told = useRef(false);
++  const toldTest = useRef(false);
+ 
+   const editingRepeatOf = repeat?.bodyId ?? null;
+ 
+@@ -356,6 +363,10 @@ export default function App() {
+         if (args.on !== undefined && !!args.on !== trying) toggleTry();
+         return { trying: args.on === undefined ? trying : !!args.on, ...(api?.tried() ?? {}) };
+       }
++      if (name === 'ui_strength') {
++        if (args.on !== undefined && !!args.on !== testing) toggleStrength();
++        return { testing: args.on === undefined ? testing : !!args.on, ...(api?.strained() ?? {}) };
++      }
+       if (name === 'ui_xray') {
+         setXray(!!args.on);
+         return { xray: !!args.on };
+@@ -858,22 +869,37 @@ export default function App() {
+     }
+   };
+ 
+-  const toggleTry = () => {
+-    if (trying) {
+-      setTrying(false);
+-      return;
+-    }
++  /** Whatever was going on is put away: from here on the parts are played with, not changed. False when there are none. */
++  const handsOff = () => {
+     if (!displayBodies.some((b) => b.visible)) {
+       notify('Add a shape first, then try it.');
+-      return;
++      return false;
+     }
+-    // Whatever was going on is put away: from here on the parts are played with, not changed.
+     if (repeat) handleFinishRepeat();
+     setDraw(null);
+     setOpenMenu(null);
+     setGroomOn(false);
+     setSelectedEdges([]);
+     setSelectedFace(null);
++    return true;
++  };
++  const toggleStrength = () => {
++    setTrying(false);
++    setStrengthFound(null);
++    if (testing) return setTesting(false);
++    if (!handsOff()) return;
++    setStrengthOptions((o) => ({ ...o, newtons: null, way: [0, 0, -1] }));
++    setTesting(true);
++    if (!toldTest.current) notify('Press a spot to put the load there. Drag the end of the arrow for more or less.');
++    toldTest.current = true;
++  };
++  const toggleTry = () => {
++    setTesting(false);
++    if (trying) {
++      setTrying(false);
++      return;
++    }
++    if (!handsOff()) return;
+     setTrying(true);
+     if (!told.current) notify(phone ? 'Drag any part. Stop, in the menu, puts everything back.' : 'Drag any part. Esc puts everything back.');
+     told.current = true;
+@@ -915,7 +941,7 @@ export default function App() {
+       } else if (key === 'y') {
+         e.preventDefault();
+         doRedo();
+-      } else if (key === 'd' && selectedBodyId && !trying) {
++      } else if (key === 'd' && selectedBodyId && !trying && !testing) {
+         e.preventDefault();
+         handleCloneBody(selectedBodyId);
+       }
+@@ -923,6 +949,11 @@ export default function App() {
+     }
+     if (e.altKey) return;
+ 
++    if (testing) {
++      if (key === 'escape') toggleStrength();
++      else if (key === 't') toggleTry();
++      return;
++    }
+     if (trying) {
+       // What would change the shapes waits until it has stopped.
+       if (key === 'escape' || key === 't') toggleTry();
+@@ -1218,6 +1249,11 @@ export default function App() {
+       onTry: toggleTry,
+       onAgain: tryAgain,
+       onOptions: (patch) => setTryOptions((o) => ({ ...o, ...patch })),
++      testing,
++      strength: strengthOptions,
++      found: strengthFound,
++      onTest: toggleStrength,
++      onStrength: (patch) => setStrengthOptions((o) => ({ ...o, ...patch })),
+       joints: doc.joints ?? [],
+       jointId,
+       onJoint: setJointId,
+@@ -1317,8 +1353,13 @@ export default function App() {
+                   tryout={tryout}
+                   onTryEnd={(why) => {
+                     setTrying(false);
++                    setTesting(false);
++                    setStrengthFound(null);
+                     if (why) notify(why);
+                   }}
++                  strength={strength}
++                  onStrength={(patch) => setStrengthOptions((o) => ({ ...o, ...patch }))}
++                  onStrengthFound={setStrengthFound}
+                   onPickParts={pickParts}
+                 />
+ 
+diff --git a/autora-3d/src/autora/piece.ts b/autora-3d/src/autora/piece.ts
+index 349ade4..8375dba 100644
+--- a/autora-3d/src/autora/piece.ts
++++ b/autora-3d/src/autora/piece.ts
+@@ -30,6 +30,7 @@ import { selectionBounds } from '../utils/transform';
+ import { bodyStats } from '../components/Sidebar';
+ import { sculptable } from '../components/TopBar';
+ import type { CubeFace } from '../components/ViewCube';
++import { bendText, verdict, weightText, type StrengthFound, type StrengthOptions } from '../components/strengthView';
+ import type { TryOptions } from '../components/tryView';
+ import type { JointArgs, PhysicsArgs } from '../core/physicsOps';
+ import type { Joint, JointKind } from '../types';
+@@ -100,6 +101,16 @@ export interface PieceState extends RailProps {
+   motion: Motion;
+ }
+ 
++/** Which way a load pushes: x right, y away, z up. */
++const WAYS: [id: string, label: string, way: StrengthOptions['way']][] = [
++  ['down', 'Down', [0, 0, -1]], ['up', 'Up', [0, 0, 1]], ['left', 'Left', [-1, 0, 0]], ['right', 'Right', [1, 0, 0]], ['front', 'To the front', [0, -1, 0]], ['back', 'To the back', [0, 1, 0]],
++];
++const HOLDS: [id: StrengthOptions['held'], label: string, hint: string][] = [
++  ['stands', 'Where it stands', 'It rests on the ground, or on what is under it'],
++  ['back', 'Its back', 'Bolted there, as to a wall'], ['front', 'Its front', 'Bolted there'], ['left', 'Its left end', 'Bolted there'], ['right', 'Its right end', 'Bolted there'],
++  ['top', 'Its top', 'It hangs from there'], ['bottom', 'Its foot', 'Bolted down'],
++];
++
+ /** What the model does when it is tried, and how its parts are joined. */
+ export interface Motion {
+   trying: boolean;
+@@ -107,6 +118,13 @@ export interface Motion {
+   onTry: () => void;
+   onAgain: () => void;
+   onOptions: (patch: Partial<TryOptions>) => void;
++  /** A strength test is on. */
++  testing: boolean;
++  strength: StrengthOptions;
++  /** What it found; null while that is being worked out. */
++  found: StrengthFound | null;
++  onTest: () => void;
++  onStrength: (patch: Partial<StrengthOptions>) => void;
+   joints: Joint[];
+   /** The joint being set. */
+   jointId: string | null;
+@@ -176,13 +194,16 @@ export function describePiece(p: PieceState): PieceModel {
+ 
+   // ---- Try it (while it runs, what would change the shapes is put by: S-M6) ----------------------------------------------
+   const t = p.motion;
++  /** Played with or under a load: not to be changed until that has stopped. */
++  const alive = t.trying || t.testing;
+   if (p.bodyCount > 0) {
+-    entry('', 'try', t.trying ? 'Stop' : 'Try it', t.onTry, { on: t.trying });
++    if (!t.testing) entry('', 'try', t.trying ? 'Stop' : 'Try it', t.onTry, { on: t.trying });
++    if (!t.trying) entry('', 'strength', t.testing ? 'Stop testing' : 'Test its strength', t.onTest, { on: t.testing });
+     if (t.trying) entry('', 'again', 'Start over', t.onAgain);
+   }
+ 
+   // ---- Add -------------------------------------------------------------------------------------------------------------
+-  if (!t.trying) {
++  if (!alive) {
+   const onTop = p.addOnTop ? ' (on the picked top)' : '';
+   for (const k of Object.keys(SHAPE_LABELS) as ShapeKind[]) {
+     entry('Add', `shape:${k}`, `${SHAPE_LABELS[k]}${onTop}`, () => p.onAddShape(k), { heading: 'Shapes' });
+@@ -212,7 +233,7 @@ export function describePiece(p: PieceState): PieceModel {
+ 
+   // ---- Shape: its size, its numbers, a face, edges, sculpting, the rig ---------------------------------------------------
+   const b = selectionBounds(p.selected);
+-  if (b && n >= 1 && !t.trying) panel('size', 'Size & position', (c, on) => {
++  if (b && n >= 1 && !alive) panel('size', 'Size & position', (c, on) => {
+     const width = Math.round(b.maxX - b.minX), depth = Math.round(b.maxY - b.minY);
+     const onWall = !!one?.frame, walled = p.selected.some((x) => x.frame);
+     if (one) {
+@@ -234,7 +255,7 @@ export function describePiece(p: PieceState): PieceModel {
+       on('z', (v) => p.onMove(0, 0, Math.max(0, num(v, b.minElevation)) - b.minElevation));
+     }
+   });
+-  if (one && !t.trying) panel('props', 'Properties', (c, on) => {
++  if (one && !alive) panel('props', 'Properties', (c, on) => {
+     const stats = bodyStats(one);
+     c.push({ kind: 'text', id: 'name', label: 'Name', value: one.name });
+     on('name', (v) => { if (str(v).trim()) p.onUpdateBody(one.id, { name: str(v).trim().slice(0, 80) }); });
+@@ -263,7 +284,7 @@ export function describePiece(p: PieceState): PieceModel {
+     }
+     c.push({ kind: 'note', text: `${stats.width} × ${stats.depth} × ${stats.height} mm · area ${stats.area.toLocaleString()} mm² · volume ${stats.volume.toLocaleString()} mm³` });
+   });
+-  if (one && !t.trying && p.face && p.face.bodyId === one.id) {
++  if (one && !alive && p.face && p.face.bodyId === one.id) {
+     const face = p.face;
+     panel('face', 'Push & pull', (c, on) => {
+       c.push({ kind: 'heading', text: face.kind === 'top' ? 'Top face' : face.kind === 'bottom' ? 'Bottom face' : `Wall ${(face.index ?? 0) + 1}` });
+@@ -273,7 +294,7 @@ export function describePiece(p: PieceState): PieceModel {
+       }
+     });
+   }
+-  if (one && !t.trying && p.edges.length) panel('edges', 'Edges', (c, on) => {
++  if (one && !alive && p.edges.length) panel('edges', 'Edges', (c, on) => {
+     const said = describeEdges(one, p.edges);
+     c.push({ kind: 'heading', text: `${said.title}${said.sub ? ` · ${said.sub}` : ''}` });
+     const which: [EdgeGroup, string][] = [['top', 'Top'], ['bottom', 'Bottom'], ['corner', 'Corners'], ['all', 'All']];
+@@ -284,7 +305,7 @@ export function describePiece(p: PieceState): PieceModel {
+     c.push({ kind: 'button', id: 'remove', label: 'Remove bevel', danger: true });
+     on('remove', () => p.onEdgeChange(p.edges, { size: 0 }));
+   });
+-  if (one && !t.trying && sculptable(one)) panel('sculpt', 'Sculpt', (c, on) => {
++  if (one && !alive && sculptable(one)) panel('sculpt', 'Sculpt', (c, on) => {
+     const triangles = one.mesh!.indices.length / 3;
+     const xs = one.points.map((q) => q.x);
+     const maxRadius = Math.max(MIN_RADIUS * 5, Math.round(Math.max(Math.max(...xs) - Math.min(...xs), one.extrusionHeight) * 0.5));
+@@ -380,7 +401,7 @@ export function describePiece(p: PieceState): PieceModel {
+       on('norough', () => p.onSurface({ id: one.id, roughnessImage: null }));
+     }
+   });
+-  if (one && !t.trying && !one.frame) panel('hair', 'Hair', (c, on) => {
++  if (one && !alive && !one.frame) panel('hair', 'Hair', (c, on) => {
+     if (!one.hair) {
+       c.push({ kind: 'button', id: 'grow', label: 'Grow hair' });
+       on('grow', () => p.onHair({ id: one.id, style: 'strands' }));
+@@ -437,7 +458,7 @@ export function describePiece(p: PieceState): PieceModel {
+     c.push({ kind: 'slider', id: 'exposure', label: 'Brightness', value: p.look?.exposure ?? 1, min: 0.3, max: 2, step: 0.05 });
+     on('exposure', (v) => p.onLook({ exposure: num(v) }));
+   });
+-  if (p.bodyCount > 0 && !t.trying) panel('rig', 'Rig', (c, on) => {
++  if (p.bodyCount > 0 && !alive) panel('rig', 'Rig', (c, on) => {
+     const rig = p.rig;
+     if (!rig) {
+       c.push({ kind: 'button', id: 'add', label: 'Add skeleton' });
+@@ -477,7 +498,7 @@ export function describePiece(p: PieceState): PieceModel {
+   });
+ 
+   // ---- Trying it, what it is really made of, and how the parts are joined ------------------------------------------
+-  if (p.bodyCount > 0) panel('try', 'Try it', (c, on) => {
++  if (p.bodyCount > 0 && !t.testing) panel('try', 'Try it', (c, on) => {
+     c.push({ kind: 'button', id: 'go', label: t.trying ? 'Stop' : 'Try it', hint: t.trying ? 'Everything goes back to where it is drawn (T)' : 'The model comes alive: drag its parts and let them fall (T)' });
+     on('go', t.onTry);
+     if (t.trying) {
+@@ -493,6 +514,32 @@ export function describePiece(p: PieceState): PieceModel {
+       on('motors', (v) => t.onOptions({ motors: !!v }));
+     }
+   });
++  if (p.bodyCount > 0 && !t.trying) panel('strength', 'Strength', (c, on) => {
++    const [o, f] = [t.strength, t.found];
++    c.push({ kind: 'button', id: 'go', label: t.testing ? 'Stop testing' : 'Test its strength', hint: t.testing ? 'The model is as it was (Esc)' : 'Put a load on what is picked, or on the whole model, and see where it strains and bends' });
++    on('go', t.onTest);
++    if (!t.testing) return;
++    if (!f) c.push({ kind: 'note', text: 'Working it out.' });
++    else {
++      const takes = f.holds === 0 ? 'It gives way under its own weight.' : Number.isFinite(f.holds) ? `Here it takes about ${weightText(f.holds)} before ${f.weakest} gives way.` : 'No load this way would break it.';
++      const tips = f.tips === null ? '' : f.tips === 0 ? ' It does not stand by itself.' : ` It tips over at ${weightText(f.tips)}.`;
++      c.push({ kind: 'note', text: `${takes}${tips} Under ${weightText(f.newtons)} it ${bendText(f.bends)}.` });
++      for (const text of f.notes) c.push({ kind: 'note', text });
++      const [kg, most] = [f.newtons / 9.81, f.most / 9.81];
++      c.push({ kind: 'slider', id: 'load', label: 'Load', value: kg, min: 0, max: most, step: 10 ** Math.floor(Math.log10(most / 50)), unit: 'kg' });
++      c.push({ kind: 'number', id: 'exact', label: 'Exactly', value: Number(kg.toPrecision(4)), min: 0, unit: 'kg' });
++      for (const id of ['load', 'exact']) on(id, (v) => t.onStrength({ newtons: Math.max(num(v, kg), most / 1e4) * 9.81 }));
++    }
++    c.push({ kind: 'choice', id: 'way', label: 'It pushes', value: WAYS.find(([, , w]) => w.every((v, k) => v === o.way[k]))?.[0] ?? '', options: WAYS.map(([value, label]) => ({ value, label })) });
++    on('way', (v) => t.onStrength({ way: (WAYS.find(([id]) => id === v) ?? WAYS[0])[2] }));
++    c.push({ kind: 'choice', id: 'over', label: 'Spread over', value: o.over, options: [{ value: 'spot', label: 'A spot' }, { value: 'face', label: 'The whole face' }] });
++    on('over', (v) => t.onStrength({ over: v === 'face' ? 'face' : 'spot' }));
++    c.push({ kind: 'choice', id: 'held', label: 'Held by', value: o.held, options: HOLDS.map(([value, label, hint]) => ({ value, label, hint })) });
++    on('held', (v) => t.onStrength({ held: str(v) as StrengthOptions['held'] }));
++    c.push({ kind: 'toggle', id: 'big', label: 'Show the bend bigger', value: o.big, hint: 'So a small bend can be seen; the figures are the real ones' });
++    on('big', (v) => t.onStrength({ big: !!v }));
++    c.push({ kind: 'note', text: 'An estimate for a steady load on one glued piece. Not for anything where someone could be hurt.' });
++  });
+   const things = pickedThings(p.bodies, p.groups, p.selectedBodyIds, t.enteredId);
+   // What is picked may have just gone (an undo): only what is there is asked about.
+   if (p.selected.length) panel('matter', 'Made of', (c, on) => {
+@@ -523,7 +570,7 @@ export function describePiece(p: PieceState): PieceModel {
+     };
+     const near = t.joints.filter((j) => !n || p.selectedBodyIds.includes(j.a) || (j.b !== null && p.selectedBodyIds.includes(j.b)));
+     const j = t.joints.find((x) => x.id === t.jointId && (!n || near.includes(x))) ?? (near.length === 1 ? near[0] : undefined);
+-    if (!t.trying && (things.length === 1 || things.length === 2)) {
++    if (!alive && (things.length === 1 || things.length === 2)) {
+       // The smaller of the two is the one that moves; one thing on its own is joined to the ground.
+       const [a, b] = [...things].sort((x, y) => sizeOf(x.bodies) - sizeOf(y.bodies));
+       const joined = b && t.joints.some((x) => [x.a, x.b].some((id) => a.bodies.some((q) => q.id === id)) && [x.a, x.b].some((id) => b.bodies.some((q) => q.id === id)));
+@@ -551,18 +598,18 @@ export function describePiece(p: PieceState): PieceModel {
+     c.push({ kind: 'heading', text: j.name });
+     c.push({ kind: 'text', id: 'name', label: 'Name', value: j.name });
+     on('name', (v) => { if (str(v).trim()) set({ name: str(v).trim().slice(0, 80) }); });
+-    if (!t.trying) {
++    if (!alive) {
+       c.push({ kind: 'choice', id: 'kind', label: 'Kind', value: j.kind, options: KINDS.filter((k) => j.b !== null || k.kind !== 'fixed').map((k) => ({ value: k.kind, label: k.label, hint: k.hint })) });
+       on('kind', (v) => set({ kind: str(v) as JointKind }));
+     }
+-    if (straight && !t.trying) {
++    if (straight && !alive) {
+       const along = (['x', 'y', 'z'] as const).find((_, i) => Math.abs(j.axis[i]) > 0.9999) ?? '';
+       c.push({ kind: 'choice', id: 'axis', label: turns ? 'Turns about' : 'Slides along', value: along, options: [{ value: 'x', label: 'X', hint: 'Left to right' }, { value: 'y', label: 'Y', hint: 'Front to back' }, { value: 'z', label: 'Z', hint: 'Up' }] });
+       on('axis', (v) => set({ axis: str(v) as 'x' | 'y' | 'z' }));
+       c.push({ kind: 'button', id: 'flip', label: 'The other way round', hint: 'Swaps which way is forwards' });
+       on('flip', () => set({ axis: { x: -j.axis[0], y: -j.axis[1], z: -j.axis[2] }, ...(j.min !== undefined || j.max !== undefined ? { min: j.max === undefined ? null : -j.max || 0, max: j.min === undefined ? null : -j.min || 0 } : {}) }));
+     }
+-    if (j.kind !== 'fixed' && !t.trying) {
++    if (j.kind !== 'fixed' && !alive) {
+       (['x', 'y', 'z'] as const).forEach((k, i) => {
+         c.push({ kind: 'number', id: `at${k}`, label: `Place ${k.toUpperCase()}`, value: Math.round(j.at[i] * 10) / 10, unit: 'mm' });
+         on(`at${k}`, (v) => set({ at: { [k]: num(v, j.at[i]) } }));
+@@ -636,7 +683,7 @@ export function describePiece(p: PieceState): PieceModel {
+       on('groupname', (v) => { if (str(v).trim()) p.onRenameGroup(p.group!.id, str(v).trim().slice(0, 80)); });
+     }
+   });
+-  if (!t.trying && (p.library.length || p.canSave || p.object)) panel('library', 'Library', (c, on) => {
++  if (!alive && (p.library.length || p.canSave || p.object)) panel('library', 'Library', (c, on) => {
+     if (p.canSave || p.object?.state === 'editing') {
+       c.push({ kind: 'button', id: 'save', label: p.object?.state === 'editing' ? `Save to “${p.object.item}”` : 'Save the pick to the library' });
+       on('save', p.onSaveToLibrary);
+@@ -667,7 +714,7 @@ export function describePiece(p: PieceState): PieceModel {
+   // ---- View, Send to, File ---------------------------------------------------------------------------------------------
+   for (const [face, label] of VIEWS) entry('View', `view:${face}`, label, () => p.onView(face));
+   entry('View', 'xray', p.xray ? 'See through: on' : 'See through', p.onXray, { on: p.xray });
+-  if (p.onSendToGame && p.bodyCount > 0 && !t.trying) {
++  if (p.onSendToGame && p.bodyCount > 0 && !alive) {
+     const what = n ? 'the pick' : 'the model';
+     entry('Send to', 'game:falls', `Games: ${what}, falling`, () => p.onSendToGame!('falls'));
+     entry('Send to', 'game:fixed', `Games: ${what}, fixed in place`, () => p.onSendToGame!('fixed'));
+@@ -687,6 +734,7 @@ export function describePiece(p: PieceState): PieceModel {
+   const icons: PieceIcon[] = [];
+   const icon = (id: string, why: string) => { if ((id.startsWith('panel:') ? panels.some((x) => `panel:${x.id}` === id) : has(id)) && icons.length < 10) icons.push({ id, why }); };
+   if (t.trying) { icon('try', 'It is running'); icon('again', 'It is running'); }
++  if (t.testing) { icon('strength', 'It is being tested'); icon('panel:strength', 'Its load'); }
+   if (p.face && one) icon('panel:face', 'For the picked face');
+   if (p.edges.length && one) icon('panel:edges', 'For the picked edges');
+   if (n >= 2) {
+@@ -708,6 +756,7 @@ export function describePiece(p: PieceState): PieceModel {
+   if (n > 1) parts.push(`${n} picked`);
+   else if (one) parts.push(one.name);
+   if (t.trying) parts.push('trying it');
++  if (t.testing) parts.push(t.found ? `under ${weightText(t.found.newtons)}: ${verdict(t.found)}` : 'testing its strength');
+   if (p.enteredName) parts.push(`inside ${p.enteredName}`);
+   if (p.isolated) parts.push(`isolated: ${p.isolatedNames}`);
+   if (p.hiddenCount) parts.push(`${p.hiddenCount} hidden`);
+diff --git a/autora-3d/src/components/ModelViewer3D.tsx b/autora-3d/src/components/ModelViewer3D.tsx
+index 8cdfb95..b669674 100644
+--- a/autora-3d/src/components/ModelViewer3D.tsx
++++ b/autora-3d/src/components/ModelViewer3D.tsx
+@@ -25,6 +25,7 @@ import { bottomRange, faceMeasure, moveBottom, offsetWall, sameFace, wallBase }
+ import { EdgePath, defaultBevelSize, maxBevelSize, edgeKey, edgeSize, edgeStyle, edgesAroundFace, edgesOfKind, listEdges, primaryEdge, toggleEdge } from '../utils/edges';
+ import { getBase, holeIndex, holeLoops, isHoleIndex, outwardNormal, wallEnds } from '../utils/outline';
+ import { DrawApi, createDrawTool } from './drawTool';
++import { createStrengthView, type StrengthFound, type StrengthOptions, type StrengthView } from './strengthView';
+ import { createTryView, type TryOptions, type TryView } from './tryView';
+ import { jointMarks } from './jointMarks';
+ import { DrawnOutline } from '../utils/draw';
+@@ -120,6 +121,8 @@ export interface ViewerApi {
+   mmPerPixel(): number;
+   /** While the model is being tried: where its parts and joints have got to. Null before it is running. */
+   tried(): ReturnType<TryView['state']>;
++  /** While its strength is tested: what was found. Null until then. */
++  strained(): ReturnType<StrengthView['state']>;
+ }
+ 
+ /** What a press touches, worked out as a press works it out. */
+@@ -203,6 +206,10 @@ export interface ModelViewer3DProps {
+   tryout?: TryOptions | null;
+   /** It stopped on its own, and why. */
+   onTryEnd?: (why?: string) => void;
++  /** A strength test (strengthView.ts): a load on the shapes, which bend and colour with it. Never at the same time as `tryout`. */
++  strength?: StrengthOptions | null;
++  onStrength?: (patch: Partial<StrengthOptions>) => void;
++  onStrengthFound?: (found: StrengthFound | null) => void;
+   /** Pick exactly these shapes (or add them, or take them out). */
+   onPickParts?: (ids: string[], extend: boolean) => void;
+ }
+@@ -442,6 +449,9 @@ export default function ModelViewer3D({
+   jointId,
+   tryout,
+   onTryEnd,
++  strength,
++  onStrength,
++  onStrengthFound,
+   onPickParts,
+   piece = false,
+   onMenu,
+@@ -605,11 +615,14 @@ export default function ModelViewer3D({
+     joints,
+     tryout,
+     onTryEnd,
++    strength,
++    onStrength,
++    onStrengthFound,
+     onPickParts,
+   };
+   /** The model while it is being tried, and the one before it on its way back to where it was drawn. */
+-  const tryRef = useRef<TryView | null>(null);
+-  const homingRef = useRef<TryView | null>(null);
++  const tryRef = useRef<TryView | StrengthView | null>(null);
++  const homingRef = useRef<TryView | StrengthView | null>(null);
+   const hoverShapesRef = useRef<(ids: string[]) => void>(() => {});
+ 
+   // ---- Scene setup (once) -------------------------------------------------
+@@ -2264,7 +2277,8 @@ export default function ModelViewer3D({
+           return out;
+         },
+         mmPerPixel: () => mmPerPixel(),
+-        tried: () => tryRef.current?.state() ?? null,
++        tried: () => { const s = tryRef.current?.state(); return s && 'parts' in s ? s : null; },
++        strained: () => { const s = tryRef.current?.state(); return s && 'holdsKg' in s ? s : null; },
+         emptySpot: () => {
+           const r = renderer.domElement.getBoundingClientRect();
+           for (const [fx, fy] of [[0.85, 0.8], [0.15, 0.8], [0.85, 0.3], [0.15, 0.3], [0.5, 0.88], [0.5, 0.15]]) {
+@@ -2519,7 +2533,8 @@ export default function ModelViewer3D({
+ 
+   const repeating = !!repeat;
+   const drawing = !!draw;
+-  const trying = !!tryout;
++  const testing = !!strength;
++  const trying = !!tryout || testing;
+   const handsOff = repeating || drawing || trying;
+   // Opening a repeat brings the whole row into view; dragging it afterwards never moves the camera.
+   useEffect(() => {
+@@ -2952,30 +2967,33 @@ export default function ModelViewer3D({
+     homingRef.current?.leave(true);
+     homingRef.current = null;
+     clearHoverRef.current();
+-    const view = createTryView(
+-      {
+-        api,
+-        entries: () => entriesRef.current,
+-        model: () => ({ bodies: live.current.bodies, groups: live.current.groups ?? [], joints: live.current.joints }),
+-        picked: () => live.current.selectedBodyIds,
+-        several: () => !!live.current.pickSeveral,
+-        onPick: (ids, extend) => live.current.onPickParts?.(ids, extend),
+-        onHover: (ids) => hoverShapesRef.current(ids),
+-        onEnd: (why) => live.current.onTryEnd?.(why),
+-        accent: accentLight,
+-      },
+-      live.current.tryout!
+-    );
++    const host = {
++      api,
++      entries: () => entriesRef.current,
++      model: () => ({ bodies: live.current.bodies, groups: live.current.groups ?? [], joints: live.current.joints }),
++      picked: () => live.current.selectedBodyIds,
++      several: () => !!live.current.pickSeveral,
++      onPick: (ids: string[], extend: boolean) => live.current.onPickParts?.(ids, extend),
++      onHover: (ids: string[]) => hoverShapesRef.current(ids),
++      onEnd: (why?: string) => live.current.onTryEnd?.(why),
++      accent: accentLight,
++    };
++    const view = live.current.strength
++      ? createStrengthView({ ...host, onChange: (patch) => live.current.onStrength?.(patch), onFound: (found) => live.current.onStrengthFound?.(found) }, live.current.strength)
++      : createTryView(host, live.current.tryout!);
+     tryRef.current = view;
+     return () => {
+       tryRef.current = null;
+       homingRef.current = view;
+       view.leave();
+     };
+-  }, [trying, isSceneReady, tryout?.again]);
++  }, [trying, testing, isSceneReady, tryout?.again]);
+   useEffect(() => {
+-    if (tryout) tryRef.current?.set(tryout);
+-  }, [tryout]);
++    const view = tryRef.current;
++    if (!view) return;
++    if (strength && 'strained' in view) view.set(strength);
++    else if (tryout && !('strained' in view)) view.set(tryout);
++  }, [tryout, strength]);
+   /* The model changed while it is alive. What it is made of, how a joint is set and another size it takes in its stride; a shape
+      or a joint that comes or goes ends it. A new colour or name is no matter to it, but the shapes were just put where they are drawn. */
+   const triedRef = useRef<{ bodies: Body3D[]; groups?: ShapeGroup[]; joints?: Joint[] } | null>(null);
+@@ -3113,7 +3131,9 @@ export default function ModelViewer3D({
+   useEffect(() => {
+     clearHoverRef.current();
+     onHint?.(
+-      trying
++      testing
++        ? 'Press a spot to put the load there · drag the end of the arrow to change it · Esc stops'
++        : trying
+         ? 'Drag a part to move it · drag empty space to turn the view · Esc stops'
+         : draw
+         ? draw.form === 'shape'
+@@ -3135,7 +3155,7 @@ export default function ModelViewer3D({
+           ? 'Drag to move · hold another shape to add it · arrow = height · dots = walls · ring = rotate'
+           : 'Click a shape to select it · drag empty space to orbit'
+     );
+-  }, [selectedBodyIds, selectedFace, moveOn, repeating, drawing, trying, draw?.form, draw?.points.length, draw?.planeY, onHint]);
++  }, [selectedBodyIds, selectedFace, moveOn, repeating, drawing, trying, testing, draw?.form, draw?.points.length, draw?.planeY, onHint]);
+ 
+   const pickerBody = selectedEdges.length ? bodies.find((b) => b.id === selectedEdges[0].bodyId) : undefined;
+   const pickerStyle: BevelStyle = pickerBody ? edgeStyle(pickerBody, selectedEdges.find((e) => e.kind !== 'corner') ?? selectedEdges[0]) ?? 'round' : 'round';
+diff --git a/autora-3d/src/components/strengthView.ts b/autora-3d/src/components/strengthView.ts
+new file mode 100644
+index 0000000..1e9e5c3
+--- /dev/null
++++ b/autora-3d/src/components/strengthView.ts
+@@ -0,0 +1,655 @@
++/**
++ * @license
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++import * as THREE from 'three';
++import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
++import { planOf } from '../physics/plan';
++import type { V3 } from '../physics/solid';
++import { StrengthError, StrengthTest, type HeldBy, type Load, type Outcome } from '../physics/strength';
++import type { TryHost } from './tryView';
++
++/**
++ * How strong is it: a load is put on the model where it stands, and it bends and colours with it. Press a spot and the load goes
++ * there; take the arrow by its end and it is made heavier, lighter or turned. The colours follow the hand, because the hard sums
++ * are done once for a spot. Stop, and the model is as it was: nothing of it is changed.
++ */
++export interface StrengthOptions {
++  /** How much; null until it is known what would be a fair start. */
++  newtons: number | null;
++  /** Which way it pushes, in the model's axes. */
++  way: V3;
++  held: HeldBy;
++  over: Load['over'];
++  /** Draw the bend bigger than it is. */
++  big: boolean;
++}
++
++/** What was found, for the menu. */
++export interface StrengthFound extends Omit<Outcome, 'load' | 'held' | 'weakestShape' | 'weakest'> {
++  newtons: number;
++  /** The most the arrow and the slider go to. */
++  most: number;
++  /** What is tested, and which shape of it gives way first. */
++  of: string;
++  weakest: string;
++}
++
++export interface StrengthHost extends TryHost {
++  onChange: (patch: Partial<StrengthOptions>) => void;
++  onFound: (found: StrengthFound | null) => void;
++}
++
++export type StrengthView = ReturnType<typeof createStrengthView>;
++
++const KG = 9.81;
++const TAP_PX = 5;
++/** The arrow's length for no load and for the most, as a part of the thing's size. */
++const SHORT = 0.16;
++const LONG = 0.6;
++/** How far the drawn bend goes at the load it holds, as a part of its size. */
++const BEND = 0.09;
++/** As Autora's piece the view fades out towards its edges (px): what is read or taken hold of stays inside that. */
++const EDGE = 60;
++const MOST_CORNERS = 180_000;
++
++const toScene = (p: ArrayLike<number>) => new THREE.Vector3(p[0], p[2], -p[1]);
++const toModel = (p: THREE.Vector3): V3 => [p.x, -p.z, p.y];
++
++/** Calm to alarming, and past it: each step also differs in lightness, so it reads without telling red from green. */
++const HEAT = [[0, '#5b7fa6'], [0.35, '#8fc1b5'], [0.65, '#f2d16b'], [0.9, '#ee8434'], [1, '#d7263d'], [1.6, '#6d0f2c']].map(([at, c]) => ({ at: at as number, color: new THREE.Color(c as string) }));
++const heat = (v: number, out: THREE.Color) => {
++  const i = HEAT.findIndex((h) => h.at >= v);
++  if (i === 0) return out.copy(HEAT[0].color);
++  if (i < 0) return out.copy(HEAT[HEAT.length - 1].color);
++  return out.lerpColors(HEAT[i - 1].color, HEAT[i].color, (v - HEAT[i - 1].at) / (HEAT[i].at - HEAT[i - 1].at));
++};
++
++/** 1, 2 or 5 and noughts: the first of those that is not less. */
++const round = (v: number) => {
++  const ten = 10 ** Math.floor(Math.log10(v));
++  return [1, 2, 5, 10].map((k) => k * ten).find((k) => k >= v * 0.999) ?? v;
++};
++/** To what a hand means: two figures. */
++const tidy = (kg: number) => Number(kg.toPrecision(2));
++
++export const weightText = (newtons: number) => {
++  const kg = newtons / KG;
++  if (kg < 0.0995) return `${Number((kg * 1000).toPrecision(2))} g`;
++  return kg >= 9995 ? `${Number((kg / 1000).toPrecision(3)).toLocaleString()} t` : `${Number(kg.toPrecision(kg < 10 ? 2 : 3)).toLocaleString()} kg`;
++};
++export const bendText = (mm: number) => (mm < 0.01 ? 'does not bend to speak of' : `bends ${mm < 1 ? mm.toFixed(2) : mm < 10 ? mm.toFixed(1) : Math.round(mm)} mm`);
++/** In a few words, whether it takes it. */
++export const verdict = (f: Pick<StrengthFound, 'newtons' | 'holds' | 'tips'>) => {
++  if (f.tips !== null && f.tips < Math.min(f.newtons, f.holds)) return f.tips === 0 ? 'does not stand by itself' : 'tips over';
++  if (f.newtons >= f.holds) return 'gives way';
++  if (f.newtons > f.holds * 0.8) return 'only just holds';
++  const times = f.holds / Math.max(f.newtons, 1e-9);
++  return times > 100 ? 'holds easily' : `holds, up to ${times < 10 ? Number(times.toFixed(1)) : Math.round(times)} times this`;
++};
++
++/** Cuts long triangles up, the same way on both sides of an edge, so the surface can bend and be coloured in between. */
++function finer(soup: Float64Array, side: number): Float64Array {
++  let now: ArrayLike<number> = soup;
++  for (let go = 0; go < 12; go++) {
++    const out: number[] = [];
++    let cut = false;
++    for (let t = 0; t + 8 < now.length; t += 9) {
++      const p = [0, 3, 6].map((o) => [now[t + o], now[t + o + 1], now[t + o + 2]]);
++      const mid = p.map((a, i) => {
++        const b = p[(i + 1) % 3];
++        return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) > side ? a.map((v, k) => (v + b[k]) / 2) : null;
++      });
++      const n = mid.filter(Boolean).length;
++      if (!n) { out.push(...p.flat()); continue; }
++      cut = true;
++      const add = (a: number[], b: number[], c: number[]) => out.push(...a, ...b, ...c);
++      if (n === 3) {
++        add(p[0], mid[0]!, mid[2]!); add(mid[0]!, p[1], mid[1]!); add(mid[2]!, mid[1]!, p[2]); add(mid[0]!, mid[1]!, mid[2]!);
++      } else if (n === 1) {
++        const i = mid.findIndex(Boolean);
++        add(p[i], mid[i]!, p[(i + 2) % 3]); add(mid[i]!, p[(i + 1) % 3], p[(i + 2) % 3]);
++      } else {
++        // The side that stays whole is opposite the corner the two cuts meet at.
++        const whole = mid.findIndex((m) => !m);
++        const [a, b, tip] = [p[whole], p[(whole + 1) % 3], p[(whole + 2) % 3]];
++        const [x, y] = [mid[(whole + 1) % 3]!, mid[(whole + 2) % 3]!];
++        add(a, b, x); add(a, x, y); add(y, x, tip);
++      }
++    }
++    if (!cut || out.length / 3 > MOST_CORNERS) break;
++    now = out;
++  }
++  return Float64Array.from(now);
++}
++
++export function createStrengthView(host: StrengthHost, options: StrengthOptions) {
++  const { api } = host;
++  const { scene, camera, controls, dom } = api;
++  let opts = options;
++  let test: StrengthTest | null = null;
++  let found: Outcome | null = null;
++  /** Which shapes are tested: the picked piece, or everything when it is all one. */
++  let tested = new Set<string>();
++  let spot: V3 = [0, 0, 0];
++  let normal: V3 = [0, 0, 1];
++  let most = 0;
++  let gone = false;
++  let parting = false;
++  let over = false;
++  let busy = false;
++  /** Goes up whenever what is being worked out is no longer wanted. */
++  let turn = 0;
++  let later = 0;
++  let label = '';
++  /** What is drawn now, on its way to `opts.newtons`. */
++  let drawn = 0;
++  let stale = true;
++  let last = 0;
++  let hold: { pointerId: number; what: 'arrow' | 'spot'; downX: number; downY: number; moved: boolean; plane: THREE.Plane; pushes: boolean } | null = null;
++  let blank: { pointerId: number; x: number; y: number } | null = null;
++
++  const shown = new THREE.Group();
++  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0, side: THREE.DoubleSide });
++  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
++  mesh.castShadow = mesh.receiveShadow = true;
++  mesh.frustumCulled = false;
++  mesh.raycast = () => {};
++  mesh.visible = false;
++  const ink = new THREE.MeshBasicMaterial({ color: host.accent(), depthTest: false, transparent: true, opacity: 0.95 });
++  const arrow = new THREE.Group();
++  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 14), ink);
++  const head = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 20), ink);
++  const knob = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), ink);
++  arrow.add(shaft, head, knob);
++  arrow.children.forEach((c) => { c.renderOrder = 46; c.raycast = () => {}; });
++  arrow.visible = false;
++  shown.add(mesh, arrow);
++  scene.add(shown);
++  let places: { corners: Int32Array; share: Float32Array } | null = null;
++  let base: Float32Array = new Float32Array();
++
++  const raycaster = new THREE.Raycaster();
++  const ray = (x: number, y: number) => {
++    const r = dom.getBoundingClientRect();
++    raycaster.setFromCamera(new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1), camera);
++    return raycaster.ray;
++  };
++  const under = (x: number, y: number): { shape: string; at: V3; normal: V3 } | null => {
++    ray(x, y);
++    const hit = raycaster.intersectObjects(api.bodyGroup.children, true).find((h) => h.object instanceof THREE.Mesh && h.face);
++    let o: THREE.Object3D | null = hit?.object ?? null;
++    while (o && !o.userData.bodyId) o = o.parent;
++    return hit && o ? { shape: o.userData.bodyId, at: toModel(hit.point), normal: toModel(hit.face!.normal.clone().transformDirection(hit.object.matrixWorld)) } : null;
++  };
++
++  const size = () => (test ? Math.hypot(...test.box.max.map((v, k) => v - test!.box.min[k])) : 1);
++  const newtons = () => opts.newtons ?? 0;
++  /** The arrow made shorter where the longest one would run out of view. */
++  let reach = 1;
++  const lengthFor = (n: number) => size() * reach * (SHORT + (LONG - SHORT) * Math.sqrt(Math.min(1, n / (most || 1))));
++  /** Pulling away from the surface rather than pressing on it: the arrow then starts at the spot. */
++  const pulls = () => opts.way[0] * normal[0] + opts.way[1] * normal[1] + opts.way[2] * normal[2] > 0.05;
++  const end = (why?: string) => {
++    if (over) return;
++    over = true;
++    host.onEnd(why);
++  };
++
++  /** Hides the tested shapes, which are drawn bent instead. */
++  const hide = (yes: boolean) => host.entries().forEach(({ root }, id) => { if (tested.has(id)) root.visible = !yes; });
++
++  const report = () => {
++    if (!test || !found || busy) return host.onFound(null);
++    const now = test.at(newtons());
++    const names = test.bodies.map((b) => b.name);
++    host.onFound({ worst: now.worst, bends: now.bends, holds: found.holds, tips: found.tips, notes: found.notes, newtons: newtons(), most, of: names.length === 1 ? names[0] : `${names.length} shapes as one`, weakest: test.bodies[now.weakestShape].name });
++  };
++
++  /** Colours and bends the drawn surface for this much of the load. */
++  const paint = (n: number) => {
++    if (!test || !found || !places) return;
++    const { strained, moved } = test.field(n);
++    // The same enlarging whatever the load, so that more of it bends it more.
++    const limit = Number.isFinite(found.holds) && found.holds > 0 ? Math.min(found.holds, most) : most;
++    const far = Math.max(1e-9, test.at(limit).bends);
++    const much = opts.big ? Math.max(1, (size() * BEND) / far) : 1;
++    const at = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
++    const colors = mesh.geometry.getAttribute('color') as THREE.BufferAttribute;
++    const c = new THREE.Color();
++    for (let i = 0; i < at.count; i++) {
++      let [s, x, y, z] = [0, 0, 0, 0];
++      for (let k = i * 8; k < i * 8 + 8; k++) {
++        const [p, w] = [places.corners[k], places.share[k]];
++        s += w * strained[p];
++        x += w * moved[p * 3];
++        y += w * moved[p * 3 + 1];
++        z += w * moved[p * 3 + 2];
++      }
++      at.setXYZ(i, base[i * 3] + x * much, base[i * 3 + 1] + z * much, base[i * 3 + 2] - y * much);
++      heat(s, c);
++      colors.setXYZ(i, c.r, c.g, c.b);
++    }
++    at.needsUpdate = colors.needsUpdate = true;
++  };
++
++  const place = () => {
++    if (!test) return;
++    const long = lengthFor(newtons());
++    const thick = size() * 0.007;
++    const way = toScene(opts.way).normalize();
++    const at = toScene(spot);
++    const tail = pulls() ? at.clone() : at.clone().addScaledVector(way, -long);
++    const tip = tail.clone().addScaledVector(way, long);
++    const facing = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), way);
++    const cone = thick * 6;
++    head.scale.set(thick * 2.6, cone, thick * 2.6);
++    head.position.copy(tip).addScaledVector(way, -cone / 2);
++    head.quaternion.copy(facing);
++    shaft.scale.set(thick, long - cone, thick);
++    shaft.position.copy(tail).addScaledVector(way, (long - cone) / 2);
++    shaft.quaternion.copy(facing);
++    knob.scale.setScalar(thick * 2.4);
++    knob.position.copy(pulls() ? tip : tail);
++    arrow.visible = true;
++  };
++
++  /** Fits the longest arrow in the view, as it is seen now. */
++  const fit = () => {
++    const box = dom.getBoundingClientRect();
++    const at = toScene(spot);
++    const way = toScene(opts.way).multiplyScalar(pulls() ? 1 : -1);
++    const inside = () => {
++      const v = at.clone().addScaledVector(way, lengthFor(most)).project(camera);
++      return Math.abs(v.x) < 1 - (2 * EDGE) / box.width && Math.abs(v.y) < 1 - (2 * EDGE) / box.height;
++    };
++    for (reach = 1; reach > 0.4 && !inside(); ) reach *= 0.9;
++  };
++
++  /** The words by the arrow. */
++  const say = () => {
++    let next: { text: string; x: number; y: number } | null = null;
++    if (arrow.visible && !gone) {
++      const r = dom.getBoundingClientRect();
++      const v = knob.position.clone().project(camera);
++      const bends = test && found && !busy ? test.at(newtons()).bends : 0;
++      const text = busy || !found || !test ? `${newtons() ? `${weightText(newtons())} · ` : ''}working it out` : `${weightText(newtons())} · ${verdict({ newtons: newtons(), holds: found.holds, tips: found.tips })}${bends < 0.01 ? '' : ` · ${bendText(bends)}`}`;
++const wide = text.length * 6.6 + 18;
++      next = { text, x: Math.round(Math.max(8, Math.min(Math.max((v.x * 0.5 + 0.5) * r.width + 16, EDGE), r.width - EDGE - wide))), y: Math.round(Math.min(Math.max(EDGE, (-v.y * 0.5 + 0.5) * r.height - 42), r.height - EDGE - 26)) };
++    }
++    const key = next ? `${next.text}|${next.x}|${next.y}` : '';
++    if (key === label) return;
++    label = key;
++    api.setLabel(next);
++  };
++
++  /** Lets the page draw and answer between two steps of long work; stops when it is no longer wanted. */
++  const pauser = (mine: number) => {
++    let began = performance.now();
++    return async () => {
++      if (performance.now() - began > 14) {
++        await new Promise((go) => setTimeout(go, 0));
++        began = performance.now();
++      }
++      if (mine !== turn || gone) throw new Dropped();
++    };
++  };
++  class Dropped extends Error {}
++
++  const build = (ids: Set<string>) => {
++    const bodies = host.model().bodies.filter((b) => b.visible);
++    const next = new StrengthTest(bodies.filter((b) => ids.has(b.id)), bodies.filter((b) => !ids.has(b.id)), 3000);
++    hide(false);
++    test = next;
++    tested = ids;
++    found = null;
++    const soups = next.solids.map((s) => finer(s.soup, Math.max(next.grain * 1.1, size() / 60)));
++    const soup = new Float64Array(soups.reduce((n, s) => n + s.length, 0));
++    soups.reduce((o, s) => { soup.set(s, o); return o + s.length; }, 0);
++    places = next.places(soup);
++    base = new Float32Array(soup.length);
++    for (let i = 0; i < soup.length; i += 3) { base[i] = soup[i]; base[i + 1] = soup[i + 2]; base[i + 2] = -soup[i + 1]; }
++    let geometry = new THREE.BufferGeometry();
++    geometry.setAttribute('position', new THREE.BufferAttribute(base.slice(), 3));
++    geometry = toCreasedNormals(geometry, 0.6);
++    const calm = HEAT[0].color;
++    geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(soup.length).map((_, i) => [calm.r, calm.g, calm.b][i % 3]), 3));
++    mesh.geometry.dispose();
++    mesh.geometry = geometry;
++    mesh.visible = true;
++    hide(true);
++  };
++
++  /** Works it out for the load as it is now. `quiet`: only how much has changed, so what is shown holds nearly true meanwhile. */
++  const solve = async (quiet = false) => {
++    if (!test || gone) return;
++    const mine = ++turn;
++    window.clearTimeout(later);
++    if (!quiet || !found) busy = true;
++    if (most && !hold) fit();
++    report();
++    place();
++    api.invalidate();
++    try {
++      const pause = pauser(mine);
++      const load = { at: spot, way: opts.way, newtons: newtons(), over: opts.over };
++      let next = await test.solve({ ...load, newtons: load.newtons || KG * 10 }, opts.held, pause);
++      const cap = Math.min(next.holds, next.tips ?? Infinity);
++      if (!most || opts.newtons === null || next.holds > most * 40 || next.holds < most / 40) most = round((Number.isFinite(cap) && cap > 0 ? (cap / KG) * 1.5 : 100)) * KG;
++      if (opts.newtons === null) {
++        // A fair start: ten kilos, or less when that would be the end of it.
++        opts = { ...opts, newtons: tidy(Math.min(10, cap > 0 ? cap / KG / 3 : 10)) * KG };
++        host.onChange({ newtons: opts.newtons });
++        // Less of it is the same thing scaled down, unless ten kilos had tipped it over.
++        if (next.tips !== null && next.tips <= KG * 10) next = await test.solve({ ...load, newtons: newtons() }, opts.held, pause);
++      }
++      if (!found) fit();
++      found = next;
++      busy = false;
++      stale = true;
++      place();
++      report();
++      api.invalidate();
++    } catch (e) {
++      if (!(e instanceof Dropped)) { console.error(e); end('The strength test did not work out here.'); }
++    }
++  };
++  /** Once the hand has come to rest: what lets go of the ground depends on how much and which way. */
++  const settle = (ms: number, quiet: boolean) => {
++    window.clearTimeout(later);
++    later = window.setTimeout(() => void solve(quiet), ms);
++  };
++
++  /** The top of what is tested, in the middle: where a load goes to begin with. */
++  const topOf = () => {
++    const { min, max } = test!.box;
++    const mid: V3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, max[2]];
++    // The highest spot there that there is: a ring has none in its middle.
++    const from = new THREE.Raycaster(toScene([mid[0], mid[1], max[2] + size()]), new THREE.Vector3(0, -1, 0));
++    const hit = from.intersectObjects(api.bodyGroup.children, true).find((h) => { let o: THREE.Object3D | null = h.object; while (o && !o.userData.bodyId) o = o.parent; return o && tested.has(o.userData.bodyId); });
++    spot = hit ? toModel(hit.point) : mid;
++    normal = [0, 0, 1];
++  };
++
++  const begin = async () => {
++    // Cutting a big model up takes a moment: whatever was pressed to get here is drawn first.
++    await new Promise((go) => requestAnimationFrame(go));
++    if (gone) return;
++    try {
++      const plan = planOf(host.model());
++      const all = new Set(plan.parts.flatMap((p) => p.bodies.map((b) => b.id)));
++      const near = new Set(host.picked().flatMap((id) => plan.parts.filter((p) => p.bodies.some((b) => (b.repeatOf ?? b.id) === id)).flatMap((p) => p.bodies.map((b) => b.id))));
++      if (near.size) build(near);
++      else {
++        try {
++          build(all);
++        } catch (e) {
++          if (!(e instanceof StrengthError) || !plan.parts.length) throw e;
++          // Things standing apart: the biggest first; pressing another tests that.
++          build(new Set(plan.parts.reduce((a, b) => (b.mass > a.mass ? b : a)).bodies.map((b) => b.id)));
++        }
++      }
++      topOf();
++      await solve();
++    } catch (e) {
++      if (gone) return;
++      if (!(e instanceof StrengthError)) console.error(e);
++      end(e instanceof StrengthError ? e.message : 'The strength test did not work out here.');
++    }
++  };
++  void begin();
++
++  const onKnob = (x: number, y: number, slop: number) => {
++    if (!arrow.visible) return false;
++    const r = dom.getBoundingClientRect();
++    const px = (p: THREE.Vector3) => { const v = p.clone().project(camera); return [r.left + (v.x * 0.5 + 0.5) * r.width, r.top + (-v.y * 0.5 + 0.5) * r.height]; };
++    // Anywhere along the outer half of the arrow takes it.
++    const [ax, ay] = px(knob.position);
++    const [bx, by] = px(shaft.position);
++    const along = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / Math.max(1, (bx - ax) ** 2 + (by - ay) ** 2)));
++    return Math.hypot(x - ax - along * (bx - ax), y - ay - along * (by - ay)) < slop;
++  };
++
++  /** Puts the load where the pointer is; true when that is on something. */
++  const put = (x: number, y: number): boolean => {
++    const hit = under(x, y);
++    if (!hit) return false;
++    if (!tested.has(hit.shape)) {
++      if (hold?.moved) return false;
++      const part = planOf(host.model()).parts.find((p) => p.bodies.some((b) => b.id === hit.shape));
++      if (!part) return false;
++      try {
++        build(new Set(part.bodies.map((b) => b.id)));
++        most = 0;
++      } catch (e) {
++        end(e instanceof StrengthError ? e.message : 'The strength test did not work out here.');
++        return false;
++      }
++    }
++    spot = hit.at;
++    normal = hit.normal;
++    return true;
++  };
++
++  /**
++   * Follows the end of the arrow: how long it is is how much. Pulled the way one of the straight directions runs on the screen,
++   * it goes along that one (and stays with the one it is on a little longer); any other way, it turns as if on a sheet facing you.
++   */
++  const pull = (x: number, y: number) => {
++    const from = toScene(spot);
++    const r = ray(x, y).clone();
++    const box = dom.getBoundingClientRect();
++    const px = (p: THREE.Vector3) => { const v = p.clone().project(camera); return new THREE.Vector2(v.x * 0.5 * box.width, -v.y * 0.5 * box.height); };
++    const start = px(from);
++    const hand = new THREE.Vector2(x - box.left - box.width / 2, y - box.top - box.height / 2).sub(start);
++    const now = toScene(opts.way);
++    const unit = size() * 0.2;
++    let line: THREE.Vector3 | null = null;
++    let least = Infinity;
++    for (const a of [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)].flatMap((v) => [v, v.clone().negate()])) {
++      const seen = px(from.clone().addScaledVector(a, unit)).sub(start);
++      // One that points at the eye says nothing about how far.
++      if (seen.length() < 8 || hand.length() < 4) continue;
++      const off = Math.acos(Math.max(-1, Math.min(1, seen.dot(hand) / seen.length() / hand.length())));
++      const own = a.clone().multiplyScalar(hold!.pushes ? -1 : 1).dot(now) > 0.999;
++      if (off < (own ? 0.3 : 0.14) && off - (own ? 0.16 : 0) < least) [line, least] = [a, off - (own ? 0.16 : 0)];
++    }
++    let v: THREE.Vector3;
++    if (line) {
++      const near = new THREE.Vector3();
++      r.distanceSqToSegment(from, from.clone().addScaledVector(line, size() * 2), undefined, near);
++      v = near.sub(from);
++    } else {
++      const to = r.intersectPlane(hold!.plane, new THREE.Vector3());
++      if (!to) return;
++      v = to.sub(from);
++    }
++    const long = v.length() / size() / reach;
++    if (long < 0.02) return;
++    const way = (line ? line.clone() : v.normalize()).multiplyScalar(hold!.pushes ? -1 : 1);
++    const share = Math.max(0, Math.min(1, (long - SHORT) / (LONG - SHORT)));
++    const next = { newtons: tidy(Math.max(most / 1000, share * share * most) / KG) * KG, way: toModel(way).map((n) => Math.round(n * 1000) / 1000 || 0) as V3 };
++    const turned = next.way.some((n, k) => n !== opts.way[k]);
++    opts = { ...opts, ...next };
++    if (turned) { turn++; busy = true; }
++    place();
++    api.invalidate();
++  };
++
++  const drop = () => {
++    const was = hold;
++    hold = blank = null;
++    controls.enabled = true;
++    dom.style.cursor = 'default';
++    if (was?.moved) {
++      if (was.what === 'arrow') host.onChange({ newtons: opts.newtons, way: opts.way });
++      settle(0, !busy);
++    }
++  };
++
++  return {
++    /** That this one tests strength, where the other is played with. */
++    strained: true,
++
++    set(next: StrengthOptions) {
++      const same = next.held === opts.held && next.over === opts.over && next.way.every((v, k) => v === opts.way[k]);
++      const heavier = next.newtons !== opts.newtons;
++      const bigger = next.big !== opts.big;
++      opts = { ...next, newtons: next.newtons ?? opts.newtons };
++      if (!test) return;
++      if (bigger) stale = true;
++      place();
++      if (!same) void solve();
++      else if (heavier) { report(); settle(160, !busy); }
++      api.invalidate();
++    },
++
++    /** The model changed while it was tested: it is worked out afresh. */
++    changed() {
++      if (gone || !test) return;
++      turn++;
++      const bodies = host.model().bodies.filter((b) => b.visible);
++      const still = new Set([...tested].filter((id) => bodies.some((b) => b.id === id)));
++      if (!still.size) return end('What was tested is gone, so the test stopped.');
++      try {
++        build(still);
++        void solve();
++      } catch (e) {
++        end(e instanceof StrengthError ? e.message : 'The model changed, so the test stopped.');
++      }
++    },
++
++    redraw() {
++      if (gone) return;
++      hide(true);
++      api.invalidate();
++    },
++
++    delta(_id: string): THREE.Matrix4 | null {
++      return null;
++    },
++
++    /** One frame. True when something moved, so it has to be drawn again. */
++    frame(now: number): boolean {
++      if (gone) {
++        // Once more when it is over, for the shadows.
++        const again = parting;
++        parting = false;
++        return again;
++      }
++      const seconds = Math.min(0.05, (now - last) / 1000);
++      last = now;
++      say();
++      if (!found || (busy && hold?.what === 'spot')) return false;
++      const to = newtons();
++      if (!stale && Math.abs(to - drawn) < 1e-9) return false;
++      // It eases to what is asked, so a new load is seen to come on.
++      const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
++      drawn = still || Math.abs(to - drawn) < to * 0.004 + 1e-9 ? to : drawn + (to - drawn) * (1 - Math.exp(-seconds / 0.06));
++      stale = false;
++      paint(drawn);
++      return true;
++    },
++
++    down(e: PointerEvent): boolean {
++      if (!test || gone || e.button !== 0) return false;
++      if (!e.isPrimary) { drop(); return false; }
++      const knobbed = onKnob(e.clientX, e.clientY, e.pointerType === 'touch' ? 26 : 13);
++      if (!knobbed && !under(e.clientX, e.clientY)) {
++        blank = { pointerId: e.pointerId, x: e.clientX, y: e.clientY };
++        return false;
++      }
++      hold = { pointerId: e.pointerId, what: knobbed ? 'arrow' : 'spot', downX: e.clientX, downY: e.clientY, moved: false, pushes: !pulls(), plane: new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()), toScene(spot)) };
++      controls.enabled = false;
++      dom.setPointerCapture(e.pointerId);
++      dom.style.cursor = 'grabbing';
++      return true;
++    },
++
++    move(e: PointerEvent): boolean {
++      if (!hold || e.pointerId !== hold.pointerId) return false;
++      if (!hold.moved && Math.hypot(e.clientX - hold.downX, e.clientY - hold.downY) <= TAP_PX) return true;
++      if (hold.what === 'arrow') {
++        hold.moved = true;
++        pull(e.clientX, e.clientY);
++      } else {
++        const on = put(e.clientX, e.clientY);
++        if (on) fit();
++        hold.moved = true;
++        if (on) { turn++; busy = true; place(); api.invalidate(); }
++      }
++      return true;
++    },
++
++    up(e: PointerEvent): boolean {
++      if (blank?.pointerId === e.pointerId) { blank = null; return false; }
++      if (!hold || e.pointerId !== hold.pointerId) return false;
++      if (dom.hasPointerCapture(e.pointerId)) dom.releasePointerCapture(e.pointerId);
++      const tapped = !hold.moved && hold.what === 'spot';
++      if (tapped && put(e.clientX, e.clientY)) hold.moved = true;
++      drop();
++      return true;
++    },
++
++    /** Its menu is about the test, wherever it is opened. */
++    pickAt(_x: number, _y: number) {
++      drop();
++    },
++
++    cancel: drop,
++
++    wheel(_e: WheelEvent): boolean {
++      return false;
++    },
++
++    get holding() {
++      return !!hold;
++    },
++
++    hover(x: number, y: number): string {
++      if (!test || hold) return '';
++      if (onKnob(x, y, 13)) {
++        dom.style.cursor = 'grab';
++        host.onHover([]);
++        return 'Drag the end of the arrow: longer is heavier, and it turns';
++      }
++      const hit = under(x, y);
++      const other = hit && !tested.has(hit.shape);
++      host.onHover(other ? [hit.shape] : []);
++      dom.style.cursor = hit ? 'crosshair' : 'default';
++      if (!hit) return 'Press a spot to put the load there · drag empty space to turn the view · Esc stops';
++      return other ? 'Press to test this part' : 'Press to put the load here, or drag it along';
++    },
++
++    leave(_now = false) {
++      if (gone) return;
++      gone = parting = true;
++      turn++;
++      window.clearTimeout(later);
++      hold = blank = null;
++      controls.enabled = true;
++      dom.style.cursor = 'default';
++      host.onHover([]);
++      hide(false);
++      say();
++      scene.remove(shown);
++      mesh.geometry.dispose();
++      arrow.children.forEach((c) => (c as THREE.Mesh).geometry.dispose());
++      material.dispose();
++      ink.dispose();
++      api.invalidate();
++    },
++
++    get done() {
++      return gone;
++    },
++
++    /** For tests and the agent's eyes. */
++    state() {
++      if (!test || !found || busy) return null;
++      const now = test.at(newtons());
++      return { kg: newtons() / KG, way: opts.way, at: spot, holdsKg: found.holds / KG, tipsKg: found.tips === null ? null : found.tips / KG, bends: now.bends, worst: now.worst, weakest: test.bodies[now.weakestShape].id, tested: [...tested], label, knob: (() => { const r = dom.getBoundingClientRect(); const v = knob.position.clone().project(camera); return { x: r.left + (v.x * 0.5 + 0.5) * r.width, y: r.top + (-v.y * 0.5 + 0.5) * r.height }; })() };
++    },
++  };
++}
+diff --git a/autora-3d/src/core/agent.ts b/autora-3d/src/core/agent.ts
+index 8030180..d878fb5 100644
+--- a/autora-3d/src/core/agent.ts
++++ b/autora-3d/src/core/agent.ts
+@@ -12,6 +12,7 @@ import type { CommandEntry, Who } from './commands';
+ import { AgentError } from './errors';
+ import { ShapeSummary, summarize } from './inspect';
+ import { TOOL_SPECS, mentionedShapes, runDocTool, toolByName } from './tools';
++import { loadTest, type LoadArgs } from '../physics/loadtest';
+ import { tryOut, type TryArgs } from '../physics/tryout';
+ 
+ /** What a tool call needs from whoever holds the model: the headless Engine, or the live app. */
+@@ -79,6 +80,8 @@ export async function execute(host: AgentHost, name: string, args: unknown = {},
+     // A try takes its time, so it cannot be one of the instant tools below; it reads the model and changes nothing.
+     if (name === 'physics_try') return { ok: true, result: await tryOut(host.getDoc(), ((args && typeof args === 'object' ? args : {}) as TryArgs)), changed: false, revision: host.revision() };
+ 
++    if (name === 'physics_load') return { ok: true, result: await loadTest(host.getDoc(), ((args && typeof args === 'object' ? args : {}) as LoadArgs)), changed: false, revision: host.revision() };
++
+     if (spec.uiOnly) {
+       if (!host.ui) throw new AgentError(`"${name}" needs the live app (it needs a screen).`, 'The headless engine has no view.');
+       const result = await host.ui(name, (args as Record<string, any>) ?? {});
+diff --git a/autora-3d/src/core/tools.ts b/autora-3d/src/core/tools.ts
+index ceb07eb..ecee5d5 100644
+--- a/autora-3d/src/core/tools.ts
++++ b/autora-3d/src/core/tools.ts
+@@ -520,7 +520,7 @@ export const TOOL_SPECS: ToolSpec[] = [
+   {
+     name: 'physics_try',
+     description:
+-      'Let go of the model for some seconds with real weight, grip and joints, and report what happened: whether it settled, how far each piece moved, turned or tipped over, how far each joint went, and which of your checks passed. Nothing in the model changes. Try it standing first, then with what it is for: a load on the shelf, a push, a tilted table, its motors running. Give expect so the answer is a plain pass or fail. It is a good estimate, not a safety test, and says nothing about whether a part would break.',
++      'Let go of the model for some seconds with real weight, grip and joints, and report what happened: whether it settled, how far each piece moved, turned or tipped over, how far each joint went, and which of your checks passed. Nothing in the model changes. Try it standing first, then with what it is for: a load on the shelf, a push, a tilted table, its motors running. Give expect so the answer is a plain pass or fail. It is a good estimate, not a safety test; whether a part would break is for physics_load to say.',
+     inputSchema: obj({
+       seconds: { type: 'number', description: 'How long, 0.1 to 20 (default 3).' },
+       gravity: { type: 'number', description: 'm/s²: the Earth 9.81 (default), the Moon 1.62, 0 for none.' },
+@@ -537,6 +537,22 @@ export const TOOL_SPECS: ToolSpec[] = [
+     }),
+     readOnly: true,
+   },
++  {
++    name: 'physics_load',
++    description:
++      'Put a load on the model and find out whether it holds: how much it takes before it gives way (bends for good or breaks), whether it tips over first, how far it bends, and which shape is weakest and where. What is tested is one glued piece in the materials set with physics_set, so set those first. Use it for anything that carries weight: a shelf, a hook, a bracket, a chair. Aim to hold 3 times what it is for, more where a person leans or sits on it; if it falls short, thicken or brace the weakest shape, or change its material, and test again. Nothing in the model changes.',
++    inputSchema: obj({
++      ids: { type: 'array', items: { type: 'string' }, description: 'The shapes or groups to test, which must touch. Leave out for the whole model. What else is there holds it up.' },
++      kg: { type: 'number', description: 'The load, as a weight (or give newtons).' },
++      newtons: { type: 'number' },
++      load_on: { type: 'string', description: 'The shape or group the load is on: the middle of its top. Without it, the middle of the top of what is tested.' },
++      at: { ...point3, description: 'Or exactly where, in mm. Test the worst place too: the end of a shelf, the front edge of a seat.' },
++      over: { type: 'string', enum: ['spot', 'face'], description: 'Pressing on a spot (default), or shared out over the whole flat face there.' },
++      towards: { description: '"down" (default), "up", or degrees round from x (0 right, 90 away, 180 left, 270 to the front).', oneOf: [{ type: 'number' }, { type: 'string', enum: ['up', 'down'] }] },
++      held: { type: 'string', enum: ['stands', 'left', 'right', 'front', 'back', 'top', 'bottom'], description: '"stands" (default): it rests on the ground or on what is under it. Or the end of it that is bolted to something: a wall hook is held at its back.' },
++    }),
++    readOnly: true,
++  },
+   { name: 'rig_get', description: 'The skeleton, or null when there is none: each bone with its id, name, parent, head and tail (mm; x right, y away, z up), which shapes are bound to it (and whether an edit made that stale), and the preview pose.', inputSchema: obj({}), readOnly: true },
+   {
+     name: 'rig_add',
+@@ -594,6 +610,12 @@ export const TOOL_SPECS: ToolSpec[] = [
+     inputSchema: obj({ on: { type: 'boolean', description: 'Leave out to only look' } }),
+     uiOnly: true,
+   },
++  {
++    name: 'ui_strength',
++    description: 'Start or stop the strength test in the live app. Says what it has found so far.',
++    inputSchema: obj({ on: { type: 'boolean', description: 'Leave out to only look' } }),
++    uiOnly: true,
++  },
+   { name: 'ui_xray', description: 'Turn See through mode on or off in the live app.', inputSchema: obj({ on: { type: 'boolean' } }, ['on']), uiOnly: true },
+   { name: 'ui_screenshot', description: 'A PNG of the live app\'s 3D view, as a data URL.', inputSchema: obj({}), readOnly: true, uiOnly: true },
+ ];
+@@ -739,6 +761,8 @@ export function runDocTool(ctx: ToolContext, name: string, rawArgs: unknown): To
+       return done(physicsOps.setJoint(doc, ids, a as physicsOps.JointArgs));
+     case 'joint_remove':
+       return done(physicsOps.removeJoint(doc, a as { id: string }));
++    case 'physics_load':
++      return fail('physics_load cannot be part of a batch.', 'Make the changes first, then call it by itself.');
+     case 'physics_try':
+       return fail('physics_try cannot be part of a batch.', 'Make the changes first, then call it by itself.');
+     case 'rig_get':
+diff --git a/autora-3d/src/physics/blocks.ts b/autora-3d/src/physics/blocks.ts
+new file mode 100644
+index 0000000..bd49fa6
+--- /dev/null
++++ b/autora-3d/src/physics/blocks.ts
+@@ -0,0 +1,165 @@
++/**
++ * @license
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++import type { Matter } from './matter';
++import type { Solid, V3 } from './solid';
++
++/**
++ * A solid cut into small blocks, for working out what goes on inside it. Any closed surface will do, exact or sculpted: a block
++ * is as full as the solid fills it. The cuts follow the flat faces that run along x, y and z, so a plate is as thick as it is
++ * drawn and not to the nearest block.
++ */
++export interface Blocks {
++  /** Where the cuts are, mm, along x, y and z. */
++  cuts: [Float64Array, Float64Array, Float64Array];
++  /** How many blocks along x, y and z. */
++  size: V3;
++  /** The blocks with something in them: their place (x + nx·(y + ny·z)), how full they are (0 to 1) and which `matters` fills them. */
++  cell: Int32Array;
++  full: Float32Array;
++  matter: Uint8Array;
++}
++
++/** A block less full than this is left out. */
++const EMPTY = 0.15;
++const MOST_CELLS = 2_500_000;
++/** Lines a block is looked through by, along x and along y. */
++const LINES = 3;
++
++export interface Lump { solid: Solid; matter: Matter }
++
++export function cutUp(lumps: Lump[], budget: number): Blocks {
++  const min: V3 = [0, 1, 2].map((k) => Math.min(...lumps.map((l) => l.solid.box.min[k]))) as V3;
++  const max: V3 = [0, 1, 2].map((k) => Math.max(...lumps.map((l) => l.solid.box.max[k]))) as V3;
++  const flats = flatsOf(lumps, min, max);
++  const volume = lumps.reduce((sum, l) => sum + l.solid.volume, 0);
++  let h = Math.cbrt(volume / budget);
++  let best: Blocks | null = null;
++  for (let go = 0; go < 6; go++) {
++    let cuts = cutsFor(flats, min, max, h);
++    while ((cuts[0].length - 1) * (cuts[1].length - 1) * (cuts[2].length - 1) > MOST_CELLS) cuts = cutsFor(flats, min, max, (h *= 1.15));
++    const blocks = fill(lumps, cuts);
++    const n = blocks.cell.length;
++    if (n <= budget * 1.25 && (!best || n > best.cell.length)) best = blocks;
++    if (n <= budget * 1.25 && n >= budget * 0.6) break;
++    // Too many, or fewer than there is room for: another size, not further than twice at a time.
++    h *= Math.min(2, Math.max(0.6, Math.cbrt(Math.max(1, n) / budget)));
++  }
++  return best ?? fill(lumps, cutsFor(flats, min, max, h * 1.3));
++}
++
++/** The flat faces across each axis: where they are and how big. */
++function flatsOf(lumps: Lump[], min: V3, max: V3): Map<number, number>[] {
++  const out = [new Map<number, number>(), new Map<number, number>(), new Map<number, number>()];
++  for (const { solid: { soup } } of lumps) for (let t = 0; t + 8 < soup.length; t += 9) {
++    for (let k = 0; k < 3; k++) {
++      const at = soup[t + k];
++      if (Math.abs(soup[t + 3 + k] - at) > 1e-4 || Math.abs(soup[t + 6 + k] - at) > 1e-4) continue;
++      const [i, j] = [(k + 1) % 3, (k + 2) % 3];
++      const area = Math.abs((soup[t + 3 + i] - soup[t + i]) * (soup[t + 6 + j] - soup[t + j]) - (soup[t + 3 + j] - soup[t + j]) * (soup[t + 6 + i] - soup[t + i])) / 2;
++      const key = Math.round(at * 1000) / 1000;
++      out[k].set(key, (out[k].get(key) ?? 0) + area);
++    }
++  }
++  return out.map((faces, k) => {
++    const [i, j] = [(k + 1) % 3, (k + 2) % 3];
++    const all = (max[i] - min[i]) * (max[j] - min[j]);
++    return new Map([...faces].filter(([, area]) => area > all * 0.002));
++  });
++}
++
++function cutsFor(flats: Map<number, number>[], min: V3, max: V3, h: number): Blocks['cuts'] {
++  return [0, 1, 2].map((k) => {
++    const keep = [min[k], max[k]];
++    // The biggest faces first; one too close to another is taken as being where that one is.
++    for (const [at] of [...flats[k]].sort((a, b) => b[1] - a[1])) if (keep.every((c) => Math.abs(c - at) > h * 0.18)) keep.push(at);
++    keep.sort((a, b) => a - b);
++    const cuts = [keep[0]];
++    for (let i = 1; i < keep.length; i++) {
++      const n = Math.max(1, Math.ceil((keep[i] - keep[i - 1]) / h - 1e-6));
++      for (let s = 1; s <= n; s++) cuts.push(keep[i - 1] + ((keep[i] - keep[i - 1]) * s) / n);
++    }
++    return Float64Array.from(cuts);
++  }) as Blocks['cuts'];
++}
++
++/** How full each block is: lines up through it, and how much of each line is inside. */
++function fill(lumps: Lump[], cuts: Blocks['cuts']): Blocks {
++  const [nx, ny, nz] = cuts.map((c) => c.length - 1);
++  // A hair off the middle of each third, and not the same hair both ways, so that no line runs along an edge or a diagonal.
++  const lines = (c: Float64Array, off: number) => {
++    const out = new Float64Array((c.length - 1) * LINES);
++    for (let i = 0; i + 1 < c.length; i++) for (let s = 0; s < LINES; s++) out[i * LINES + s] = c[i] + ((c[i + 1] - c[i]) * (s + 0.5 + off * (s - 0.6))) / LINES;
++    return out;
++  };
++  const [xs, ys] = [lines(cuts[0], 0.00731), lines(cuts[1], -0.01173)];
++  const all = new Float32Array(nx * ny * nz);
++  const of = new Uint8Array(nx * ny * nz);
++  const most = lumps.length > 1 ? new Float32Array(nx * ny * nz) : all;
++  lumps.forEach((l, n) => {
++    const own = lumps.length > 1 ? new Float32Array(nx * ny * nz) : all;
++    throughLines(l.solid.soup, xs, ys, (ix, iy, from, to) => {
++      const base = Math.floor(ix / LINES) + nx * Math.floor(iy / LINES);
++      for (let z = Math.max(0, after(cuts[2], from) - 1); z < nz && cuts[2][z] < to; z++) {
++        const part = (Math.min(to, cuts[2][z + 1]) - Math.max(from, cuts[2][z])) / (cuts[2][z + 1] - cuts[2][z]);
++        if (part > 0) own[base + nx * ny * z] += part / (LINES * LINES);
++      }
++    });
++    if (own !== all) for (let i = 0; i < own.length; i++) {
++      if (own[i] > most[i]) { most[i] = own[i]; of[i] = n; }
++      all[i] = Math.min(1, all[i] + own[i]);
++    }
++  });
++  const cell: number[] = [];
++  for (let i = 0; i < all.length; i++) if (all[i] > EMPTY) cell.push(i);
++  return { cuts, size: [nx, ny, nz], cell: Int32Array.from(cell), full: Float32Array.from(cell, (i) => Math.min(1, all[i])), matter: Uint8Array.from(cell, (i) => of[i]) };
++}
++
++/** The first cut that is past `v`. */
++export function after(cuts: Float64Array, v: number): number {
++  let [lo, hi] = [0, cuts.length];
++  while (lo < hi) {
++    const mid = (lo + hi) >> 1;
++    if (cuts[mid] <= v) lo = mid + 1;
++    else hi = mid;
++  }
++  return lo;
++}
++
++/** Sends a line up at every x and y, and says each stretch of it that is inside the surface. */
++export function throughLines(soup: ArrayLike<number>, xs: Float64Array, ys: Float64Array, inside: (ix: number, iy: number, from: number, to: number) => void) {
++  const line: number[] = [];
++  const height: number[] = [];
++  const way: number[] = [];
++  for (let t = 0; t + 8 < soup.length; t += 9) {
++    const [ax, ay, az, bx, by, bz, cx, cy, cz] = [soup[t], soup[t + 1], soup[t + 2], soup[t + 3], soup[t + 4], soup[t + 5], soup[t + 6], soup[t + 7], soup[t + 8]];
++    const det = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
++    if (Math.abs(det) < 1e-12) continue;
++    const y1 = after(ys, Math.max(ay, by, cy));
++    const x0 = after(xs, Math.min(ax, bx, cx));
++    const x1 = after(xs, Math.max(ax, bx, cx));
++    for (let iy = after(ys, Math.min(ay, by, cy)); iy < y1; iy++) for (let ix = x0; ix < x1; ix++) {
++      const [px, py] = [xs[ix] - ax, ys[iy] - ay];
++      const u = (px * (cy - ay) - py * (cx - ax)) / det;
++      const v = ((bx - ax) * py - (by - ay) * px) / det;
++      if (u < 0 || v < 0 || u + v > 1) continue;
++      line.push(ix + xs.length * iy);
++      height.push(az + u * (bz - az) + v * (cz - az));
++      way.push(det > 0 ? 1 : -1);
++    }
++  }
++  const order = Uint32Array.from(line.keys()).sort((a, b) => line[a] - line[b] || height[a] - height[b]);
++  for (let i = 0; i < order.length; ) {
++    const at = line[order[i]];
++    let wound = 0;
++    let from = 0;
++    for (; i < order.length && line[order[i]] === at; i++) {
++      const was = wound;
++      wound += way[order[i]];
++      if (!was && wound) from = height[order[i]];
++      else if (was && !wound) inside(at % xs.length, Math.floor(at / xs.length), from, height[order[i]]);
++    }
++  }
++}
+diff --git a/autora-3d/src/physics/element.ts b/autora-3d/src/physics/element.ts
+new file mode 100644
+index 0000000..7c6cfe2
+--- /dev/null
++++ b/autora-3d/src/physics/element.ts
+@@ -0,0 +1,91 @@
++/**
++ * @license
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++/**
++ * One block of stuff as springs between its eight corners: what it pushes back with when they are moved, and how strained it is
++ * at each of them. Bending is given its own shapes (Wilson and Taylor's "incompatible modes"), because plain blocks are far too
++ * stiff when bent. For a stiffness of 1; both go up with the real one.
++ */
++export interface Element {
++  /** 24 × 24. Corner c (x = c & 1, y = c & 2, z = c & 4), then x, y, z. */
++  k: Float64Array;
++  /** Stress at each corner (xx, yy, zz, xy, yz, zx) for each of the 24 moves: 48 × 24. */
++  s: Float64Array;
++}
++
++const known = new Map<string, Element>();
++
++export function elementOf(a: number, b: number, c: number, narrows: number): Element {
++  const key = [a, b, c, narrows].map((v) => v.toPrecision(6)).join();
++  let e = known.get(key);
++  if (!e) {
++    if (known.size > 4000) known.clear();
++    known.set(key, (e = make([a, b, c], narrows)));
++  }
++  return e;
++}
++
++function make(size: number[], nu: number): Element {
++  const f = 1 / ((1 + nu) * (1 - 2 * nu));
++  const [on, off, shear] = [f * (1 - nu), f * nu, 1 / (2 * (1 + nu))];
++  const D = (i: number, j: number) => (i < 3 && j < 3 ? (i === j ? on : off) : i === j ? shear : 0);
++  /** Strain (6) from the 24 corner moves and the 9 bending shapes, at a point of the block (-1 to 1 each way). */
++  const strain = (p: number[]): Float64Array => {
++    const B = new Float64Array(6 * 33);
++    const put = (col: number, dx: number, dy: number, dz: number) => {
++      B[0 * 33 + col] = dx; B[1 * 33 + col + 1] = dy; B[2 * 33 + col + 2] = dz;
++      B[3 * 33 + col] = dy; B[3 * 33 + col + 1] = dx;
++      B[4 * 33 + col + 1] = dz; B[4 * 33 + col + 2] = dy;
++      B[5 * 33 + col] = dz; B[5 * 33 + col + 2] = dx;
++    };
++    for (let n = 0; n < 8; n++) {
++      const s = [n & 1 ? 1 : -1, n & 2 ? 1 : -1, n & 4 ? 1 : -1];
++      const w = s.map((v, k) => 1 + v * p[k]);
++      put(n * 3, (s[0] * w[1] * w[2]) / 4 / size[0], (s[1] * w[0] * w[2]) / 4 / size[1], (s[2] * w[0] * w[1]) / 4 / size[2]);
++    }
++    for (let m = 0; m < 3; m++) put(24 + m * 3, ...([0, 1, 2].map((k) => (k === m ? (-4 * p[k]) / size[k] : 0)) as [number, number, number]));
++    return B;
++  };
++  const K = new Float64Array(33 * 33);
++  const g = 1 / Math.sqrt(3);
++  const dv = (size[0] * size[1] * size[2]) / 8;
++  for (let q = 0; q < 8; q++) {
++    const B = strain([q & 1 ? g : -g, q & 2 ? g : -g, q & 4 ? g : -g]);
++    for (let i = 0; i < 33; i++) for (let r = 0; r < 6; r++) {
++      let db = 0;
++      for (let t = 0; t < 6; t++) db += D(r, t) * B[t * 33 + i];
++      if (db) for (let j = 0; j < 33; j++) K[i * 33 + j] += db * B[r * 33 + j] * dv;
++    }
++  }
++  // The bending shapes settle where they push back least: solved for, they are a sum of the corner moves (`bend`, 9 × 24).
++  const M = Array.from({ length: 9 }, (_, i) => Array.from({ length: 33 }, (_, j) => (j < 9 ? K[(24 + i) * 33 + 24 + j] : K[(24 + i) * 33 + j - 9])));
++  for (let i = 0; i < 9; i++) {
++    let at = i;
++    for (let r = i + 1; r < 9; r++) if (Math.abs(M[r][i]) > Math.abs(M[at][i])) at = r;
++    [M[i], M[at]] = [M[at], M[i]];
++    const d = M[i][i];
++    for (let j = i; j < 33; j++) M[i][j] /= d;
++    for (let r = 0; r < 9; r++) if (r !== i && M[r][i]) { const v = M[r][i]; for (let j = i; j < 33; j++) M[r][j] -= v * M[i][j]; }
++  }
++  const k = new Float64Array(24 * 24);
++  for (let i = 0; i < 24; i++) for (let j = 0; j < 24; j++) {
++    let v = K[i * 33 + j];
++    for (let m = 0; m < 9; m++) v -= K[i * 33 + 24 + m] * M[m][9 + j];
++    k[i * 24 + j] = v;
++  }
++  const s = new Float64Array(48 * 24);
++  for (let n = 0; n < 8; n++) {
++    const B = strain([n & 1 ? 1 : -1, n & 2 ? 1 : -1, n & 4 ? 1 : -1]);
++    for (let j = 0; j < 24; j++) {
++      const e = new Float64Array(6);
++      for (let t = 0; t < 6; t++) {
++        e[t] = B[t * 33 + j];
++        for (let m = 0; m < 9; m++) e[t] -= B[t * 33 + 24 + m] * M[m][9 + j];
++      }
++      for (let r = 0; r < 6; r++) for (let t = 0; t < 6; t++) s[(n * 6 + r) * 24 + j] += D(r, t) * e[t];
++    }
++  }
++  return { k, s };
++}
+diff --git a/autora-3d/src/physics/loadtest.ts b/autora-3d/src/physics/loadtest.ts
+new file mode 100644
+index 0000000..86aa1b7
+--- /dev/null
++++ b/autora-3d/src/physics/loadtest.ts
+@@ -0,0 +1,87 @@
++/**
++ * @license
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++import type { Doc } from '../core/doc';
++import { fail } from '../core/errors';
++import { planOf } from './plan';
++import type { V3 } from './solid';
++import { HELD_BY, StrengthError, StrengthTest, type HeldBy, type Load } from './strength';
++
++/** A strength test with nobody watching: a load on a part, and in plain figures whether it holds. */
++export interface LoadArgs {
++  ids?: string[];
++  kg?: number;
++  newtons?: number;
++  load_on?: string;
++  at?: { x?: number; y?: number; z?: number };
++  over?: Load['over'];
++  towards?: number | 'up' | 'down';
++  held?: HeldBy;
++}
++
++const G = 9.81;
++const figures = (v: number, n = 3) => Number(v.toPrecision(n));
++const r1 = (v: number) => { const r = Math.round(v * 10) / 10; return r === 0 ? 0 : r; };
++
++export async function loadTest(doc: Doc, a: LoadArgs) {
++  const newtons = a.newtons !== undefined ? Number(a.newtons) : a.kg !== undefined ? Number(a.kg) * G : fail('Say how much: kg or newtons.');
++  if (!Number.isFinite(newtons) || newtons <= 0 || newtons > 1e8) return fail('The load must be more than nothing (and at most ten thousand tonnes).');
++  const held = a.held ?? 'stands';
++  if (!HELD_BY.includes(held)) return fail(`held must be one of ${HELD_BY.join(', ')}.`);
++  if (a.over !== undefined && a.over !== 'spot' && a.over !== 'face') return fail('over must be "spot" or "face".');
++  const turn = typeof a.towards === 'number' ? (a.towards * Math.PI) / 180 : 0;
++  const way: V3 = a.towards === undefined || a.towards === 'down' ? [0, 0, -1] : a.towards === 'up' ? [0, 0, 1] : typeof a.towards === 'number' && Number.isFinite(turn) ? [Math.cos(turn), Math.sin(turn), 0] : fail('towards must be degrees round from x (0 right, 90 away, 180 left, 270 to the front), "up" or "down".');
++
++  const plan = planOf(doc);
++  if (!plan.parts.length) return fail('There is nothing visible to test.', 'Add a shape first.');
++  const shapesOf = (id: unknown) => {
++    const members = doc.groups.find((g) => g.id === id)?.bodyIds ?? [String(id)];
++    const there = members.filter((m) => plan.partOf.has(m));
++    return there.length ? there : fail(`No visible shape "${String(id)}".`, `Shapes: ${doc.bodies.filter((b) => b.visible).slice(0, 12).map((b) => `${b.id} (${b.name})`).join(', ')}`);
++  };
++  if (a.ids !== undefined && (!Array.isArray(a.ids) || !a.ids.length)) return fail('ids must be a list of shape or group ids; leave it out for the whole model.');
++  // A piece is tested whole: half of a group would not be held by the other half.
++  const parts = new Set(a.ids ? a.ids.flatMap(shapesOf).map((id) => plan.partOf.get(id)!) : plan.parts.keys());
++  const visible = doc.bodies.filter((b) => plan.partOf.has(b.id));
++  const tested = visible.filter((b) => parts.has(plan.partOf.get(b.id)!));
++  let test: StrengthTest;
++  try {
++    test = new StrengthTest(tested, visible.filter((b) => !tested.includes(b)), 5000);
++  } catch (e) {
++    if (e instanceof StrengthError) return fail(e.message, 'Shapes that are glued or screwed together must touch in the model.');
++    throw e;
++  }
++  const on = a.load_on === undefined ? null : shapesOf(a.load_on).filter((id) => tested.some((b) => b.id === id));
++  if (on && !on.length) return fail('load_on is not part of what is tested.', 'Add it to ids.');
++  const box = on ? test.solids.filter((_, i) => on.includes(test.bodies[i].id)).reduce((all, s) => ({ min: all.min.map((v, k) => Math.min(v, s.box.min[k])), max: all.max.map((v, k) => Math.max(v, s.box.max[k])) }), { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] }) : test.box;
++  const top = [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, box.max[2]];
++  const at = [a.at?.x ?? top[0], a.at?.y ?? top[1], a.at?.z ?? top[2]].map(Number) as V3;
++  if (!at.every(Number.isFinite)) return fail('at must be numbers: x, y and z in mm.');
++
++  let pause = Date.now();
++  // The server has other people to answer while this runs.
++  const found = await test.solve({ at, way, newtons, over: a.over ?? 'spot' }, held, async () => {
++    if (Date.now() - pause < 12) return;
++    await new Promise((go) => setTimeout(go, 0));
++    pause = Date.now();
++  });
++  const limit = Math.min(found.holds, found.tips ?? Infinity);
++  const kilos = (n: number) => (Number.isFinite(n) ? figures(n / G) : 'more than it could be given');
++  const weak = test.bodies[found.weakestShape];
++  return {
++    holds: newtons < limit,
++    ...(found.tips !== null && found.tips <= newtons ? { why: found.tips === 0 ? 'it does not stand by itself' : 'it tips over' } : newtons >= found.holds ? { why: `${weak.name} gives way` } : {}),
++    kg: figures(newtons / G),
++    holdsUpToKg: kilos(found.holds),
++    timesTheLoad: Number.isFinite(limit) ? figures(limit / newtons, 2) : undefined,
++    ...(found.tips !== null ? { tipsAtKg: kilos(found.tips) } : {}),
++    bendsMm: figures(found.bends, 2),
++    weakest: { shape: weak.id, name: weak.name, madeOf: test.matters[found.weakestShape].id, at: { x: r1(found.weakest[0]), y: r1(found.weakest[1]), z: r1(found.weakest[2]) } },
++    tested: { shapes: tested.slice(0, 12).map((b) => b.id), ...(tested.length > 12 ? { andMore: tested.length - 12 } : {}), kg: figures(test.mass) },
++    held,
++    ...(found.notes.length ? { notes: found.notes } : {}),
++    estimate: 'A steady load on one glued piece, with handbook strengths. Joints, screws, glue lines, print layers, wood grain, knocks, wear and long thin parts buckling are not in it. Never the last word where someone could be hurt. Nothing in the model was changed.',
++  };
++}
+diff --git a/autora-3d/src/physics/matter.ts b/autora-3d/src/physics/matter.ts
+index 501e41d..6c268c0 100644
+--- a/autora-3d/src/physics/matter.ts
++++ b/autora-3d/src/physics/matter.ts
+@@ -15,28 +15,35 @@ export interface Matter {
+   friction: number;
+   /** How much of its speed it keeps when dropped on a hard floor, 0 to 0.95. */
+   bounce: number;
++  /** How stiff it is, MPa, and how much it narrows when it is stretched (Poisson's ratio). */
++  stiff: number;
++  narrows: number;
++  /** What it takes before it bends for good, or breaks, MPa. */
++  strength: number;
++  /** Breaks rather than bends: `strength` is then for being pulled, and this is what it stands being squeezed, MPa. */
++  crush?: number;
+ }
+ 
+ /** Ordinary handbook figures, rounded: good for how a thing moves, not for a certificate. */
+ export const MATTER: Matter[] = [
+-  { id: 'plastic', name: 'Plastic (PLA)', density: 1240, friction: 0.4, bounce: 0.35 },
+-  { id: 'abs', name: 'Plastic (ABS)', density: 1050, friction: 0.4, bounce: 0.4 },
+-  { id: 'nylon', name: 'Nylon', density: 1140, friction: 0.25, bounce: 0.45 },
+-  { id: 'rubber', name: 'Rubber', density: 1150, friction: 1, bounce: 0.75 },
+-  { id: 'foam', name: 'Foam', density: 60, friction: 0.7, bounce: 0.2 },
+-  { id: 'cardboard', name: 'Cardboard', density: 700, friction: 0.45, bounce: 0.1 },
+-  { id: 'plywood', name: 'Plywood', density: 600, friction: 0.45, bounce: 0.3 },
+-  { id: 'pine', name: 'Pine', density: 500, friction: 0.45, bounce: 0.35 },
+-  { id: 'oak', name: 'Oak', density: 720, friction: 0.45, bounce: 0.4 },
+-  { id: 'aluminium', name: 'Aluminium', density: 2700, friction: 0.45, bounce: 0.5 },
+-  { id: 'steel', name: 'Steel', density: 7850, friction: 0.45, bounce: 0.55 },
+-  { id: 'brass', name: 'Brass', density: 8500, friction: 0.35, bounce: 0.5 },
+-  { id: 'glass', name: 'Glass', density: 2500, friction: 0.4, bounce: 0.6 },
+-  { id: 'concrete', name: 'Concrete', density: 2400, friction: 0.65, bounce: 0.2 },
+-  { id: 'stone', name: 'Stone', density: 2700, friction: 0.6, bounce: 0.3 },
+-  { id: 'ceramic', name: 'Ceramic', density: 2300, friction: 0.45, bounce: 0.5 },
+-  { id: 'ice', name: 'Ice', density: 917, friction: 0.04, bounce: 0.2 },
+-  { id: 'wax', name: 'Wax', density: 900, friction: 0.35, bounce: 0.1 },
++  { id: 'plastic', name: 'Plastic (PLA)', density: 1240, friction: 0.4, bounce: 0.35, stiff: 3000, narrows: 0.36, strength: 45 },
++  { id: 'abs', name: 'Plastic (ABS)', density: 1050, friction: 0.4, bounce: 0.4, stiff: 2000, narrows: 0.37, strength: 35 },
++  { id: 'nylon', name: 'Nylon', density: 1140, friction: 0.25, bounce: 0.45, stiff: 1500, narrows: 0.39, strength: 40 },
++  { id: 'rubber', name: 'Rubber', density: 1150, friction: 1, bounce: 0.75, stiff: 5, narrows: 0.45, strength: 8 },
++  { id: 'foam', name: 'Foam', density: 60, friction: 0.7, bounce: 0.2, stiff: 5, narrows: 0.2, strength: 0.2 },
++  { id: 'cardboard', name: 'Cardboard', density: 700, friction: 0.45, bounce: 0.1, stiff: 2000, narrows: 0.3, strength: 15 },
++  { id: 'plywood', name: 'Plywood', density: 600, friction: 0.45, bounce: 0.3, stiff: 8000, narrows: 0.3, strength: 30 },
++  { id: 'pine', name: 'Pine', density: 500, friction: 0.45, bounce: 0.35, stiff: 9000, narrows: 0.35, strength: 40 },
++  { id: 'oak', name: 'Oak', density: 720, friction: 0.45, bounce: 0.4, stiff: 11000, narrows: 0.35, strength: 60 },
++  { id: 'aluminium', name: 'Aluminium', density: 2700, friction: 0.45, bounce: 0.5, stiff: 69000, narrows: 0.33, strength: 240 },
++  { id: 'steel', name: 'Steel', density: 7850, friction: 0.45, bounce: 0.55, stiff: 200000, narrows: 0.3, strength: 250 },
++  { id: 'brass', name: 'Brass', density: 8500, friction: 0.35, bounce: 0.5, stiff: 100000, narrows: 0.34, strength: 200 },
++  { id: 'glass', name: 'Glass', density: 2500, friction: 0.4, bounce: 0.6, stiff: 70000, narrows: 0.22, strength: 35, crush: 700 },
++  { id: 'concrete', name: 'Concrete', density: 2400, friction: 0.65, bounce: 0.2, stiff: 30000, narrows: 0.2, strength: 3, crush: 30 },
++  { id: 'stone', name: 'Stone', density: 2700, friction: 0.6, bounce: 0.3, stiff: 50000, narrows: 0.25, strength: 10, crush: 130 },
++  { id: 'ceramic', name: 'Ceramic', density: 2300, friction: 0.45, bounce: 0.5, stiff: 70000, narrows: 0.22, strength: 40, crush: 400 },
++  { id: 'ice', name: 'Ice', density: 917, friction: 0.04, bounce: 0.2, stiff: 9000, narrows: 0.33, strength: 1, crush: 5 },
++  { id: 'wax', name: 'Wax', density: 900, friction: 0.35, bounce: 0.1, stiff: 200, narrows: 0.4, strength: 1.5 },
+ ];
+ 
+ export const DEFAULT_MATTER = 'plastic';
+diff --git a/autora-3d/src/physics/springs.ts b/autora-3d/src/physics/springs.ts
+new file mode 100644
+index 0000000..c28af40
+--- /dev/null
++++ b/autora-3d/src/physics/springs.ts
+@@ -0,0 +1,320 @@
++/**
++ * @license
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++import type { Matter } from './matter';
++import type { Blocks } from './blocks';
++import { elementOf, type Element } from './element';
++import type { V3 } from './solid';
++
++/** Gives other things a turn between two steps of long work; throws when the work is no longer wanted. */
++export type Pause = () => Promise<void> | void;
++
++/** The blocks joined at their corners: where the corners are, and how far each goes when they are pushed. Newtons and mm. */
++export class Springs {
++  readonly count: number;
++  /** x, y, z of every corner. */
++  readonly at: Float64Array;
++  /** The eight corners of each block. */
++  readonly corners: Int32Array;
++  readonly element: Element[] = [];
++  /** How stiff each block is, MPa, as full as it is. */
++  readonly stiff: Float64Array;
++  private point: Int32Array;
++  private grid: [number, number];
++  /** 1 where a corner is held from moving along x, y or z. */
++  readonly held: Uint8Array;
++  /** The lightest of holds on what only rests, so that it has a place to be. */
++  private soft: Float64Array;
++  private inverse!: Float64Array;
++  private coarse: Coarse | null = null;
++  private own: Float64Array | null = null;
++  /** Every corner's springs to the corners round it: whose they are (`to`, from `from[p]` on) and 3 × 3 numbers for each. */
++  private from!: Int32Array;
++  private to!: Int32Array;
++  private between!: Float64Array;
++
++  constructor(readonly blocks: Blocks, readonly matters: Matter[]) {
++    const { cuts, size: [nx, ny], cell } = blocks;
++    const [px, py] = [nx + 1, ny + 1];
++    this.grid = [px, py];
++    this.point = new Int32Array(px * py * cuts[2].length).fill(-1);
++    this.corners = new Int32Array(cell.length * 8);
++    this.stiff = new Float64Array(cell.length);
++    const at: number[] = [];
++    for (let e = 0; e < cell.length; e++) {
++      const [x, y, z] = this.place(e);
++      for (let c = 0; c < 8; c++) {
++        const [cx, cy, cz] = [x + (c & 1), y + ((c >> 1) & 1), z + (c >> 2)];
++        const i = cx + px * (cy + py * cz);
++        if (this.point[i] < 0) {
++          this.point[i] = at.length / 3;
++          at.push(cuts[0][cx], cuts[1][cy], cuts[2][cz]);
++        }
++        this.corners[e * 8 + c] = this.point[i];
++      }
++      const m = matters[blocks.matter[e]];
++      this.stiff[e] = m.stiff * blocks.full[e];
++      this.element.push(elementOf(cuts[0][x + 1] - cuts[0][x], cuts[1][y + 1] - cuts[1][y], cuts[2][z + 1] - cuts[2][z], m.narrows));
++    }
++    this.at = Float64Array.from(at);
++    this.count = at.length / 3;
++    this.held = new Uint8Array(this.count * 3);
++    this.soft = new Float64Array(this.count * 3);
++  }
++
++  /** Which block along x, y and z a filled one is. */
++  place(e: number): V3 {
++    const { cell, size: [nx, ny] } = this.blocks;
++    return [cell[e] % nx, Math.floor(cell[e] / nx) % ny, Math.floor(cell[e] / (nx * ny))];
++  }
++
++  /** The corner at a crossing of the cuts; -1 where there is nothing. */
++  cornerAt(x: number, y: number, z: number): number {
++    return this.point[x + this.grid[0] * (y + this.grid[1] * z)];
++  }
++
++  /**
++   * Ready to be pushed: call once everything that is held is held. `resting` corners are free to slide. `afresh` works the whole
++   * thing out again; without it a few more or fewer held corners are taken in at little cost.
++   */
++  settle(resting: Iterable<number>, afresh = true) {
++    const n = this.count * 3;
++    if (!this.own) {
++      this.join();
++      this.own = new Float64Array(this.count * 9);
++      for (let p = 0; p < this.count; p++) for (let i = this.from[p]; i < this.from[p + 1]; i++) if (this.to[i] === p) this.own.set(this.between.subarray(i * 9, i * 9 + 9), p * 9);
++    }
++    const own = this.own.slice();
++    this.soft.fill(0);
++    let mean = 0;
++    for (let p = 0; p < this.count; p++) mean += (own[p * 9] + own[p * 9 + 4] + own[p * 9 + 8]) / n;
++    for (const p of resting) for (let k = 0; k < 3; k++) if (!this.held[p * 3 + k]) {
++      this.soft[p * 3 + k] = mean * 1e-6;
++      own[p * 9 + k * 4] += mean * 1e-6;
++    }
++    this.inverse = new Float64Array(this.count * 9);
++    for (let p = 0; p < this.count; p++) {
++      const m = own.slice(p * 9, p * 9 + 9);
++      for (let k = 0; k < 3; k++) if (this.held[p * 3 + k]) for (let j = 0; j < 3; j++) m[k * 3 + j] = m[j * 3 + k] = 0;
++      for (let k = 0; k < 3; k++) if (this.held[p * 3 + k]) m[k * 4] = 1;
++      const [a, b, c, d, e, f, g, h, i] = m;
++      const det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
++      this.inverse.set([e * i - f * h, c * h - b * i, b * f - c * e, f * g - d * i, a * i - c * g, c * d - a * f, d * h - e * g, b * g - a * h, a * e - b * d].map((v) => v / det), p * 9);
++    }
++    if (afresh || !this.coarse) this.coarse = new Coarse(this, this.soft);
++  }
++
++  /** Adds up the springs of the blocks that share a corner: a third of the work, each time they are pushed, of asking every block. */
++  private join() {
++    const { corners, element, stiff, count } = this;
++    const round: number[][] = Array.from({ length: count }, () => []);
++    for (let e = 0; e < corners.length; e += 8) for (let a = 0; a < 8; a++) {
++      const list = round[corners[e + a]];
++      for (let b = 0; b < 8; b++) if (!list.includes(corners[e + b])) list.push(corners[e + b]);
++    }
++    this.from = new Int32Array(count + 1);
++    round.forEach((list, p) => { list.sort((a, b) => a - b); this.from[p + 1] = this.from[p] + list.length; });
++    this.to = Int32Array.from(round.flat());
++    this.between = new Float64Array(this.to.length * 9);
++    for (let e = 0; e < element.length; e++) for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) {
++      const p = corners[e * 8 + a];
++      const o = (this.from[p] + round[p].indexOf(corners[e * 8 + b])) * 9;
++      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) this.between[o + i * 3 + j] += stiff[e] * element[e].k[(a * 3 + i) * 24 + b * 3 + j];
++    }
++  }
++
++  /** What the springs push back with when the corners are moved by u. */
++  push(u: Float64Array, out: Float64Array) {
++    const { from, to, between: k, soft, count } = this;
++    for (let p = 0, o = 0; p < count; p++) {
++      let [x, y, z] = [0, 0, 0];
++      for (let i = from[p]; i < from[p + 1]; i++, o += 9) {
++        const q = to[i] * 3;
++        const a = u[q];
++        const b = u[q + 1];
++        const c = u[q + 2];
++        x += k[o] * a + k[o + 1] * b + k[o + 2] * c;
++        y += k[o + 3] * a + k[o + 4] * b + k[o + 5] * c;
++        z += k[o + 6] * a + k[o + 7] * b + k[o + 8] * c;
++      }
++      const q = p * 3;
++      out[q] = x + soft[q] * u[q];
++      out[q + 1] = y + soft[q + 1] * u[q + 1];
++      out[q + 2] = z + soft[q + 2] * u[q + 2];
++    }
++  }
++
++  /**
++   * How far every corner goes under these forces: conjugate gradients, with the big slow moves solved for directly. It is done
++   * when what the last rounds added (as work done, which is what a bend is) is this small a part of the whole: how far the
++   * forces are from balancing says little about a long thin thing. `from` is a guess to start at.
++   */
++  async moves(force: Float64Array, pause: Pause, tolerance = 1e-3, from?: Float64Array): Promise<{ u: Float64Array; rounds: number; done: boolean }> {
++    const n = this.count * 3;
++    const u = new Float64Array(n);
++    const r = Float64Array.from(force, (f, i) => (this.held[i] ? 0 : f));
++    const z = new Float64Array(n);
++    const q = new Float64Array(n);
++    if (!(dot(r, r) > 0)) return { u, rounds: 0, done: true };
++    if (from) {
++      for (let i = 0; i < n; i++) u[i] = this.held[i] ? 0 : from[i];
++      this.push(u, q);
++      for (let i = 0; i < n; i++) r[i] = this.held[i] ? 0 : r[i] - q[i];
++    }
++    this.guess(r, z);
++    const p = z.slice();
++    let rz = dot(r, z);
++    if (!(rz > 0)) return { u, rounds: 0, done: true };
++    const added: number[] = [];
++    let total = from ? Math.abs(dot(force, u)) : 0;
++    for (let round = 1; round <= MOST_ROUNDS; round++) {
++      this.push(p, q);
++      for (let i = 0; i < n; i++) if (this.held[i]) q[i] = 0;
++      const a = rz / dot(p, q);
++      for (let i = 0; i < n; i++) { u[i] += a * p[i]; r[i] -= a * q[i]; }
++      added.push(a * rz);
++      total += a * rz;
++      if (added.length > LOOK_BACK) {
++        added.shift();
++        if (added.reduce((x, y) => x + y, 0) < total * tolerance * tolerance) return { u, rounds: round, done: true };
++      }
++      this.guess(r, z);
++      const next = dot(r, z);
++      if (!(next > 0)) return { u, rounds: round, done: true };
++      const b = next / rz;
++      rz = next;
++      for (let i = 0; i < n; i++) p[i] = z[i] + b * p[i];
++      await pause();
++    }
++    return { u, rounds: MOST_ROUNDS, done: false };
++  }
++
++  private guess(r: Float64Array, z: Float64Array) {
++    const m = this.inverse;
++    for (let p = 0, i = 0, o = 0; p < this.count; p++, i += 3, o += 9) {
++      const [a, b, c] = [r[i], r[i + 1], r[i + 2]];
++      z[i] = m[o] * a + m[o + 1] * b + m[o + 2] * c;
++      z[i + 1] = m[o + 3] * a + m[o + 4] * b + m[o + 5] * c;
++      z[i + 2] = m[o + 6] * a + m[o + 7] * b + m[o + 8] * c;
++    }
++    this.coarse!.add(r, z);
++    for (let i = 0; i < z.length; i++) if (this.held[i]) z[i] = 0;
++  }
++}
++
++const MOST_ROUNDS = 1500;
++const LOOK_BACK = 8;
++
++const dot = (a: Float64Array, b: Float64Array) => {
++  let s = 0;
++  for (let i = 0; i < a.length; i++) s += a[i] * b[i];
++  return s;
++};
++
++/** Lumps of neighbouring corners moving and turning as one: few enough to solve outright, and what plain rounds are slowest at. */
++class Coarse {
++  private lump: Int32Array;
++  private arm: Float64Array;
++  private n: number;
++  private low: Float64Array;
++  private x: Float64Array;
++
++  constructor(private s: Springs, soft: Float64Array) {
++    const { at, count, corners } = s;
++    const lo = [0, 1, 2].map((k) => s.blocks.cuts[k][0]);
++    const span = [0, 1, 2].map((k) => s.blocks.cuts[k][s.blocks.size[k]] - lo[k]);
++    // Lumps as big as leaves some 150 of them, each all in one piece.
++    let side = Math.cbrt((span[0] * span[1] * span[2]) / 100);
++    let lumps = 0;
++    this.lump = new Int32Array(count);
++    for (let go = 0; go < 12; go++) {
++      const n = span.map((v) => Math.max(1, Math.round(v / side)));
++      const box = (p: number) => { const [x, y, z] = [0, 1, 2].map((k) => Math.min(n[k] - 1, Math.floor(((at[p * 3 + k] - lo[k]) / span[k]) * n[k]))); return x + n[0] * (y + n[1] * z); };
++      const boxes = Int32Array.from({ length: count }, (_, p) => box(p));
++      const parent = Int32Array.from({ length: count }, (_, p) => p);
++      const find = (p: number): number => { while (parent[p] !== p) p = parent[p] = parent[parent[p]]; return p; };
++      for (let e = 0; e < corners.length; e += 8) for (let i = 1; i < 8; i++) for (let j = 0; j < i; j++) if (boxes[corners[e + i]] === boxes[corners[e + j]]) parent[find(corners[e + i])] = find(corners[e + j]);
++      const number = new Map<number, number>();
++      for (let p = 0; p < count; p++) {
++        const root = find(p);
++        if (!number.has(root)) number.set(root, number.size);
++        this.lump[p] = number.get(root)!;
++      }
++      lumps = number.size;
++      if (lumps > 190) side *= 1.2;
++      else if (lumps < 90 && go < 6 && count > 3000) side /= 1.25;
++      else break;
++    }
++    const middle = new Float64Array(lumps * 4);
++    for (let p = 0; p < count; p++) { const l = this.lump[p] * 4; for (let k = 0; k < 3; k++) middle[l + k] += at[p * 3 + k]; middle[l + 3]++; }
++    this.arm = new Float64Array(count * 3);
++    for (let p = 0; p < count; p++) { const l = this.lump[p] * 4; for (let k = 0; k < 3; k++) this.arm[p * 3 + k] = (at[p * 3 + k] - middle[l + k] / middle[l + 3]) / side; }
++    const n = (this.n = lumps * 6);
++    const A = new Float64Array(n * n);
++    const P = new Float64Array(24 * 6);
++    const KP = new Float64Array(24 * 6);
++    for (let e = 0; e < s.element.length; e++) {
++      const k = s.element[e].k;
++      for (let c = 0; c < 8; c++) this.rows(corners[e * 8 + c], P, c * 18);
++      const ls = Array.from({ length: 8 }, (_, c) => this.lump[corners[e * 8 + c]]);
++      for (const l of new Set(ls)) {
++        KP.fill(0);
++        for (let i = 0; i < 24; i++) for (let c = 0; c < 8; c++) if (ls[c] === l) for (let d = 0; d < 3; d++) { const v = k[i * 24 + c * 3 + d] * s.stiff[e]; for (let m = 0; m < 6; m++) KP[i * 6 + m] += v * P[(c * 3 + d) * 6 + m]; }
++        for (let c = 0; c < 8; c++) for (let d = 0; d < 3; d++) for (let a = 0; a < 6; a++) { const v = P[(c * 3 + d) * 6 + a]; if (v) for (let m = 0; m < 6; m++) A[(ls[c] * 6 + a) * n + l * 6 + m] += v * KP[(c * 3 + d) * 6 + m]; }
++      }
++    }
++    for (let p = 0; p < count; p++) for (let d = 0; d < 3; d++) if (soft[p * 3 + d]) {
++      this.rows(p, P, 0);
++      const l = this.lump[p] * 6;
++      for (let a = 0; a < 6; a++) for (let b = 0; b < 6; b++) A[(l + a) * n + l + b] += soft[p * 3 + d] * P[d * 6 + a] * P[d * 6 + b];
++    }
++    // Cholesky; a move that is no move (a lump in a line, one held all over) is left out.
++    for (let j = 0; j < n; j++) {
++      const was = A[j * n + j];
++      let d = was;
++      for (let k = 0; k < j; k++) d -= A[j * n + k] ** 2;
++      const good = d > was * 1e-9 && was > 0;
++      const root = good ? Math.sqrt(d) : 0;
++      A[j * n + j] = root;
++      for (let i = j + 1; i < n; i++) {
++        let v = A[i * n + j];
++        if (good) for (let k = 0; k < j; k++) v -= A[i * n + k] * A[j * n + k];
++        A[i * n + j] = good ? v / root : 0;
++      }
++    }
++    this.low = A;
++    this.x = new Float64Array(n);
++  }
++
++  /** How a corner's x, y and z follow its lump's three moves and three turns. */
++  private rows(p: number, out: Float64Array, o: number) {
++    const [x, y, z] = [this.arm[p * 3], this.arm[p * 3 + 1], this.arm[p * 3 + 2]];
++    const h = this.s.held;
++    const v = [1, 0, 0, 0, z, -y, 0, 1, 0, -z, 0, x, 0, 0, 1, y, -x, 0];
++    for (let i = 0; i < 18; i++) out[o + i] = h[p * 3 + Math.floor(i / 6)] ? 0 : v[i];
++  }
++
++  add(r: Float64Array, z: Float64Array) {
++    const { n, x, low, arm, lump } = this;
++    const h = this.s.held;
++    x.fill(0);
++    for (let p = 0, i = 0; p < lump.length; p++, i += 3) {
++      const l = lump[p] * 6;
++      const [a, b, c] = [h[i] ? 0 : r[i], h[i + 1] ? 0 : r[i + 1], h[i + 2] ? 0 : r[i + 2]];
++      const [ax, ay, az] = [arm[i], arm[i + 1], arm[i + 2]];
++      x[l] += a; x[l + 1] += b; x[l + 2] += c;
++      x[l + 3] += ay * c - az * b; x[l + 4] += az * a - ax * c; x[l + 5] += ax * b - ay * a;
++    }
++    for (let i = 0; i < n; i++) { let v = x[i]; for (let k = 0; k < i; k++) v -= low[i * n + k] * x[k]; x[i] = low[i * n + i] ? v / low[i * n + i] : 0; }
++    for (let i = n - 1; i >= 0; i--) { const v = (x[i] = low[i * n + i] ? x[i] / low[i * n + i] : 0); if (v) for (let k = 0; k < i; k++) x[k] -= low[i * n + k] * v; }
++    for (let p = 0, i = 0; p < lump.length; p++, i += 3) {
++      const l = lump[p] * 6;
++      const [ax, ay, az] = [arm[i], arm[i + 1], arm[i + 2]];
++      z[i] += x[l] + x[l + 4] * az - x[l + 5] * ay;
++      z[i + 1] += x[l + 1] - x[l + 3] * az + x[l + 5] * ax;
++      z[i + 2] += x[l + 2] + x[l + 3] * ay - x[l + 4] * ax;
++    }
++  }
++}
+diff --git a/autora-3d/src/physics/strength.ts b/autora-3d/src/physics/strength.ts
+new file mode 100644
+index 0000000..bd10329
+--- /dev/null
++++ b/autora-3d/src/physics/strength.ts
+@@ -0,0 +1,482 @@
++/**
++ * @license
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++import type { Body3D } from '../types';
++import { after, cutUp, throughLines, type Blocks } from './blocks';
++import { matterOf, type Matter } from './matter';
++import { solidOf, type Solid, type V3 } from './solid';
++import { Springs, type Pause } from './springs';
++
++/**
++ * How strong something is: a load is put on it, and out comes where it is strained, how far it bends and how much it would take
++ * before it gives way. What is tested is taken as one glued piece that bends a little and springs back. Newtons and mm; the
++ * model's own axes (x right, y away, z up).
++ */
++export type HeldBy = 'stands' | 'left' | 'right' | 'front' | 'back' | 'top' | 'bottom';
++export const HELD_BY: HeldBy[] = ['stands', 'left', 'right', 'front', 'back', 'top', 'bottom'];
++
++export interface Load {
++  at: V3;
++  /** Which way it pushes (a unit vector). */
++  way: V3;
++  newtons: number;
++  /** On a spot, or shared out over the whole flat face the spot is on. */
++  over: 'spot' | 'face';
++}
++
++export interface Outcome {
++  load: Load;
++  held: HeldBy;
++  /** The most that any of it is strained at this load: 1 is where it gives way. */
++  worst: number;
++  /** Where that is. */
++  weakest: V3;
++  /** The shape that is weakest, by its place in what was tested. */
++  weakestShape: number;
++  /** How far the furthest of it goes, mm. */
++  bends: number;
++  /** Newtons, this way on this spot, before it gives way; Infinity when no load would do it. */
++  holds: number;
++  /** Newtons before it tips over or lifts off; null when it is bolted or never would. */
++  tips: number | null;
++  notes: string[];
++}
++
++const G = 9.81;
++const SIDE: Record<Exclude<HeldBy, 'stands'>, [axis: 0 | 1 | 2, end: 0 | 1]> = { left: [0, 0], right: [0, 1], front: [1, 0], back: [1, 1], bottom: [2, 0], top: [2, 1] };
++const TOO_FAR = 0.1;
++
++interface Face { axis: 0 | 1 | 2; out: 1 | -1; at: V3; area: number; corners: number[] }
++
++export class StrengthTest {
++  readonly solids: Solid[];
++  readonly bodies: Body3D[];
++  readonly matters: Matter[];
++  readonly blocks: Blocks;
++  readonly box: { min: V3; max: V3 };
++  /** About how big a block is, mm. */
++  readonly grain: number;
++  /** kg, and its point of balance. */
++  readonly mass: number;
++  readonly balance: V3;
++  readonly springs: Springs;
++  private faces: Face[];
++  private others: Solid[];
++  private own: Float64Array;
++  /** How far each corner goes for each newton of the load, and under its own weight. */
++  private perNewton: Float64Array | null = null;
++  private byItself: Float64Array | null = null;
++  /** Strain (stress tensors) at each corner, for each material, for the same two. */
++  private tensor: [Float64Array, Float64Array] | null = null;
++  /** Corners left out when looking for the weakest spot: right under the load, and where it is held. */
++  private near: Uint8Array;
++  private feet: number[];
++  private settled = '';
++
++  /** `bodies` are tested as one piece; `others` are what else is there, for it to stand on. */
++  constructor(bodies: Body3D[], others: Body3D[], budget = 5000) {
++    const lumps = bodies.flatMap((body) => { const solid = solidOf(body); return solid ? [{ body, solid, matter: matterOf(body) }] : []; });
++    if (!lumps.length) throw new StrengthError('There is nothing solid here to test.');
++    if (lumps.length > 250) throw new StrengthError('That is too many shapes to test at once. Pick a few of them.');
++    this.bodies = lumps.map((l) => l.body);
++    this.solids = lumps.map((l) => l.solid);
++    this.matters = lumps.map((l) => l.matter);
++    this.others = others.flatMap((b) => solidOf(b) ?? []);
++    this.blocks = cutUp(lumps, budget);
++    if (!this.blocks.cell.length) throw new StrengthError('It is too thin to test.');
++    this.springs = new Springs(this.blocks, this.matters);
++    if (this.pieces() > 1) throw new StrengthError('These parts do not touch each other, so a load on one would not reach the rest. Pick one part, or parts that touch.');
++    this.box = { min: [0, 1, 2].map((k) => Math.min(...this.solids.map((s) => s.box.min[k]))) as V3, max: [0, 1, 2].map((k) => Math.max(...this.solids.map((s) => s.box.max[k]))) as V3 };
++    const { cuts, cell, full, matter } = this.blocks;
++    let [mass, volume] = [0, 0];
++    const middle: V3 = [0, 0, 0];
++    this.own = new Float64Array(this.springs.count * 3);
++    for (let e = 0; e < cell.length; e++) {
++      const p = this.springs.place(e);
++      const size = p.map((i, k) => cuts[k][i + 1] - cuts[k][i]);
++      const v = size[0] * size[1] * size[2] * full[e];
++      const m = v * this.matters[matter[e]].density * 1e-9;
++      volume += v / full[e];
++      mass += m;
++      p.forEach((i, k) => (middle[k] += m * (cuts[k][i] + size[k] / 2)));
++      for (let c = 0; c < 8; c++) this.own[this.springs.corners[e * 8 + c] * 3 + 2] -= (m * G) / 8;
++    }
++    this.mass = mass;
++    this.balance = middle.map((v) => v / mass) as V3;
++    this.grain = Math.cbrt(volume / cell.length);
++    this.near = new Uint8Array(this.springs.count);
++    this.faces = this.outside();
++    this.feet = [];
++  }
++
++  /** How many separate lumps the blocks make. */
++  private pieces(): number {
++    const { corners, count } = this.springs;
++    const parent = Int32Array.from({ length: count }, (_, i) => i);
++    const find = (p: number) => { while (parent[p] !== p) p = parent[p] = parent[parent[p]]; return p; };
++    for (let e = 0; e < corners.length; e += 8) for (let c = 1; c < 8; c++) parent[find(corners[e + c])] = find(corners[e]);
++    let n = 0;
++    for (let p = 0; p < count; p++) if (find(p) === p) n++;
++    return n;
++  }
++
++  /** The sides of blocks with nothing next to them. */
++  private outside(): Face[] {
++    const { cuts, size, cell } = this.blocks;
++    const filled = new Set(cell);
++    const step = [1, size[0], size[0] * size[1]];
++    const out: Face[] = [];
++    for (let e = 0; e < cell.length; e++) {
++      const p = this.springs.place(e);
++      for (const axis of [0, 1, 2] as const) for (const way of [-1, 1] as const) {
++        const next = p[axis] + way;
++        if (next >= 0 && next < size[axis] && filled.has(cell[e] + way * step[axis])) continue;
++        const [i, j] = [(axis + 1) % 3, (axis + 2) % 3];
++        const at = p.map((n, k) => (cuts[k][n] + cuts[k][n + 1]) / 2) as V3;
++        at[axis] = cuts[axis][p[axis] + (way > 0 ? 1 : 0)];
++        const corners = [0, 1, 2, 3, 4, 5, 6, 7].filter((c) => ((c >> axis) & 1) === (way > 0 ? 1 : 0)).map((c) => this.springs.corners[e * 8 + c]);
++        out.push({ axis, out: way, at, area: (cuts[i][p[i] + 1] - cuts[i][p[i]]) * (cuts[j][p[j] + 1] - cuts[j][p[j]]), corners });
++      }
++    }
++    return out;
++  }
++
++  /** The corners it stands on: where it meets the ground or something under it. */
++  private standing(notes: string[]): number[] {
++    const { at } = this.springs;
++    const under = new Set(this.faces.filter((f) => f.axis === 2 && f.out < 0).flatMap((f) => f.corners));
++    const floor = Math.min(this.box.min[2], ...this.others.map((s) => s.box.min[2]));
++    const close = Math.max(0.2, this.grain * 0.1);
++    const found = new Set<number>();
++    const reaches = (z: number) => { for (const p of under) if (at[p * 3 + 2] <= z) found.add(p); };
++    if (this.box.min[2] <= floor + close) {
++      reaches(floor + close);
++      // A rounded foot has no flat of its own on the ground: the lowest layer of it stands.
++      if (!found.size) reaches(Math.min(...[...under].map((p) => at[p * 3 + 2])) + this.grain * 0.6);
++    }
++    const { cuts } = this.blocks;
++    for (const s of this.others) {
++      if (s.box.max[2] < this.box.min[2] - close) continue;
++      const tops = new Map<string, number[]>();
++      // A hair inwards of each cut, so that a corner right over an edge still counts.
++      const nudge = this.grain * 1e-3;
++      const mid = [0, 1].map((k) => (s.box.min[k] + s.box.max[k]) / 2);
++      const line = (k: number) => cuts[k].map((v) => v + (v < mid[k] ? nudge : -nudge));
++      const [xs, ys] = [line(0), line(1)];
++      throughLines(s.soup, xs, ys, (ix, iy, _from, to) => { const key = `${ix},${iy}`; tops.set(key, [...(tops.get(key) ?? []), to]); });
++      for (const p of under) {
++        const key = `${after(cuts[0], at[p * 3] - 1e-9)},${after(cuts[1], at[p * 3 + 1] - 1e-9)}`;
++        if (tops.get(key)?.some((z) => Math.abs(z - at[p * 3 + 2]) <= Math.max(close, this.grain * 0.3))) found.add(p);
++      }
++    }
++    if (!found.size) {
++      notes.push('It touches nothing under it, so it is taken as standing on its lowest points.');
++      reaches(Math.min(...[...under].map((p) => at[p * 3 + 2])) + close);
++    }
++    return [...found];
++  }
++
++  private ending(side: Exclude<HeldBy, 'stands'>): number[] {
++    const { at, count } = this.springs;
++    const [axis, end] = SIDE[side];
++    let edge = end ? -Infinity : Infinity;
++    for (let p = 0; p < count; p++) edge = end ? Math.max(edge, at[p * 3 + axis]) : Math.min(edge, at[p * 3 + axis]);
++    const flat = Math.abs(edge - (end ? this.box.max : this.box.min)[axis]) < 1e-6 ? 1e-6 : this.grain * 0.6;
++    return Array.from({ length: count }, (_, p) => p).filter((p) => Math.abs(at[p * 3 + axis] - edge) <= flat);
++  }
++
++  /** The load of one newton, shared out over the corners it presses on. */
++  private pressed(load: Load, notes: string[], near: Uint8Array): Float64Array {
++    const far = (f: Face) => Math.hypot(...f.at.map((v, k) => v - load.at[k]));
++    const nearest = this.faces.reduce((a, b) => (far(b) < far(a) ? b : a));
++    let on: Face[];
++    if (load.over === 'face') {
++      on = this.faces.filter((f) => f.axis === nearest.axis && f.out === nearest.out && Math.abs(f.at[f.axis] - nearest.at[f.axis]) < 1e-3);
++      // On a rounded thing that is a sliver: everything on the same side near that height is meant.
++      if (on.length < 4) on = this.faces.filter((f) => f.axis === nearest.axis && f.out === nearest.out && far(f) < this.grain * 3);
++    } else {
++      const reach = Math.max(this.grain * 1.1, 0.025 * Math.hypot(...this.box.max.map((v, k) => v - this.box.min[k])));
++      on = this.faces.filter((f) => far(f) <= reach);
++    }
++    if (!on.length) on = [nearest];
++    if (far(nearest) > this.grain * 4) notes.push('The load was put on the nearest spot of the thing.');
++    const area = on.reduce((sum, f) => sum + f.area, 0);
++    const force = new Float64Array(this.springs.count * 3);
++    for (const f of on) for (const c of f.corners) {
++      for (let k = 0; k < 3; k++) force[c * 3 + k] += (load.way[k] * f.area) / area / f.corners.length;
++      near[c] = 1;
++    }
++    return force;
++  }
++
++  /** Newtons of this load before the thing tips over or lifts off its feet; null for never. */
++  private tipsAt(force: Float64Array): number | null {
++    const { at } = this.springs;
++    const hull = hullOf(this.feet.map((p) => [at[p * 3], at[p * 3 + 1]]));
++    const ground = this.feet.reduce((low, p) => Math.min(low, at[p * 3 + 2]), Infinity);
++    // Down force, and its turning moments about x and y at ground height, for one newton of load and for its own weight.
++    const sum = [0, 0, 0];
++    for (let p = 0; p < force.length / 3; p++) {
++      const [x, y, z] = [at[p * 3], at[p * 3 + 1], at[p * 3 + 2] - ground];
++      const [fx, fy, fz] = [force[p * 3], force[p * 3 + 1], force[p * 3 + 2]];
++      sum[0] -= fz;
++      sum[1] += -fz * x + fx * z;
++      sum[2] += -fz * y + fy * z;
++    }
++    const w = this.mass * G;
++    const own = [w, w * this.balance[0], w * this.balance[1]];
++    let least = Infinity;
++    // Each edge of what it stands on is a line it could tip over; where they all pull its way it stays.
++    for (let i = 0; i < hull.length; i++) {
++      const [a, b] = [hull[i], hull[(i + 1) % hull.length]];
++      const n = [-(b[1] - a[1]), b[0] - a[0]];
++      const stays = (s: number[]) => n[0] * (s[1] - s[0] * a[0]) + n[1] * (s[2] - s[0] * a[1]);
++      const [self, each] = [stays(own), stays(sum)];
++      if (each < -1e-6 * Math.hypot(...n) * (1 + Math.abs(sum[0])) * this.grain) least = Math.min(least, Math.max(0, self) / -each);
++    }
++    if (sum[0] < -1e-9) least = Math.min(least, w / -sum[0]);
++    return least === Infinity ? null : least;
++  }
++
++  /** Puts the load on and works out everything. Give the same load with other `newtons` to `at`, which is instant. */
++  async solve(load: Load, held: HeldBy, pause: Pause = () => {}): Promise<Outcome> {
++    const { springs } = this;
++    const notes: string[] = [];
++    const near = new Uint8Array(springs.count);
++    const force = this.pressed(load, notes, near);
++    this.feet = held === 'stands' ? this.standing(notes) : this.ending(held);
++    let tips = held === 'stands' ? this.tipsAt(force) : null;
++    const topples = tips !== null && tips < load.newtons;
++    if (held === 'stands' && this.tipsAt(new Float64Array(force.length)) === 0) tips = 0;
++    // A thing that only rests lifts where it is pulled up: those feet let go, until none of what is left is pulling.
++    const down = new Set(this.feet);
++    const sideways = Math.hypot(load.way[0], load.way[1]) > 0.02;
++    const rests = held === 'stands' && !topples;
++    /** Holds the feet that press: from sinking, and from sliding too when they `grip`. */
++    const hold = async (grip: boolean, afresh: boolean) => {
++      const key = `${grip}|${[...down].sort((a, b) => a - b).join()}`;
++      if (key === this.settled) return;
++      springs.held.fill(0);
++      for (const p of down) springs.held.fill(1, p * 3 + (grip ? 0 : 2), p * 3 + 3);
++      if (!grip) this.anchor([...down]);
++      springs.settle(rests ? this.feet : [], afresh);
++      this.settled = key;
++      await pause();
++    };
++    const all = this.own.map((v, i) => v + load.newtons * force[i]);
++    const back = new Float64Array(all.length);
++    let first: Float64Array | undefined;
++    /** Lets go of the feet that would be pulling on the ground, until none is. */
++    const letGo = async (grip: boolean) => {
++      const total = this.mass * G + load.newtons;
++      await hold(grip, true);
++      for (let round = 0; round < 8; round++) {
++        first = (await springs.moves(all, pause, 0.01, first)).u;
++        springs.push(first, back);
++        let changed = 0;
++        for (const p of this.feet) {
++          if (down.has(p)) { if (back[p * 3 + 2] - all[p * 3 + 2] < -total * 1e-4 && down.size > 3) { down.delete(p); changed++; } }
++          else if (first[p * 3 + 2] < -1e-7) { down.add(p); changed++; }
++        }
++        if (changed <= this.feet.length * 0.02) break;
++        await hold(grip, false);
++      }
++      await hold(grip, false);
++    };
++    if (rests) await letGo(true);
++    else await hold(true, true);
++    // Feet pushed apart by the load grip only as far as friction goes; past that they slide, held back by what grip there is.
++    let gripped = 1;
++    if (rests && !sideways) {
++      let [across, press] = [0, 0];
++      for (const p of down) {
++        across += Math.hypot(back[p * 3] - all[p * 3], back[p * 3 + 1] - all[p * 3 + 1]);
++        press += Math.max(0, back[p * 3 + 2] - all[p * 3 + 2]);
++      }
++      gripped = Math.min(1, (Math.min(...this.matters.map((m) => m.friction)) * press) / Math.max(across, 1e-12));
++    }
++    let done = true;
++    const answer = async () => {
++      const [a, b] = [await springs.moves(force, pause), await springs.moves(this.own, pause)];
++      done &&= a.done && b.done;
++      return [a.u, b.u];
++    };
++    let [each, own] = gripped > 0.15 ? await answer() : [];
++    if (gripped < 0.95) {
++      await letGo(false);
++      const slid = await answer();
++      const mixed = (grip: Float64Array | undefined, free: Float64Array) => (grip ? free.map((v, i) => v + gripped * (grip[i] - v)) : free);
++      [each, own] = [mixed(each, slid[0]), mixed(own, slid[1])];
++    }
++    this.perNewton = each;
++    this.byItself = own;
++    this.tensor = [this.strains(each), this.strains(own)];
++    const { corners } = springs;
++    const feet = new Set(this.feet);
++    for (let e = 0; e < corners.length; e += 8) if (corners.subarray(e, e + 8).some((c) => feet.has(c))) for (let c = 0; c < 8; c++) near[corners[e + c]] = 1;
++    this.near = near.every((v) => v) ? new Uint8Array(springs.count) : near;
++
++    if (topples) notes.push('It would tip over first, so what is shown is as if its feet were held down.');
++    let filled = 0;
++    const { full, cell } = this.blocks;
++    for (let e = 0; e < cell.length; e++) filled += full[e];
++    if (filled / cell.length < 0.62) notes.push('It is thin and curved, so this is rough: a thicker wall gives a surer answer.');
++    if (!done) notes.push('It was not worked out all the way, so this is rough.');
++    const holds = this.holdsUpTo();
++    const now = this.at(load.newtons);
++    const longest = Math.max(...this.box.max.map((v, k) => v - this.box.min[k]));
++    if (now.bends > longest * TOO_FAR) notes.push('It bends so far that the figures are only a rough guide.');
++    return { load, held, ...now, holds, tips, notes };
++  }
++
++  /** Keeps what only rests from drifting, without holding it: one foot stays put, and another cannot swing round it. */
++  private anchor(down: number[]) {
++    const { at, held } = this.springs;
++    const mid = [0, 1].map((k) => down.reduce((s, p) => s + at[p * 3 + k], 0) / down.length);
++    const from = (p: number, x: number, y: number) => Math.hypot(at[p * 3] - x, at[p * 3 + 1] - y);
++    const one = down.reduce((a, b) => (from(b, mid[0], mid[1]) < from(a, mid[0], mid[1]) ? b : a));
++    const two = down.reduce((a, b) => (from(b, at[one * 3], at[one * 3 + 1]) > from(a, at[one * 3], at[one * 3 + 1]) ? b : a));
++    held[one * 3] = held[one * 3 + 1] = 1;
++    if (two !== one) held[two * 3 + (Math.abs(at[two * 3] - at[one * 3]) > Math.abs(at[two * 3 + 1] - at[one * 3 + 1]) ? 1 : 0)] = 1;
++  }
++
++  /** Stress at every corner in every material there, averaged over the blocks that meet at it. */
++  private strains(u: Float64Array): Float64Array {
++    const { corners, element, count } = this.springs;
++    const kinds = this.matters.length;
++    const out = new Float64Array(count * kinds * 6);
++    const times = new Float32Array(count * kinds);
++    const v = new Float64Array(24);
++    for (let e = 0; e < element.length; e++) {
++      const kind = this.blocks.matter[e];
++      const stiff = this.matters[kind].stiff;
++      const s = element[e].s;
++      for (let c = 0; c < 8; c++) for (let k = 0; k < 3; k++) v[c * 3 + k] = u[corners[e * 8 + c] * 3 + k];
++      const weight = this.blocks.full[e];
++      for (let c = 0; c < 8; c++) {
++        const o = corners[e * 8 + c] * kinds + kind;
++        times[o] += weight;
++        for (let r = 0; r < 6; r++) {
++          let sum = 0;
++          for (let j = 0, row = (c * 6 + r) * 24; j < 24; j++) sum += s[row + j] * v[j];
++          out[o * 6 + r] += sum * stiff * weight;
++        }
++      }
++    }
++    for (let o = 0; o < times.length; o++) if (times[o]) for (let r = 0; r < 6; r++) out[o * 6 + r] /= times[o];
++    return out;
++  }
++
++  /** How strained corner p is, over every material that meets there; `kind` is the one that has it worst. */
++  private strained(p: number, newtons: number): { much: number; kind: number } {
++    const [each, own] = this.tensor!;
++    const kinds = this.matters.length;
++    let [much, kind] = [0, 0];
++    for (let m = 0; m < kinds; m++) {
++      const o = (p * kinds + m) * 6;
++      const v = strainOf(this.matters[m], own[o] + newtons * each[o], own[o + 1] + newtons * each[o + 1], own[o + 2] + newtons * each[o + 2], own[o + 3] + newtons * each[o + 3], own[o + 4] + newtons * each[o + 4], own[o + 5] + newtons * each[o + 5]);
++      if (v > much) [much, kind] = [v, m];
++    }
++    return { much, kind };
++  }
++
++  /** What this much of the same load does. */
++  at(newtons: number): Pick<Outcome, 'worst' | 'weakest' | 'weakestShape' | 'bends'> {
++    const { count, at } = this.springs;
++    let [worst, where, kind, bends] = [0, 0, 0, 0];
++    for (let p = 0; p < count; p++) {
++      bends = Math.max(bends, Math.hypot(...[0, 1, 2].map((k) => this.byItself![p * 3 + k] + newtons * this.perNewton![p * 3 + k])));
++      if (this.near[p]) continue;
++      const s = this.strained(p, newtons);
++      if (s.much > worst) [worst, where, kind] = [s.much, p, s.kind];
++    }
++    return { worst, weakest: [at[where * 3], at[where * 3 + 1], at[where * 3 + 2]], weakestShape: kind, bends };
++  }
++
++  private holdsUpTo(): number {
++    const self = this.at(0).worst;
++    if (self >= 1) return 0;
++    // How strained it is only ever curves upwards with the load, so stepping to where a straight line would get there closes in.
++    let [lo, hi] = [0, 1];
++    while (this.at(hi).worst < 1) { lo = hi; hi *= 8; if (hi > 1e13) return Infinity; }
++    for (let i = 0; i < 40 && hi - lo > hi * 0.002; i++) {
++      const mid = (lo + hi) / 2;
++      if (this.at(mid).worst < 1) lo = mid;
++      else hi = mid;
++    }
++    return lo;
++  }
++
++  /** For drawing: at every corner, how strained it is (0 to 1 and on) and how far it goes, mm. */
++  field(newtons: number): { strained: Float32Array; moved: Float32Array } {
++    const { count } = this.springs;
++    const strained = new Float32Array(count);
++    const moved = new Float32Array(count * 3);
++    for (let p = 0; p < count; p++) strained[p] = this.strained(p, newtons).much;
++    for (let i = 0; i < moved.length; i++) moved[i] = this.byItself![i] + newtons * this.perNewton![i];
++    return { strained, moved };
++  }
++
++  /** Where points of the surface are among the blocks: the eight corners round each and how much each counts. */
++  places(points: ArrayLike<number>): { corners: Int32Array; share: Float32Array } {
++    const { cuts, size } = this.blocks;
++    const n = points.length / 3;
++    const corners = new Int32Array(n * 8);
++    const share = new Float32Array(n * 8);
++    const which = new Int32Array(size[0] * size[1] * size[2]).fill(-1);
++    this.blocks.cell.forEach((c, e) => (which[c] = e));
++    for (let i = 0; i < n; i++) {
++      const p = [points[i * 3], points[i * 3 + 1], points[i * 3 + 2]];
++      const home = p.map((v, k) => Math.min(size[k] - 1, Math.max(0, after(cuts[k], v) - 1)));
++      let best = -1;
++      let least = Infinity;
++      for (let reach = 0; reach <= 3 && best < 0; reach++) for (let x = Math.max(0, home[0] - reach); x <= Math.min(size[0] - 1, home[0] + reach); x++) for (let y = Math.max(0, home[1] - reach); y <= Math.min(size[1] - 1, home[1] + reach); y++) for (let z = Math.max(0, home[2] - reach); z <= Math.min(size[2] - 1, home[2] + reach); z++) {
++        const e = which[x + size[0] * (y + size[1] * z)];
++        if (e < 0) continue;
++        const d = [x, y, z].reduce((sum, c, k) => sum + Math.max(0, cuts[k][c] - p[k], p[k] - cuts[k][c + 1]) ** 2, 0);
++        if (d < least) [best, least] = [e, d];
++      }
++      if (best < 0) best = 0;
++      const at = this.springs.place(best);
++      const t = p.map((v, k) => Math.min(1, Math.max(0, (v - cuts[k][at[k]]) / (cuts[k][at[k] + 1] - cuts[k][at[k]]))));
++      for (let c = 0; c < 8; c++) {
++        corners[i * 8 + c] = this.springs.corners[best * 8 + c];
++        share[i * 8 + c] = (c & 1 ? t[0] : 1 - t[0]) * (c & 2 ? t[1] : 1 - t[1]) * (c & 4 ? t[2] : 1 - t[2]);
++      }
++    }
++    return { corners, share };
++  }
++}
++
++/** A test that cannot be done, in words for the person. */
++export class StrengthError extends Error {}
++
++/** How near stuff is to giving way (1 is there), from the stress in it. Metals and plastics yield; glass and stone crack. */
++export function strainOf(m: Matter, xx: number, yy: number, zz: number, xy: number, yz: number, zx: number): number {
++  if (m.crush === undefined) return Math.sqrt(((xx - yy) ** 2 + (yy - zz) ** 2 + (zz - xx) ** 2) / 2 + 3 * (xy * xy + yz * yz + zx * zx)) / m.strength;
++  // The hardest pull and the hardest squeeze in it, whichever way they run.
++  const mean = (xx + yy + zz) / 3;
++  const [a, b, c] = [xx - mean, yy - mean, zz - mean];
++  const p = Math.sqrt((a * a + b * b + c * c + 2 * (xy * xy + yz * yz + zx * zx)) / 6);
++  if (p < 1e-12) return Math.max(mean / m.strength, -mean / m.crush);
++  const det = a * (b * c - yz * yz) - xy * (xy * c - yz * zx) + zx * (xy * yz - b * zx);
++  const turn = Math.acos(Math.max(-1, Math.min(1, det / (2 * p ** 3)))) / 3;
++  return Math.max((mean + 2 * p * Math.cos(turn)) / m.strength, -(mean + 2 * p * Math.cos(turn + (2 * Math.PI) / 3)) / m.crush);
++}
++
++/** The outline round some points, counter-clockwise. */
++function hullOf(points: number[][]): number[][] {
++  const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
++  const half = (list: number[][]) => {
++    const out: number[][] = [];
++    for (const p of list) {
++      while (out.length > 1 && (out[out.length - 1][0] - out[out.length - 2][0]) * (p[1] - out[out.length - 2][1]) - (out[out.length - 1][1] - out[out.length - 2][1]) * (p[0] - out[out.length - 2][0]) <= 0) out.pop();
++      out.push(p);
++    }
++    out.pop();
++    return out;
++  };
++  return [...half(sorted), ...half(sorted.reverse())];
++}

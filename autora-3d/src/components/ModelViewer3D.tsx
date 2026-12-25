@@ -13,7 +13,7 @@ import { hairObject, hairSignature, lighting, lookSignature, surfaceMaterial } f
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
-import { BevelStyle, Body3D, EdgeSel, FaceSel, DrawForm, DrawSession, Frame, GroomStroke, Point2D, RepeatSession, SceneLook, ShapeGroup } from '../types';
+import { BevelStyle, Body3D, EdgeSel, FaceSel, DrawForm, DrawSession, Frame, GroomStroke, Joint, Point2D, RepeatSession, SceneLook, ShapeGroup } from '../types';
 import { obstaclesNear, SCENE_STRANDS, settleHair, type GroomBrush } from '../utils/hair';
 
 /** How long the model must be still before its hair is grown again. */
@@ -25,6 +25,15 @@ import { bottomRange, faceMeasure, moveBottom, offsetWall, sameFace, wallBase } 
 import { EdgePath, defaultBevelSize, maxBevelSize, edgeKey, edgeSize, edgeStyle, edgesAroundFace, edgesOfKind, listEdges, primaryEdge, toggleEdge } from '../utils/edges';
 import { getBase, holeIndex, holeLoops, isHoleIndex, outwardNormal, wallEnds } from '../utils/outline';
 import { DrawApi, createDrawTool } from './drawTool';
+import { createStrengthView, type StrengthFound, type StrengthOptions, type StrengthView } from './strengthView';
+import { createApartView, type ApartOptions, type ApartView } from './apartView';
+import { createFinish } from './finish';
+import { createPlace, type Place, type PlaceOptions } from './places';
+import { createTryView, type TryOptions, type TryView } from './tryView';
+import { aboutOf, type PlaceKind } from '../physics/about';
+import { planOf } from '../physics/plan';
+import { solidOf } from '../physics/solid';
+import { jointMarks } from './jointMarks';
 import { DrawnOutline } from '../utils/draw';
 import { frameMatrix, frameNormal } from '../utils/frame';
 import { BodyTransform, scaleBodyAbout, selectionBounds, transformBody } from '../utils/transform';
@@ -116,6 +125,14 @@ export interface ViewerApi {
   handles(): (Extract<ViewerHit, { type: 'gizmo' }> & { x: number; y: number; at: { x: number; y: number; z: number }; spread: number })[];
   /** How many millimetres one pixel is at the middle of the view, which is what a drag of a handle goes by. */
   mmPerPixel(): number;
+  /** While the model is being tried: where its parts and joints have got to. Null before it is running. */
+  tried(): ReturnType<TryView['state']>;
+  /** While its strength is tested: what was found. Null until then. */
+  strained(): ReturnType<StrengthView['state']>;
+  /** While it is taken apart: how far, and where each piece has gone. */
+  parted(): ReturnType<ApartView['state']> | null;
+  /** The surroundings it is tried in now. */
+  place(): PlaceKind | null;
 }
 
 /** What a press touches, worked out as a press works it out. */
@@ -191,6 +208,22 @@ export interface ModelViewer3DProps {
   onMenu?: (clientX: number, clientY: number) => void;
   /** A phone's Pick several: each tap adds to the selection (or takes out), as Shift does with a mouse. */
   pickSeveral?: boolean;
+  /** What holds the shapes together and lets them move; drawn for the ones that are picked. */
+  joints?: Joint[];
+  /** The joint being set in the menu: drawn whatever is picked. */
+  jointId?: string | null;
+  /** Try it: while this is set the shapes are alive (tryView.ts), and the handles for changing them are away. */
+  tryout?: TryOptions | null;
+  /** It stopped on its own, and why. */
+  onTryEnd?: (why?: string) => void;
+  /** A strength test (strengthView.ts): a load on the shapes, which bend and colour with it. Never at the same time as `tryout`. */
+  strength?: StrengthOptions | null;
+  onStrength?: (patch: Partial<StrengthOptions>) => void;
+  onStrengthFound?: (found: StrengthFound | null) => void;
+  /** Taken apart to look at (apartView.ts). Never at the same time as the other two. */
+  apart?: ApartOptions | null;
+  /** Pick exactly these shapes (or add them, or take them out). */
+  onPickParts?: (ids: string[], extend: boolean) => void;
 }
 
 /** How long a finger held still opens the piece's menu (as Video's and Music's do), and how far it may wander. */
@@ -424,6 +457,15 @@ export default function ModelViewer3D({
   boneId,
   onBone,
   onMoveBone,
+  joints,
+  jointId,
+  tryout,
+  onTryEnd,
+  strength,
+  onStrength,
+  onStrengthFound,
+  apart,
+  onPickParts,
   piece = false,
   onMenu,
   pickSeveral,
@@ -442,6 +484,7 @@ export default function ModelViewer3D({
   const helperGroupRef = useRef<THREE.Group | null>(null);
   const previewGroupRef = useRef<THREE.Group | null>(null);
   const rigGroupRef = useRef<THREE.Group | null>(null);
+  const jointGroupRef = useRef<THREE.Group | null>(null);
   /** Counts the themes worn: what is drawn on the pick is drawn again in the new one. */
   const [tint, setTint] = useState(0);
   const entriesRef = useRef<Map<string, BodyEntry>>(new Map());
@@ -582,7 +625,27 @@ export default function ModelViewer3D({
     boneId,
     onBone,
     onMoveBone,
+    joints,
+    tryout,
+    onTryEnd,
+    strength,
+    onStrength,
+    onStrengthFound,
+    apart,
+    onPickParts,
   };
+  /** The model while it is being tried, and the one before it on its way back to where it was drawn. */
+  const tryRef = useRef<TryView | StrengthView | ApartView | null>(null);
+  const homingRef = useRef<TryView | StrengthView | ApartView | null>(null);
+  const hoverShapesRef = useRef<(ids: string[]) => void>(() => {});
+  const controlsRef = useRef<OrbitControls | null>(null);
+  /** The haze, the light and the floor, made to fit the model (or this box of it). */
+  const sizeToRef = useRef<(box?: THREE.Box3) => void>(() => {});
+  const placeRef = useRef<(o: PlaceOptions | null) => void>(() => {});
+  const placeKindRef = useRef<PlaceKind | null>(null);
+  const followRef = useRef<(by: THREE.Vector3) => void>(() => {});
+  /** The room it takes while it is taken apart. */
+  const partedBox = useRef<THREE.Box3 | null>(null);
 
   // ---- Scene setup (once) -------------------------------------------------
   useEffect(() => {
@@ -609,8 +672,9 @@ export default function ModelViewer3D({
     const fullRatio = Math.min(window.devicePixelRatio, 2);
     renderer.setSize(width, height);
     renderer.setPixelRatio(fullRatio);
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.95;
+    // Colours stay the ones that were picked, as in a product picture, and only the brightest are rolled off.
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.toneMappingExposure = 1.2;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     // Shadows only change when something moves, so they are redrawn on request.
@@ -625,8 +689,43 @@ export default function ModelViewer3D({
     let envTexture: THREE.Texture | null = null;
     let lit = '';
     const key = new THREE.DirectionalLight('#ffffff', 1.15);
-    const applyLook = (look: SceneLook | undefined) => {
-      const want = JSON.stringify(look ?? null);
+    // There only while a still picture is being finished (finish.ts), so the quick picture does not pay for it.
+    const dome = new THREE.DirectionalLight('#ffffff', 0);
+    dome.castShadow = true;
+    dome.shadow.mapSize.set(768, 768);
+    // Wide and soft: a computer that manages only a few of its shadows must not show them as steps.
+    dome.shadow.radius = 14;
+    dome.shadow.autoUpdate = false;
+    dome.visible = false;
+    dome.shadow.bias = -0.0005;
+    scene.add(dome, dome.target);
+    const finish = createFinish(renderer, scene, camera, { key, dome });
+    /** What the finish needs to know: what the eye is on, and how wide the lens is (only where there is scenery to blur). */
+    const seen = () => ({ focus: camera.position.distanceTo(controlsRef.current?.target ?? middle), lens: place ? 0.007 : 0 });
+    let stillSince = 0;
+    /** A finger or button is down: whoever is about to do something comes first. */
+    let pressed = false;
+    const press = () => { pressed = true; };
+    const letUp = () => { pressed = false; stillSince = performance.now(); };
+    renderer.domElement.addEventListener('pointerdown', press, { capture: true });
+    window.addEventListener('pointerup', letUp, { capture: true });
+    window.addEventListener('pointercancel', letUp, { capture: true });
+    // ---- The stage: haze, light, shadows and floor as big as the model asks for, and the surroundings while it is tried ----
+    /** How much bigger than a thing on a desk it is (1 up to about 40 cm): everything round it grows by that. */
+    let grown = 1;
+    /** Where the light and the floor are centred: under the model, wherever it has gone while it is tried. */
+    const middle = new THREE.Vector3();
+    const sun = new THREE.Vector3(240, 420, 260);
+    let place: Place | null = null;
+    const oldPlaces: Place[] = [];
+    const aim = () => {
+      key.position.copy(sun).multiplyScalar(grown).add(middle);
+      key.target.position.copy(middle);
+      key.target.updateMatrixWorld();
+    };
+    const applyLook = (own: SceneLook | undefined) => {
+      const look = place?.look ?? own;
+      const want = JSON.stringify([look ?? null, place?.fog.near ?? null, place?.fog.color.getHex() ?? null]);
       if (want === lit) return;
       lit = want;
       const l = lighting(look, pmrem);
@@ -635,7 +734,7 @@ export default function ModelViewer3D({
       scene.environment = envTexture;
       scene.environmentIntensity = l.intensity;
       // Outdoors the surroundings are seen behind the model too (softly), so glass shows what is behind it; the studio keeps the theme's backdrop.
-      if (l.backdrop) {
+      if (l.backdrop && !place) {
         scene.background = envTexture;
         scene.backgroundBlurriness = 0.5;
         scene.backgroundIntensity = l.intensity;
@@ -644,12 +743,14 @@ export default function ModelViewer3D({
         scene.background = floating ? null : backdrop;
         scene.backgroundBlurriness = 0;
         scene.backgroundIntensity = 1;
-        scene.fog = fog;
+        scene.fog = place?.fog ?? fog;
       }
       renderer.toneMappingExposure = l.exposure;
-      key.color.set(l.key.color);
-      key.intensity = l.key.intensity;
-      key.position.set(...l.key.position);
+      const from = place?.sun ?? l.key;
+      key.color.set(from.color);
+      key.intensity = from.intensity;
+      sun.set(...from.position);
+      aim();
       invalidateRef.current(true);
     };
     applyLookRef.current = applyLook;
@@ -658,15 +759,8 @@ export default function ModelViewer3D({
     // Soft-edged shadows: hair and glass read better without hard pixel steps.
     key.shadow.radius = 3;
     key.shadow.mapSize.set(1536, 1536);
-    key.shadow.camera.near = 50;
-    key.shadow.camera.far = 1400;
-    key.shadow.camera.left = -420;
-    key.shadow.camera.right = 420;
-    key.shadow.camera.top = 420;
-    key.shadow.camera.bottom = -420;
     key.shadow.bias = -0.0005;
-    key.shadow.normalBias = 0.6;
-    scene.add(key);
+    scene.add(key, key.target);
 
     const shadowCatcher = new THREE.Mesh(
       new THREE.PlaneGeometry(2400, 2400).rotateX(-Math.PI / 2),
@@ -678,11 +772,14 @@ export default function ModelViewer3D({
 
     // The floor's lines are the words' colour, faint: a step off the backdrop in a light window as in a dark one.
     let grid: THREE.GridHelper | null = null;
+    /** A square of the floor is 20 mm, 40, 100, 200 and so on. */
+    let cells = 1;
     const drawGrid = () => {
       if (grid) { scene.remove(grid); grid.dispose(); }
       const words = new THREE.Color(themed('slate-100', '#edeff5'));
-      grid = new THREE.GridHelper(1200, 60, tinted(backdrop, words, 0.24), tinted(backdrop, words, 0.12));
+      grid = new THREE.GridHelper(1200 * cells, 60, tinted(backdrop, words, 0.24), tinted(backdrop, words, 0.12));
       grid.position.y = -0.1;
+      grid.visible = !place;
       scene.add(grid);
     };
     drawGrid();
@@ -711,6 +808,101 @@ export default function ModelViewer3D({
     const axisY = axis(new THREE.Vector3(0, 0.05, -140), '#34d399');
     scene.add(axisX, axisY);
 
+    /** Moves the floor under the model, by whole squares so that its lines seem to stay. */
+    const floorTo = () => {
+      const square = 20 * cells;
+      grid?.position.set(Math.round(middle.x / square) * square, -0.1, Math.round(middle.z / square) * square);
+      shadowCatcher.position.set(middle.x, -0.05, middle.z);
+    };
+    /** Makes the haze, the light and the floor fit a box of the model (a bicycle must not vanish in the haze of a desk). */
+    const sizeTo = (box: THREE.Box3) => {
+      const reach = Math.max(Math.abs(box.min.x), box.max.x, Math.abs(box.min.z), box.max.z, box.max.y * 0.8);
+      grown = clamp(reach / 380, 1, 200);
+      fog.near = 900 * grown;
+      fog.far = 2800 * grown;
+      camera.near = clamp(grown, 1, 20);
+      camera.far = Math.max(4000 * grown, place?.far ?? 0);
+      camera.updateProjectionMatrix();
+      if (controlsRef.current) controlsRef.current.maxDistance = 2500 * grown;
+      const c = key.shadow.camera;
+      [c.near, c.far, c.left, c.right, c.top, c.bottom] = [50, 1400, -420, 420, 420, -420].map((v) => v * grown);
+      c.updateProjectionMatrix();
+      key.shadow.normalBias = 0.6 * grown;
+      shadowCatcher.scale.setScalar(grown);
+      axisX.scale.setScalar(grown);
+      axisY.scale.setScalar(grown);
+      const now = [1, 2, 5, 10, 20, 50, 100, 200].find((n) => n >= grown * 0.8) ?? 200;
+      if (now !== cells) { cells = now; drawGrid(); }
+      aim();
+      floorTo();
+      invalidateRef.current(true);
+    };
+    sizeToRef.current = (box) => sizeTo(box ?? modelBox());
+    /** The view glides down until what is behind the model shows, and back when that has gone, unless it was turned meanwhile. */
+    let stooped: { was: THREE.Vector3; now: THREE.Vector3 } | null = null;
+    const glide = (offset: THREE.Vector3) => {
+      const target = controlsRef.current!.target;
+      tweenRef.current = { start: performance.now(), fromPos: camera.position.clone(), toPos: target.clone().add(offset), fromTarget: target.clone(), toTarget: target.clone() };
+    };
+    const stoop = (degrees: number) => {
+      const c = controlsRef.current;
+      if (!c) return;
+      const was = camera.position.clone().sub(c.target);
+      const turn = new THREE.Spherical().setFromVector3(was);
+      const phi = ((90 - degrees) * Math.PI) / 180;
+      if (turn.phi >= phi) return;
+      turn.phi = phi;
+      stooped = { was, now: new THREE.Vector3().setFromSpherical(turn) };
+      glide(stooped.now);
+    };
+    const straighten = () => {
+      const c = controlsRef.current;
+      const s = stooped;
+      stooped = null;
+      if (!s || !c) return;
+      const now = (tweenRef.current ? tweenRef.current.toPos.clone().sub(tweenRef.current.toTarget) : camera.position.clone().sub(c.target));
+      if (now.distanceTo(s.now) < s.now.length() * 0.01) glide(s.was);
+    };
+    /** Puts the model somewhere, or takes it back out. */
+    placeRef.current = (o) => {
+      if (!o && !place) return;
+      const first = !place;
+      if (place) { place.leave(); oldPlaces.push(place); }
+      place = o ? createPlace(scene, camera, o) : null;
+      if (place && first) stoop(place.eye);
+      else if (!place) straighten();
+      [axisX, axisY].forEach((x) => (x.visible = !place));
+      if (grid) grid.visible = !place;
+      shadowCatcher.visible = !place;
+      sizeTo(modelBox());
+      applyLook(live.current.look);
+    };
+    followRef.current = (by) => {
+      camera.position.add(by);
+      controlsRef.current?.target.add(by);
+      const t = tweenRef.current;
+      if (t) for (const v of [t.fromPos, t.toPos, t.fromTarget, t.toTarget]) v.add(by);
+      middle.add(by);
+      if (middle.lengthSq() < 1e-6) middle.set(0, 0, 0);
+      place?.follow(middle);
+      aim();
+      floorTo();
+    };
+    /** The box round everything that is shown, in the scene. */
+    const modelBox = () => {
+      const box = new THREE.Box3();
+      live.current.bodies.forEach((b) => {
+        if (!b.visible) return;
+        const lo = b.elevation ?? 0;
+        const m = b.frame ? frameMatrix(b.frame) : IDENTITY;
+        b.points.forEach((p) => {
+          box.expandByPoint(new THREE.Vector3(p.x, lo, -p.y).applyMatrix4(m));
+          box.expandByPoint(new THREE.Vector3(p.x, lo + b.extrusionHeight, -p.y).applyMatrix4(m));
+        });
+      });
+      return box.isEmpty() ? box.set(new THREE.Vector3(-100, 0, -100), new THREE.Vector3(100, 50, 100)) : box;
+    };
+
     const bodyGroup = new THREE.Group();
     const helperGroup = new THREE.Group();
     const hoverGroup = new THREE.Group();
@@ -724,6 +916,9 @@ export default function ModelViewer3D({
     const rigGroup = new THREE.Group();
     scene.add(bodyGroup, gizmoFrame, hoverGroup, previewGroup, rigGroup);
     rigGroupRef.current = rigGroup;
+    const jointGroup = new THREE.Group();
+    scene.add(jointGroup);
+    jointGroupRef.current = jointGroup;
     bodyGroupRef.current = bodyGroup;
     gizmoGroupRef.current = gizmoGroup;
     helperGroupRef.current = helperGroup;
@@ -741,13 +936,34 @@ export default function ModelViewer3D({
     let qualityTimer = 0;
     const lowerQualityWhileBusy = () => {
       if (fullRatio > 1 && renderer.getPixelRatio() !== 1) renderer.setPixelRatio(1);
+      sharpAgainIn(220);
+    };
+    const sharpAgainIn = (ms: number) => {
       window.clearTimeout(qualityTimer);
       qualityTimer = window.setTimeout(() => {
         if (renderer.getPixelRatio() !== fullRatio) {
           renderer.setPixelRatio(fullRatio);
           invalidate();
         }
-      }, 220);
+      }, ms);
+    };
+    // The surroundings fill the whole view: a computer that cannot draw that fast (no graphics chip) draws it coarser while
+    // things move, so that they move at their real speed, and sharp again once they rest.
+    let coarse = 1;
+    let drawnAt = 0;
+    let pace = 0;
+    const keepPace = () => {
+      const now = performance.now();
+      const took = now - drawnAt;
+      drawnAt = now;
+      if (!place && !tryRef.current) { coarse = 1; pace = 0; return; }
+      // The first after a rest is the sharp one.
+      if (took > 450) return;
+      pace = pace ? pace * 0.8 + took * 0.2 : took;
+      if (pace > 45 && coarse > 0.4) { coarse *= 0.75; pace = 0; }
+      if (coarse === 1) return;
+      if (renderer.getPixelRatio() !== fullRatio * coarse) renderer.setPixelRatio(fullRatio * coarse);
+      sharpAgainIn(480);
     };
 
     const raycaster = new THREE.Raycaster();
@@ -960,8 +1176,16 @@ export default function ModelViewer3D({
       }
       invalidate();
     };
+    /** What is under the pointer while the model is tried: everything that would move together. */
+    let hoverIds = new Set<string>();
+    hoverShapesRef.current = (ids) => {
+      if (ids.length === hoverIds.size && ids.every((id) => hoverIds.has(id))) return;
+      hoverIds = new Set(ids);
+      refreshOutlines();
+    };
     clearHoverRef.current = () => {
       setHoverEdge(null);
+      hoverShapesRef.current([]);
       if (hoverBodyId) {
         hoverBodyId = null;
         refreshOutlines();
@@ -973,17 +1197,17 @@ export default function ModelViewer3D({
       entriesRef.current.forEach((entry, bodyId) => {
         const root = entry.body.repeatOf ?? bodyId;
         const selected = root === id || ids.includes(root);
-        const hovered = root === hoverBodyId;
+        const hovered = root === hoverBodyId || hoverIds.has(root);
         const see = live.current.xray;
         entry.outline.visible = selected || hovered || see;
         const line = entry.outline.material as THREE.LineBasicMaterial;
-        line.opacity = selected ? 1 : see ? 0.6 : 0.45;
+        line.opacity = selected ? 1 : see ? 0.3 : 0.45;
         // What is selected shows through whatever covers it, so a shape buried inside another is never lost.
         line.depthTest = !selected;
         entry.outline.renderOrder = selected ? 36 : 0;
         const mesh = entry.group.children[0] as THREE.Mesh;
         const ghost = mesh.userData.ghost as THREE.MeshStandardMaterial | undefined;
-        if (ghost) ghost.opacity = selected ? 0.42 : 0.2;
+        if (ghost) ghost.opacity = selected ? 1 : 0.55;
       });
       invalidate();
     };
@@ -1019,6 +1243,11 @@ export default function ModelViewer3D({
 
     const hover = (clientX: number, clientY: number) => {
       if (drag || candidate || live.current.draw) return;
+      if (tryRef.current) {
+        const text = tryRef.current.hover(clientX, clientY);
+        if (text) showHint(text);
+        return;
+      }
       const hit = resolveHit(clientX, clientY);
       setHoverEdge(hit?.type === 'edge' ? hit.sel : null);
       const bodyHover = hit?.type === 'body' ? hit.bodyId : hit?.type === 'edge' ? hit.sel.bodyId : null;
@@ -1756,6 +1985,23 @@ export default function ModelViewer3D({
     };
     const onPointerDown = (e: PointerEvent) => {
       if (live.current.draw) return;
+      if (tryRef.current) {
+        const trying = tryRef.current;
+        trying.down(e);
+        dropMenuHold();
+        if (live.current.piece && e.pointerType === 'touch' && e.isPrimary) {
+          menuHeldAt = { x: e.clientX, y: e.clientY, slop: CLICK_SLOP_PX };
+          menuHold = window.setTimeout(() => {
+            const at = menuHeldAt;
+            if (!at) return;
+            menuHeldAt = null;
+            trying.cancel();
+            navigator.vibrate?.(15);
+            menuAt(at.x, at.y);
+          }, MENU_HOLD_MS);
+        }
+        return;
+      }
       if (startBone(e)) return;
       if (startStroke(e)) return; // the Draw tool reads the pointer while a sketch is open
       if (startGroom(e)) return;
@@ -1832,6 +2078,10 @@ export default function ModelViewer3D({
     const onPointerMove = (e: PointerEvent) => {
       if (live.current.draw) return;
       if (menuHeldAt && Math.hypot(e.clientX - menuHeldAt.x, e.clientY - menuHeldAt.y) > menuHeldAt.slop) dropMenuHold();
+      if (tryRef.current) {
+        if (!tryRef.current.move(e) && e.pointerType === 'mouse' && e.buttons === 0) pendingHover = { x: e.clientX, y: e.clientY };
+        return;
+      }
       if (boning) {
         if (e.pointerId === boning.pointerId) moveBone(e);
         return;
@@ -1949,6 +2199,11 @@ export default function ModelViewer3D({
      * tap would pick it, unless it is already in the pick (a right-click on one of several picked shapes keeps them all).
      */
     const menuAt = (clientX: number, clientY: number) => {
+      if (tryRef.current) {
+        tryRef.current.pickAt(clientX, clientY);
+        live.current.onMenu?.(clientX, clientY);
+        return;
+      }
       const hit = resolveHit(clientX, clientY);
       if (hit && hit.type !== 'gizmo') {
         const id = hit.type === 'edge' ? hit.sel.bodyId : hit.bodyId;
@@ -1962,6 +2217,13 @@ export default function ModelViewer3D({
     let menuHeldAt: { x: number; y: number; slop: number } | null = null;
     const dropMenuHold = () => { window.clearTimeout(menuHold); menuHeldAt = null; };
     const onPointerUp = (e: PointerEvent) => {
+      if (tryRef.current) {
+        dropMenuHold();
+        tryRef.current.up(e);
+        // What it was let go over is under the pointer still.
+        if (e.pointerType === 'mouse') pendingHover = { x: e.clientX, y: e.clientY };
+        return;
+      }
       if (boning) {
         endBone(e);
         return;
@@ -1978,6 +2240,11 @@ export default function ModelViewer3D({
       finishPointer(e, false);
     };
     const onPointerCancel = (e: PointerEvent) => {
+      if (tryRef.current) {
+        dropMenuHold();
+        tryRef.current.cancel();
+        return;
+      }
       if (boning) {
         endBone(e);
         return;
@@ -2005,6 +2272,13 @@ export default function ModelViewer3D({
     renderer.domElement.addEventListener('pointerup', onPointerUp);
     renderer.domElement.addEventListener('pointercancel', onPointerCancel);
     renderer.domElement.addEventListener('pointerleave', onPointerLeave);
+    /** While something is carried the wheel lifts it; otherwise it zooms, as ever. */
+    const onWheel = (e: WheelEvent) => {
+      if (!tryRef.current?.wheel(e)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    renderer.domElement.addEventListener('wheel', onWheel, { capture: true, passive: false });
     const onContextMenu = (e: MouseEvent) => {
       e.preventDefault();
       if (!live.current.piece || live.current.draw || live.current.repeat) return;
@@ -2019,6 +2293,8 @@ export default function ModelViewer3D({
     controls.zoomToCursor = true;
     controls.minDistance = 20;
     controls.maxDistance = 2500;
+    controlsRef.current = controls;
+    sizeTo(modelBox());
     controls.addEventListener('change', () => {
       invalidate();
       lowerQualityWhileBusy();
@@ -2037,31 +2313,18 @@ export default function ModelViewer3D({
 
     // ---- Camera framing ---------------------------------------------------
     const frameView = (face: CubeFace | 'keep', instant = false, from?: THREE.Vector3, focus?: { center: THREE.Vector3; radius: number }) => {
-      const box = new THREE.Box3();
-      let any = false;
-      live.current.bodies.forEach((b) => {
-        if (!b.visible) return;
-        any = true;
-        const lo = b.elevation ?? 0;
-        const m = frameOfBody(b);
-        b.points.forEach((p) => {
-          box.expandByPoint(new THREE.Vector3(p.x, lo, -p.y).applyMatrix4(m ?? IDENTITY));
-          box.expandByPoint(new THREE.Vector3(p.x, lo + b.extrusionHeight, -p.y).applyMatrix4(m ?? IDENTITY));
-        });
-      });
+      const box = partedBox.current?.clone() ?? modelBox().translate(middle);
       // While copies are being placed, frame them too so the whole row is in view.
       const r = live.current.repeat;
       if (r) {
         const fm = frameOfBody(bodyOf(r.bodyId));
         stops(r).forEach((p) => box.expandByPoint(new THREE.Vector3(p.x, 0, -p.y).applyMatrix4(fm ?? IDENTITY)));
       }
-      if (!any) box.set(new THREE.Vector3(-100, 0, -100), new THREE.Vector3(100, 50, 100));
 
       const center = focus ? focus.center.clone() : box.getCenter(new THREE.Vector3());
       const radius = focus ? focus.radius : Math.max(box.getBoundingSphere(new THREE.Sphere()).radius, 40);
       const vFov = THREE.MathUtils.degToRad(camera.fov);
       const fitFov = camera.aspect < 1 ? 2 * Math.atan(Math.tan(vFov / 2) * camera.aspect) : vFov;
-      const distance = (radius / Math.sin(fitFov / 2)) * 1.2;
 
       const directions: Record<CubeFace, THREE.Vector3> = {
         iso: new THREE.Vector3(0.62, 0.55, 0.72),
@@ -2073,6 +2336,19 @@ export default function ModelViewer3D({
         left: new THREE.Vector3(-1, 0.08, 0),
       };
       const dir = from ? from.clone() : face === 'keep' ? camera.position.clone().sub(controls.target) : directions[face].clone();
+      let distance = (radius / Math.sin(fitFov / 2)) * 1.2;
+      if (partedBox.current) {
+        // Taken apart it is wide and flat: as near as all eight corners allow.
+        const back = dir.clone().normalize();
+        const right = new THREE.Vector3().crossVectors(camera.up, back).normalize();
+        const up = new THREE.Vector3().crossVectors(back, right);
+        const tan = Math.tan(vFov / 2) * 0.84;
+        distance = 0;
+        for (let i = 0; i < 8; i++) {
+          const c = new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).sub(center);
+          distance = Math.max(distance, c.dot(back) + Math.max(Math.abs(c.dot(up)) / tan, Math.abs(c.dot(right)) / (tan * camera.aspect)));
+        }
+      }
       const toPos = center.clone().add(dir.normalize().multiplyScalar(distance));
 
       if (instant) {
@@ -2096,7 +2372,8 @@ export default function ModelViewer3D({
       live.current.apiRef.current = {
         view: (v) => frameView(v === 'fit' ? 'keep' : v),
         screenshot: () => {
-          renderer.render(scene, camera);
+          controlsRef.current?.update();
+          finish.now(seen());
           return renderer.domElement.toDataURL('image/png');
         },
         screenOf: (ids) => {
@@ -2105,13 +2382,15 @@ export default function ModelViewer3D({
           if (!box) return null;
           const top = Math.max(...found.map((b) => (b.elevation ?? 0) + b.extrusionHeight));
           const r = renderer.domElement.getBoundingClientRect();
+          // While it is tried it may be somewhere else than it was drawn.
+          const moved = ids.length ? tryRef.current?.delta(ids[0]) ?? null : null;
           const onScreen = (x: number, z: number, y = top) => {
-            const v = new THREE.Vector3(x, y, -z).project(camera);
+            const v = new THREE.Vector3(x, y, -z).applyMatrix4(moved ?? IDENTITY).project(camera);
             if (v.z > 1 || Math.abs(v.x) > 0.98 || Math.abs(v.y) > 0.98) return null;
             return { x: r.left + (v.x * 0.5 + 0.5) * r.width, y: r.top + (-v.y * 0.5 + 0.5) * r.height };
           };
-          const middle = onScreen(box.centerX, box.centerY);
-          if (ids.length !== 1 || found[0].frame) return middle;
+          const middle = onScreen(box.centerX, box.centerY, moved ? (Math.min(...found.map((b) => b.elevation ?? 0)) + top) / 2 : top);
+          if (ids.length !== 1 || found[0].frame || moved) return middle;
           // One shape: a point of it that a press there would pick, the middle of its top first, then elsewhere on the top
           // and on its sides, so a shape partly under another, or by the edge or the arrows of another, is still pressed
           // where it shows.
@@ -2173,6 +2452,10 @@ export default function ModelViewer3D({
           return out;
         },
         mmPerPixel: () => mmPerPixel(),
+        tried: () => { const s = tryRef.current?.state(); return s && 'parts' in s ? s : null; },
+        parted: () => { const s = tryRef.current?.state(); return s && 'pieces' in s ? s : null; },
+        place: () => placeKindRef.current,
+        strained: () => { const s = tryRef.current?.state(); return s && 'holdsKg' in s ? s : null; },
         emptySpot: () => {
           const r = renderer.domElement.getBoundingClientRect();
           for (const [fx, fy] of [[0.85, 0.8], [0.15, 0.8], [0.85, 0.3], [0.15, 0.3], [0.5, 0.88], [0.5, 0.15]]) {
@@ -2260,6 +2543,15 @@ export default function ModelViewer3D({
         hover(h.x, h.y);
       }
 
+      const alive = tryRef.current ?? homingRef.current;
+      if (alive?.frame(performance.now())) invalidate(true);
+      if (homingRef.current?.done) homingRef.current = null;
+      if (place?.frame(performance.now())) invalidate();
+      for (const old of [...oldPlaces]) {
+        if (old.frame(performance.now())) invalidate();
+        if (old.done) { old.dispose(); oldPlaces.splice(oldPlaces.indexOf(old), 1); }
+      }
+
       const pop = popRef.current;
       if (pop) {
         const elapsed = performance.now() - pop.start;
@@ -2286,13 +2578,20 @@ export default function ModelViewer3D({
         needsRender = true;
       }
       const moved = controls.update();
-      if (!moved && !needsRender) return; // nothing changed: skip the frame entirely
+      if (!moved && !needsRender) {
+        // Nothing changed: the picture is made finer until there is nothing to gain, and then left alone.
+        if (!drag && !pressed && performance.now() - stillSince > 250 && !document.hidden) finish.step(seen());
+        return;
+      }
+      finish.reset();
+      stillSince = performance.now();
 
       if (shadowsDirty) {
         renderer.shadowMap.needsUpdate = true;
         shadowsDirty = false;
       }
       needsRender = false;
+      if (alive || place) keepPace();
       renderer.render(scene, camera);
       placePanel();
     };
@@ -2309,14 +2608,20 @@ export default function ModelViewer3D({
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
       renderer.domElement.removeEventListener('pointercancel', onPointerCancel);
       renderer.domElement.removeEventListener('pointerleave', onPointerLeave);
+      renderer.domElement.removeEventListener('wheel', onWheel, { capture: true });
       renderer.domElement.removeEventListener('contextmenu', onContextMenu);
       window.clearTimeout(longPress);
       controls.dispose();
       entriesRef.current.clear();
-      [bodyGroup, gizmoGroup, helperGroup, previewGroup, hoverGroup, rigGroup].forEach(clearGroup);
+      [bodyGroup, gizmoGroup, helperGroup, previewGroup, hoverGroup, rigGroup, jointGroup].forEach(clearGroup);
       [shadowCatcher, axisX, axisY].forEach(disposeObject);
       restyle.disconnect();
+      [place, ...oldPlaces].forEach((x) => x?.dispose());
+      controlsRef.current = null;
       grid?.dispose();
+      finish.dispose();
+      window.removeEventListener('pointerup', letUp, { capture: true });
+      window.removeEventListener('pointercancel', letUp, { capture: true });
       envTexture?.dispose();
       pmrem.dispose();
       renderer.dispose();
@@ -2344,8 +2649,10 @@ export default function ModelViewer3D({
     visible.forEach((body, id) => {
       const existing = entries.get(id);
       const fast = id === fastId;
-      if (existing?.body === body && existing.signature.endsWith('|fast') === fast) return; // untouched object
-      const signature = bodySignature(body) + (fast ? '|fast' : '');
+      // A skeleton holds the plain solid's points, so a model with one is drawn from those.
+      const boned = rig ? '|boned' : '';
+      if (existing?.body === body && existing.signature.endsWith('|fast') === fast && existing.signature.includes('|boned') === !!rig) return; // untouched object
+      const signature = bodySignature(body) + boned + (fast ? '|fast' : '');
       if (existing && existing.signature === signature) {
         const mesh = existing.group.children[0] as THREE.Mesh;
         const look = lookSignature(body);
@@ -2375,7 +2682,7 @@ export default function ModelViewer3D({
         entries.delete(id);
       }
 
-      const geometry = buildBodyGeometry(body, { fast });
+      const geometry = buildBodyGeometry(body, { fast, soft: !rig });
       if (!geometry) return;
       const solid = surfaceMaterial(body, () => invalidateRef.current(true));
       const mesh = new THREE.Mesh(geometry, solid);
@@ -2408,7 +2715,7 @@ export default function ModelViewer3D({
     const added = known ? [...visible.keys()].some((id) => !known.has(id)) : false;
     knownIdsRef.current = new Set(visible.keys());
     if (added) frameViewRef.current('keep');
-  }, [bodies, isSceneReady, fastId]);
+  }, [bodies, isSceneReady, fastId, !!rig]);
 
   useEffect(() => {
     refreshOutlinesRef.current();
@@ -2422,7 +2729,10 @@ export default function ModelViewer3D({
 
   const repeating = !!repeat;
   const drawing = !!draw;
-  const handsOff = repeating || drawing;
+  const testing = !!strength;
+  const parting = !!apart;
+  const trying = !!tryout || testing || parting;
+  const handsOff = repeating || drawing || trying;
   // Opening a repeat brings the whole row into view; dragging it afterwards never moves the camera.
   useEffect(() => {
     if (repeating && isSceneReady) frameViewRef.current('keep');
@@ -2846,6 +3156,103 @@ export default function ModelViewer3D({
     };
   }, [drawing, isSceneReady]);
 
+  // ---- Try it: the shapes come alive ------------------------------------------
+  useLayoutEffect(() => {
+    const api = drawApiRef.current;
+    if (!trying || !isSceneReady || !api) return;
+    // The one before it is home at once when another begins (Start over).
+    homingRef.current?.leave(true);
+    homingRef.current = null;
+    clearHoverRef.current();
+    const host = {
+      api,
+      entries: () => entriesRef.current,
+      model: () => ({ bodies: live.current.bodies, groups: live.current.groups ?? [], joints: live.current.joints }),
+      picked: () => live.current.selectedBodyIds,
+      several: () => !!live.current.pickSeveral,
+      onPick: (ids: string[], extend: boolean) => live.current.onPickParts?.(ids, extend),
+      onHover: (ids: string[]) => hoverShapesRef.current(ids),
+      onEnd: (why?: string) => live.current.onTryEnd?.(why),
+      accent: accentLight,
+      onFollow: (by: THREE.Vector3) => followRef.current(by),
+      onFrame: (box: THREE.Box3 | null) => {
+        partedBox.current = box;
+        sizeToRef.current(box ?? undefined);
+        frameViewRef.current('keep');
+      },
+    };
+    const view = live.current.apart
+      ? createApartView(host, live.current.apart)
+      : live.current.strength
+      ? createStrengthView({ ...host, onChange: (patch) => live.current.onStrength?.(patch), onFound: (found) => live.current.onStrengthFound?.(found) }, live.current.strength)
+      : createTryView(host, live.current.tryout!);
+    tryRef.current = view;
+    return () => {
+      tryRef.current = null;
+      homingRef.current = view;
+      view.leave();
+    };
+  }, [trying, testing, parting, isSceneReady, tryout?.again]);
+  useEffect(() => {
+    const view = tryRef.current;
+    if (!view) return;
+    if ('strained' in view) { if (strength) view.set(strength); }
+    else if ('apart' in view) { if (apart) view.set(apart); }
+    else if (tryout) view.set(tryout);
+  }, [tryout, strength, apart]);
+  // ---- Where it is tried: somewhere that suits it, unless the person says where ----------------------------------
+  const wanted = tryout?.place ?? null;
+  const pull = tryout?.gravity;
+  useEffect(() => {
+    if (!isSceneReady) return;
+    const none = () => { placeKindRef.current = null; placeRef.current(null); };
+    if (!wanted || wanted === 'none') return none();
+    const { bodies: all, groups: named, joints: held, look: own } = live.current;
+    let about;
+    try {
+      about = aboutOf(planOf({ bodies: all, groups: named ?? [], joints: held }), named ?? []);
+    } catch (e) {
+      console.error(e);
+      return none();
+    }
+    const kind = wanted !== 'auto' ? wanted : pull === 'moon' ? 'moon' : pull === 'none' ? 'space' : about.place;
+    const shown = all.filter((b) => b.visible);
+    const box = new THREE.Box3();
+    for (const b of shown) { const s = solidOf(b); if (s) { box.expandByPoint(new THREE.Vector3(s.box.min[0], s.box.min[2], -s.box.min[1])); box.expandByPoint(new THREE.Vector3(s.box.max[0], s.box.max[2], -s.box.max[1])); } }
+    if (box.isEmpty()) return none();
+    const c = box.getCenter(new THREE.Vector3());
+    const light = own?.environment === 'daylight' ? 'day' : own?.environment === 'sunset' ? 'dusk' : own?.environment === 'night' ? 'night' : document.documentElement.dataset.scheme === 'light' ? 'day' : 'dusk';
+    placeRef.current({ kind, hour: light, size: about.size, height: box.max.y, at: new THREE.Vector3(c.x, Math.min(0, box.min.y) - 0.05, c.z), heading: about.heading });
+    placeKindRef.current = kind;
+  }, [wanted, pull, isSceneReady, tint]);
+  useEffect(() => { if (isSceneReady && !partedBox.current) sizeToRef.current(); }, [bodies, isSceneReady]);
+  /* The model changed while it is alive. What it is made of, how a joint is set and another size it takes in its stride; a shape
+     or a joint that comes or goes ends it. A new colour or name is no matter to it, but the shapes were just put where they are drawn. */
+  const triedRef = useRef<{ bodies: Body3D[]; groups?: ShapeGroup[]; joints?: Joint[] } | null>(null);
+  useLayoutEffect(() => {
+    const before = triedRef.current;
+    triedRef.current = { bodies, groups, joints };
+    if (!before || !tryRef.current || (before.bodies === bodies && before.groups === groups && before.joints === joints)) return;
+    const solid = (b: Body3D) => ({ ...b, name: '', color: '', materialType: '', surface: null, hair: null }) as Record<string, unknown>;
+    const same = before.groups === groups && before.joints === joints && before.bodies.length === bodies.length && bodies.every((b, i) => {
+      if (b === before.bodies[i]) return true;
+      const [x, y] = [solid(b), solid(before.bodies[i])];
+      return Object.keys({ ...x, ...y }).every((k) => x[k] === y[k]);
+    });
+    if (same) tryRef.current.redraw();
+    else tryRef.current.changed();
+  }, [bodies, groups, joints]);
+
+  // ---- How the picked shapes are joined ----------------------------------------
+  useLayoutEffect(() => {
+    const group = jointGroupRef.current;
+    if (!isSceneReady || !group) return;
+    clearGroup(group);
+    const shown = handsOff ? [] : (joints ?? []).filter((j) => j.id === jointId || selectedBodyIds.includes(j.a) || (j.b !== null && selectedBodyIds.includes(j.b)));
+    if (shown.length) group.add(...jointMarks(shown, bodies, accentLight()));
+    invalidateRef.current();
+  }, [joints, jointId, bodies, selectedBodyIds, handsOff, isSceneReady, tint]);
+
   // ---- Repeat preview: ghost copies, the path and its two handles -----------
   useEffect(() => {
     const group = previewGroupRef.current;
@@ -2956,7 +3363,13 @@ export default function ModelViewer3D({
   useEffect(() => {
     clearHoverRef.current();
     onHint?.(
-      draw
+      testing
+        ? 'Press a spot to put the load there · drag the end of the arrow to change it · Esc stops'
+        : parting
+        ? 'Click a part to pick it · drag to turn the view · Esc puts it back together'
+        : trying
+        ? 'Drag a part to move it · drag empty space to turn the view · Esc stops'
+        : draw
         ? draw.form === 'shape'
           ? draw.points.length >= 3
             ? 'Tap to add a corner · drag a side to curve it · tap the green corner to finish'
@@ -2976,7 +3389,7 @@ export default function ModelViewer3D({
           ? 'Drag to move · hold another shape to add it · arrow = height · dots = walls · ring = rotate'
           : 'Click a shape to select it · drag empty space to orbit'
     );
-  }, [selectedBodyIds, selectedFace, moveOn, repeating, drawing, draw?.form, draw?.points.length, draw?.planeY, onHint]);
+  }, [selectedBodyIds, selectedFace, moveOn, repeating, drawing, trying, testing, parting, draw?.form, draw?.points.length, draw?.planeY, onHint]);
 
   const pickerBody = selectedEdges.length ? bodies.find((b) => b.id === selectedEdges[0].bodyId) : undefined;
   const pickerStyle: BevelStyle = pickerBody ? edgeStyle(pickerBody, selectedEdges.find((e) => e.kind !== 'corner') ?? selectedEdges[0]) ?? 'round' : 'round';

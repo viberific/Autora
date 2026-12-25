@@ -76,6 +76,12 @@ export function describeEdit(before: Doc, after: Doc): string {
   if (sculpted.length) out.push(`sculpted ${names(sculpted)}`);
   if (groomed.length) out.push(`groomed the hair of ${names(groomed)}`);
   if (rest.length) out.push(`changed ${names(rest)}`);
+  const joints = [before.joints ?? [], after.joints ?? []];
+  const fresh = joints[1].filter((j) => !joints[0].some((x) => x.id === j.id));
+  const lost = joints[0].filter((j) => !joints[1].some((x) => x.id === j.id));
+  if (fresh.length) out.push(`added the joint ${fresh.map((j) => j.name).join(', ')}`);
+  if (lost.length) out.push(`removed the joint ${lost.map((j) => j.name).join(', ')}`);
+  if (!out.length && joints[0] !== joints[1]) out.push('changed a joint');
   if (!out.length) out.push(before.groups !== after.groups || before.library !== after.library ? 'changed groups or the library' : before.look !== after.look ? 'changed the light' : before.rig !== after.rig ? 'changed the rig' : 'changed the model');
   return clip(out.join('; '));
 }

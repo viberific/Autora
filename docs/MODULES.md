@@ -681,6 +681,58 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   pattern's colours and hair as a soft edge (`thumbnail.ts` `looks`). `node scripts/sync-autora-3d.mjs --specs` rewrites `server/specs/cad.ts` from the copy here while a patch is not
   upstream yet. Traps: a pattern's colour, size and relief need a pattern first, and the hair's numbers need hair on; clear glass is kept slightly
   tinted on screen (transmission at most 0.94, opacity 0.92) so it reads against the dark studio. Tests: `tests/surface-3d.test.ts`, `tests/cad-pictures.test.ts`.
+  **Trying it: physics** (`autora-3d/src/physics/`, `core/physicsOps.ts`, `components/tryView.ts`, `components/jointMarks.ts`,
+  `autora-3d/patches/physics.patch`, applied after the undo patch; why it is so: `intent/2026-12-25-3d-builds.md`): `Body3D.physical`
+  is what a shape is really made of (`matter.ts`, 18 materials: density, grip, bounce, or figures of its own, `fixed`), `doc.joints`
+  what holds shapes together (`joints.ts`: hinge, slider, ball, fixed; stops, motor, spring, `follows`; `followShapes`, run by
+  `settle`, moves a joint with its shape and drops it with it). `solidOf` gives any shape, exact or sculpted, as one closed solid
+  with its volume, and as convex pieces only when asked (slow); `planOf` says which shapes are one moving part (a group, unless a
+  joint works inside it; what overlaps); `World` writes that as a MuJoCo model (`@mujoco/mujoco`, Apache-2.0, its 6 MB wasm loaded
+  only when something is tried) and steps it at 1 ms. The window (`createTryView`, driven by `ModelViewer3D`'s `animate`) and the
+  agent (`physics_try` in `tryout.ts`, on the server) run the same `World`, so they cannot disagree. Trying changes nothing in the
+  document: shapes are moved by their scene roots alone, and `leave()` puts the drawn matrices back exactly. A carried part is held
+  by its middle and kept level (`grab(part, at, true)`), goes where its foot is pointed (`footing`) and climbs before it crosses
+  (`meets`); a jointed one, or one pulled with Shift, is tugged at the spot. A change to the model goes on in the new world when
+  the parts and joints are the same (`adopt`), and ends the try when they are not. Traps: MuJoCo's glue makes functions from text,
+  which the frame's Content-Security-Policy refuses: `autora-3d/scripts/mujoco-glue.mjs` writes them out when it is built (and
+  fails the build if that code changes), so the policy stays as it is; model numbers are z up and mm, the scene y up, the engine
+  metres; `selectedBodyIds` may name a shape that has just gone (an undo), so a menu panel asks about `selected`. The engine is an
+  estimate for stiff solids: it never says a thing is strong (that is the strength test, below). Tests: `tests/physics-3d.test.ts`, `tests/cad.test.ts`,
+  `tests/ui-cad-piece.test.ts`.
+  **Looking inside, and where it is tried** (`autora-3d/patches/apart.patch`, applied after the strength patch): `aboutOf`
+  (`physics/about.ts`) tells from the plan what the wheels are, which way they roll, whether it needs balancing, which part a rider
+  would hold (`body`; never a wheel, which would then not turn) and where it would be at home; `createPlace` (`components/places.ts`)
+  draws that place with pictures it paints itself (no files, so the frame's policy holds), at true size and picked by nothing.
+  `ModelViewer3D`'s `sizeTo` makes haze, light, shadows, floor squares and how far one sees grow with the model from about 40 cm up:
+  a thing smaller than that looks as it always did. The view goes down (`stoop`) so the sky shows, along with what rolls away
+  (`onFollow`), and back on Stop unless the person turned it. `keepPace` draws coarser on a computer that cannot keep up.
+  `apartOf` (`physics/apart.ts`) says how far each part goes: the part the others hang from stays, each comes off along its joint
+  or the shortest way until its box is clear of all before it; `createApartView` answers the same calls as `createTryView`.
+  A shape drawn on a wall can be cut and joined in the wall's own flat space (`onItsWall` in `core/ops.ts`). Tests: `tests/apart-3d.test.ts`.
+  **The finish** (`autora-3d/patches/finish.patch`, applied after the apart patch): when nothing has moved for a moment, `createFinish`
+  (`components/finish.ts`) draws the view up to 64 times (for about a second at most, so around a dozen without a graphics chip), each with the lamp elsewhere on a disc, a
+  second shadowed light (`dome`) somewhere over the model, the eye less than a dot aside and, in a place, elsewhere on a lens, and
+  shows the average: soft shadows, shade where parts meet, smooth edges, scenery out of focus. Anything that calls for a new
+  picture calls `reset`, so moving costs nothing more; a picture that is kept (`ui_screenshot`) is finished too, for 1.5 s at most.
+  `dome` is only visible in those drawings, so the quick view does not pay for it, and nothing is finished while a finger is down.
+  `softSolid`
+  (`utils/softEdges.ts`) shades a drawn solid's edges as a little rounded, for the view alone (`buildBodyGeometry`'s `soft`): never
+  for what is measured, cut or exported, nor with a skeleton, which holds the plain solid's points. Tests: `tests/finish-3d.test.ts`.
+  **Testing strength** (`autora-3d/src/physics/strength.ts` and the files it stands on, `loadtest.ts`, `components/strengthView.ts`,
+  `autora-3d/patches/strength.patch`, applied after the physics patch): our own small finite element solver, for one glued piece
+  under a steady load. `cutUp` (`blocks.ts`) fills any closed solid, exact or sculpted, with blocks whose cuts follow its flat faces,
+  each as full as the solid fills it; `elementOf` (`element.ts`) is one block as springs, with bending shapes (Wilson and Taylor) so
+  one block through a plate is enough; `Springs` (`springs.ts`) joins them and solves by conjugate gradients with lumps of corners
+  solved outright first. `StrengthTest.solve` puts the load on, finds what it stands on (the ground or the shapes under it), says
+  when it would tip (by balance, before anything is solved), lets go of feet that would pull on the ground, and lets feet slide
+  past what friction holds; it keeps the answer for one newton and for its own weight, so `at(newtons)` and `field(newtons)` are
+  instant and the slider and arrow are live. The window solves with about 3,000 blocks, the agent (`physics_load`) with 5,000.
+  `createStrengthView` answers the same calls as `createTryView` (`ModelViewer3D`'s `tryRef` holds either), hides the tested roots
+  and draws its own bent, coloured surface; `leave()` shows them again, so nothing of the model is touched. Traps: how far the forces
+  are from balancing says nothing about a long thin part, so `moves` stops on work done (it once stopped at half the bend); corners
+  under the load and where it is held are left out when looking for the weakest, since stress there only measures the block size; a
+  new solve bumps `turn`, and the old one throws `Dropped` at its next pause. Checked against beam theory in
+  `tests/strength-3d.test.ts`: keep it within those bounds.
 - `server/studio.ts`, `server/specs/studio.ts`, `src/lib/studio/`, `src/components/StudioWindow.tsx` + `src/components/studio/`:
   **Autora Music**, the music window, and the agent's `studio_*` tools. A song is tracks of clips of notes, in beats
   (`src/lib/studio/model.ts`: plain JSON, no DOM/React/Node, imported by the server *and* the page, so there is one idea of a valid

@@ -250,6 +250,31 @@ await test("a move or a turn that goes nowhere is not a change, and a repeat tra
   cad.dropCad(T);
 });
 
+await test("a hinge the agent makes is in the window's model and comes back from it, and a try changes nothing", async () => {
+  const T = "cadtest3";
+  const go = async (name: string, args: Record<string, any> = {}) => {
+    const r = await cad.runCadTool(T, name, args, { showFile: () => undefined });
+    assert.ok(r.ok, r.summary);
+    return JSON.parse(r.summary).result;
+  };
+  const box = (await go("cad_shape_add", { kind: "box", x: 0, y: 0, width: 100, depth: 80, height: 40, name: "Box" })).id;
+  const lid = (await go("cad_shape_add", { kind: "box", x: 0, y: 0, width: 100, depth: 80, height: 4, elevation: 40, name: "Lid" })).id;
+  await go("cad_joint_set", { kind: "hinge", a: lid, b: box, min: 0, max: 95 });
+  await go("cad_physics_set", { ids: [box], madeOf: "oak", fixed: true });
+  const { body } = await call("GET", `/api/cad/${T}/doc`);
+  assert.equal(body.doc.joints.length, 1);
+  assert.equal((await call("PUT", `/api/cad/${T}/doc`, { doc: body.doc })).status, 200);
+  const rev = cad.cadState(T).rev;
+  const tried = await go("cad_physics_try", { seconds: 1, expect: [{ what: "stands", shape: box }, { what: "stays", shape: lid }] });
+  assert.equal(tried.passed, "2 of 2", JSON.stringify(tried));
+  const held = await go("cad_physics_load", { ids: [box], kg: 5 });
+  assert.equal(held.holds, true, JSON.stringify(held));
+  assert.equal(cad.cadState(T).rev, rev, "neither a try nor a strength test is a change");
+  const now = await go("cad_physics_get");
+  assert.equal(now.joints.length, 1, "and the hinge came back with the window's model");
+  cad.dropCad(T);
+});
+
 await test("the model is kept on disk, and goes with the chat", async () => {
   await new Promise((r) => setTimeout(r, 900));
   const file = path.join(dir, `cad-${S}.json`);

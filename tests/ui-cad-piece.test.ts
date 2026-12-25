@@ -92,6 +92,13 @@ async function main() {
       return menu.locator(`${OPEN_PANEL} [role=menuitem]`).evaluateAll((bs) => bs.map((b) => b.querySelector("span")?.textContent?.trim() ?? ""));
     };
     const rows = async () => groupNames(menu);
+    /** The settings a group holds, by the names above them. */
+    const sections = async (group: string) => {
+      await (await groupRow(menu, new RegExp(`^${group}`))).click();
+      const sheet = menu.locator(".pa-board-menu-controls");
+      await sheet.waitFor({ timeout: 5_000 });
+      return sheet.locator("[data-menu-section]").evaluateAll((els) => els.map((e) => e.getAttribute("data-menu-section") ?? ""));
+    };
 
     await test("at rest it is the model and nothing else: no bar, pane, rail, cube or starting words (S-W1, S-P2, S-P4)", async () => {
       const win = page.locator('.pw-engine[data-engine="cad"] .pdf-window');
@@ -104,6 +111,29 @@ async function main() {
       assert.equal(await f.getByRole("button", { name: /^Undo/ }).count(), 0, "no top bar");
       assert.equal(await f.evaluate(() => document.documentElement.dataset.piece), "1");
       await shot(page, "1-rest");
+    });
+
+    await test("standing still, the picture is made finer and then left alone; turning it is quick again", async () => {
+      const box = (await page.locator('.pw-engine[data-engine="cad"] iframe').first().boundingBox())!;
+      const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      const clip = { x: middle.x - 150, y: middle.y - 150, width: 300, height: 300 };
+      const look = () => page.screenshot({ clip });
+      /** Until two pictures in a row, a while apart, are the same. */
+      const settled = async () => {
+        let last = await look();
+        await waitFor("the picture to come to rest", async () => { await page.waitForTimeout(700); const now = await look(); const same = now.equals(last); last = now; return same; });
+        return last;
+      };
+      const still = await settled();
+      await page.mouse.move(box.x + 30, box.y + box.height - 30);
+      await page.mouse.wheel(0, -60);
+      await page.waitForTimeout(120);
+      const moving = await look();
+      assert.ok(!moving.equals(still), "the view moved");
+      assert.ok(!(await settled()).equals(moving), "it is finer once it stands still");
+      await page.mouse.wheel(0, 60);
+      await settled();
+      await shot(page, "1b-finished");
     });
 
     await test("a plain click opens nothing (S-T2)", async () => {
@@ -135,22 +165,15 @@ async function main() {
       }
       // A short menu: the settings are three groups, not a row each.
       assert.ok(top.length <= 10, `ten rows at most: ${top.join(" | ")}`);
-      /** The settings a group holds, by the names above them. */
-      const sections = async (group: string) => {
-        await (await groupRow(menu, new RegExp(`^${group}`))).click();
-        const sheet = menu.locator(".pa-board-menu-controls");
-        await sheet.waitFor({ timeout: 5_000 });
-        return sheet.locator("[data-menu-section]").evaluateAll((els) => els.map((e) => e.getAttribute("data-menu-section") ?? ""));
-      };
       const shape = await sections("Shape");
-      for (const want of ["Size & position", "Properties"]) assert.ok(shape.includes(want), `Shape has ${want}: ${shape.join(", ")}`);
+      for (const want of ["Size & position", "Properties", "Made of"]) assert.ok(shape.includes(want), `Shape has ${want}: ${shape.join(", ")}`);
       assert.ok(shape.includes("Push & pull"), "the right-click picked the face under it, so Push & pull is there");
       assert.ok(!shape.includes("Edges"), "no edge is picked, so no Edges");
       assert.ok(!shape.includes("Sculpt"), "a box is not a mesh, so no Sculpt");
       const surface = await sections("Surface");
       for (const want of ["Material", "Texture", "Hair"]) assert.ok(surface.includes(want), `Surface has ${want}: ${surface.join(", ")}`);
       const model = await sections("Model");
-      for (const want of ["Parts", "Library", "Light", "Rig"]) assert.ok(model.includes(want), `Model has ${want}: ${model.join(", ")}`);
+      for (const want of ["Try it", "Strength", "Joints", "Parts", "Library", "Light", "Rig"]) assert.ok(model.includes(want), `Model has ${want}: ${model.join(", ")}`);
       const add = await under("Add");
       for (const want of ["Box", "Sphere", "Cylinder", "Draw a shape"]) assert.ok(add.some((a) => a.startsWith(want)), `Add has ${want}`);
       const edit = await under("Edit");
@@ -230,6 +253,137 @@ async function main() {
       const pinned = await menu.locator(".pa-board-menu-icons > button").evaluateAll((bs) => bs.map((b) => b.getAttribute("title") ?? ""));
       assert.ok(pinned.some((t) => t.startsWith("Front (Pinned)")), `pinned: ${pinned.join(", ")}`);
       await shut();
+    });
+
+    await test("Try it: a part is dragged, one is picked, and Stop puts everything back exactly (the CSP holds)", async () => {
+      const refused: string[] = [];
+      page.on("console", (m) => { if (/Content Security Policy|EvalError/.test(m.text())) refused.push(m.text()); });
+      const kept = JSON.stringify((await doc()).bodies);
+      const at = async () => f.evaluate(async () => {
+        const r = await (window as unknown as { craft3d: { execute: (n: string, a: unknown) => Promise<{ result: { trying: boolean; still?: boolean; parts?: Array<{ name: string; at: number[] }> } }> } }).craft3d.execute("ui_try", {});
+        return r.result;
+      });
+      const c = await canvasCentre(f);
+      await page.mouse.click(c.x, c.y, { button: "right" });
+      await menu.waitFor({ timeout: 5_000 });
+      await menu.locator(".pa-board-menu-icons > button[data-icon='Try it']").click();
+      await shut();
+      await waitFor("the model to come alive", async () => !!(await at()).parts);
+      const from = (await at()).parts![0].at;
+      await page.mouse.move(c.x, c.y);
+      await page.mouse.down();
+      for (let i = 1; i <= 12; i++) { await page.mouse.move(c.x + 12 * i, c.y + 6 * i); await sleep(16); }
+      await sleep(600);
+      await shot(page, "6-try");
+      await page.mouse.up();
+      await waitFor("it to be set down somewhere else", async () => { const s = await at(); return !!s.still && Math.hypot(s.parts![0].at[0] - from[0], s.parts![0].at[1] - from[1]) > 20; });
+      const on = (await at()).parts![0].at;
+      assert.ok(Math.abs(on[2] - from[2]) < 0.5, `it stands on the ground again: ${on}`);
+      // While it runs the menu has Stop and Start over, and nothing that would change the shapes.
+      await page.mouse.click(c.x + 144, c.y + 72, { button: "right" });
+      await menu.waitFor({ timeout: 5_000 });
+      const icons = await menu.locator(".pa-board-menu-icons > button").evaluateAll((bs) => bs.map((b) => b.getAttribute("data-icon")));
+      assert.ok(icons.includes("Stop") && icons.includes("Start over") && !icons.includes("Move"), icons.join(", "));
+      const running = await rows();
+      assert.ok(!running.some((t) => /^(Add|Edit|Combine|Send to)/.test(t)), running.join(" | "));
+      await menu.locator(".pa-board-menu-icons > button[data-icon=Stop]").click();
+      await shut();
+      await waitFor("it to stop", async () => !(await at()).parts);
+      assert.equal(JSON.stringify((await doc()).bodies), kept, "the model is as it was");
+      assert.deepEqual(refused, []);
+    });
+
+    await test("Strength: a load is put on from the menu, pulled heavier by its arrow, answered in the menu, and Stop leaves the model alone", async () => {
+      const kept = JSON.stringify((await doc()).bodies);
+      type Found = { testing: boolean; kg?: number; way?: number[]; holdsKg?: number; label?: string; knob?: { x: number; y: number } };
+      const found = async () => f.evaluate(async () => {
+        const r = await (window as unknown as { craft3d: { execute: (n: string, a: unknown) => Promise<{ result: Found }> } }).craft3d.execute("ui_strength", {});
+        return r.result;
+      });
+      const c = await canvasCentre(f);
+      await page.mouse.click(c.x, c.y, { button: "right" });
+      await menu.waitFor({ timeout: 5_000 });
+      await sections("Model");
+      await menu.locator(".pa-board-menu-controls").getByRole("button", { name: "Test its strength" }).click();
+      await shut();
+      await waitFor("an answer", async () => (await found()).holdsKg !== undefined);
+      const first = await found();
+      assert.deepEqual(first.way, [0, 0, -1], "it starts as a weight, pushing down");
+      const frame = (await page.locator("iframe").last().boundingBox())!;
+      const knob = { x: frame.x + first.knob!.x, y: frame.y + first.knob!.y };
+      await page.mouse.move(knob.x, knob.y);
+      await page.mouse.down();
+      for (let i = 1; i <= 10; i++) { await page.mouse.move(knob.x, knob.y - 3 * i); await sleep(16); }
+      await page.mouse.up();
+      await waitFor("a heavier load", async () => ((await found()).kg ?? 0) > first.kg! * 1.1);
+      assert.deepEqual((await found()).way, [0, 0, -1], "pulled straight up, it still pushes straight down");
+      await shot(page, "7-strength");
+      await page.mouse.click(c.x, c.y, { button: "right" });
+      await menu.waitFor({ timeout: 5_000 });
+      const running = await rows();
+      assert.ok(!running.some((t) => /^(Add|Edit|Combine|Send to)/.test(t)), running.join(" | "));
+      await shot(page, "8-strength-menu");
+      await sections("Model");
+      await shot(page, "9-strength-settings");
+      const panel = menu.locator(".pa-board-menu-controls");
+      assert.match(await panel.innerText(), /before .+ gives way|No load this way/);
+      for (const want of ["It pushes", "Spread over", "Held by"]) assert.ok((await panel.innerText()).includes(want), want);
+      await shut();
+      await page.mouse.click(c.x, c.y, { button: "right" });
+      await menu.waitFor({ timeout: 5_000 });
+      await menu.locator(".pa-board-menu-icons > button[data-icon='Stop testing']").click();
+      await shut();
+      await waitFor("it to stop", async () => !(await found()).testing);
+      assert.equal(JSON.stringify((await doc()).bodies), kept, "the model is as it was");
+    });
+
+    await test("Take apart and See through are in View, and Try it is somewhere real; putting it back leaves the model and the view alone", async () => {
+      const ask = async (name: string, args: unknown = {}) => f.evaluate(async ([n, a]) => {
+        const r = await (window as unknown as { craft3d: { execute: (n: string, a: unknown) => Promise<{ result: Record<string, unknown> }> } }).craft3d.execute(n as string, a);
+        return r.result;
+      }, [name, args] as const);
+      await ask("shape_add", { kind: "box", name: "Second", x: 90, y: 40, width: 40, depth: 40, height: 30 });
+      await waitFor("a second shape", async () => (await doc()).bodies.length > 1);
+      const kept = JSON.stringify((await doc()).bodies);
+      const c = await canvasCentre(f);
+      const open = async () => { await page.mouse.click(c.x, c.y, { button: "right" }); await menu.waitFor({ timeout: 5_000 }); };
+      await open();
+      await under("View");
+      const view = await menu.locator(`${OPEN_PANEL} [role=menuitem]`).allTextContents();
+      assert.match(view[0]!, /^See through/);
+      assert.match(view[1]!, /^Take apart/);
+      await menu.locator(`${OPEN_PANEL} [role=menuitem]`).filter({ hasText: "Take apart" }).click();
+      await waitFor("it to come apart", async () => (await ask("ui_apart")).apart === true);
+      await sleep(900);
+      await shot(page, "10-apart");
+      await open();
+      const running = await rows();
+      const icons = await menu.locator(".pa-board-menu-icons > button").evaluateAll((bs) => bs.map((b) => b.getAttribute("data-icon")));
+      assert.ok(icons.includes("Put back together") && icons.includes("See through") && !icons.includes("Move") && !icons.includes("Try it"), icons.join(", "));
+      assert.ok(!running.some((t) => /^(Add|Edit|Combine|Send to)/.test(t)), running.join(" | "));
+      await sections("Model");
+      const panel = menu.locator(".pa-board-menu-controls");
+      for (const want of ["How far", "Into"]) assert.ok((await panel.innerText()).includes(want), want);
+      await shot(page, "11-apart-settings");
+      await shut();
+      await f.locator("canvas").first().focus().catch(() => undefined);
+      await page.keyboard.press("Escape");
+      await waitFor("it to be whole", async () => (await ask("ui_apart")).apart === false);
+      await ask("ui_try", { on: true });
+      await waitFor("the surroundings", async () => (await ask("ui_try")).around === "bench");
+      await sleep(1500);
+      await shot(page, "12-bench");
+      await open();
+      await sections("Model");
+      assert.ok((await panel.innerText()).includes("Around it"));
+      await shut();
+      await ask("ui_try", { around: "none" });
+      await waitFor("nothing round it", async () => (await ask("ui_try")).around === null);
+      await ask("ui_try", { on: false, around: "auto" });
+      await sleep(700);
+      assert.equal(JSON.stringify((await doc()).bodies), kept, "the model is as it was");
+      await ask("shape_delete", { ids: [JSON.parse(kept).at(-1).id] });
+      await waitFor("one shape again", async () => (await doc()).bodies.length === 1);
     });
 
     await test("Delete and Clear the model do it at once, and one Undo brings it back: no question for what can be undone", async () => {

@@ -295,6 +295,28 @@ await test("the 3D manual teaches looking with cad_scene_view and the generation
   assert.ok(!cad.includes("(a view, cad_scene_get)"), "the manual no longer points at a view tool that did not exist");
 });
 
+await test("the 3D manual teaches Try it, what parts are made of and joints, and that how much the agent does is the person's to say", () => {
+  const cad = manualText("cad");
+  for (const needle of ["Try it and Joints: see Trying it", "brings the model alive", "exactly where it was drawn", "Start over (R)", "Shift and a drag", "Bolted down", "Turns about", "The other way round", "Goes with",
+    "cad_physics_get", "cad_physics_set", "cad_joint_set", "cad_physics_try", "from none of it to all of it", "and wait", "you do the whole job", "never call something strong or safe", "Two kinds of shape", "three groups"]) {
+    assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
+  }
+});
+
+await test("the 3D manual teaches looking inside, and what is round a model that is tried", () => {
+  const cad = manualText("cad");
+  for (const needle of ["View starts with See through (X)", "Take apart (E", "How far", "Every shape", "Put back together", "Around it (Fits the model", "Held upright", "a workbench with a ruler"]) {
+    assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
+  }
+});
+
+await test("the 3D manual teaches the strength test, and what it leaves out", () => {
+  const cad = manualText("cad");
+  for (const needle of ["Strength: see Testing strength", "Test its strength", "drags the end of the arrow", "It pushes", "Spread over", "Held by", "Show the bend bigger", "Stop testing", "cad_physics_load", "3 times what it is for", "buckling", "needs a proper check"]) {
+    assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
+  }
+});
+
 await test("the 3D manual teaches the menu's Rig and the cad_rig_* tools", () => {
   const cad = manualText("cad");
   for (const needle of ["the menu's Model, Rig", "Add skeleton", "bip29", "cad_rig_bind", "cad_rig_pose", "cad_rig_bone_set", "rig:true", "stale"]) {

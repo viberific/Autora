@@ -9,7 +9,6 @@
  * utils/surface.ts and utils/hair.ts (pictures load through the browser here).
  */
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Body3D, SceneLook } from '../types';
 import { furLayers, furPattern, furRepeat, furShell, hairGeometry, MAX_STRANDS, settleHair, type GroomAt, type Obstacle } from '../utils/hair';
 import { patternPixels, resolveSurface, textureRepeat } from '../utils/surface';
@@ -262,6 +261,37 @@ function skyScene(top: string, horizon: string, ground: string, sun: string, sun
   return scene;
 }
 
+/**
+ * A photographer's studio: a pale room that darkens towards the floor, a wide soft light overhead and two tall ones at the
+ * sides. A flat face takes on a slow change of tone from it, and anything smooth has clean, long highlights.
+ */
+function studioScene(): THREE.Scene {
+  const scene = new THREE.Scene();
+  const room = new THREE.SphereGeometry(100, 48, 24);
+  const at = room.getAttribute('position');
+  const tones = new Float32Array(at.count * 3);
+  const [top, mid, low] = ['#9aa3b0', '#c3c8cf', '#6f6b66'].map((c) => new THREE.Color(c));
+  const c = new THREE.Color();
+  for (let i = 0; i < at.count; i++) {
+    const y = at.getY(i) / 100;
+    c.copy(mid).lerp(y > 0 ? top : low, Math.min(1, Math.abs(y) * (y > 0 ? 1.1 : 1.6)));
+    tones.set([c.r, c.g, c.b], i * 3);
+  }
+  room.setAttribute('color', new THREE.BufferAttribute(tones, 3));
+  scene.add(new THREE.Mesh(room, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+  const lamp = (w: number, h: number, x: number, y: number, z: number, power: number, color: string) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power), side: THREE.DoubleSide }));
+    m.position.set(x, y, z);
+    m.lookAt(0, 0, 0);
+    scene.add(m);
+  };
+  lamp(90, 60, 10, 78, 10, 4.2, '#fffdf8');
+  lamp(26, 84, -80, 24, 34, 3, '#eaf2ff');
+  lamp(20, 70, 74, 22, -44, 3.4, '#fff2e2');
+  lamp(60, 14, 20, 30, 88, 1.6, '#ffffff');
+  return scene;
+}
+
 export interface Lighting {
   texture: THREE.Texture;
   intensity: number;
@@ -275,7 +305,7 @@ export interface Lighting {
 /** The light a scene's look gives. `pmrem` turns a scene into an environment map. */
 export function lighting(look: SceneLook | undefined, pmrem: THREE.PMREMGenerator): Lighting {
   const env = look?.environment ?? 'studio';
-  const exposure = 0.95 * (look?.exposure ?? 1);
+  const exposure = 1.22 * (look?.exposure ?? 1);
   switch (env) {
     case 'daylight':
       return {
@@ -303,9 +333,9 @@ export function lighting(look: SceneLook | undefined, pmrem: THREE.PMREMGenerato
       };
     default:
       return {
-        texture: pmrem.fromScene(new RoomEnvironment(), 0.04).texture,
-        intensity: 0.55,
-        key: { color: '#ffffff', intensity: 1.15, position: [240, 420, 260] },
+        texture: pmrem.fromScene(studioScene(), 0.02).texture,
+        intensity: 1,
+        key: { color: '#fffaf2', intensity: 2.3, position: [-250, 430, 250] },
         exposure,
         backdrop: false,
       };
