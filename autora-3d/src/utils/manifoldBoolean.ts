@@ -106,3 +106,79 @@ export function subtractAll(body: THREE.BufferGeometry, cutters: THREE.BufferGeo
   g.setIndex(new THREE.BufferAttribute(new Uint32Array(out.triVerts), 1));
   return g;
 }
+
+const soups = new WeakMap<object, ReturnType<typeof toManifold>>();
+/** Triangle corners, one after the other, as a solid; null when they do not close. Kept with the list it was made from. */
+const soupSolid = (soup: Float64Array) => {
+  if (!wasm) return null;
+  if (soups.has(soup)) return soups.get(soup)!;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(soup), 3));
+  const m = toManifold(g);
+  g.dispose();
+  soups.set(soup, m);
+  return m;
+};
+
+/** How much space two solids both fill (0 when either is not closed), the first one moved by `moved` when given. */
+export function overlapVolume(a: Float64Array, b: Float64Array, moved?: THREE.Matrix4): number {
+  const one = soupSolid(a);
+  const two = one && soupSolid(b);
+  if (!one || !two) return 0;
+  return (moved ? one.transform(moved.elements as Parameters<typeof one.transform>[0]) : one).intersect(two).volume();
+}
+
+/** How far apart two solids are, up to `most`; 0 when they touch or either is not closed. */
+export function gapBetween(a: Float64Array, b: Float64Array, most: number): number {
+  const one = soupSolid(a);
+  const two = one && soupSolid(b);
+  return one && two ? one.minGap(two, most) : 0;
+}
+
+/** How many convex pieces a form is cut into at most, and how much of it the pieces may add before that is good enough. */
+const MOST_PIECES = 24;
+const SPARE = 0.04;
+
+/**
+ * A solid as convex pieces that nearly fill it, for a physics engine to touch things with: the corners of each piece. The
+ * piece with the most empty space in it is cut where that empties it most, until little is left. Null when it is not closed.
+ */
+export function convexSplit(soup: Float64Array): number[][] | null {
+  const whole = soupSolid(soup);
+  if (!whole) return null;
+  type Part = { solid: typeof whole; hull: typeof whole; spare: number };
+  const part = (solid: typeof whole): Part => {
+    const hull = solid.hull();
+    return { solid, hull, spare: hull.volume() - solid.volume() };
+  };
+  const box = whole.boundingBox();
+  const size = Math.max(...box.max.map((v, k) => v - box.min[k]));
+  // Detail finer than half a percent of its size does not change how it stands or rolls, and costs time at every cut.
+  let parts = whole.simplify(size * 0.005).decompose().map(part);
+  const volume = whole.volume();
+  while (parts.length < MOST_PIECES && parts.reduce((sum, p) => sum + p.spare, 0) > volume * SPARE) {
+    const worst = parts.reduce((a, b) => (b.spare > a.spare ? b : a));
+    const b = worst.solid.boundingBox();
+    let best: { cost: number; two: typeof whole[] } | null = null;
+    for (let axis = 0; axis < 3; axis++) {
+      const normal: [number, number, number] = [axis === 0 ? 1 : 0, axis === 1 ? 1 : 0, axis === 2 ? 1 : 0];
+      for (const f of [0.25, 0.4, 0.5, 0.6, 0.75]) {
+        const two = worst.solid.splitByPlane(normal, b.min[axis] + (b.max[axis] - b.min[axis]) * f).filter((m) => !m.isEmpty());
+        if (two.length < 2) continue;
+        const cost = two.reduce((sum, m) => sum + m.hull().volume(), 0);
+        if (!best || cost < best.cost) best = { cost, two };
+      }
+    }
+    if (!best || best.cost > worst.hull.volume() * 0.999) break;
+    parts = [...parts.filter((p) => p !== worst), ...best.two.flatMap((m) => m.decompose()).map(part)];
+  }
+  return parts
+    .sort((a, b) => b.hull.volume() - a.hull.volume())
+    .slice(0, MOST_PIECES * 2)
+    .map((p) => {
+      const mesh = p.hull.getMesh();
+      const out: number[] = [];
+      for (let v = 0; v < mesh.vertProperties.length; v += mesh.numProp) out.push(mesh.vertProperties[v], mesh.vertProperties[v + 1], mesh.vertProperties[v + 2]);
+      return out;
+    });
+}

@@ -14,6 +14,8 @@ import { PLANS, STYLES } from '../utils/figures';
 import { describeEdgesOf, describeFaces, libraryItems, meshReport, sceneSummary, summarize } from './inspect';
 import * as ops from './ops';
 import * as rigOps from './rigOps';
+import * as physicsOps from './physicsOps';
+import { MATTER } from '../physics/matter';
 
 /** A JSON-Schema-described command an agent can call. These specs are what MCP and LLM tool-use want. */
 export interface ToolSpec {
@@ -472,6 +474,69 @@ export const TOOL_SPECS: ToolSpec[] = [
     ),
   },
   { name: 'repeat_remove', description: 'Let go of a live repeat: its copies stay as ordinary shapes you can edit one by one.', inputSchema: obj({ id: { type: 'string' } }, ['id']) },
+  {
+    name: 'physics_get',
+    description: 'What the model is as real things: the pieces that move as one (a group is one piece unless a joint works inside it; shapes that overlap are one piece too), what each is made of, its weight and point of balance, every joint, and the materials there are. Look before physics_try.',
+    inputSchema: obj({}),
+    readOnly: true,
+  },
+  {
+    name: 'physics_set',
+    description: 'What shapes are really made of, which gives their weight, grip and bounce, and whether they are bolted in place. This is separate from how they look (surface_set). Shapes start as plastic, free to move. A new material clears figures set by hand; reset puts everything back.',
+    inputSchema: obj(
+      {
+        ids: { ...ids, description: 'Shape or group ids.' },
+        madeOf: { type: 'string', enum: MATTER.map((m) => m.id) },
+        density: { type: 'number', description: 'kg/m³, instead of the material\'s.' },
+        friction: { type: 'number', description: 'Grip, 0 (ice) to 1.5 (rubber on rubber), instead of the material\'s.' },
+        bounce: { type: 'number', description: '0 (dead) to 0.95, instead of the material\'s.' },
+        fixed: { type: 'boolean', description: 'Bolted to the world: it never moves. For a base, a wall, a workbench.' },
+        reset: { type: 'boolean' },
+      },
+      ['ids']
+    ),
+  },
+  {
+    name: 'joint_set',
+    description:
+      'Hold one shape to another so it can only move one way: hinge (turns: a door, a wheel, a lever), slider (runs along a line: a drawer, a piston), ball (turns every way about a point) or fixed (does not move). a is the shape that moves, b what holds it (null: the ground). Left out, the place and axis are worked out: on a round shape\'s own axis, else where the two meet. Give id to change a joint; null clears a setting. min and max are how far it goes from where it is drawn (degrees or mm; min is 0 or less, max 0 or more). A joint goes along when its shape is moved, turned or resized.',
+    inputSchema: obj({
+      id: { type: 'string', description: 'Only to change a joint that is there.' },
+      name: { type: 'string' },
+      kind: { type: 'string', enum: ['hinge', 'slider', 'ball', 'fixed'] },
+      a: { type: 'string', description: 'The shape (or group) that moves.' },
+      b: { type: ['string', 'null'], description: 'The shape (or group) it is held by; null is the ground.' },
+      at: { ...point3, required: [], description: 'A point on the joint, mm: x, y on the ground and z up.' },
+      axis: { description: 'What it turns about or runs along: "x" (left to right), "y" (front to back), "z" (up), or a direction {x, y, z}. A hinge turns counter-clockwise seen from the tip of its axis.', oneOf: [{ type: 'string', enum: ['x', 'y', 'z'] }, { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } } }] },
+      min: { type: ['number', 'null'] },
+      max: { type: ['number', 'null'], description: 'For a ball joint: how far it leans, degrees.' },
+      motor: { description: 'Drives it: speed in turns a minute (hinge) or mm a second (slider), negative the other way; strength in N·m or N, the most it can push.', oneOf: [{ type: 'object', properties: { speed: { type: 'number' }, strength: { type: 'number' } } }, { type: 'null' }] },
+      spring: { type: ['number', 'null'], description: 'Pulls it back to where it is drawn: N·mm a degree (hinge) or N a mm (slider).' },
+      resist: { type: ['number', 'null'], description: 'What it takes to get it moving, so it holds where it is put: N·m (hinge) or N (slider).' },
+      follows: { description: 'Goes as another joint goes: ratio of its own degrees (or mm) for each one of the other\'s. Two meshing gears of 20 and 40 teeth: the big one follows the small one with ratio -0.5. A belt: a positive ratio.', oneOf: [{ type: 'object', properties: { joint: { type: 'string' }, ratio: { type: 'number' } } }, { type: 'null' }] },
+    }),
+  },
+  { name: 'joint_remove', description: 'Take a joint away. The shapes stay.', inputSchema: obj({ id: { type: 'string' } }, ['id']) },
+  {
+    name: 'physics_try',
+    description:
+      'Let go of the model for some seconds with real weight, grip and joints, and report what happened: whether it settled, how far each piece moved, turned or tipped over, how far each joint went, and which of your checks passed. Nothing in the model changes. Try it standing first, then with what it is for: a load on the shelf, a push, a tilted table, its motors running. Give expect so the answer is a plain pass or fail. It is a good estimate, not a safety test, and says nothing about whether a part would break.',
+    inputSchema: obj({
+      seconds: { type: 'number', description: 'How long, 0.1 to 20 (default 3).' },
+      gravity: { type: 'number', description: 'm/s²: the Earth 9.81 (default), the Moon 1.62, 0 for none.' },
+      tilt: { type: 'object', description: 'The ground leans this many degrees, down towards a side.', properties: { degrees: { type: 'number' }, towards: { type: 'number', description: 'Degrees round from x: 0 right, 90 away, 180 left, 270 to the front.' } }, required: ['degrees'] },
+      drop: { type: 'number', description: 'Everything loose starts this many mm off the ground.' },
+      motors: { type: 'boolean', description: 'Whether motors run (default true).' },
+      loads: { type: 'array', description: 'Weights set on top of shapes.', items: obj({ on: { type: 'string' }, kg: { type: 'number' } }, ['on', 'kg']) },
+      pushes: { type: 'array', description: 'Pushes on shapes, through their middle.', items: obj({ on: { type: 'string' }, newtons: { type: 'number' }, towards: { description: 'Degrees round from x (0 right, 90 away, 180 left, 270 to the front), or "up" or "down".', oneOf: [{ type: 'number' }, { type: 'string', enum: ['up', 'down'] }] }, from: { type: 'number', description: 'Seconds after the start (default 0).' }, seconds: { type: 'number', description: 'For how long (default 0.5).' } }, ['on', 'newtons', 'towards']) },
+      expect: {
+        type: 'array',
+        description: 'What should be true. stands: the shape has not tipped over. stays: it ends within value mm of where it is drawn (default 2). moves: it goes at least value mm (default 1). reaches: the joint gets to value (degrees or mm).',
+        items: obj({ what: { type: 'string', enum: ['stands', 'stays', 'moves', 'reaches'] }, shape: { type: 'string' }, joint: { type: 'string' }, value: { type: 'number' } }, ['what']),
+      },
+    }),
+    readOnly: true,
+  },
   { name: 'rig_get', description: 'The skeleton, or null when there is none: each bone with its id, name, parent, head and tail (mm; x right, y away, z up), which shapes are bound to it (and whether an edit made that stale), and the preview pose.', inputSchema: obj({}), readOnly: true },
   {
     name: 'rig_add',
@@ -521,6 +586,12 @@ export const TOOL_SPECS: ToolSpec[] = [
     name: 'ui_view',
     description: 'Turn the live app\'s camera: iso, top, bottom, front, back, left or right; "fit" frames everything.',
     inputSchema: obj({ view: { type: 'string', enum: ['iso', 'top', 'bottom', 'front', 'back', 'left', 'right', 'fit'] } }, ['view']),
+    uiOnly: true,
+  },
+  {
+    name: 'ui_try',
+    description: 'Start or stop Try it in the live app (the shapes come alive on the canvas; stopping puts every one back). Says where each part is now (its centre, mm) and how far each joint has gone.',
+    inputSchema: obj({ on: { type: 'boolean', description: 'Leave out to only look' } }),
     uiOnly: true,
   },
   { name: 'ui_xray', description: 'Turn See through mode on or off in the live app.', inputSchema: obj({ on: { type: 'boolean' } }, ['on']), uiOnly: true },
@@ -660,6 +731,16 @@ export function runDocTool(ctx: ToolContext, name: string, rawArgs: unknown): To
       return done(ops.setRepeat(doc, ids, a as ops.RepeatArgs));
     case 'repeat_remove':
       return done(ops.removeRepeat(doc, a as { id: string }));
+    case 'physics_get':
+      return { doc, result: physicsOps.physicsGet(doc) };
+    case 'physics_set':
+      return done(physicsOps.setPhysics(doc, a as physicsOps.PhysicsArgs));
+    case 'joint_set':
+      return done(physicsOps.setJoint(doc, ids, a as physicsOps.JointArgs));
+    case 'joint_remove':
+      return done(physicsOps.removeJoint(doc, a as { id: string }));
+    case 'physics_try':
+      return fail('physics_try cannot be part of a batch.', 'Make the changes first, then call it by itself.');
     case 'rig_get':
       return { doc, result: rigOps.rigGet(doc) };
     case 'rig_add':

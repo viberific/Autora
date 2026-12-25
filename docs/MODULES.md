@@ -681,6 +681,24 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   pattern's colours and hair as a soft edge (`thumbnail.ts` `looks`). `node scripts/sync-autora-3d.mjs --specs` rewrites `server/specs/cad.ts` from the copy here while a patch is not
   upstream yet. Traps: a pattern's colour, size and relief need a pattern first, and the hair's numbers need hair on; clear glass is kept slightly
   tinted on screen (transmission at most 0.94, opacity 0.92) so it reads against the dark studio. Tests: `tests/surface-3d.test.ts`, `tests/cad-pictures.test.ts`.
+  **Trying it: physics** (`autora-3d/src/physics/`, `core/physicsOps.ts`, `components/tryView.ts`, `components/jointMarks.ts`,
+  `autora-3d/patches/physics.patch`, applied after the undo patch; why it is so: `intent/2026-12-25-3d-builds.md`): `Body3D.physical`
+  is what a shape is really made of (`matter.ts`, 18 materials: density, grip, bounce, or figures of its own, `fixed`), `doc.joints`
+  what holds shapes together (`joints.ts`: hinge, slider, ball, fixed; stops, motor, spring, `follows`; `followShapes`, run by
+  `settle`, moves a joint with its shape and drops it with it). `solidOf` gives any shape, exact or sculpted, as one closed solid
+  with its volume, and as convex pieces only when asked (slow); `planOf` says which shapes are one moving part (a group, unless a
+  joint works inside it; what overlaps); `World` writes that as a MuJoCo model (`@mujoco/mujoco`, Apache-2.0, its 6 MB wasm loaded
+  only when something is tried) and steps it at 1 ms. The window (`createTryView`, driven by `ModelViewer3D`'s `animate`) and the
+  agent (`physics_try` in `tryout.ts`, on the server) run the same `World`, so they cannot disagree. Trying changes nothing in the
+  document: shapes are moved by their scene roots alone, and `leave()` puts the drawn matrices back exactly. A carried part is held
+  by its middle and kept level (`grab(part, at, true)`), goes where its foot is pointed (`footing`) and climbs before it crosses
+  (`meets`); a jointed one, or one pulled with Shift, is tugged at the spot. A change to the model goes on in the new world when
+  the parts and joints are the same (`adopt`), and ends the try when they are not. Traps: MuJoCo's glue makes functions from text,
+  which the frame's Content-Security-Policy refuses: `autora-3d/scripts/mujoco-glue.mjs` writes them out when it is built (and
+  fails the build if that code changes), so the policy stays as it is; model numbers are z up and mm, the scene y up, the engine
+  metres; `selectedBodyIds` may name a shape that has just gone (an undo), so a menu panel asks about `selected`. The engine is an
+  estimate for stiff solids: it never says a thing is strong. Tests: `tests/physics-3d.test.ts`, `tests/cad.test.ts`,
+  `tests/ui-cad-piece.test.ts`.
 - `server/studio.ts`, `server/specs/studio.ts`, `src/lib/studio/`, `src/components/StudioWindow.tsx` + `src/components/studio/`:
   **Autora Music**, the music window, and the agent's `studio_*` tools. A song is tracks of clips of notes, in beats
   (`src/lib/studio/model.ts`: plain JSON, no DOM/React/Node, imported by the server *and* the page, so there is one idea of a valid

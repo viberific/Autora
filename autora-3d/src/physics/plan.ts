@@ -1,0 +1,333 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import * as THREE from 'three';
+import type { Body3D, Joint, ShapeGroup } from '../types';
+import { groupChain } from '../utils/groups';
+import { gapBetween } from '../utils/manifoldBoolean';
+import { Matter, matterOf } from './matter';
+import { axleOf, near, overlapOf, solidOf, type Piece, type Solid, type V3 } from './solid';
+
+/**
+ * What moves as one piece when a model is tried out, and what holds the pieces together. A group is one part, however many
+ * shapes it has, until a joint works between two of its shapes: then it comes apart there, and what the joint does not name
+ * stays with the shape beside it.
+ */
+export interface Part {
+  bodies: Body3D[];
+  name: string;
+  /** Bolted to the world. */
+  fixed: boolean;
+  /** kg. */
+  mass: number;
+  /** Centre of mass, mm. */
+  centre: V3;
+  /** Inertia about its centre, kg·mm²: xx, yy, zz, xy, xz, yz. */
+  inertia: [number, number, number, number, number, number];
+  pieces: { piece: Piece; matter: Matter }[];
+  box: { min: V3; max: V3 };
+}
+
+export interface PlannedJoint {
+  joint: Joint;
+  /** Which part each end is on; -1 is the ground. */
+  a: number;
+  b: number;
+}
+
+export interface Plan {
+  parts: Part[];
+  /** Which part each visible shape is in. */
+  partOf: Map<string, number>;
+  joints: PlannedJoint[];
+  /** Parts that pass through each other rather than touch. -1 is the floor. */
+  passing: [number, number][];
+  /** Shapes that overlap and so were taken as one piece. */
+  stuck: { a: string; b: string }[];
+  notes: string[];
+}
+
+/** Two shapes this much inside each other (of the smaller one) are one piece, not two that touch. */
+const STUCK = 0.01;
+
+interface Doc { bodies: Body3D[]; groups: ShapeGroup[]; joints?: Joint[] }
+
+export function planOf(doc: Doc): Plan {
+  const notes: string[] = [];
+  const solids = new Map<string, Solid>();
+  const open: string[] = [];
+  for (const b of doc.bodies) {
+    if (!b.visible) continue;
+    const s = solidOf(b);
+    if (!s) continue;
+    solids.set(b.id, s);
+    if (s.open) open.push(b.name);
+  }
+  if (open.length) notes.push(`${list(open)} ${open.length > 1 ? 'are not closed solids, so they are' : 'is not a closed solid, so it is'} taken as filled in.`);
+  const bodies = doc.bodies.filter((b) => solids.has(b.id));
+  const joints = (doc.joints ?? []).filter((j) => {
+    const missing = [j.a, j.b].find((id) => id !== null && !solids.has(id));
+    if (missing) notes.push(`${j.name} is left out: ${doc.bodies.find((b) => b.id === missing)?.name ?? missing} is hidden.`);
+    return !missing;
+  });
+
+  // 1. Units: the shapes that go together because they are grouped.
+  const units = unitsOf(bodies, doc.groups, joints, solids);
+  const unitOf = new Map<string, number>();
+  units.forEach((u, n) => u.forEach((b) => unitOf.set(b.id, n)));
+
+  // 2. Parts: units that are fixed to each other, or sit inside each other, are one.
+  const parent = units.map((_, n) => n);
+  const find = (n: number): number => (parent[n] === n ? n : (parent[n] = find(parent[n])));
+  const moving = joints.filter((j) => j.kind !== 'fixed' && j.b !== null);
+  /** Two units may become one unless a joint has to move between them. */
+  const unite = (x: number, y: number): boolean => {
+    const [p, q] = [find(x), find(y)];
+    if (p === q) return true;
+    if (moving.some((j) => { const [m, n] = [find(unitOf.get(j.a)!), find(unitOf.get(j.b!)!)]; return (m === p && n === q) || (m === q && n === p); })) return false;
+    parent[p] = q;
+    return true;
+  };
+  const bolted = new Set<number>();
+  for (const b of bodies) if (b.physical?.fixed) bolted.add(unitOf.get(b.id)!);
+  for (const j of joints) {
+    if (j.kind !== 'fixed') continue;
+    if (j.b === null) bolted.add(unitOf.get(j.a)!);
+    else if (!unite(unitOf.get(j.a)!, unitOf.get(j.b)!)) notes.push(`${j.name} holds together two shapes that another joint moves apart, so it does nothing.`);
+  }
+  const meets: { a: Body3D; b: Body3D; share: number }[] = [];
+  for (let i = 0; i < bodies.length; i++) for (let k = i + 1; k < bodies.length; k++) {
+    const [a, b] = [bodies[i], bodies[k]];
+    if (find(unitOf.get(a.id)!) === find(unitOf.get(b.id)!)) continue;
+    const share = overlapOf(solids.get(a.id)!, solids.get(b.id)!);
+    if (share > STUCK) meets.push({ a, b, share });
+  }
+  const stuck: Plan['stuck'] = [];
+  const through: [string, string][] = [];
+  for (const m of meets.sort((x, y) => y.share - x.share)) {
+    const [x, y] = [unitOf.get(m.a.id)!, unitOf.get(m.b.id)!];
+    if (find(x) === find(y)) continue;
+    if (unite(x, y)) stuck.push({ a: m.a.name, b: m.b.name });
+    else through.push([m.a.id, m.b.id]);
+  }
+
+  const numbers = new Map<number, number>();
+  const members: Body3D[][] = [];
+  const partOf = new Map<string, number>();
+  for (const b of bodies) {
+    const root = find(unitOf.get(b.id)!);
+    if (!numbers.has(root)) {
+      numbers.set(root, members.length);
+      members.push([]);
+    }
+    const n = numbers.get(root)!;
+    members[n].push(b);
+    partOf.set(b.id, n);
+  }
+  const held = new Set([...bolted].map((u) => numbers.get(find(u))!));
+  // A wheel on its own axle rolls as a plain disc: the hole in it is taken up by what it turns on.
+  const discs = new Map<string, Piece>();
+  for (const j of joints) if (j.kind === 'hinge') for (const id of [j.a, j.b]) {
+    const b = id && bodies.find((x) => x.id === id);
+    const pin = b && b.holes?.length ? axleOf(b) : null;
+    if (b && pin && turnsOn(j, pin)) discs.set(b.id, { kind: 'cylinder', ...pin });
+  }
+  const parts = members.map((m, n) => partFrom(m, solids, held.has(n), doc.groups, discs));
+
+  // 3. The joints, between parts.
+  const planned: PlannedJoint[] = [];
+  for (const joint of joints) {
+    if (joint.kind === 'fixed') continue;
+    const a = partOf.get(joint.a)!;
+    const b = joint.b === null ? -1 : partOf.get(joint.b)!;
+    if (a === b) notes.push(`${joint.name} does nothing: both its shapes are in the same piece.`);
+    else if (parts[a].fixed && (b < 0 || parts[b].fixed)) notes.push(`${joint.name} cannot move: what it joins is held in place.`);
+    else planned.push({ joint, a, b });
+  }
+  for (const [id, disc] of discs) for (const b of bodies) {
+    const { min, max } = solids.get(b.id)!.box;
+    if (b.id !== id && disc.kind === 'cylinder' && disc.at.every((v, k) => v >= min[k] && v <= max[k])) through.push([id, b.id]);
+  }
+  const passing = passingPairs(planned, parts, solids, through.map(([x, y]) => [partOf.get(x)!, partOf.get(y)!]));
+  return { parts, partOf, joints: planned, passing, stuck, notes };
+}
+
+/** Whether a hinge turns about a round shape's own middle. */
+function turnsOn(j: Joint, pin: { at: V3; axis: V3; radius: number }): boolean {
+  const [d, u] = [new THREE.Vector3(...j.at).sub(new THREE.Vector3(...pin.at)), new THREE.Vector3(...pin.axis)];
+  const off = d.sub(u.clone().multiplyScalar(d.dot(u))).length();
+  return off < pin.radius * 0.05 && Math.abs(u.dot(new THREE.Vector3(...j.axis).normalize())) > 0.999;
+}
+
+export const list = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+
+/** The shapes in bunches that move together: a group is one, unless a joint works inside it. */
+function unitsOf(bodies: Body3D[], groups: ShapeGroup[], joints: Joint[], solids: Map<string, Solid>): Body3D[][] {
+  const jointed = new Set(joints.flatMap((j) => (j.b === null ? [j.a] : [j.a, j.b])));
+  const inside = (g: ShapeGroup) => bodies.filter((b) => g.bodyIds.includes(b.id));
+  const split = (g: ShapeGroup) => !g.joined && joints.some((j) => j.kind !== 'fixed' && j.b !== null && g.bodyIds.includes(j.a) && g.bodyIds.includes(j.b));
+  const at = (group: ShapeGroup | undefined): Body3D[][] => {
+    const inner = groups.filter((g) => g.parentId === group?.id);
+    const lone = bodies.filter((b) => (group ? b.groupId === group.id : !groupChain(groups, b.groupId).length));
+    const units = [...lone.map((b) => [b]), ...inner.flatMap((g) => (split(g) ? at(g) : [inside(g)]))].filter((u) => u.length);
+    if (!group) return units;
+    // Inside a group that comes apart, what no joint names goes with what it sits against.
+    const named = units.filter((u) => u.some((b) => jointed.has(b.id)));
+    for (const loose of units.filter((u) => !named.includes(u))) {
+      const best = named.map((u) => ({ u, d: distance(loose, u, solids) })).sort((x, y) => x.d - y.d)[0];
+      best.u.push(...loose);
+    }
+    return named;
+  };
+  return at(undefined);
+}
+
+/** How far one bunch of shapes is from another: under 0 when their boxes share space, by how much. */
+function distance(a: Body3D[], b: Body3D[], solids: Map<string, Solid>): number {
+  let best = Infinity;
+  for (const x of a) for (const y of b) {
+    const [p, q] = [solids.get(x.id)!.box, solids.get(y.id)!.box];
+    const gaps = [0, 1, 2].map((k) => Math.max(p.min[k], q.min[k]) - Math.min(p.max[k], q.max[k]));
+    const apart = Math.hypot(...gaps.map((g) => Math.max(0, g)));
+    const shared = gaps.reduce((v, g) => v * Math.max(0, 0.5 - g), 1);
+    best = Math.min(best, apart > 0.5 ? apart : -shared);
+  }
+  return best;
+}
+
+function partFrom(bodies: Body3D[], solids: Map<string, Solid>, fixed: boolean, groups: ShapeGroup[], discs: Map<string, Piece>): Part {
+  let mass = 0;
+  const centre: V3 = [0, 0, 0];
+  const box = { min: [Infinity, Infinity, Infinity] as V3, max: [-Infinity, -Infinity, -Infinity] as V3 };
+  const each = bodies.map((b) => {
+    const s = solids.get(b.id)!;
+    const matter = matterOf(b);
+    const kg = s.volume * matter.density * 1e-9;
+    mass += kg;
+    for (let k = 0; k < 3; k++) {
+      centre[k] += kg * s.centre[k];
+      box.min[k] = Math.min(box.min[k], s.box.min[k]);
+      box.max[k] = Math.max(box.max[k], s.box.max[k]);
+    }
+    return { s, matter, kg, touch: discs.has(b.id) ? [discs.get(b.id)!] : s.pieces };
+  });
+  for (let k = 0; k < 3; k++) centre[k] /= mass;
+  const inertia: Part['inertia'] = [0, 0, 0, 0, 0, 0];
+  for (const { s, matter, kg } of each) {
+    const [x, y, z] = s.centre.map((v, k) => v - centre[k]);
+    const own = s.inertia.map((v) => v * matter.density * 1e-9);
+    [y * y + z * z, x * x + z * z, x * x + y * y, -x * y, -x * z, -y * z].forEach((v, i) => (inertia[i] += own[i] + kg * v));
+  }
+  // Named after the group it is, or its biggest shape.
+  const same = groups.find((g) => g.bodyIds.length === bodies.length && bodies.every((b) => g.bodyIds.includes(b.id)));
+  const biggest = bodies.reduce((a, b) => (solids.get(b.id)!.volume > solids.get(a.id)!.volume ? b : a));
+  return { bodies, name: same?.name ?? biggest.name, fixed, mass, centre, inertia, box, pieces: each.flatMap(({ touch, matter }) => touch.map((piece) => ({ piece, matter }))) };
+}
+
+/**
+ * Parts that must not feel each other. Two parts on a hinge are usually in each other's way at the hinge itself (a pin in a
+ * snug hole, a lid's knuckles), which would jam it; but a lid that rests on its box has to feel it. So the joint is tried a
+ * little each way: blocked one way only, or clear of each other, they touch; otherwise they pass.
+ */
+function passingPairs(joints: PlannedJoint[], parts: Part[], solids: Map<string, Solid>, through: [number, number][]): [number, number][] {
+  const out: [number, number][] = [...through];
+  const floor = Math.min(0, ...parts.map((p) => p.box.min[2]));
+  const turning = new Map<string, PlannedJoint>();
+  for (const p of joints) {
+    if (p.b < 0) {
+      // Held by the ground and sliding or turning flat on it: the floor must not drag on it.
+      const flat = p.joint.kind === 'hinge' ? Math.abs(p.joint.axis[2]) > 0.9 : p.joint.kind === 'slider' && Math.abs(p.joint.axis[2]) < 0.1;
+      if (flat || parts[p.a].box.min[2] < floor + 0.01 && p.joint.kind === 'ball') out.push([p.a, -1]);
+      continue;
+    }
+    turning.set(`${p.a},${p.b}`, p);
+    if (!feels(p, parts, solids)) out.push([p.a, p.b]);
+  }
+  // Gears that drive each other are kept in step by the joint itself; their teeth would only fight it.
+  const on = new Map(joints.map((p) => [p.joint.id, p]));
+  for (const p of joints) {
+    const lead = p.joint.follows && on.get(p.joint.follows.joint);
+    if (lead && lead.a !== p.a) out.push([p.a, lead.a]);
+  }
+  return out;
+}
+
+function feels(p: PlannedJoint, parts: Part[], solids: Map<string, Solid>): boolean {
+  const pairs: [Solid, Solid][] = [];
+  for (const x of parts[p.a].bodies) for (const y of parts[p.b].bodies) {
+    const [s, t] = [solids.get(x.id)!, solids.get(y.id)!];
+    if (near(s.box, t.box, 1)) pairs.push([s, t]);
+  }
+  if (!pairs.length) return true;
+  if (pairs.some(([s, t]) => overlapOf(s, t) > 0.0005)) return false;
+  // The pieces a mesh touches with only roughly follow it: close to a joint that would catch.
+  if (pairs.some(([s, t]) => s.pieces.length > 1 && s.pieces[0].kind === 'hull' && isMesh(parts[p.a], s, solids) || isMesh(parts[p.b], t, solids) && t.pieces.length > 1)) return false;
+  if (pairs.every(([s, t]) => gapBetween(s.soup, t.soup, 0.2) > 0.1)) return true;
+  if (p.joint.kind === 'ball') return false;
+  const blocked = [1, -1].map((way) => {
+    const m = nudge(p.joint, way);
+    return pairs.some(([s, t]) => overlapOf(s, t, m) > 0.002);
+  });
+  return blocked[0] !== blocked[1];
+}
+
+const isMesh = (part: Part, solid: Solid, solids: Map<string, Solid>) => part.bodies.some((b) => !!b.mesh && solids.get(b.id) === solid);
+
+/** The joint moved a little: three degrees, or a millimetre and a half. */
+function nudge(j: Pick<Joint, 'kind' | 'at' | 'axis'>, way: number): THREE.Matrix4 {
+  const axis = new THREE.Vector3(...j.axis).normalize();
+  if (j.kind === 'slider') return new THREE.Matrix4().makeTranslation(axis.multiplyScalar(1.5 * way));
+  const at = new THREE.Vector3(...j.at);
+  return new THREE.Matrix4().makeTranslation(at).multiply(new THREE.Matrix4().makeRotationAxis(axis, (3 * way * Math.PI) / 180)).multiply(new THREE.Matrix4().makeTranslation(at.clone().negate()));
+}
+
+/**
+ * Where a joint between two shapes goes when nobody says: on a round one's own axis, else where the two meet. It points so
+ * that a lid opens, and a drawer comes out, the positive way.
+ */
+export function spotFor(kind: Joint['kind'], a: Body3D, b: Body3D | null): { at: V3; axis: V3 } | null {
+  const spot = meeting(kind, a, b);
+  const [s, t] = [solidOf(a), b && solidOf(b)];
+  if (!spot || !s || !t || (kind !== 'hinge' && kind !== 'slider')) return spot;
+  const into = [1, -1].map((way) => overlapOf(s, t, nudge({ kind, ...spot }, way)));
+  return into[0] > into[1] + 0.002 ? { at: spot.at, axis: spot.axis.map((v) => (v === 0 ? 0 : -v)) as V3 } : spot;
+}
+
+function meeting(kind: Joint['kind'], a: Body3D, b: Body3D | null): { at: V3; axis: V3 } | null {
+  const s = solidOf(a);
+  if (!s) return null;
+  const t = b && solidOf(b);
+  const mid = (box: Solid['box']) => box.min.map((v, k) => (v + box.max[k]) / 2) as V3;
+  if (kind === 'ball') {
+    for (const x of [s, t]) if (x && x.pieces.length === 1 && x.pieces[0].kind === 'ball') return { at: x.pieces[0].at, axis: [0, 0, 1] };
+  }
+  if (kind === 'hinge') {
+    // The smaller round one is the pin; without one, the wheel turns about its own middle.
+    const pins = [{ body: a, s }, ...(b && t ? [{ body: b, s: t }] : [])].map((x) => ({ x, pin: axleOf(x.body) })).filter((x) => x.pin).sort((x, y) => x.pin!.radius - y.pin!.radius);
+    if (pins.length) return { at: pins[0].pin!.at, axis: pins[0].pin!.axis };
+  }
+  if (!t) {
+    // Held by the ground: a hinge stands upright under it, a slider runs along it.
+    const at = mid(s.box);
+    if (kind === 'hinge') return { at: [at[0], at[1], s.box.min[2]], axis: along(2) };
+    const size = [0, 1, 2].map((k) => s.box.max[k] - s.box.min[k]);
+    return { at, axis: along(size.indexOf(Math.max(...size))) };
+  }
+  // Where their boxes meet, or the middle of what is between them.
+  const lo = [0, 1, 2].map((k) => Math.max(s.box.min[k], t.box.min[k]));
+  const hi = [0, 1, 2].map((k) => Math.min(s.box.max[k], t.box.max[k]));
+  const at = lo.map((v, k) => (v + hi[k]) / 2) as V3;
+  const size = lo.map((v, k) => hi[k] - v);
+  const run = size.indexOf(Math.max(...size));
+  if (kind === 'hinge') {
+    // A lid turns about the far edge of the face it rests on, a door about the narrow strip where it meets its post.
+    const wide = [0, 1, 2].find((k) => k !== run && k !== size.indexOf(Math.min(...size)));
+    if (wide !== undefined && size[wide] > 0.3 * size[run]) at[wide] = hi[wide];
+  }
+  return { at, axis: along(run) };
+}
+
+/** A straight direction of the model: 0 is x, 1 is y, 2 is up. */
+const along = (k: number): V3 => [k === 0 ? 1 : 0, k === 1 ? 1 : 0, k === 2 ? 1 : 0];

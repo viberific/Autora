@@ -1,0 +1,51 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import type { Body3D } from '../types';
+
+/** What things are really made of: how heavy, how grippy and how bouncy. How they look is another matter (`materialType`). */
+export interface Matter {
+  id: string;
+  name: string;
+  /** kg/m³. */
+  density: number;
+  /** Grip against an ordinary table (dry), 0 to 1.5. */
+  friction: number;
+  /** How much of its speed it keeps when dropped on a hard floor, 0 to 0.95. */
+  bounce: number;
+}
+
+/** Ordinary handbook figures, rounded: good for how a thing moves, not for a certificate. */
+export const MATTER: Matter[] = [
+  { id: 'plastic', name: 'Plastic (PLA)', density: 1240, friction: 0.4, bounce: 0.35 },
+  { id: 'abs', name: 'Plastic (ABS)', density: 1050, friction: 0.4, bounce: 0.4 },
+  { id: 'nylon', name: 'Nylon', density: 1140, friction: 0.25, bounce: 0.45 },
+  { id: 'rubber', name: 'Rubber', density: 1150, friction: 1, bounce: 0.75 },
+  { id: 'foam', name: 'Foam', density: 60, friction: 0.7, bounce: 0.2 },
+  { id: 'cardboard', name: 'Cardboard', density: 700, friction: 0.45, bounce: 0.1 },
+  { id: 'plywood', name: 'Plywood', density: 600, friction: 0.45, bounce: 0.3 },
+  { id: 'pine', name: 'Pine', density: 500, friction: 0.45, bounce: 0.35 },
+  { id: 'oak', name: 'Oak', density: 720, friction: 0.45, bounce: 0.4 },
+  { id: 'aluminium', name: 'Aluminium', density: 2700, friction: 0.45, bounce: 0.5 },
+  { id: 'steel', name: 'Steel', density: 7850, friction: 0.45, bounce: 0.55 },
+  { id: 'brass', name: 'Brass', density: 8500, friction: 0.35, bounce: 0.5 },
+  { id: 'glass', name: 'Glass', density: 2500, friction: 0.4, bounce: 0.6 },
+  { id: 'concrete', name: 'Concrete', density: 2400, friction: 0.65, bounce: 0.2 },
+  { id: 'stone', name: 'Stone', density: 2700, friction: 0.6, bounce: 0.3 },
+  { id: 'ceramic', name: 'Ceramic', density: 2300, friction: 0.45, bounce: 0.5 },
+  { id: 'ice', name: 'Ice', density: 917, friction: 0.04, bounce: 0.2 },
+  { id: 'wax', name: 'Wax', density: 900, friction: 0.35, bounce: 0.1 },
+];
+
+export const DEFAULT_MATTER = 'plastic';
+
+export const matterById = (id: string | undefined): Matter | undefined => MATTER.find((m) => m.id === id);
+
+/** A shape's own figures: its material's, with whatever the shape sets for itself. */
+export function matterOf(body: Body3D): Matter {
+  const p = body.physical ?? {};
+  const base = matterById(p.madeOf) ?? matterById(DEFAULT_MATTER)!;
+  return { ...base, density: p.density ?? base.density, friction: p.friction ?? base.friction, bounce: p.bounce ?? base.bounce };
+}

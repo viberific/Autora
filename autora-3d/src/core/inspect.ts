@@ -4,7 +4,7 @@
  */
 
 import * as THREE from 'three';
-import { Body3D, EdgeBevel, Frame, Point2D, SceneLook } from '../types';
+import { Body3D, EdgeBevel, Frame, Physical, Point2D, SceneLook } from '../types';
 import { buildBodyGeometry } from '../utils/bodyGeometry';
 import { describeSurface, hasOwnUVs } from '../utils/surface';
 import { describeHair } from '../utils/hair';
@@ -60,6 +60,8 @@ export interface ShapeSummary {
   surface?: string;
   /** Its hair or fur, in a few words. */
   hair?: string;
+  /** What it is really made of, when that was set (see physics_set). */
+  physical?: Physical;
 }
 
 /** The corners of a shape, in the world, top and bottom. */
@@ -120,6 +122,7 @@ export function summarize(doc: Doc, body: Body3D): ShapeSummary {
   if (body.mesh) out.mesh = { triangles: body.mesh.indices.length / 3, ...(hasOwnUVs(body) ? { laidOut: true } : {}) };
   if (body.surface) out.surface = describeSurface(body);
   if (body.hair) out.hair = describeHair(body.hair);
+  if (body.physical) out.physical = body.physical;
   return out;
 }
 
@@ -239,6 +242,8 @@ export interface SceneSummary {
   shapes: ShapeSummary[];
   groups: { id: string; name: string; shapes: string[]; joined: boolean; parent?: string; library?: string; linked?: boolean; place?: { x: number; y: number; z: number; degrees: number } }[];
   bounds: { min: Vec3; max: Vec3 } | null;
+  /** What holds shapes together (physics_get has the rest of it). */
+  joints?: { id: string; name: string; kind: string; a: string; b: string | null }[];
   /** How to read the numbers. */
   units: string;
 }
@@ -251,6 +256,7 @@ export function sceneSummary(doc: Doc, options: { includeCopies?: boolean } = {}
     bounds: boundsOf(doc.bodies.filter((b) => b.visible)),
     units: 'millimetres. x is to the right, y is away from the front of the view, z is up. A shape stands on its bottom (z) and rises to its top.',
     ...(doc.look ? { light: doc.look } : {}),
+    ...(doc.joints?.length ? { joints: doc.joints.map(({ id, name, kind, a, b }) => ({ id, name, kind, a, b })) } : {}),
   };
   return out;
 }

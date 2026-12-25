@@ -25,7 +25,7 @@ const DONE: Record<string, string> = {
   duplicate: "duplicated", export: "exported", get: "read", hide: "shown or hidden", import: "imported", invert: "inverted", join: "joined", list: "listed", measure: "measured",
   move: "moved", mute: "muted or unmuted", paste: "pasted", place: "placed", pose: "posed", push: "pushed", redo: "put back", remove: "removed", rename: "renamed", reorder: "reordered",
   resize: "resized", save: "saved", separate: "separated", set: "set", smooth: "smoothed", split: "split", subtract: "subtracted", switch: "switched", toggle: "switched", trim: "trimmed",
-  turn: "turned", undo: "taken back", unlink: "unlinked",
+  try: "tried", turn: "turned", undo: "taken back", unlink: "unlinked",
 };
 
 /** A step by its action, as a person reads it: "scene_create" is "scene created", "add_clip" is "clip added". */

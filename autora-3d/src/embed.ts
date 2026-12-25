@@ -155,7 +155,7 @@ export function useAutoraEmbed(doc: Doc, apply: (doc: Doc) => void, picked = '')
     if (!on || !loaded.current || doc === known.current) return;
     // The model that came down, as the app keeps it, is not a change of the person's: sent back late it would undo a
     // change the agent made after it.
-    const content = (d: Doc | null) => (d ? JSON.stringify([d.bodies, d.groups, d.repeats, d.library, d.look, d.rig]) : '');
+    const content = (d: Doc | null) => (d ? JSON.stringify([d.bodies, d.groups, d.repeats, d.library, d.look, d.rig, d.joints]) : '');
     if (content(doc) === content(known.current)) {
       known.current = doc;
       return;

@@ -14,4 +14,5 @@ export type { Doc, IdGen } from './doc';
 export type { CommandEntry, Who } from './commands';
 export { AgentError } from './errors';
 export { initManifold, manifoldReady } from '../utils/manifoldBoolean';
+export { initPhysics } from '../physics/world';
 export type { ShapeSummary, SceneSummary } from './inspect';

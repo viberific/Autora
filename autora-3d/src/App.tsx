@@ -34,6 +34,8 @@ import { DEFAULT_BRUSH, type Brush } from './utils/sculpt';
 import { DEFAULT_GROOM, type GroomBrush } from './utils/hair';
 import { useHistory } from './hooks/useHistory';
 import * as rigOps from './core/rigOps';
+import * as physicsOps from './core/physicsOps';
+import type { TryOptions } from './components/tryView';
 import { moveBoneHead } from './utils/rig';
 import { defaultSession } from './utils/repeat';
 import { thumbnailUrl } from './utils/thumbnail';
@@ -233,6 +235,14 @@ export default function App() {
   /** See-through mode: shapes turn glassy so what is inside another shape can be picked. */
   const [xray, setXray] = useState(false);
 
+  /** Try it: the model is alive on the canvas. Nothing of it is kept; how it is tried is remembered while the page is open. */
+  const [trying, setTrying] = useState(false);
+  const [tryOptions, setTryOptions] = useState<TryOptions>({ gravity: 'earth', motors: true, slow: false, again: 0 });
+  const tryout = useMemo(() => (trying ? tryOptions : null), [trying, tryOptions]);
+  /** The joint being set in the menu. */
+  const [jointId, setJointId] = useState<string | null>(null);
+  const told = useRef(false);
+
   const editingRepeatOf = repeat?.bodyId ?? null;
 
   // Isolation hides the rest of the scene from the viewport.
@@ -295,6 +305,18 @@ export default function App() {
     setSelectedFace(null);
   };
 
+  /** Picks exactly these shapes; or, extending, adds them, or takes them out when they are all in. */
+  const pickParts = (ids: string[], extend: boolean) => {
+    if (!extend) return selectMany(ids);
+    const all = ids.every((i) => selectedBodyIds.includes(i));
+    // As Shift-clicking in the view does: the one added last is the primary (Subtract takes it as the cutter).
+    const next = all ? selectedBodyIds.filter((i) => !ids.includes(i)) : [...new Set([...selectedBodyIds, ...ids])];
+    setSelectedBodyIds(next);
+    setSelectedBodyId(all ? next[next.length - 1] ?? null : ids[0]);
+    setSelectedEdges([]);
+    setSelectedFace(null);
+  };
+
   // ---- Agent access ---------------------------------------------------------
   // The same tools the headless engine has, run on the live document so the person sees every change as it lands.
   const viewerApi = useRef<ViewerApi | null>(null);
@@ -305,7 +327,7 @@ export default function App() {
     setDoc: (d) => {
       const next = settle(d);
       // The same model again: not a step of its own.
-      const same = (x: Doc) => JSON.stringify([x.bodies, x.groups, x.repeats, x.library, x.rig]);
+      const same = (x: Doc) => JSON.stringify([x.bodies, x.groups, x.repeats, x.library, x.rig, x.joints]);
       if (same(next) === same(docRef.current)) return;
       history.commit();
       setDocRaw(next);
@@ -329,6 +351,10 @@ export default function App() {
         if (!api) throw new AgentError('The 3D view is not ready yet.');
         api.view(args.view);
         return { view: args.view };
+      }
+      if (name === 'ui_try') {
+        if (args.on !== undefined && !!args.on !== trying) toggleTry();
+        return { trying: args.on === undefined ? trying : !!args.on, ...(api?.tried() ?? {}) };
       }
       if (name === 'ui_xray') {
         setXray(!!args.on);
@@ -795,7 +821,7 @@ export default function App() {
   };
 
   const handleClearWorkspace = () => {
-    setDoc({ bodies: [], groups: [], repeats: [], rig: undefined });
+    setDoc({ bodies: [], groups: [], repeats: [], rig: undefined, joints: undefined });
     setBoneId(null);
     selectOnly(null);
     setIsolatedIds(null);
@@ -804,7 +830,7 @@ export default function App() {
 
   const handleLoadDemo = () => {
     const fresh = starterDoc();
-    setDoc(fresh);
+    setDoc({ ...fresh, joints: undefined });
     selectOnly(fresh.bodies[0].id);
     setIsolatedIds(null);
     notify('Loaded the starter block.');
@@ -831,6 +857,28 @@ export default function App() {
       notify('Select a shape to isolate it.');
     }
   };
+
+  const toggleTry = () => {
+    if (trying) {
+      setTrying(false);
+      return;
+    }
+    if (!displayBodies.some((b) => b.visible)) {
+      notify('Add a shape first, then try it.');
+      return;
+    }
+    // Whatever was going on is put away: from here on the parts are played with, not changed.
+    if (repeat) handleFinishRepeat();
+    setDraw(null);
+    setOpenMenu(null);
+    setGroomOn(false);
+    setSelectedEdges([]);
+    setSelectedFace(null);
+    setTrying(true);
+    if (!told.current) notify(phone ? 'Drag any part. Stop, in the menu, puts everything back.' : 'Drag any part. Esc puts everything back.');
+    told.current = true;
+  };
+  const tryAgain = () => setTryOptions((o) => ({ ...o, again: o.again + 1 }));
 
   const doUndo = () => {
     if (!history.undo()) notify('Nothing to undo.');
@@ -867,7 +915,7 @@ export default function App() {
       } else if (key === 'y') {
         e.preventDefault();
         doRedo();
-      } else if (key === 'd' && selectedBodyId) {
+      } else if (key === 'd' && selectedBodyId && !trying) {
         e.preventDefault();
         handleCloneBody(selectedBodyId);
       }
@@ -875,6 +923,13 @@ export default function App() {
     }
     if (e.altKey) return;
 
+    if (trying) {
+      // What would change the shapes waits until it has stopped.
+      if (key === 'escape' || key === 't') toggleTry();
+      else if (key === 'r') tryAgain();
+      else if (key === 'x') setXray((v) => !v);
+      return;
+    }
     if (key === 'escape') {
       // One step back each time: close dialogs, drop edge picks, deselect, show everything.
       if (openMenu) setOpenMenu(null);
@@ -926,6 +981,9 @@ export default function App() {
         break;
       case 'x':
         setXray((v) => !v);
+        break;
+      case 't':
+        toggleTry();
         break;
       case 'g':
         if (joinedSelected) notify('This is a joined shape: it already moves as one.');
@@ -1129,15 +1187,7 @@ export default function App() {
     xray,
     onXray: () => setXray((v) => !v),
     onView: (face) => viewerApi.current?.view(face),
-    onPickParts: (ids, extend) => {
-      if (!extend) return selectMany(ids);
-      const all = ids.every((i) => selectedBodyIds.includes(i));
-      const next = all ? selectedBodyIds.filter((i) => !ids.includes(i)) : [...new Set([...selectedBodyIds, ...ids])];
-      setSelectedBodyIds(next);
-      setSelectedBodyId(all ? next[next.length - 1] ?? null : ids[0]);
-      setSelectedEdges([]);
-      setSelectedFace(null);
-    },
+    onPickParts: pickParts,
     onRename: handlePaneRename,
     onPartSave: handlePaneSave,
     onEnterGroupId: (id) => (enteredGroup === id ? exitGroup() : enterGroup(id)),
@@ -1162,6 +1212,27 @@ export default function App() {
     onGroomOn: (on) => { setGroomOn(on); setOpenMenu(on ? 'hair' : null); },
     rig: doc.rig,
     look: doc.look,
+    motion: {
+      trying,
+      options: tryOptions,
+      onTry: toggleTry,
+      onAgain: tryAgain,
+      onOptions: (patch) => setTryOptions((o) => ({ ...o, ...patch })),
+      joints: doc.joints ?? [],
+      jointId,
+      onJoint: setJointId,
+      onSetJoint: (args) => {
+        const made = runOp((d, ids) => physicsOps.setJoint(d, ids, args));
+        if (!made) return;
+        setJointId(made.joint.id);
+        if (made.note) notify(made.note);
+      },
+      onRemoveJoint: (id) => {
+        if (runOp((d) => physicsOps.removeJoint(d, { id }))) setJointId((now) => (now === id ? null : now));
+      },
+      onPhysical: (args) => void runOp((d) => physicsOps.setPhysics(d, args)),
+      enteredId: enteredGroup,
+    },
   });
   /** Where the menu opens when asked for without a point (the handle, the menu key): the pick's middle, else the view's. */
   const menuSpot = () => viewerApi.current?.screenOf(selectedBodyIds) ?? { x: window.innerWidth / 2, y: window.innerHeight / 2 };
@@ -1181,16 +1252,7 @@ export default function App() {
             groups={groups}
             selectedBodyIds={selectedBodyIds}
             entered={enteredGroup}
-            onPickShapes={(ids, extend) => {
-              if (!extend) return selectMany(ids);
-              const all = ids.every((i) => selectedBodyIds.includes(i));
-              // As Shift-clicking in the view does: the one added last is the primary (Subtract takes it as the cutter).
-              const next = all ? selectedBodyIds.filter((i) => !ids.includes(i)) : [...new Set([...selectedBodyIds, ...ids])];
-              setSelectedBodyIds(next);
-              setSelectedBodyId(all ? next[next.length - 1] ?? null : ids[0]);
-              setSelectedEdges([]);
-              setSelectedFace(null);
-            }}
+            onPickShapes={pickParts}
             onRename={handlePaneRename}
             onSave={handlePaneSave}
             onEnter={(id) => (enteredGroup === id ? exitGroup() : enterGroup(id))}
@@ -1250,6 +1312,14 @@ export default function App() {
                   piece={piece}
                   onMenu={showMenu}
                   pickSeveral={piece && pickSeveral}
+                  joints={doc.joints}
+                  jointId={jointId}
+                  tryout={tryout}
+                  onTryEnd={(why) => {
+                    setTrying(false);
+                    if (why) notify(why);
+                  }}
+                  onPickParts={pickParts}
                 />
 
                 {/* A piece arrives with nothing on it: no "start here" text (Autora's S-P4); its menu's Add starts it. */}

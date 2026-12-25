@@ -1,11 +1,12 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import {defineConfig} from 'vite';
+import {mujocoGlue} from './scripts/mujoco-glue.mjs';
 
 export default defineConfig({
   // Relative, so the build can be served from any folder (Autora serves it at /autora-3d/).
   base: './',
-  plugins: [react(), tailwindcss()],
+  plugins: [mujocoGlue() as never, react(), tailwindcss()],
   server: {
     port: 3000,
     host: '0.0.0.0',

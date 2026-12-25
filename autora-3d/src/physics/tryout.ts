@@ -1,0 +1,174 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import * as THREE from 'three';
+import type { Joint } from '../types';
+import type { Doc } from '../core/doc';
+import { fail } from '../core/errors';
+import { planOf, type Plan } from './plan';
+import type { V3 } from './solid';
+import { EARTH, PhysicsError, World, initPhysics, type WorldOptions } from './world';
+
+/** A model tried out with nobody watching: let it go for some seconds and say, in plain figures, what it did. */
+export interface TryArgs extends Pick<WorldOptions, 'gravity' | 'tilt' | 'drop' | 'motors'> {
+  seconds?: number;
+  loads?: { on: string; kg: number }[];
+  pushes?: { on: string; newtons: number; towards: number | 'up' | 'down'; from?: number; seconds?: number }[];
+  expect?: { what: 'stands' | 'stays' | 'moves' | 'reaches'; shape?: string; joint?: string; value?: number }[];
+}
+
+const LONGEST = 20;
+/** Real seconds one try may take before it is cut short. */
+const PATIENCE = 20_000;
+const r1 = (v: number) => { const r = Math.round(v * 10) / 10; return r === 0 ? 0 : r; };
+const kilos = (v: number) => Number(v.toPrecision(3));
+
+const number = (v: unknown, what: string, lo: number, hi: number): number | undefined => {
+  if (v === undefined || v === null) return undefined;
+  const x = Number(v);
+  return Number.isFinite(x) && x >= lo && x <= hi ? x : fail(`${what} must be a number from ${lo} to ${hi}.`);
+};
+
+/** The furthest any corner of a part has gone from where it was drawn, mm. */
+function gone(world: World, plan: Plan, part: number, m: THREE.Matrix4): number {
+  const { min, max } = plan.parts[part].box;
+  world.moved(part, m);
+  let far = 0;
+  const p = new THREE.Vector3();
+  for (let i = 0; i < 8; i++) {
+    p.set(i & 1 ? max[0] : min[0], i & 4 ? max[2] : min[2], -(i & 2 ? max[1] : min[1]));
+    const was = p.clone();
+    far = Math.max(far, p.applyMatrix4(m).distanceTo(was));
+  }
+  return far;
+}
+
+const unitOf = (j: Joint) => (j.kind === 'slider' ? 'mm' : 'degrees');
+
+export async function tryOut(doc: Doc, a: TryArgs) {
+  const seconds = number(a.seconds, 'seconds', 0.1, LONGEST) ?? 3;
+  const gravity = number(a.gravity, 'gravity', 0, 100) ?? EARTH;
+  const drop = number(a.drop, 'drop', 0, 5000) ?? 0;
+  const tilt = a.tilt ? { degrees: number(a.tilt.degrees, 'tilt.degrees', 0, 80) ?? 0, towards: number(a.tilt.towards, 'tilt.towards', -360, 360) ?? 0 } : undefined;
+  const plan = planOf(doc);
+  if (!plan.parts.length) return fail('There is nothing visible to try.', 'Add a shape first.');
+  const partOf = (id: unknown, what: string): number => {
+    const members = doc.groups.find((g) => g.id === id)?.bodyIds ?? [String(id)];
+    const found = members.map((m) => plan.partOf.get(m)).find((n) => n !== undefined);
+    return found ?? fail(`${what}: no visible shape "${String(id)}".`, `Shapes: ${doc.bodies.filter((b) => b.visible).slice(0, 12).map((b) => `${b.id} (${b.name})`).join(', ')}`);
+  };
+  const jointOf = (id: unknown): Joint => plan.joints.find((p) => p.joint.id === id)?.joint ?? fail(`No joint "${String(id)}" that can move.`, `Joints: ${plan.joints.map((p) => `${p.joint.id} (${p.joint.name})`).join(', ') || 'none'}`);
+
+  // What is asked of it is checked before anything runs.
+  const top = (id: string, part: number): V3 => {
+    const g = doc.groups.find((x) => x.id === id);
+    const { box } = plan.parts[part];
+    const shape = !g && plan.parts[part].bodies.find((b) => b.id === id);
+    const xs = shape && !shape.frame ? shape.points : null;
+    const middle = (k: 0 | 1) => (xs ? (Math.min(...xs.map((p) => (k ? p.y : p.x))) + Math.max(...xs.map((p) => (k ? p.y : p.x)))) / 2 : (box.min[k] + box.max[k]) / 2);
+    return [middle(0), middle(1), shape && !shape.frame ? (shape.elevation ?? 0) + shape.extrusionHeight : box.max[2]];
+  };
+  const loads = (a.loads ?? []).map((l) => {
+    const part = partOf(l.on, 'loads');
+    return { part, at: top(l.on, part), kg: number(l.kg, 'kg', 0, 1e5) ?? fail('Each load needs kg.') };
+  });
+  const pushes = (a.pushes ?? []).map((p) => {
+    const part = partOf(p.on, 'pushes');
+    const n = number(p.newtons, 'newtons', 0, 1e6) ?? fail('Each push needs newtons.');
+    const way = typeof p.towards === 'number' ? (p.towards * Math.PI) / 180 : p.towards === 'up' ? 'up' : p.towards === 'down' ? 'down' : fail('towards must be degrees round from x (0 right, 90 away, 180 left, 270 to the front), "up" or "down".');
+    const force: V3 = way === 'up' ? [0, 0, n] : way === 'down' ? [0, 0, -n] : [n * Math.cos(way), n * Math.sin(way), 0];
+    const from = number(p.from, 'from', 0, LONGEST) ?? 0;
+    return { part, at: plan.parts[part].centre, force, from, until: from + (number(p.seconds, 'seconds', 0, LONGEST) ?? 0.5) };
+  });
+  const expected = (a.expect ?? []).map((e) => {
+    if (e.what === 'reaches') return { ...e, joint: jointOf(e.joint), value: number(e.value, 'value', -1e6, 1e6) ?? fail('"reaches" needs a value (degrees or mm).') };
+    if (!['stands', 'stays', 'moves'].includes(e.what)) return fail('what must be "stands", "stays", "moves" or "reaches".');
+    return { ...e, joint: undefined, part: partOf(e.shape, 'expect'), value: number(e.value, 'value', 0, 1e6) ?? (e.what === 'moves' ? 1 : 2) };
+  });
+
+  await initPhysics();
+  let world: World;
+  try {
+    world = new World(plan, { gravity, tilt, drop, motors: a.motors });
+  } catch (e) {
+    if (e instanceof PhysicsError) return fail(e.message);
+    throw e;
+  }
+  try {
+    for (const l of loads) world.push(l.part, l.at, [0, 0, -l.kg * EARTH]);
+    for (const p of pushes) world.push(p.part, p.at, p.force, p.from, p.until);
+    const m = new THREE.Matrix4();
+    const most = plan.parts.map(() => 0);
+    const reach = new Map(plan.joints.map((p) => [p.joint.id, { least: 0, most: 0 }]));
+    const began = Date.now();
+    let pause = Date.now();
+    let settled: number | null = null;
+    while (world.time < seconds - 1e-6 && !world.broke && Date.now() - began < PATIENCE) {
+      world.advance(0.02);
+      plan.parts.forEach((p, i) => !p.fixed && (most[i] = Math.max(most[i], gone(world, plan, i, m))));
+      for (const [id, r] of reach) {
+        const v = world.joint(id) ?? 0;
+        r.least = Math.min(r.least, v);
+        r.most = Math.max(r.most, v);
+      }
+      settled = world.still ? settled ?? Math.max(0, world.time - 0.4) : null;
+      // The server has other people to answer while this runs.
+      if (Date.now() - pause > 12) {
+        await new Promise((go) => setTimeout(go, 0));
+        pause = Date.now();
+      }
+    }
+    const lean = (i: number) => {
+      const [w, x, y] = world.pose(i).turn;
+      return { up: Math.acos(Math.max(-1, Math.min(1, 1 - 2 * (x * x + y * y)))) * (180 / Math.PI), all: 2 * Math.acos(Math.min(1, Math.abs(w))) * (180 / Math.PI) };
+    };
+    const parts = plan.parts.map((p, i) => {
+      const { at } = world.pose(i);
+      const far = p.fixed ? 0 : gone(world, plan, i, m);
+      const tip = p.fixed ? { up: 0, all: 0 } : lean(i);
+      return {
+        name: p.name,
+        shapes: p.bodies.slice(0, 8).map((b) => b.id),
+        ...(p.bodies.length > 8 ? { andMore: p.bodies.length - 8 } : {}),
+        kg: kilos(p.mass),
+        ...(p.fixed
+          ? { fixed: true }
+          : { moved: r1(far), ...(most[i] > far + 1 ? { furthest: r1(most[i]) } : {}), turned: r1(tip.all), tipped: tip.up > 15, end: { x: r1(at[0]), y: r1(at[1]), z: r1(at[2]) } }),
+      };
+    });
+    const checks = expected.map((e) => {
+      if (e.joint) {
+        const r = reach.get(e.joint.id)!;
+        const got = e.value < 0 ? r.least : r.most;
+        return { check: `${e.joint.name} reaches ${e.value} ${unitOf(e.joint)}`, pass: !world.broke && (e.value < 0 ? got <= e.value + 0.5 : got >= e.value - 0.5), got: r1(got) };
+      }
+      const i = (e as { part: number }).part;
+      const p = plan.parts[i];
+      const far = p.fixed ? 0 : gone(world, plan, i, m);
+      if (e.what === 'stands') return { check: `${p.name} stays standing`, pass: !world.broke && lean(i).up <= 15, got: `leans ${r1(lean(i).up)} degrees` };
+      if (e.what === 'stays') return { check: `${p.name} stays within ${e.value} mm of where it is drawn`, pass: !world.broke && far <= e.value, got: r1(far) };
+      return { check: `${p.name} moves at least ${e.value} mm`, pass: !world.broke && most[i] >= e.value, got: r1(most[i]) };
+    });
+    return {
+      seconds: r1(world.time),
+      settled: settled === null ? 'still moving at the end' : `at rest after ${r1(settled)} s`,
+      ...(checks.length ? { passed: `${checks.filter((c) => c.pass).length} of ${checks.length}`, checks } : {}),
+      parts,
+      ...(plan.joints.length
+        ? {
+            joints: plan.joints.map(({ joint }) => {
+              const r = reach.get(joint.id)!;
+              return { id: joint.id, name: joint.name, kind: joint.kind, from: r1(r.least), to: r1(r.most), end: r1(world.joint(joint.id) ?? 0), unit: unitOf(joint) };
+            }),
+          }
+        : {}),
+      ...(plan.stuck.length ? { takenAsOnePiece: plan.stuck.slice(0, 12).map((s) => `${s.a} and ${s.b} overlap`) } : {}),
+      ...(world.notes.length || world.broke || world.time < seconds - 0.05 ? { notes: [...world.notes, ...(world.broke ? ['It flew apart: something is forced into the same place as something else, or a motor is far too strong. What came before that is above.'] : world.time < seconds - 0.05 ? ['Too much is touching to work all of it out in time; it was stopped early.'] : [])] } : {}),
+      estimate: 'Rigid shapes with handbook weights and grip: good for whether it stands, swings and clears, not a safety test. Nothing in the model was changed.',
+    };
+  } finally {
+    world.dispose();
+  }
+}

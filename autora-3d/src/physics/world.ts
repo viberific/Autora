@@ -1,0 +1,547 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import type { MainModule, MjData, MjModel } from '@mujoco/mujoco';
+import * as THREE from 'three';
+import type { Joint } from '../types';
+import type { Plan, PlannedJoint } from './plan';
+import type { V3 } from './solid';
+
+/**
+ * A model come alive: its parts fall, roll, swing on their joints and can be taken hold of. The engine underneath is MuJoCo
+ * (Apache-2.0, Google DeepMind), told about the model in its own language: metres, kilograms, z up. Everything asked of a World,
+ * and everything it answers, is in the model's own numbers (mm, x right, y away, z up).
+ */
+let mj: MainModule | null = null;
+let starting: Promise<void> | null = null;
+
+/** Starts the physics engine. Safe to call again. `wasmUrl` is where the .wasm file is served from (browsers). */
+export function initPhysics(wasmUrl?: string): Promise<void> {
+  starting ??= (async () => {
+    const { default: load } = await import('@mujoco/mujoco');
+    mj = await load(wasmUrl ? { locateFile: () => wasmUrl } : undefined);
+  })().catch((e) => {
+    starting = null;
+    throw e;
+  });
+  return starting;
+}
+
+/** Why a model cannot be tried, said to the person or agent. */
+export class PhysicsError extends Error {}
+
+export interface WorldOptions {
+  /** m/s². The Earth's by default. */
+  gravity?: number;
+  /** The ground tips this many degrees, down towards this side (degrees round from x, seen from above). */
+  tilt?: { degrees: number; towards: number };
+  /** Everything loose starts this far off the ground, mm. */
+  drop?: number;
+  /** Whether motors are running at the start. */
+  motors?: boolean;
+}
+
+export const EARTH = 9.81;
+/** One step, seconds: short enough that a thing the size of a coin rests on the ground without sinking or shivering. */
+const STEP = 0.001;
+/** How long a touch takes to be pushed back, seconds. */
+const STIFF = 0.004;
+const MM = 0.001;
+const RAD = Math.PI / 180;
+
+const n = (v: number) => (Math.abs(v) < 1e-12 ? '0' : String(Number(v.toPrecision(9))));
+const vec = (v: number[], k = 1) => v.map((x) => n(x * k)).join(' ');
+
+/** Takes the model's z-up numbers to the scene's y-up ones, for a rotation (w, x, y, z). */
+const quat = (q: ArrayLike<number>, at = 0) => new THREE.Quaternion(q[at + 1], q[at + 3], -q[at + 2], q[at]);
+
+interface Hold {
+  part: number;
+  /** Where it was taken hold of, in the part's own numbers (m, from its centre). */
+  on: THREE.Vector3;
+  /** Where it is being pulled to (m). */
+  to: THREE.Vector3;
+  /** Carried level, facing the way it did, rather than tugged at by one spot. */
+  level: boolean;
+  stand: THREE.Quaternion;
+}
+
+/** A joint in the model's own numbers: degrees, or mm. */
+const shown = (j: Joint, v: number) => (j.kind === 'slider' ? v / MM : v / RAD);
+
+export class World {
+  readonly plan: Plan;
+  readonly notes: string[];
+  /** Seconds since it began. */
+  time = 0;
+  /** The numbers ran away (two things forced into the same place, a motor far too strong); it stopped there. */
+  broke = false;
+  private m: MjModel;
+  private d: MjData;
+  private body: number[];
+  private actuators: string[];
+  private jointAt = new Map<string, { q: number; v: number; kind: Joint['kind'] }>();
+  /** Which part is at the root of what each part hangs from, and what that whole weighs. */
+  private root: number[];
+  private heft: number[];
+  private held: Hold | null = null;
+  private quiet = 0;
+  private size: number;
+  /** Pieces that bounce: which body, and how they answer a knock. */
+  private springy: { geom: number; body: number; ref: [number, number]; on: boolean }[] = [];
+  private loads: { part: number; on: V3; force: V3; from: number; until: number }[] = [];
+
+  constructor(plan: Plan, options: WorldOptions = {}) {
+    if (!mj) throw new PhysicsError('The physics engine is not running yet.');
+    if (!plan.parts.length) throw new PhysicsError('There is nothing visible to try.');
+    this.plan = plan;
+    const built = write(plan, options);
+    this.notes = [...plan.notes, ...built.notes];
+    this.root = built.root;
+    this.size = built.size;
+    try {
+      this.m = mj.MjModel.from_xml_string(built.xml);
+    } catch (e) {
+      throw new PhysicsError(`This model cannot be tried: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    this.d = new mj.MjData(this.m);
+    const id = (kind: 'mjOBJ_BODY' | 'mjOBJ_JOINT', name: string) => mj!.mj_name2id(this.m, mj!.mjtObj[kind].value, name);
+    this.body = plan.parts.map((_, i) => id('mjOBJ_BODY', `p${i}`));
+    built.tree.forEach((p, i) => {
+      const at = id('mjOBJ_JOINT', `j${i}`);
+      this.jointAt.set(p.joint.id, { q: this.m.jnt_qposadr[at], v: this.m.jnt_dofadr[at], kind: p.joint.kind });
+    });
+    this.actuators = built.motors;
+    const [ref, owner] = [this.m.geom_solref, this.m.geom_bodyid];
+    for (let i = 0; i < this.m.ngeom; i++) if (ref[i * 2 + 1] < 0.999) this.springy.push({ geom: i, body: owner[i], ref: [ref[i * 2], ref[i * 2 + 1]], on: true });
+    this.heft = plan.parts.map((_, i) => plan.parts.reduce((sum, p, k) => sum + (this.root[k] === this.root[i] && !p.fixed ? p.mass : 0), 0));
+    this.setMotors(options.motors !== false);
+    this.ease();
+  }
+
+  dispose() {
+    this.d.delete();
+    this.m.delete();
+  }
+
+  /** Parts drawn slightly inside each other are let go of each other first, so nothing jumps when time starts. */
+  private ease() {
+    mj!.mj_forward(this.m, this.d);
+    if (this.deepest() > -0.00002) return;
+    const g = Array.from(this.m.opt.gravity as ArrayLike<number>);
+    const ctrl = Array.from(this.d.ctrl as ArrayLike<number>);
+    this.m.opt.gravity.set([0, 0, 0]);
+    this.d.ctrl.fill(0);
+    for (let i = 0; i < 120; i++) {
+      mj!.mj_step(this.m, this.d);
+      this.d.qvel.fill(0);
+    }
+    this.m.opt.gravity.set(g);
+    this.d.ctrl.set(ctrl);
+    this.d.time = 0;
+    mj!.mj_forward(this.m, this.d);
+  }
+
+  /** The most any two parts are inside each other now, m (negative: how deep). */
+  private deepest(): number {
+    let deep = 0;
+    this.touching((c) => (deep = Math.min(deep, c.dist)));
+    return deep;
+  }
+
+  private touching(look: (c: { dist: number; bodies: [number, number] }) => void) {
+    const all = this.d.contact;
+    const of = this.m.geom_bodyid;
+    for (let i = 0; i < this.d.ncon; i++) {
+      const c = all.get(i);
+      if (!c) continue;
+      look({ dist: c.dist, bodies: [of[c.geom[0]], of[c.geom[1]]] });
+      c.delete();
+    }
+    all.delete();
+  }
+
+  /** Lets `seconds` pass. */
+  advance(seconds: number) {
+    if (this.broke) return;
+    const steps = Math.max(1, Math.round(seconds / STEP));
+    for (let i = 0; i < steps; i++) {
+      this.d.xfrc_applied.fill(0);
+      if (this.held) this.pull(this.held);
+      if (this.loads.length) this.press();
+      if (this.springy.length) this.deaden();
+      const before = this.d.time;
+      mj!.mj_step(this.m, this.d);
+      // The engine puts everything back to the start when a number stops being one; that is the end of this try.
+      if (!(this.d.time > before) || !Number.isFinite(this.d.qpos[0] ?? 0)) {
+        this.broke = true;
+        return;
+      }
+    }
+    this.time += steps * STEP;
+    let fastest = 0;
+    const v = this.d.cvel as ArrayLike<number>;
+    for (const b of this.body) for (let k = 0; k < 6; k++) fastest = Math.max(fastest, Math.abs(v[b * 6 + k]) * (k < 3 ? this.size : 1));
+    this.quiet = fastest < this.size * 0.01 + 0.0005 ? this.quiet + steps * STEP : 0;
+  }
+
+  /** Whether everything has come to rest. */
+  get still() {
+    return this.quiet > 0.4 && !this.held;
+  }
+
+  /** Where a part's centre is now (mm) and how it is turned (w, x, y, z). */
+  pose(part: number): { at: V3; turn: [number, number, number, number] } {
+    const [p, q, i] = [this.d.xpos, this.d.xquat, this.body[part]];
+    return { at: [p[i * 3] / MM, p[i * 3 + 1] / MM, p[i * 3 + 2] / MM], turn: [q[i * 4], q[i * 4 + 1], q[i * 4 + 2], q[i * 4 + 3]] };
+  }
+
+  /** How a part has moved since it was drawn, as the scene (y up) moves things. */
+  moved(part: number, out = new THREE.Matrix4()): THREE.Matrix4 {
+    const { at, turn } = this.pose(part);
+    const c = this.plan.parts[part].centre;
+    const q = quat(turn);
+    const back = new THREE.Vector3(-c[0], -c[2], c[1]).applyQuaternion(q);
+    return out.makeRotationFromQuaternion(q).setPosition(at[0] + back.x, at[2] + back.y, -at[1] + back.z);
+  }
+
+  /** How far a joint is from where it was drawn: degrees or mm. A ball joint says how far it leans. */
+  joint(id: string): number | null {
+    const j = this.jointAt.get(id);
+    if (!j) return null;
+    if (j.kind !== 'ball') return shown({ kind: j.kind } as Joint, this.d.qpos[j.q]);
+    return (2 * Math.acos(Math.min(1, Math.abs(this.d.qpos[j.q])))) / RAD;
+  }
+
+  /** How fast a joint is going: degrees or mm a second. */
+  speed(id: string): number | null {
+    const j = this.jointAt.get(id);
+    return !j || j.kind === 'ball' ? null : shown({ kind: j.kind } as Joint, this.d.qvel[j.v]);
+  }
+
+  setGravity(g: number) {
+    this.m.opt.gravity.set([0, 0, -g]);
+    this.quiet = 0;
+  }
+
+  setMotors(on: boolean) {
+    this.plan.joints.forEach((p) => {
+      const i = this.actuators.indexOf(p.joint.id);
+      const s = p.joint.motor?.speed ?? 0;
+      if (i >= 0) this.d.ctrl[i] = on ? (p.joint.kind === 'slider' ? s * MM : (s * 2 * Math.PI) / 60) : 0;
+      // Switched off, a motor lets go; it does not brake.
+      if (i >= 0) this.m.actuator_forcerange.set(on ? [-p.joint.motor!.strength, p.joint.motor!.strength] : [0, 0], i * 2);
+    });
+    this.quiet = 0;
+  }
+
+  /** Something resting on, or pushing, a part: a force in newtons at a point of it (mm, where it was drawn), for a while. */
+  push(part: number, on: V3, force: V3, from = 0, until = Infinity) {
+    const c = this.plan.parts[part].centre;
+    this.loads.push({ part, on: on.map((v, k) => (v - c[k]) * MM) as V3, force, from, until });
+  }
+
+  /** Takes hold of a part at a point (mm, where it is now). False when it is bolted down. */
+  grab(part: number, at: V3, level = false): boolean {
+    if (this.plan.parts[part].fixed) return false;
+    const { at: centre, turn } = this.pose(part);
+    const now = new THREE.Quaternion(turn[1], turn[2], turn[3], turn[0]);
+    // Stood up the short way: whichever of its sides is nearest to being up goes up.
+    const up = new THREE.Vector3(0, 0, 1);
+    const sides = [0, 1, 2].flatMap((k) => [1, -1].map((s) => new THREE.Vector3().setComponent(k, s).applyQuaternion(now)));
+    const stand = new THREE.Quaternion().setFromUnitVectors(sides.reduce((a, c) => (c.dot(up) > a.dot(up) ? c : a)), up).multiply(now);
+    const q = now.clone().invert();
+    const on = new THREE.Vector3(...at).sub(new THREE.Vector3(...centre)).multiplyScalar(MM).applyQuaternion(q);
+    this.held = { part, on, to: new THREE.Vector3(...at).multiplyScalar(MM), level, stand };
+    this.quiet = 0;
+    return true;
+  }
+
+  /** Pulls what is held towards a point (mm). */
+  drag(to: V3) {
+    this.held?.to.set(to[0] * MM, to[1] * MM, to[2] * MM);
+  }
+
+  /** Lets go. It keeps the speed it had, up to what still lands within sight. */
+  release() {
+    const h = this.held;
+    this.held = null;
+    this.quiet = 0;
+    if (!h || !this.carries(h.part)) return;
+    const b = this.body[h.part];
+    const v = this.d.cvel;
+    const speed = Math.hypot(v[b * 6 + 3], v[b * 6 + 4], v[b * 6 + 5]);
+    const most = Math.sqrt(2.5 * EARTH * this.size);
+    const at = this.m.body_dofadr[b];
+    if (speed > most) for (let k = 0; k < 6; k++) this.d.qvel[at + k] *= most / speed;
+  }
+
+  /** Whether a part is picked up whole when it is taken hold of; one that hangs on something else is pulled instead. */
+  carries(part: number): boolean {
+    return this.root[part] === part && !this.plan.parts[part].fixed;
+  }
+
+  /** The parts that go along when this one is carried. */
+  family(part: number): number[] {
+    return this.root[part] < 0 ? [part] : this.root.flatMap((r, i) => (r === this.root[part] ? [i] : []));
+  }
+
+  /** Where the held point is now, mm; null when nothing is held. */
+  get grip(): V3 | null {
+    if (!this.held) return null;
+    const { at, turn } = this.pose(this.held.part);
+    const p = this.held.on.clone().applyQuaternion(new THREE.Quaternion(turn[1], turn[2], turn[3], turn[0]));
+    return [at[0] + p.x / MM, at[1] + p.y / MM, at[2] + p.z / MM];
+  }
+
+  /** The hand: what is carried is held by its middle and kept level, anything else is tugged at the spot it was taken by. */
+  private pull(h: Hold) {
+    const b = this.body[h.part];
+    const [p, q, w] = [this.d.xpos, this.d.xquat, this.d.cvel];
+    const turn = new THREE.Quaternion(q[b * 4 + 1], q[b * 4 + 2], q[b * 4 + 3], q[b * 4]);
+    const arm = h.on.clone().applyQuaternion(turn);
+    const centre = new THREE.Vector3(p[b * 3], p[b * 3 + 1], p[b * 3 + 2]);
+    // cvel is measured at the centre of the whole assembly, turning first.
+    const spin = new THREE.Vector3(w[b * 6], w[b * 6 + 1], w[b * 6 + 2]);
+    const r = this.m.body_rootid[b] * 3;
+    const from = centre.clone().add(arm).sub(new THREE.Vector3(this.d.subtree_com[r], this.d.subtree_com[r + 1], this.d.subtree_com[r + 2]));
+    const speed = new THREE.Vector3(w[b * 6 + 3], w[b * 6 + 4], w[b * 6 + 5]).add(spin.clone().cross(from));
+    // As stiff as its size asks for: a small thing falls quicker, so it has to be held quicker too.
+    const rate = Math.sqrt((20 * EARTH) / this.size);
+    const [light, turns] = [this.m.body_invweight0[b * 2], this.m.body_invweight0[b * 2 + 1]];
+    const mass = 1 / Math.max(1e-9, light + (h.level ? 0 : turns * arm.lengthSq()));
+    const force = h.to.clone().sub(centre).sub(arm).multiplyScalar(rate * rate).sub(speed.multiplyScalar(2 * rate)).multiplyScalar(mass);
+    force.clampLength(0, this.heft[h.part] * EARTH * 25);
+    const torque = new THREE.Vector3();
+    if (h.level) {
+      // Its weight is carried too, or it would hang lower than it is held; the pull does not turn it, only standing it up does.
+      const down = this.m.opt.gravity;
+      force.sub(new THREE.Vector3(down[0], down[1], down[2]).multiplyScalar(this.heft[h.part]));
+      const off = h.stand.clone().multiply(turn.clone().invert());
+      if (off.w < 0) off.set(-off.x, -off.y, -off.z, -off.w);
+      const lean = new THREE.Vector3(off.x, off.y, off.z);
+      const angle = 2 * Math.asin(Math.min(1, lean.length()));
+      const stand = lean.normalize().multiplyScalar(angle * rate * rate * 2).sub(spin.clone().multiplyScalar(2 * rate * 1.4));
+      torque.addScaledVector(stand, 1 / Math.max(1e-9, turns));
+    } else torque.copy(arm).cross(force).addScaledVector(spin, (-0.6 * rate) / Math.max(1e-9, turns));
+    this.apply(b, force, torque);
+  }
+
+  private apply(body: number, force: THREE.Vector3, torque: THREE.Vector3) {
+    const x = this.d.xfrc_applied;
+    [force.x, force.y, force.z, torque.x, torque.y, torque.z].forEach((v, k) => (x[body * 6 + k] += v));
+  }
+
+  /** A thing bounces when it is thrown down, not while it stands: the last hop, a hair high, would never end. */
+  private deaden() {
+    const v = this.d.cvel;
+    let ref: Float64Array | null = null;
+    for (const s of this.springy) {
+      const b = s.body * 6;
+      const on = Math.hypot(v[b + 3], v[b + 4], v[b + 5]) + Math.hypot(v[b], v[b + 1], v[b + 2]) * this.size * 0.5 > 0.05;
+      if (on === s.on) continue;
+      s.on = on;
+      ref ??= this.m.geom_solref as Float64Array;
+      ref[s.geom * 2] = on ? s.ref[0] : STIFF;
+      ref[s.geom * 2 + 1] = on ? s.ref[1] : 1;
+    }
+  }
+
+  private press() {
+    const now = this.d.time;
+    for (const l of this.loads) {
+      if (now < l.from || now >= l.until) continue;
+      const b = this.body[l.part];
+      const q = this.d.xquat;
+      const arm = new THREE.Vector3(...l.on).applyQuaternion(new THREE.Quaternion(q[b * 4 + 1], q[b * 4 + 2], q[b * 4 + 3], q[b * 4]));
+      const force = new THREE.Vector3(...l.force);
+      this.apply(b, force, arm.cross(force));
+    }
+  }
+
+  /** Goes on from where another world is, when both are the same parts on the same joints (only what they are made of changed). */
+  adopt(other: World): boolean {
+    if (other.broke || other.m.nq !== this.m.nq || other.m.nv !== this.m.nv || other.plan.parts.some((p, i) => p.bodies.length !== this.plan.parts[i]?.bodies.length || p.bodies.some((b, k) => b.id !== this.plan.parts[i].bodies[k].id))) return false;
+    if ([...this.jointAt.keys()].join() !== [...other.jointAt.keys()].join()) return false;
+    this.d.qpos.set(other.d.qpos);
+    this.d.qvel.set(other.d.qvel);
+    this.time = other.time;
+    mj!.mj_forward(this.m, this.d);
+    return true;
+  }
+}
+
+/** Touching: how grippy and how bouncy, in the engine's words. */
+function touch(friction: number, bounce: number, roll: number): string {
+  // The grippier of two things decides, except that ice is slippery whatever stands on it; a bouncy one bounces on anything.
+  const priority = friction < 0.2 ? 2 : bounce > 0.25 ? 1 : 0;
+  const b = Math.min(0.95, Math.max(0, bounce));
+  const damping = b < 0.01 ? 1 : -Math.log(b) / Math.sqrt(Math.PI ** 2 + Math.log(b) ** 2);
+  return `friction="${n(friction)} ${n(roll * 0.02)} ${n(roll * 0.002)}" priority="${priority}" solref="${n(STIFF / damping)} ${n(damping)}"`;
+}
+
+interface Written {
+  xml: string;
+  notes: string[];
+  root: number[];
+  /** Joints that are part of the tree, in the order of their names (j0, j1, …). */
+  tree: PlannedJoint[];
+  /** Ids of the joints that are driven, in the engine's order. */
+  motors: string[];
+  /** How big it all is, m. */
+  size: number;
+}
+
+/** What to hang on what: sliders first (they cannot be closed up again afterwards), then what is driven or limited. */
+const weightOf = ({ joint: j }: PlannedJoint) => (j.kind === 'slider' ? 8 : 0) + (j.motor || j.follows ? 4 : 0) + (j.min !== undefined || j.max !== undefined || j.spring ? 2 : 0) + (j.kind === 'hinge' ? 1 : 0);
+
+function write(plan: Plan, options: WorldOptions): Written {
+  const notes: string[] = [];
+  const { parts } = plan;
+  const span = [0, 1, 2].map((k) => Math.max(...parts.map((p) => p.box.max[k])) - Math.min(...parts.map((p) => p.box.min[k])));
+  const size = Math.max(0.005, Math.max(...span) * MM);
+  const floor = Math.min(0, ...parts.map((p) => p.box.min[2]));
+
+  // The tree: everything bolted down is one node with the ground.
+  const WORLD = parts.length;
+  const node = (i: number) => (i < 0 || parts[i].fixed ? WORLD : i);
+  const lead = parts.map((_, i) => i).concat(WORLD);
+  const find = (i: number): number => (lead[i] === i ? i : (lead[i] = find(lead[i])));
+  const inTree: PlannedJoint[] = [];
+  const loops: PlannedJoint[] = [];
+  for (const p of [...plan.joints].sort((x, y) => weightOf(y) - weightOf(x))) {
+    const [a, b] = [find(node(p.a)), find(node(p.b))];
+    if (a === b) loops.push(p);
+    else {
+      lead[a] = b;
+      inTree.push(p);
+    }
+  }
+  const root = parts.map((_, i) => i);
+  const children = new Map<number, { joint: PlannedJoint; child: number; flipped: boolean }[]>();
+  const seen = new Set<number>();
+  const hang = (at: number, top: number) => {
+    seen.add(at);
+    if (at < WORLD) root[at] = top;
+    for (const p of inTree) {
+      const [a, b] = [node(p.a), node(p.b)];
+      const child = a === at ? b : b === at ? a : -1;
+      if (child < 0 || child === WORLD || seen.has(child)) continue;
+      const mine = children.get(at) ?? [];
+      children.set(at, mine);
+      mine.push({ joint: p, child, flipped: child !== a });
+      hang(child, at === WORLD ? -1 : top);
+    }
+  };
+  parts.forEach((p, i) => p.fixed && seen.add(i));
+  hang(WORLD, -1);
+  const heavy = parts.map((_, i) => i).sort((x, y) => parts[y].mass - parts[x].mass);
+  const free: number[] = [];
+  for (const i of heavy) if (!seen.has(i)) {
+    free.push(i);
+    hang(i, i);
+  }
+  // Whatever hangs from the ground, or is part of it, has no root of its own to be carried by.
+  parts.forEach((p, i) => p.fixed && (root[i] = i));
+
+  const meshes: string[] = [];
+  const shape = ({ piece, matter }: Plan['parts'][number]['pieces'][number], c: V3): string => {
+    const at = (p: ArrayLike<number>) => vec([0, 1, 2].map((k) => p[k] - c[k]), MM);
+    if (piece.kind === 'ball') return `<geom type="sphere" size="${n(piece.radius * MM)}" pos="${at(piece.at)}" condim="6" ${touch(matter.friction, matter.bounce, piece.radius * MM)}/>`;
+    if (piece.kind === 'cylinder') return `<geom type="cylinder" size="${n(piece.radius * MM)} ${n(piece.half * MM)}" pos="${at(piece.at)}" zaxis="${vec(piece.axis)}" condim="6" ${touch(matter.friction, matter.bounce, piece.radius * MM)}/>`;
+    if (piece.kind === 'box') return `<geom type="box" size="${vec(piece.half, MM)}" pos="${at(piece.at)}" quat="${vec(piece.turn)}" ${touch(matter.friction, matter.bounce, Math.min(...piece.half) * MM)}/>`;
+    const name = `m${meshes.length}`;
+    const points: string[] = [];
+    for (let i = 0; i < piece.points.length; i += 3) points.push(at([piece.points[i], piece.points[i + 1], piece.points[i + 2]]));
+    meshes.push(`<mesh name="${name}" vertex="${points.join(' ')}" maxhullvert="64" inertia="shell"/>`);
+    return `<geom type="mesh" mesh="${name}" ${touch(matter.friction, matter.bounce, 0.1 * size)}/>`;
+  };
+
+  const tree: PlannedJoint[] = [];
+  const lift = options.drop ?? 0;
+  const bodyOf = (i: number, from: V3 | null, link?: { joint: PlannedJoint; flipped: boolean }): string => {
+    const p = parts[i];
+    const pos = from ? p.centre.map((v, k) => v - from[k]) : [p.centre[0], p.centre[1], p.centre[2] + (p.fixed || link ? 0 : lift)];
+    const kg = Math.max(1e-6, p.mass);
+    // A sheet or a wire turns too easily for the step to follow: no part is easier to turn than a ball a tenth its size.
+    const least = kg * (size * 0.004) ** 2;
+    const I = p.inertia.map((v) => v * MM * MM);
+    const inner = [
+      p.fixed ? '' : `<inertial pos="0 0 0" mass="${n(kg)}" fullinertia="${vec([I[0] + least, I[1] + least, I[2] + least, I[3], I[4], I[5]])}"/>`,
+      link ? jointXml(link.joint, link.flipped, p, tree.push(link.joint) - 1, size) : p.fixed ? '' : '<freejoint/>',
+      ...p.pieces.map((g) => shape(g, p.centre)),
+      ...(children.get(i) ?? []).map((c) => bodyOf(c.child, p.centre, c)),
+    ];
+    return `<body name="p${i}" pos="${vec(pos, MM)}">${inner.join('')}</body>`;
+  };
+  const world = [
+    ...parts.flatMap((p, i) => (p.fixed ? [bodyOf(i, null)] : [])),
+    ...(children.get(WORLD) ?? []).map((c) => bodyOf(c.child, null, c)),
+    ...free.map((i) => bodyOf(i, null)),
+  ];
+
+  const equal: string[] = [];
+  for (const p of loops) {
+    const j = p.joint;
+    if (j.kind === 'slider') {
+      notes.push(`${j.name} closes a ring of sliding joints, which cannot be worked out yet; it is left loose.`);
+      continue;
+    }
+    const c = parts[p.a].centre;
+    const points = j.kind === 'ball' ? [j.at] : [1, -1].map((s) => j.at.map((v, k) => v + (s * j.axis[k] * size) / MM / 8));
+    for (const at of points) equal.push(`<connect body1="p${p.a}" ${p.b < 0 ? '' : `body2="p${p.b}"`} anchor="${vec(at.map((v, k) => v - c[k]), MM)}" solref="${STIFF} 1" solimp="0.95 0.99 0.0001"/>`);
+    if (j.motor || j.min !== undefined || j.max !== undefined || j.follows) notes.push(`${j.name} closes a ring of joints, so its motor and stops are left out; put them on another joint of the ring.`);
+  }
+  const place = new Map(tree.map((p, i) => [p.joint.id, i]));
+  for (const p of tree) {
+    const f = p.joint.follows;
+    const led = f && plan.joints.find((x) => x.joint.id === f.joint);
+    if (!f || !led || !place.has(f.joint)) continue;
+    const unit = (j: Joint) => (j.kind === 'slider' ? MM : RAD);
+    equal.push(`<joint joint1="j${place.get(p.joint.id)}" joint2="j${place.get(f.joint)}" polycoef="0 ${n((f.ratio * unit(p.joint)) / unit(led.joint))} 0 0 0" solref="${STIFF} 1" solimp="0.95 0.99 0.0001"/>`);
+  }
+  const motors: string[] = [];
+  const drives = tree.flatMap((p, i) => {
+    const m = p.joint.motor;
+    if (!m) return [];
+    motors.push(p.joint.id);
+    return [`<velocity joint="j${i}" kv="${n(m.strength / (0.1 * pace(p.joint)))}" forcerange="${n(-m.strength)} ${n(m.strength)}"/>`];
+  });
+  const passing = [...new Set(plan.passing.filter(([a, b]) => a !== b).map(([a, b]) => [a, b].map((i) => (i < 0 ? 'world' : `p${i}`)).sort().join(' ')))].map((k) => k.split(' '));
+  const g = options.gravity ?? EARTH;
+  const [lean, side] = [(options.tilt?.degrees ?? 0) * RAD, (options.tilt?.towards ?? 0) * RAD];
+  const down = [g * Math.sin(lean) * Math.cos(side), g * Math.sin(lean) * Math.sin(side), -g * Math.cos(lean)];
+  const xml = `<mujoco><compiler angle="radian" balanceinertia="true" boundmass="1e-9" boundinertia="1e-15"/>
+<option timestep="${STEP}" integrator="implicitfast" cone="elliptic" impratio="10" gravity="${vec(down)}"><flag filterparent="disable"/></option><size memory="64M"/>
+<default><geom condim="4" solimp="0.95 0.99 0.0001"/><joint solreflimit="${STIFF} 1" solimplimit="0.95 0.99 0.0001"/></default>
+<asset>${meshes.join('')}</asset>
+<worldbody><geom name="floor" type="plane" size="0 0 1" pos="0 0 ${n(floor * MM)}" friction="0.05 0.00001 0.000001" solref="${STIFF} 1"/>${world.join('\n')}</worldbody>
+<contact>${passing.map(([a, b]) => `<exclude body1="${a}" body2="${b}"/>`).join('')}</contact>
+<equality>${equal.join('')}</equality>
+<actuator>${drives.join('')}</actuator></mujoco>`;
+  return { xml, notes, root, tree, motors, size };
+}
+
+/** How fast a motor means to go, rad/s or m/s; one told to hold still counts as very slow. */
+const pace = (j: Joint) => Math.max(j.kind === 'slider' ? 0.001 : 0.1, Math.abs(j.kind === 'slider' ? j.motor!.speed * MM : (j.motor!.speed * 2 * Math.PI) / 60));
+
+function jointXml({ joint: j }: PlannedJoint, flipped: boolean, child: Plan['parts'][number], i: number, size: number): string {
+  const at = vec(j.at.map((v, k) => v - child.centre[k]), MM);
+  // A little of every swing is lost, as in anything real; a fiftieth of what it takes to stop one.
+  const own = Math.max(child.mass, 1e-6);
+  const slow = Math.sqrt(EARTH / size);
+  if (j.kind === 'ball') return `<joint name="j${i}" type="ball" pos="${at}" damping="${n(own * size * size * slow * 0.02)}"${j.max === undefined ? '' : ` limited="true" range="0 ${n(j.max * RAD)}"`}/>`;
+  const slider = j.kind === 'slider';
+  const unit = slider ? MM : RAD;
+  const limited = j.min !== undefined || j.max !== undefined;
+  const range = limited ? ` limited="true" range="${n(Math.min(0, j.min ?? -1e6) * unit)} ${n(Math.max(0, j.max ?? 1e6) * unit)}"` : '';
+  // N·mm a degree is N·m a radian after these two; N a mm is N a metre.
+  const spring = j.spring ? ` stiffness="${n(slider ? j.spring / MM : (j.spring * MM) / RAD)}"` : '';
+  const turned = new THREE.Vector3(...child.centre).sub(new THREE.Vector3(...j.at)).length() * MM;
+  // A motor has a weight of its own to get going: ten steps to full speed, or a strong one on a light part would never steady.
+  const armature = j.motor ? ` armature="${n((j.motor.strength * STEP * 10) / pace(j))}"` : '';
+  const damping = own * slow * 0.02 * (slider ? 1 : Math.min(size, turned + size * 0.05) ** 2);
+  return `<joint name="j${i}" type="${slider ? 'slide' : 'hinge'}" pos="${at}" axis="${vec(j.axis.map((v) => (flipped ? -v : v)))}"${range}${spring} damping="${n(damping)}"${j.resist ? ` frictionloss="${n(j.resist)}"` : ''}${armature}/>`;
+}

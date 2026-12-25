@@ -25,6 +25,7 @@ import { descendantGroups, groupChain } from '../utils/groups';
 import { movePlace, templateOf } from '../utils/library';
 import { bendThrough, defaultSession, spacing, toAround, transformLink, withCount, withSpacing } from '../utils/repeat';
 import { Doc, IdGen, settle } from './doc';
+import { reassign } from '../physics/joints';
 import { fail } from './errors';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -617,7 +618,16 @@ export function duplicateShapes(doc: Doc, ids: IdGen, a: { ids: string[]; by?: {
     const id = ids('body');
     return { ...b, ...transformBody(b, { dx, dy, dz: 0, angle: 0, cx: 0, cy: 0 }), id, name: `${b.name} copy`, groupId: undefined, createdAt: new Date().toISOString() } as Body3D;
   });
-  return { doc: { ...doc, bodies: [...doc.bodies, ...clones] }, result: { created: clones.map((c) => c.id) } };
+  // A joint between two of the shapes copied is copied with them, so a wheel's copy still turns on its axle's copy.
+  const copy = new Map(bodies.map((b, i) => [b.id, clones[i].id]));
+  const inside = (doc.joints ?? []).filter((j) => copy.has(j.a) && (j.b === null || copy.has(j.b)));
+  const renamed = new Map(inside.map((j) => [j.id, ids('joint')]));
+  const joints = inside.map((j) => {
+    const { ref: _ref, follows, ...rest } = j;
+    const led = follows && { ...follows, joint: renamed.get(follows.joint) ?? follows.joint };
+    return { ...rest, ...(led ? { follows: led } : {}), id: renamed.get(j.id)!, name: `${j.name} copy`, a: copy.get(j.a)!, b: j.b === null ? null : copy.get(j.b)!, at: [j.at[0] + dx, j.at[1] + dy, j.at[2]] as [number, number, number] };
+  });
+  return { doc: { ...doc, bodies: [...doc.bodies, ...clones], ...(joints.length ? { joints: [...doc.joints!, ...joints] } : {}) }, result: { created: clones.map((c) => c.id) } };
 }
 
 /**
@@ -765,8 +775,18 @@ function combineMeshes(doc: Doc, ids: IdGen, bodies: Body3D[], mode: 'union' | '
   const raw: RawMesh = { positions: out.positions, indices: out.indices, ...(plain ? {} : { colors: carryColours(out, solids, Math.max(span / 64, 0.5)) }) };
   const made = addSurface(doc, ids, raw, { name: label, color: keep.color, material: keep.materialType }, label);
   const id = made.result.id;
-  const body = { ...(made.doc.bodies.find((b) => b.id === id) as Body3D), ...(keep.surface ? { surface: keep.surface } : {}) };
+  const body = { ...(made.doc.bodies.find((b) => b.id === id) as Body3D), ...(keep.surface ? { surface: keep.surface } : {}), ...(keep.physical ? { physical: keep.physical } : {}) };
   return { doc: made.doc, body };
+}
+
+/** The shape whose box is nearest a point: where a joint goes when the shape it held came out in pieces. */
+function nearestTo(pieces: Body3D[], at: [number, number, number]): string | undefined {
+  const off = (v: number, lo: number, hi: number) => Math.max(lo - v, 0, v - hi);
+  const away = (b: Body3D) => {
+    const s = selectionBounds([b])!;
+    return Math.hypot(off(at[0], s.minX, s.maxX), off(at[1], s.minY, s.maxY), off(at[2], s.minElevation, s.maxTop));
+  };
+  return pieces.length ? pieces.reduce((a, b) => (away(b) < away(a) ? b : a)).id : undefined;
 }
 
 export function joinShapes(doc: Doc, ids: IdGen, a: { ids: string[] }): OpResult<{ created: string[] }> {
@@ -782,6 +802,7 @@ export function joinShapes(doc: Doc, ids: IdGen, a: { ids: string[] }): OpResult
         ...made,
         bodies: [...made.bodies.filter((b) => !gone.has(b.id) && b.id !== body.id), body],
         groups: made.groups.map((g) => ({ ...g, bodyIds: g.bodyIds.filter((x) => !gone.has(x)) })).filter((g) => g.bodyIds.length > 1),
+        joints: reassign(made.joints, (id) => (gone.has(id) ? body.id : undefined)),
       },
       result: { created: [body.id] },
     };
@@ -800,6 +821,7 @@ export function joinShapes(doc: Doc, ids: IdGen, a: { ids: string[] }): OpResult
       ...doc.groups.map((g) => ({ ...g, bodyIds: g.bodyIds.filter((id) => !gone.has(id)) })).filter((g) => g.bodyIds.length > 1),
       ...(groupId ? [{ id: groupId, name: `${targets[0].name} (joined)`, bodyIds: pieces.map((b) => b.id), joined: true }] : []),
     ],
+    joints: reassign(doc.joints, (id, at) => (gone.has(id) ? nearestTo(pieces, at) : undefined)),
   };
   return { doc: next, result: { created: pieces.map((p) => p.id) } };
 }
@@ -897,7 +919,7 @@ export function subtractShapes(doc: Doc, ids: IdGen, a: { from: string[]; cutter
     .map((g) => ({ ...g, bodyIds: next.filter((b) => b.groupId === g.id).map((b) => b.id) }))
     .filter((g) => g.bodyIds.length > 1);
   return {
-    doc: { ...doc, bodies: next, groups: allGroups },
+    doc: { ...doc, bodies: next, groups: allGroups, joints: reassign(doc.joints, (id, at) => { const pieces = replaced.get(id); return pieces && !pieces.some((p) => p.id === id) ? nearestTo(pieces, at) : undefined; }) },
     result: { created: targets.flatMap((t) => (replaced.get(t.id) ?? []).map((p) => p.id)), changed: true },
   };
 }

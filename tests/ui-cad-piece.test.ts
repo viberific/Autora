@@ -143,14 +143,14 @@ async function main() {
         return sheet.locator("[data-menu-section]").evaluateAll((els) => els.map((e) => e.getAttribute("data-menu-section") ?? ""));
       };
       const shape = await sections("Shape");
-      for (const want of ["Size & position", "Properties"]) assert.ok(shape.includes(want), `Shape has ${want}: ${shape.join(", ")}`);
+      for (const want of ["Size & position", "Properties", "Made of"]) assert.ok(shape.includes(want), `Shape has ${want}: ${shape.join(", ")}`);
       assert.ok(shape.includes("Push & pull"), "the right-click picked the face under it, so Push & pull is there");
       assert.ok(!shape.includes("Edges"), "no edge is picked, so no Edges");
       assert.ok(!shape.includes("Sculpt"), "a box is not a mesh, so no Sculpt");
       const surface = await sections("Surface");
       for (const want of ["Material", "Texture", "Hair"]) assert.ok(surface.includes(want), `Surface has ${want}: ${surface.join(", ")}`);
       const model = await sections("Model");
-      for (const want of ["Parts", "Library", "Light", "Rig"]) assert.ok(model.includes(want), `Model has ${want}: ${model.join(", ")}`);
+      for (const want of ["Try it", "Joints", "Parts", "Library", "Light", "Rig"]) assert.ok(model.includes(want), `Model has ${want}: ${model.join(", ")}`);
       const add = await under("Add");
       for (const want of ["Box", "Sphere", "Cylinder", "Draw a shape"]) assert.ok(add.some((a) => a.startsWith(want)), `Add has ${want}`);
       const edit = await under("Edit");
@@ -230,6 +230,44 @@ async function main() {
       const pinned = await menu.locator(".pa-board-menu-icons > button").evaluateAll((bs) => bs.map((b) => b.getAttribute("title") ?? ""));
       assert.ok(pinned.some((t) => t.startsWith("Front (Pinned)")), `pinned: ${pinned.join(", ")}`);
       await shut();
+    });
+
+    await test("Try it: a part is dragged, one is picked, and Stop puts everything back exactly (the CSP holds)", async () => {
+      const refused: string[] = [];
+      page.on("console", (m) => { if (/Content Security Policy|EvalError/.test(m.text())) refused.push(m.text()); });
+      const kept = JSON.stringify((await doc()).bodies);
+      const at = async () => f.evaluate(async () => {
+        const r = await (window as unknown as { craft3d: { execute: (n: string, a: unknown) => Promise<{ result: { trying: boolean; still?: boolean; parts?: Array<{ name: string; at: number[] }> } }> } }).craft3d.execute("ui_try", {});
+        return r.result;
+      });
+      const c = await canvasCentre(f);
+      await page.mouse.click(c.x, c.y, { button: "right" });
+      await menu.waitFor({ timeout: 5_000 });
+      await menu.locator(".pa-board-menu-icons > button[data-icon='Try it']").click();
+      await shut();
+      await waitFor("the model to come alive", async () => !!(await at()).parts);
+      const from = (await at()).parts![0].at;
+      await page.mouse.move(c.x, c.y);
+      await page.mouse.down();
+      for (let i = 1; i <= 12; i++) { await page.mouse.move(c.x + 12 * i, c.y + 6 * i); await sleep(16); }
+      await sleep(600);
+      await shot(page, "6-try");
+      await page.mouse.up();
+      await waitFor("it to be set down somewhere else", async () => { const s = await at(); return !!s.still && Math.hypot(s.parts![0].at[0] - from[0], s.parts![0].at[1] - from[1]) > 20; });
+      const on = (await at()).parts![0].at;
+      assert.ok(Math.abs(on[2] - from[2]) < 0.5, `it stands on the ground again: ${on}`);
+      // While it runs the menu has Stop and Start over, and nothing that would change the shapes.
+      await page.mouse.click(c.x + 144, c.y + 72, { button: "right" });
+      await menu.waitFor({ timeout: 5_000 });
+      const icons = await menu.locator(".pa-board-menu-icons > button").evaluateAll((bs) => bs.map((b) => b.getAttribute("data-icon")));
+      assert.ok(icons.includes("Stop") && icons.includes("Start over") && !icons.includes("Move"), icons.join(", "));
+      const running = await rows();
+      assert.ok(!running.some((t) => /^(Add|Edit|Combine|Send to)/.test(t)), running.join(" | "));
+      await menu.locator(".pa-board-menu-icons > button[data-icon=Stop]").click();
+      await shut();
+      await waitFor("it to stop", async () => !(await at()).parts);
+      assert.equal(JSON.stringify((await doc()).bodies), kept, "the model is as it was");
+      assert.deepEqual(refused, []);
     });
 
     await test("Delete and Clear the model do it at once, and one Undo brings it back: no question for what can be undone", async () => {

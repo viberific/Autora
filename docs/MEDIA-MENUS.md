@@ -89,7 +89,7 @@ and `CadWindow.tsx` draws it with the shared `BoardMenu`; settings are drawn ins
 the model live (S-M3). A right-click, a finger held still, Shift+F10 or the menu key picks what is under the pointer first
 (a shape, its face or an edge) and opens the menu there. Changes are recorded in `autora-3d/patches/piece.patch`.
 
-- Quick icons, by what is picked (pins first; then Save and Undo): nothing: Box, Draw, Library, Fit, Undo; one shape: Move,
+- Quick icons, by what is picked (pins first; then Save and Undo): Try it first, once there is a model; nothing: Box, Draw, Library, Fit, Undo; one shape: Move,
   Size & position, Material, Repeat, Delete (Sculpt for a mesh, Hair when it has hair); several: Group, Join, Subtract,
   Move, Delete; a face: Push & pull; edges: Edges.
 - **Add**: the stock shapes (on the picked top when one is), Draw a shape, Starter block (an empty model).
@@ -97,10 +97,12 @@ the model live (S-M3). A right-click, a finger held still, Shift+F10 or the menu
   Pick several (a phone: taps add to the pick, replacing the long press that did), Delete.
 - **Combine**: Join, Subtract the last picked, Isolate or Show everything, Hide, Show hidden (N).
 - Settings, in three groups so the menu stays short (Brian, 2026-12-18), each opening its controls beside the list, one
-  setting under the other: **Shape** (Size & position, Properties, Push & pull, Edges, Sculpt), **Surface** (Material, Texture,
+  setting under the other: **Shape** (Size & position, Properties, Made of, Push & pull, Edges, Sculpt), **Surface** (Material, Texture,
   Hair) and **Model** (**Parts**: what the parts pane held, objects and shapes by name, Edit inside, Save to library, the
-  object's name; **Library**: Save the pick, Edit the object, Separate, the kept objects with Keep in every project and
+  object's name; Try it: gravity, slow motion, motors; Joints; **Library**: Save the pick, Edit the object, Separate, the kept objects with Keep in every project and
   Remove; Light; Rig). An icon for one setting opens its group at that setting.
+- While the model is being tried: Stop and Start over, then only View, Made of, Joints' settings, Try it's, Parts and Light. What
+  would change the shapes is left out until it has stopped.
 - **View**: Fit everything, Corner, Front, Back, Left, Right, Top, Bottom, See through (the view cube's).
 - **Send to**: Games, falling, fixed in place or with no physics.
 - **File**: Save, Undo, Redo, Rename, Link to…, Open a file…, Export STL, GLB, OBJ or the model as JSON, Clear the model,

@@ -12,6 +12,7 @@ import type { CommandEntry, Who } from './commands';
 import { AgentError } from './errors';
 import { ShapeSummary, summarize } from './inspect';
 import { TOOL_SPECS, mentionedShapes, runDocTool, toolByName } from './tools';
+import { tryOut, type TryArgs } from '../physics/tryout';
 
 /** What a tool call needs from whoever holds the model: the headless Engine, or the live app. */
 export interface AgentHost {
@@ -74,6 +75,9 @@ export async function execute(host: AgentHost, name: string, args: unknown = {},
     if (personsOwn(name) && options.who !== 'person') throw refusal(name);
 
     if (name === 'batch') return await runBatch(host, args as any, options.who);
+
+    // A try takes its time, so it cannot be one of the instant tools below; it reads the model and changes nothing.
+    if (name === 'physics_try') return { ok: true, result: await tryOut(host.getDoc(), ((args && typeof args === 'object' ? args : {}) as TryArgs)), changed: false, revision: host.revision() };
 
     if (spec.uiOnly) {
       if (!host.ui) throw new AgentError(`"${name}" needs the live app (it needs a screen).`, 'The headless engine has no view.');

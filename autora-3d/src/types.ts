@@ -180,6 +180,51 @@ export interface MeshData {
   colors?: number[];
 }
 
+/** What a shape is as a real thing. Its finish (`materialType`, `surface`) is only how it looks. */
+export interface Physical {
+  /** What it is made of: an id of physics/matter.ts, which gives its weight, grip and bounce. */
+  madeOf?: string;
+  /** kg/m³, instead of its material's. */
+  density?: number;
+  /** Grip, 0 (ice) to 1.5 (rubber), instead of its material's. */
+  friction?: number;
+  /** 0 (dead) to 0.95, instead of its material's. */
+  bounce?: number;
+  /** Bolted to the world: it never moves. */
+  fixed?: boolean;
+}
+
+/** hinge: turns about its axis; slider: runs along it; ball: turns every way about its point; fixed: does not move at all. */
+export type JointKind = 'hinge' | 'slider' | 'ball' | 'fixed';
+
+/** What holds one shape to another (or to the ground) and lets it move only one way. A hinge counts in degrees, a slider in mm. */
+export interface Joint {
+  id: string;
+  name: string;
+  kind: JointKind;
+  /** The shape that moves. */
+  a: string;
+  /** The shape it is held by; null is the ground. */
+  b: string | null;
+  /** A point on the joint, mm in the model: x right, y away, z up. */
+  at: [number, number, number];
+  /** Which way the axis points (a unit vector). A hinge turns counter-clockwise seen from its tip. */
+  axis: [number, number, number];
+  /** How far it goes from where it is drawn. */
+  min?: number;
+  max?: number;
+  /** Drives it: speed in turns a minute (hinge) or mm a second (slider), strength in N·m or N. */
+  motor?: { speed: number; strength: number };
+  /** Pulls it back to where it is drawn: N·mm a degree (hinge) or N a mm (slider). */
+  spring?: number;
+  /** What it takes to get it moving: N·m (hinge) or N (slider). */
+  resist?: number;
+  /** Goes as another joint goes, `ratio` of its own degrees or mm for each one of the other's: gears, a belt, a rack. */
+  follows?: { joint: string; ratio: number };
+  /** Where shape `a` stood when `at` was last true, so the joint goes along when the shape is moved, turned or resized. */
+  ref?: number[];
+}
+
 export interface Body3D {
   id: string;
   name: string;
@@ -207,6 +252,8 @@ export interface Body3D {
   surface?: Surface;
   /** Hair or fur growing from it: see Hair. */
   hair?: Hair;
+  /** What it is really made of and how it takes part in Try it: see Physical. Absent: ordinary plastic, free to move. */
+  physical?: Physical;
   visible: boolean;
   createdAt: string;
   groupId?: string;

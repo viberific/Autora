@@ -13,7 +13,7 @@ import { hairObject, hairSignature, lighting, lookSignature, surfaceMaterial } f
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
-import { BevelStyle, Body3D, EdgeSel, FaceSel, DrawForm, DrawSession, Frame, GroomStroke, Point2D, RepeatSession, SceneLook, ShapeGroup } from '../types';
+import { BevelStyle, Body3D, EdgeSel, FaceSel, DrawForm, DrawSession, Frame, GroomStroke, Joint, Point2D, RepeatSession, SceneLook, ShapeGroup } from '../types';
 import { obstaclesNear, SCENE_STRANDS, settleHair, type GroomBrush } from '../utils/hair';
 
 /** How long the model must be still before its hair is grown again. */
@@ -25,6 +25,8 @@ import { bottomRange, faceMeasure, moveBottom, offsetWall, sameFace, wallBase } 
 import { EdgePath, defaultBevelSize, maxBevelSize, edgeKey, edgeSize, edgeStyle, edgesAroundFace, edgesOfKind, listEdges, primaryEdge, toggleEdge } from '../utils/edges';
 import { getBase, holeIndex, holeLoops, isHoleIndex, outwardNormal, wallEnds } from '../utils/outline';
 import { DrawApi, createDrawTool } from './drawTool';
+import { createTryView, type TryOptions, type TryView } from './tryView';
+import { jointMarks } from './jointMarks';
 import { DrawnOutline } from '../utils/draw';
 import { frameMatrix, frameNormal } from '../utils/frame';
 import { BodyTransform, scaleBodyAbout, selectionBounds, transformBody } from '../utils/transform';
@@ -116,6 +118,8 @@ export interface ViewerApi {
   handles(): (Extract<ViewerHit, { type: 'gizmo' }> & { x: number; y: number; at: { x: number; y: number; z: number }; spread: number })[];
   /** How many millimetres one pixel is at the middle of the view, which is what a drag of a handle goes by. */
   mmPerPixel(): number;
+  /** While the model is being tried: where its parts and joints have got to. Null before it is running. */
+  tried(): ReturnType<TryView['state']>;
 }
 
 /** What a press touches, worked out as a press works it out. */
@@ -191,6 +195,16 @@ export interface ModelViewer3DProps {
   onMenu?: (clientX: number, clientY: number) => void;
   /** A phone's Pick several: each tap adds to the selection (or takes out), as Shift does with a mouse. */
   pickSeveral?: boolean;
+  /** What holds the shapes together and lets them move; drawn for the ones that are picked. */
+  joints?: Joint[];
+  /** The joint being set in the menu: drawn whatever is picked. */
+  jointId?: string | null;
+  /** Try it: while this is set the shapes are alive (tryView.ts), and the handles for changing them are away. */
+  tryout?: TryOptions | null;
+  /** It stopped on its own, and why. */
+  onTryEnd?: (why?: string) => void;
+  /** Pick exactly these shapes (or add them, or take them out). */
+  onPickParts?: (ids: string[], extend: boolean) => void;
 }
 
 /** How long a finger held still opens the piece's menu (as Video's and Music's do), and how far it may wander. */
@@ -424,6 +438,11 @@ export default function ModelViewer3D({
   boneId,
   onBone,
   onMoveBone,
+  joints,
+  jointId,
+  tryout,
+  onTryEnd,
+  onPickParts,
   piece = false,
   onMenu,
   pickSeveral,
@@ -442,6 +461,7 @@ export default function ModelViewer3D({
   const helperGroupRef = useRef<THREE.Group | null>(null);
   const previewGroupRef = useRef<THREE.Group | null>(null);
   const rigGroupRef = useRef<THREE.Group | null>(null);
+  const jointGroupRef = useRef<THREE.Group | null>(null);
   /** Counts the themes worn: what is drawn on the pick is drawn again in the new one. */
   const [tint, setTint] = useState(0);
   const entriesRef = useRef<Map<string, BodyEntry>>(new Map());
@@ -582,7 +602,15 @@ export default function ModelViewer3D({
     boneId,
     onBone,
     onMoveBone,
+    joints,
+    tryout,
+    onTryEnd,
+    onPickParts,
   };
+  /** The model while it is being tried, and the one before it on its way back to where it was drawn. */
+  const tryRef = useRef<TryView | null>(null);
+  const homingRef = useRef<TryView | null>(null);
+  const hoverShapesRef = useRef<(ids: string[]) => void>(() => {});
 
   // ---- Scene setup (once) -------------------------------------------------
   useEffect(() => {
@@ -724,6 +752,9 @@ export default function ModelViewer3D({
     const rigGroup = new THREE.Group();
     scene.add(bodyGroup, gizmoFrame, hoverGroup, previewGroup, rigGroup);
     rigGroupRef.current = rigGroup;
+    const jointGroup = new THREE.Group();
+    scene.add(jointGroup);
+    jointGroupRef.current = jointGroup;
     bodyGroupRef.current = bodyGroup;
     gizmoGroupRef.current = gizmoGroup;
     helperGroupRef.current = helperGroup;
@@ -960,8 +991,16 @@ export default function ModelViewer3D({
       }
       invalidate();
     };
+    /** What is under the pointer while the model is tried: everything that would move together. */
+    let hoverIds = new Set<string>();
+    hoverShapesRef.current = (ids) => {
+      if (ids.length === hoverIds.size && ids.every((id) => hoverIds.has(id))) return;
+      hoverIds = new Set(ids);
+      refreshOutlines();
+    };
     clearHoverRef.current = () => {
       setHoverEdge(null);
+      hoverShapesRef.current([]);
       if (hoverBodyId) {
         hoverBodyId = null;
         refreshOutlines();
@@ -973,7 +1012,7 @@ export default function ModelViewer3D({
       entriesRef.current.forEach((entry, bodyId) => {
         const root = entry.body.repeatOf ?? bodyId;
         const selected = root === id || ids.includes(root);
-        const hovered = root === hoverBodyId;
+        const hovered = root === hoverBodyId || hoverIds.has(root);
         const see = live.current.xray;
         entry.outline.visible = selected || hovered || see;
         const line = entry.outline.material as THREE.LineBasicMaterial;
@@ -1019,6 +1058,11 @@ export default function ModelViewer3D({
 
     const hover = (clientX: number, clientY: number) => {
       if (drag || candidate || live.current.draw) return;
+      if (tryRef.current) {
+        const text = tryRef.current.hover(clientX, clientY);
+        if (text) showHint(text);
+        return;
+      }
       const hit = resolveHit(clientX, clientY);
       setHoverEdge(hit?.type === 'edge' ? hit.sel : null);
       const bodyHover = hit?.type === 'body' ? hit.bodyId : hit?.type === 'edge' ? hit.sel.bodyId : null;
@@ -1756,6 +1800,23 @@ export default function ModelViewer3D({
     };
     const onPointerDown = (e: PointerEvent) => {
       if (live.current.draw) return;
+      if (tryRef.current) {
+        const trying = tryRef.current;
+        trying.down(e);
+        dropMenuHold();
+        if (live.current.piece && e.pointerType === 'touch' && e.isPrimary) {
+          menuHeldAt = { x: e.clientX, y: e.clientY, slop: CLICK_SLOP_PX };
+          menuHold = window.setTimeout(() => {
+            const at = menuHeldAt;
+            if (!at) return;
+            menuHeldAt = null;
+            trying.cancel();
+            navigator.vibrate?.(15);
+            menuAt(at.x, at.y);
+          }, MENU_HOLD_MS);
+        }
+        return;
+      }
       if (startBone(e)) return;
       if (startStroke(e)) return; // the Draw tool reads the pointer while a sketch is open
       if (startGroom(e)) return;
@@ -1832,6 +1893,10 @@ export default function ModelViewer3D({
     const onPointerMove = (e: PointerEvent) => {
       if (live.current.draw) return;
       if (menuHeldAt && Math.hypot(e.clientX - menuHeldAt.x, e.clientY - menuHeldAt.y) > menuHeldAt.slop) dropMenuHold();
+      if (tryRef.current) {
+        if (!tryRef.current.move(e) && e.pointerType === 'mouse' && e.buttons === 0) pendingHover = { x: e.clientX, y: e.clientY };
+        return;
+      }
       if (boning) {
         if (e.pointerId === boning.pointerId) moveBone(e);
         return;
@@ -1949,6 +2014,11 @@ export default function ModelViewer3D({
      * tap would pick it, unless it is already in the pick (a right-click on one of several picked shapes keeps them all).
      */
     const menuAt = (clientX: number, clientY: number) => {
+      if (tryRef.current) {
+        tryRef.current.pickAt(clientX, clientY);
+        live.current.onMenu?.(clientX, clientY);
+        return;
+      }
       const hit = resolveHit(clientX, clientY);
       if (hit && hit.type !== 'gizmo') {
         const id = hit.type === 'edge' ? hit.sel.bodyId : hit.bodyId;
@@ -1962,6 +2032,13 @@ export default function ModelViewer3D({
     let menuHeldAt: { x: number; y: number; slop: number } | null = null;
     const dropMenuHold = () => { window.clearTimeout(menuHold); menuHeldAt = null; };
     const onPointerUp = (e: PointerEvent) => {
+      if (tryRef.current) {
+        dropMenuHold();
+        tryRef.current.up(e);
+        // What it was let go over is under the pointer still.
+        if (e.pointerType === 'mouse') pendingHover = { x: e.clientX, y: e.clientY };
+        return;
+      }
       if (boning) {
         endBone(e);
         return;
@@ -1978,6 +2055,11 @@ export default function ModelViewer3D({
       finishPointer(e, false);
     };
     const onPointerCancel = (e: PointerEvent) => {
+      if (tryRef.current) {
+        dropMenuHold();
+        tryRef.current.cancel();
+        return;
+      }
       if (boning) {
         endBone(e);
         return;
@@ -2005,6 +2087,13 @@ export default function ModelViewer3D({
     renderer.domElement.addEventListener('pointerup', onPointerUp);
     renderer.domElement.addEventListener('pointercancel', onPointerCancel);
     renderer.domElement.addEventListener('pointerleave', onPointerLeave);
+    /** While something is carried the wheel lifts it; otherwise it zooms, as ever. */
+    const onWheel = (e: WheelEvent) => {
+      if (!tryRef.current?.wheel(e)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    renderer.domElement.addEventListener('wheel', onWheel, { capture: true, passive: false });
     const onContextMenu = (e: MouseEvent) => {
       e.preventDefault();
       if (!live.current.piece || live.current.draw || live.current.repeat) return;
@@ -2105,13 +2194,15 @@ export default function ModelViewer3D({
           if (!box) return null;
           const top = Math.max(...found.map((b) => (b.elevation ?? 0) + b.extrusionHeight));
           const r = renderer.domElement.getBoundingClientRect();
+          // While it is tried it may be somewhere else than it was drawn.
+          const moved = ids.length ? tryRef.current?.delta(ids[0]) ?? null : null;
           const onScreen = (x: number, z: number, y = top) => {
-            const v = new THREE.Vector3(x, y, -z).project(camera);
+            const v = new THREE.Vector3(x, y, -z).applyMatrix4(moved ?? IDENTITY).project(camera);
             if (v.z > 1 || Math.abs(v.x) > 0.98 || Math.abs(v.y) > 0.98) return null;
             return { x: r.left + (v.x * 0.5 + 0.5) * r.width, y: r.top + (-v.y * 0.5 + 0.5) * r.height };
           };
-          const middle = onScreen(box.centerX, box.centerY);
-          if (ids.length !== 1 || found[0].frame) return middle;
+          const middle = onScreen(box.centerX, box.centerY, moved ? (Math.min(...found.map((b) => b.elevation ?? 0)) + top) / 2 : top);
+          if (ids.length !== 1 || found[0].frame || moved) return middle;
           // One shape: a point of it that a press there would pick, the middle of its top first, then elsewhere on the top
           // and on its sides, so a shape partly under another, or by the edge or the arrows of another, is still pressed
           // where it shows.
@@ -2173,6 +2264,7 @@ export default function ModelViewer3D({
           return out;
         },
         mmPerPixel: () => mmPerPixel(),
+        tried: () => tryRef.current?.state() ?? null,
         emptySpot: () => {
           const r = renderer.domElement.getBoundingClientRect();
           for (const [fx, fy] of [[0.85, 0.8], [0.15, 0.8], [0.85, 0.3], [0.15, 0.3], [0.5, 0.88], [0.5, 0.15]]) {
@@ -2260,6 +2352,10 @@ export default function ModelViewer3D({
         hover(h.x, h.y);
       }
 
+      const alive = tryRef.current ?? homingRef.current;
+      if (alive?.frame(performance.now())) invalidate(true);
+      if (homingRef.current?.done) homingRef.current = null;
+
       const pop = popRef.current;
       if (pop) {
         const elapsed = performance.now() - pop.start;
@@ -2309,11 +2405,12 @@ export default function ModelViewer3D({
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
       renderer.domElement.removeEventListener('pointercancel', onPointerCancel);
       renderer.domElement.removeEventListener('pointerleave', onPointerLeave);
+      renderer.domElement.removeEventListener('wheel', onWheel, { capture: true });
       renderer.domElement.removeEventListener('contextmenu', onContextMenu);
       window.clearTimeout(longPress);
       controls.dispose();
       entriesRef.current.clear();
-      [bodyGroup, gizmoGroup, helperGroup, previewGroup, hoverGroup, rigGroup].forEach(clearGroup);
+      [bodyGroup, gizmoGroup, helperGroup, previewGroup, hoverGroup, rigGroup, jointGroup].forEach(clearGroup);
       [shadowCatcher, axisX, axisY].forEach(disposeObject);
       restyle.disconnect();
       grid?.dispose();
@@ -2422,7 +2519,8 @@ export default function ModelViewer3D({
 
   const repeating = !!repeat;
   const drawing = !!draw;
-  const handsOff = repeating || drawing;
+  const trying = !!tryout;
+  const handsOff = repeating || drawing || trying;
   // Opening a repeat brings the whole row into view; dragging it afterwards never moves the camera.
   useEffect(() => {
     if (repeating && isSceneReady) frameViewRef.current('keep');
@@ -2846,6 +2944,65 @@ export default function ModelViewer3D({
     };
   }, [drawing, isSceneReady]);
 
+  // ---- Try it: the shapes come alive ------------------------------------------
+  useLayoutEffect(() => {
+    const api = drawApiRef.current;
+    if (!trying || !isSceneReady || !api) return;
+    // The one before it is home at once when another begins (Start over).
+    homingRef.current?.leave(true);
+    homingRef.current = null;
+    clearHoverRef.current();
+    const view = createTryView(
+      {
+        api,
+        entries: () => entriesRef.current,
+        model: () => ({ bodies: live.current.bodies, groups: live.current.groups ?? [], joints: live.current.joints }),
+        picked: () => live.current.selectedBodyIds,
+        several: () => !!live.current.pickSeveral,
+        onPick: (ids, extend) => live.current.onPickParts?.(ids, extend),
+        onHover: (ids) => hoverShapesRef.current(ids),
+        onEnd: (why) => live.current.onTryEnd?.(why),
+        accent: accentLight,
+      },
+      live.current.tryout!
+    );
+    tryRef.current = view;
+    return () => {
+      tryRef.current = null;
+      homingRef.current = view;
+      view.leave();
+    };
+  }, [trying, isSceneReady, tryout?.again]);
+  useEffect(() => {
+    if (tryout) tryRef.current?.set(tryout);
+  }, [tryout]);
+  /* The model changed while it is alive. What it is made of, how a joint is set and another size it takes in its stride; a shape
+     or a joint that comes or goes ends it. A new colour or name is no matter to it, but the shapes were just put where they are drawn. */
+  const triedRef = useRef<{ bodies: Body3D[]; groups?: ShapeGroup[]; joints?: Joint[] } | null>(null);
+  useLayoutEffect(() => {
+    const before = triedRef.current;
+    triedRef.current = { bodies, groups, joints };
+    if (!before || !tryRef.current || (before.bodies === bodies && before.groups === groups && before.joints === joints)) return;
+    const solid = (b: Body3D) => ({ ...b, name: '', color: '', materialType: '', surface: null, hair: null }) as Record<string, unknown>;
+    const same = before.groups === groups && before.joints === joints && before.bodies.length === bodies.length && bodies.every((b, i) => {
+      if (b === before.bodies[i]) return true;
+      const [x, y] = [solid(b), solid(before.bodies[i])];
+      return Object.keys({ ...x, ...y }).every((k) => x[k] === y[k]);
+    });
+    if (same) tryRef.current.redraw();
+    else tryRef.current.changed();
+  }, [bodies, groups, joints]);
+
+  // ---- How the picked shapes are joined ----------------------------------------
+  useLayoutEffect(() => {
+    const group = jointGroupRef.current;
+    if (!isSceneReady || !group) return;
+    clearGroup(group);
+    const shown = handsOff ? [] : (joints ?? []).filter((j) => j.id === jointId || selectedBodyIds.includes(j.a) || (j.b !== null && selectedBodyIds.includes(j.b)));
+    if (shown.length) group.add(...jointMarks(shown, bodies, accentLight()));
+    invalidateRef.current();
+  }, [joints, jointId, bodies, selectedBodyIds, handsOff, isSceneReady, tint]);
+
   // ---- Repeat preview: ghost copies, the path and its two handles -----------
   useEffect(() => {
     const group = previewGroupRef.current;
@@ -2956,7 +3113,9 @@ export default function ModelViewer3D({
   useEffect(() => {
     clearHoverRef.current();
     onHint?.(
-      draw
+      trying
+        ? 'Drag a part to move it · drag empty space to turn the view · Esc stops'
+        : draw
         ? draw.form === 'shape'
           ? draw.points.length >= 3
             ? 'Tap to add a corner · drag a side to curve it · tap the green corner to finish'
@@ -2976,7 +3135,7 @@ export default function ModelViewer3D({
           ? 'Drag to move · hold another shape to add it · arrow = height · dots = walls · ring = rotate'
           : 'Click a shape to select it · drag empty space to orbit'
     );
-  }, [selectedBodyIds, selectedFace, moveOn, repeating, drawing, draw?.form, draw?.points.length, draw?.planeY, onHint]);
+  }, [selectedBodyIds, selectedFace, moveOn, repeating, drawing, trying, draw?.form, draw?.points.length, draw?.planeY, onHint]);
 
   const pickerBody = selectedEdges.length ? bodies.find((b) => b.id === selectedEdges[0].bodyId) : undefined;
   const pickerStyle: BevelStyle = pickerBody ? edgeStyle(pickerBody, selectedEdges.find((e) => e.kind !== 'corner') ?? selectedEdges[0]) ?? 'round' : 'round';

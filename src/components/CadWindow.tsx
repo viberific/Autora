@@ -17,9 +17,9 @@ import { fileGroup, lastIcons } from "./panacea/pieceMenu";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
 import { MenuControls, menuControls, type MenuControl } from "./panacea/MenuControls";
 import {
-  IconArrowRight, IconArrowUp, IconCube, IconDownload, IconEdit, IconEye, IconFolder, IconGame, IconGrid, IconHand, IconImage, 
-  IconMaximize, IconMinus, IconMousePointer, IconPalette, IconPlus, IconRepeat, IconRotateCcw, IconRotateCw, 
-  IconSearch, IconSliders, IconSparkle, IconTidy, IconTrash, IconUser, 
+  IconArrowRight, IconArrowUp, IconCube, IconDownload, IconEdit, IconEye, IconFolder, IconGame, IconGrid, IconHand, IconImage, IconLink, 
+  IconMaximize, IconMinus, IconMousePointer, IconPalette, IconPlay, IconPlus, IconRepeat, IconRotateCcw, IconRotateCw, 
+  IconSearch, IconSliders, IconSparkle, IconStop, IconTidy, IconTrash, IconUser, 
 } from "./Icons";
 import { UNSENT, sendWords } from "../lib/sendWords";
 import { showHistory } from "../lib/pieceHistory";
@@ -50,13 +50,13 @@ const GROUPS: Array<[string, ReactNode]> = [
   ["Add", <IconPlus key="a" size={15} />], ["Edit", <IconEdit key="e" size={15} />], ["Combine", <IconCube key="c" size={15} />],
 ];
 const LATER: Array<[string, ReactNode]> = [["View", <IconEye key="v" size={15} />], ["Send to", <IconGame key="s" size={15} />]];
-/** The settings, three groups and not one row each, so the menu stays short: what the
-    picked shape is, what it is made of, and the model as a whole. Each group opens its settings beside the list, one under the
+/** The settings, three groups and not one row each, so the menu stays short (ten rows at most): what the picked shape is, how it
+    looks, and the model as a whole (trying it, its joints, its parts). Each group opens its settings beside the list, one under the
     other with its name above it. A panel the frame adds that is in none of these keeps a row of its own. */
 const SETTINGS: Array<[string, ReactNode, string[]]> = [
-  ["Shape", <IconSliders key="sh" size={15} />, ["size", "props", "face", "edges", "sculpt"]],
+  ["Shape", <IconSliders key="sh" size={15} />, ["size", "props", "matter", "face", "edges", "sculpt"]],
   ["Surface", <IconPalette key="su" size={15} />, ["material", "texture", "hair"]],
-  ["Model", <IconGrid key="mo" size={15} />, ["parts", "library", "light", "rig"]],
+  ["Model", <IconGrid key="mo" size={15} />, ["parts", "try", "joints", "library", "light", "rig"]],
 ];
 /** The settings group a panel is in. */
 const settingsOf = (panel: string) => SETTINGS.find(([, , ids]) => ids.includes(panel))?.[0];
@@ -82,14 +82,16 @@ function SettingsSections({ panels, focus, set }: { panels: FramePanel[]; focus:
 const PANEL_ICON: Record<string, ReactNode> = {
   size: <IconSliders size={15} />, props: <IconTidy size={15} />, face: <IconArrowUp size={15} />, edges: <IconTidy size={15} />,
   sculpt: <IconHand size={15} />, material: <IconPalette size={15} />, texture: <IconImage size={15} />, hair: <IconSparkle size={15} />,
-  light: <IconSearch size={15} />, rig: <IconUser size={15} />, parts: <IconGrid size={15} />, library: <IconFolder size={15} />,
+  try: <IconPlay size={15} />, matter: <IconCube size={15} />, joints: <IconLink size={15} />, light: <IconSearch size={15} />, rig: <IconUser size={15} />, parts: <IconGrid size={15} />, library: <IconFolder size={15} />,
 };
 /** An icon's glyph, by the entry or panel it stands for. */
-const quickIcon = (id: string): ReactNode => {
+const quickIcon = (id: string, on = false): ReactNode => {
   if (id.startsWith("panel:")) return PANEL_ICON[id.slice(6)] ?? <IconSliders size={16} />;
   if (id.startsWith("shape:")) return <IconCube size={16} />;
   if (id.startsWith("view:")) return <IconMaximize size={16} />;
   switch (id) {
+    case "try": return on ? <IconStop size={16} /> : <IconPlay size={16} />;
+    case "again": return <IconRepeat size={16} />;
     case "draw": return <IconEdit size={16} />;
     case "move": return <IconMousePointer size={16} />;
     case "repeat": return <IconRepeat size={16} />;
@@ -140,9 +142,9 @@ function themeNow(): Record<string, string> {
  *   frame -> here   menu, menu-update (its entries, panels and icons), status (what is picked, for the menu's label)
  *   here -> frame   tool (an entry picked), set (a control changed), menu-at (open it), menu-closed
  */
-/** 3D's ten defaults for the row along its menu's top (S-M2a), in their fixed order: start a shape, draw, then what a picked
-    shape needs. Save, Undo and Redo follow (lastIcons). */
-const CAD_DEFAULTS = ["shape:box", "draw", "move", "panel:size", "panel:material", "group", "delete"];
+/** 3D's ten defaults for the row along its menu's top (S-M2a), in their fixed order: Try it (Stop and Start over while it runs,
+    when the rest does not apply), start a shape, draw, then what a picked shape needs. Save, Undo and Redo follow (lastIcons). */
+const CAD_DEFAULTS = ["try", "again", "shape:box", "draw", "move", "panel:size", "panel:material", "group", "delete"];
 
 export function CadWindow({ sessionId, phone }: { sessionId: string; phone: boolean }) {
   const cad = useCadState();
@@ -398,14 +400,16 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
         return p ? [{ label: p.label, icon: quickIcon(id), act: () => { wantSection.current = p.label; }, opens: settingsOf(p.id) ?? p.label, why }] : [];
       }
       const e = byId.get(id);
-      return e ? [{ label: e.label, icon: quickIcon(id), on: e.on, act: tool(id), why }] : [];
+      return e ? [{ label: e.label, icon: quickIcon(id, e.on), on: e.on, act: tool(id), why }] : [];
     });
     icons.push(...lastIcons({ why, save: saveNow, undo: { act: tool("undo"), off: !byId.has("undo") }, redo: { act: tool("redo"), off: !byId.has("redo") } }));
     const group = ([g, icon]: [string, ReactNode]): BoardMenuItem[] => {
       const list = m.entries.filter((e) => e.group === g);
       return list.length ? [{ label: g, icon, items: list.map(entry) }] : [];
     };
-    const items: BoardMenuItem[] = [...GROUPS.flatMap(group), ...settingsItems, ...m.panels.filter((p) => !settingsOf(p.id)).map(panelItem), ...LATER.flatMap(group)];
+    // While the model is being tried: Stop and Start over, first and in no group.
+    const running = byId.get("try")?.on ? m.entries.filter((e) => e.group === "").map((e) => ({ ...entry(e), icon: quickIcon(e.id, e.on) })) : [];
+    const items: BoardMenuItem[] = [...running, ...GROUPS.flatMap(group), ...settingsItems, ...m.panels.filter((p) => !settingsOf(p.id)).map(panelItem), ...LATER.flatMap(group)];
     // The one File group (S-W3). Clear empties the model: it is the piece's, in block ③.
     const clear = byId.get("clear");
     items.push(fileGroup({ key: "cad",
