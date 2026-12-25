@@ -282,6 +282,10 @@ export const cadPhysicsSPECS: ToolSpec[] = [
           "type": "boolean",
           "description": "Whether motors run (default true)."
         },
+        "upright": {
+          "type": "boolean",
+          "description": "Something holds it from falling over, as a rider holds a bicycle."
+        },
         "loads": {
           "type": "array",
           "description": "Weights set on top of shapes.",
@@ -455,9 +459,10 @@ export const cadPhysicsSPECS: ToolSpec[] = [
             "front",
             "back",
             "top",
-            "bottom"
+            "bottom",
+            "joints"
           ],
-          "description": "\"stands\" (default): it rests on the ground or on what is under it. Or the end of it that is bolted to something: a wall hook is held at its back."
+          "description": "\"stands\": it rests on the ground or on what is under it. Or the end of it that is bolted to something: a wall hook is held at its back. \"joints\": where it is joined to what stands, for a crank, a lever or a lid (the default for a part up in the air on its joints)."
         }
       },
       "required": []

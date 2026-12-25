@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import type { Joint } from '../types';
 import type { Doc } from '../core/doc';
 import { fail } from '../core/errors';
+import { aboutOf } from './about';
 import { planOf, type Plan } from './plan';
 import type { V3 } from './solid';
 import { EARTH, PhysicsError, World, initPhysics, type WorldOptions } from './world';
@@ -14,6 +15,8 @@ import { EARTH, PhysicsError, World, initPhysics, type WorldOptions } from './wo
 /** A model tried out with nobody watching: let it go for some seconds and say, in plain figures, what it did. */
 export interface TryArgs extends Pick<WorldOptions, 'gravity' | 'tilt' | 'drop' | 'motors'> {
   seconds?: number;
+  /** Held from falling over, as a rider holds a bicycle. */
+  upright?: boolean;
   loads?: { on: string; kg: number }[];
   pushes?: { on: string; newtons: number; towards: number | 'up' | 'down'; from?: number; seconds?: number }[];
   expect?: { what: 'stands' | 'stays' | 'moves' | 'reaches'; shape?: string; joint?: string; value?: number }[];
@@ -53,6 +56,7 @@ export async function tryOut(doc: Doc, a: TryArgs) {
   const drop = number(a.drop, 'drop', 0, 5000) ?? 0;
   const tilt = a.tilt ? { degrees: number(a.tilt.degrees, 'tilt.degrees', 0, 80) ?? 0, towards: number(a.tilt.towards, 'tilt.towards', -360, 360) ?? 0 } : undefined;
   const plan = planOf(doc);
+  const about = aboutOf(plan, doc.groups);
   if (!plan.parts.length) return fail('There is nothing visible to try.', 'Add a shape first.');
   const partOf = (id: unknown, what: string): number => {
     const members = doc.groups.find((g) => g.id === id)?.bodyIds ?? [String(id)];
@@ -97,6 +101,7 @@ export async function tryOut(doc: Doc, a: TryArgs) {
     throw e;
   }
   try {
+    if (a.upright) world.setUpright(about.body);
     for (const l of loads) world.push(l.part, l.at, [0, 0, -l.kg * EARTH]);
     for (const p of pushes) world.push(p.part, p.at, p.force, p.from, p.until);
     const m = new THREE.Matrix4();
@@ -165,6 +170,7 @@ export async function tryOut(doc: Doc, a: TryArgs) {
           }
         : {}),
       ...(plan.stuck.length ? { takenAsOnePiece: plan.stuck.slice(0, 12).map((s) => `${s.a} and ${s.b} overlap`) } : {}),
+      ...(about.balances ? { balance: a.upright ? 'It was held upright, as a rider would.' : 'It stands on wheels in one line, so nothing but a rider keeps it up: give upright: true to try how it goes with one.' } : {}),
       ...(world.notes.length || world.broke || world.time < seconds - 0.05 ? { notes: [...world.notes, ...(world.broke ? ['It flew apart: something is forced into the same place as something else, or a motor is far too strong. What came before that is above.'] : world.time < seconds - 0.05 ? ['Too much is touching to work all of it out in time; it was stopped early.'] : [])] } : {}),
       estimate: 'Rigid shapes with handbook weights and grip: good for whether it stands, swings and clears, not a safety test. Nothing in the model was changed.',
     };

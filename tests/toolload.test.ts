@@ -92,7 +92,7 @@ test("the person's words bring a set in", () => {
   assert.ok(loadedFamilies({ events: [], said: "fill in this PDF form for me" , lazy: true}).has("pdf"));
   assert.ok(loadedFamilies({ events: [], said: "run this every morning" , lazy: true}).has("schedule"));
   assert.ok(loadedFamilies({ events: [], said: "make a chart of sales" , lazy: true}).has("widgets"));
-  for (const said of ["make a horse in 3D", "sculpt a creature for me", "build a low-poly fox", "import this mesh", "a figurine of my dog", "put a hinge on the lid", "will it tip over if I lean on it", "how much weight can this shelf hold?", "run a strength test on the bracket"]) {
+  for (const said of ["make a horse in 3D", "sculpt a creature for me", "build a low-poly fox", "import this mesh", "a figurine of my dog", "put a hinge on the lid", "will it tip over if I lean on it", "how much weight can this shelf hold?", "run a strength test on the bracket", "show me an exploded view"]) {
     assert.ok(loadedFamilies({ events: [], said, lazy: true }).has("cad"), said);
   }
   for (const said of ["make a who what where when writing map for brainstorming", "help me brainstorm names", "a mind map of my thesis", "I need a mood board",

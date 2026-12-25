@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import type { Body3D, Joint, ShapeGroup } from '../types';
 import type { DrawApi } from './drawTool';
 import { EARTH, PhysicsError, World, initPhysics } from '../physics/world';
+import { aboutOf, type PlaceKind } from '../physics/about';
 import { planOf, type Plan } from '../physics/plan';
 import { solidOf, type V3 } from '../physics/solid';
 import { frameMatrix } from '../utils/frame';
@@ -21,6 +22,10 @@ export interface TryOptions {
   gravity: 'earth' | 'moon' | 'none';
   motors: boolean;
   slow: boolean;
+  /** What is drawn round it: chosen to suit the model, one the person picked, or nothing. */
+  place: 'auto' | PlaceKind | 'none';
+  /** Held upright, as a rider holds a bicycle; null: when it is a thing that needs one. */
+  upright: boolean | null;
   /** Counted up to start over. */
   again: number;
 }
@@ -38,6 +43,8 @@ export interface TryHost {
   /** It is over, and why when that is not the person's doing. */
   onEnd: (why?: string) => void;
   accent: () => string;
+  /** The view goes along by this much (in the scene), with its light and its ground. */
+  onFollow: (by: THREE.Vector3) => void;
 }
 
 export type TryView = ReturnType<typeof createTryView>;
@@ -112,6 +119,11 @@ export function createTryView(host: TryHost, options: TryOptions) {
   let label = '';
   let leaving: { start: number; from: { root: THREE.Object3D; at: THREE.Vector3; turn: THREE.Quaternion; home: THREE.Matrix4 }[] } | null = null;
   let placed = false;
+  /** The heaviest loose thing: when it goes off, the view goes with it, and has gone this far. */
+  let lead = -1;
+  let balances = false;
+  let following = false;
+  const followed = new THREE.Vector3();
 
   const raycaster = new THREE.Raycaster();
   const ray = (x: number, y: number) => {
@@ -194,6 +206,8 @@ export function createTryView(host: TryHost, options: TryOptions) {
       await new Promise((go) => requestAnimationFrame(go));
       if (gone) return;
       world = new World(planOf(host.model()), { gravity: GRAVITY[opts.gravity], motors: opts.motors });
+      ({ balances, body: lead } = aboutOf(plan()));
+      hold();
       last = performance.now();
       api.invalidate();
     } catch (e) {
@@ -340,7 +354,28 @@ export function createTryView(host: TryHost, options: TryOptions) {
     else say('');
   };
 
+  /** Keeps something that rolls or slides away in sight. Not while the hand is on it: then the view stays still. */
+  const follow = (seconds: number) => {
+    if (lead < 0 || !world || grab) return;
+    const [at, home] = [world.pose(lead).at, plan().parts[lead].centre];
+    const off = new THREE.Vector3(at[0] - home[0], 0, home[1] - at[1]).sub(followed);
+    const { min, max } = plan().parts[lead].box;
+    const size = Math.max(...max.map((v, k) => v - min[k]));
+    const from = off.length();
+    if (!following && from < size * 0.4) return;
+    following = from > size * 0.004;
+    if (!following) return;
+    off.multiplyScalar(1 - Math.exp(-seconds / 0.22));
+    followed.add(off);
+    host.onFollow(off);
+  };
+
+  /** Held from falling over, or let go. */
+  const hold = () => world?.setUpright(opts.upright ?? balances ? lead : -1);
+
   const finish = () => {
+    if (followed.lengthSq()) host.onFollow(followed.clone().negate());
+    followed.set(0, 0, 0);
     leaving?.from.forEach(({ root, home }) => {
       root.matrix.copy(home);
       root.matrixWorldNeedsUpdate = true;
@@ -364,6 +399,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
     set(next: TryOptions) {
       if (world && next.gravity !== opts.gravity) world.setGravity(GRAVITY[next.gravity]);
       if (world && next.motors !== opts.motors) world.setMotors(next.motors);
+      if (world && next.upright !== opts.upright) { opts = next; hold(); }
       opts = next;
     },
 
@@ -376,6 +412,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
           drop();
           world.dispose();
           world = next;
+          hold();
           this.redraw();
           return;
         }
@@ -404,6 +441,11 @@ export function createTryView(host: TryHost, options: TryOptions) {
       if (leaving) {
         const t = Math.min(1, (now - leaving.start) / BACK_MS);
         const ease = 1 - (1 - t) ** 3;
+        if (followed.lengthSq()) {
+          const back = followed.clone().multiplyScalar(-Math.min(1, ease * 1.02));
+          followed.add(back);
+          host.onFollow(back);
+        }
         const p = new THREE.Vector3();
         const q = new THREE.Quaternion();
         const s = new THREE.Vector3();
@@ -436,6 +478,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
         return true;
       }
       show();
+      follow(seconds);
       return true;
     },
 

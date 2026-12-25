@@ -31,6 +31,7 @@ import { bodyStats } from '../components/Sidebar';
 import { sculptable } from '../components/TopBar';
 import type { CubeFace } from '../components/ViewCube';
 import { bendText, verdict, weightText, type StrengthFound, type StrengthOptions } from '../components/strengthView';
+import type { ApartOptions } from '../components/apartView';
 import type { TryOptions } from '../components/tryView';
 import type { JointArgs, PhysicsArgs } from '../core/physicsOps';
 import type { Joint, JointKind } from '../types';
@@ -109,7 +110,10 @@ const HOLDS: [id: StrengthOptions['held'], label: string, hint: string][] = [
   ['stands', 'Where it stands', 'It rests on the ground, or on what is under it'],
   ['back', 'Its back', 'Bolted there, as to a wall'], ['front', 'Its front', 'Bolted there'], ['left', 'Its left end', 'Bolted there'], ['right', 'Its right end', 'Bolted there'],
   ['top', 'Its top', 'It hangs from there'], ['bottom', 'Its foot', 'Bolted down'],
+  ['joints', 'Its joints', 'Where it is joined to what stands: a crank, a lever, a lid'],
 ];
+/** What can be round a model while it is tried. */
+const PLACES: [id: TryOptions['place'], label: string][] = [['auto', 'Fits the model'], ['road', 'Road'], ['room', 'Room'], ['bench', 'Workbench'], ['park', 'Park'], ['moon', 'The Moon'], ['space', 'Space'], ['none', 'Nothing']];
 
 /** What the model does when it is tried, and how its parts are joined. */
 export interface Motion {
@@ -118,6 +122,13 @@ export interface Motion {
   onTry: () => void;
   onAgain: () => void;
   onOptions: (patch: Partial<TryOptions>) => void;
+  /** It has its wheels in one line, so it is held upright unless the person lets go. */
+  balances: boolean;
+  /** Taken apart to look at. */
+  parting: boolean;
+  apart: ApartOptions;
+  onApart: () => void;
+  onApartOptions: (patch: Partial<ApartOptions>) => void;
   /** A strength test is on. */
   testing: boolean;
   strength: StrengthOptions;
@@ -138,7 +149,7 @@ export interface Motion {
 
 /** The app's own keys, said beside their entries (S-S4). */
 const KEYS: Record<string, string> = {
-  draw: 'D', move: 'M', group: 'G', repeat: 'R', join: 'J', subtract: 'S', isolate: 'I', hide: 'H', delete: 'Del', xray: 'X',
+  draw: 'D', move: 'M', group: 'G', repeat: 'R', join: 'J', subtract: 'S', isolate: 'I', hide: 'H', delete: 'Del', xray: 'X', apart: 'E',
   duplicate: 'Ctrl+D', undo: 'Ctrl+Z', redo: 'Ctrl+Y', try: 'T', again: 'R',
 };
 const VIEWS: [CubeFace | 'fit', string][] = [['fit', 'Fit everything'], ['iso', 'Corner'], ['front', 'Front'], ['back', 'Back'], ['left', 'Left'], ['right', 'Right'], ['top', 'Top'], ['bottom', 'Bottom']];
@@ -195,10 +206,13 @@ export function describePiece(p: PieceState): PieceModel {
   // ---- Try it (while it runs, what would change the shapes is put by: S-M6) ----------------------------------------------
   const t = p.motion;
   /** Played with or under a load: not to be changed until that has stopped. */
-  const alive = t.trying || t.testing;
+  const alive = t.trying || t.testing || t.parting;
+  /** More than one shape shows, so there is something to take apart. */
+  const several = p.bodies.filter((b) => b.visible).length > 1;
   if (p.bodyCount > 0) {
-    if (!t.testing) entry('', 'try', t.trying ? 'Stop' : 'Try it', t.onTry, { on: t.trying });
-    if (!t.trying) entry('', 'strength', t.testing ? 'Stop testing' : 'Test its strength', t.onTest, { on: t.testing });
+    if (t.parting) entry('', 'apart', 'Put back together', t.onApart, { on: true });
+    if (!t.testing && !t.parting) entry('', 'try', t.trying ? 'Stop' : 'Try it', t.onTry, { on: t.trying });
+    if (!t.trying && !t.parting) entry('', 'strength', t.testing ? 'Stop testing' : 'Test its strength', t.onTest, { on: t.testing });
     if (t.trying) entry('', 'again', 'Start over', t.onAgain);
   }
 
@@ -498,7 +512,16 @@ export function describePiece(p: PieceState): PieceModel {
   });
 
   // ---- Trying it, what it is really made of, and how the parts are joined ------------------------------------------
-  if (p.bodyCount > 0 && !t.testing) panel('try', 'Try it', (c, on) => {
+  if ((several || t.parting) && !t.trying && !t.testing) panel('apart', 'Take apart', (c, on) => {
+    c.push({ kind: 'button', id: 'go', label: t.parting ? 'Put back together' : 'Take apart', hint: t.parting ? 'As it was (E)' : 'Slides every part out, to see how it goes together (E)' });
+    on('go', t.onApart);
+    if (!t.parting) return;
+    c.push({ kind: 'slider', id: 'amount', label: 'How far', value: t.apart.amount, min: 0, max: 1, step: 0.01, percent: true });
+    on('amount', (v) => t.onApartOptions({ amount: num(v, 1) }));
+    c.push({ kind: 'choice', id: 'into', label: 'Into', value: t.apart.into, options: [{ value: 'parts', label: 'Parts that move' }, { value: 'shapes', label: 'Every shape' }] });
+    on('into', (v) => t.onApartOptions({ into: v === 'shapes' ? 'shapes' : 'parts' }));
+  });
+  if (p.bodyCount > 0 && !t.testing && !t.parting) panel('try', 'Try it', (c, on) => {
     c.push({ kind: 'button', id: 'go', label: t.trying ? 'Stop' : 'Try it', hint: t.trying ? 'Everything goes back to where it is drawn (T)' : 'The model comes alive: drag its parts and let them fall (T)' });
     on('go', t.onTry);
     if (t.trying) {
@@ -507,6 +530,12 @@ export function describePiece(p: PieceState): PieceModel {
     }
     c.push({ kind: 'choice', id: 'gravity', label: 'Gravity', value: t.options.gravity, options: [{ value: 'earth', label: 'Earth' }, { value: 'moon', label: 'Moon' }, { value: 'none', label: 'None' }] });
     on('gravity', (v) => t.onOptions({ gravity: str(v) as TryOptions['gravity'] }));
+    c.push({ kind: 'choice', id: 'place', label: 'Around it', value: t.options.place, options: PLACES.map(([value, label]) => ({ value, label })) });
+    on('place', (v) => t.onOptions({ place: PLACES.find(([id]) => id === v)?.[0] ?? 'auto' }));
+    if (t.balances) {
+      c.push({ kind: 'toggle', id: 'upright', label: 'Held upright', value: t.options.upright ?? true, hint: 'As a rider would. Off, it falls over, as it does by itself' });
+      on('upright', (v) => t.onOptions({ upright: !!v }));
+    }
     c.push({ kind: 'toggle', id: 'slow', label: 'Slow motion', value: t.options.slow });
     on('slow', (v) => t.onOptions({ slow: !!v }));
     if (t.joints.some((j) => j.motor)) {
@@ -514,7 +543,7 @@ export function describePiece(p: PieceState): PieceModel {
       on('motors', (v) => t.onOptions({ motors: !!v }));
     }
   });
-  if (p.bodyCount > 0 && !t.trying) panel('strength', 'Strength', (c, on) => {
+  if (p.bodyCount > 0 && !t.trying && !t.parting) panel('strength', 'Strength', (c, on) => {
     const [o, f] = [t.strength, t.found];
     c.push({ kind: 'button', id: 'go', label: t.testing ? 'Stop testing' : 'Test its strength', hint: t.testing ? 'The model is as it was (Esc)' : 'Put a load on what is picked, or on the whole model, and see where it strains and bends' });
     on('go', t.onTest);
@@ -712,8 +741,9 @@ export function describePiece(p: PieceState): PieceModel {
   });
 
   // ---- View, Send to, File ---------------------------------------------------------------------------------------------
+  if (p.bodyCount > 0 && !t.testing) entry('View', 'xray', p.xray ? 'See through: on' : 'See through', p.onXray, { on: p.xray });
+  if (several && !alive) entry('View', 'apart', 'Take apart', t.onApart);
   for (const [face, label] of VIEWS) entry('View', `view:${face}`, label, () => p.onView(face));
-  entry('View', 'xray', p.xray ? 'See through: on' : 'See through', p.onXray, { on: p.xray });
   if (p.onSendToGame && p.bodyCount > 0 && !alive) {
     const what = n ? 'the pick' : 'the model';
     entry('Send to', 'game:falls', `Games: ${what}, falling`, () => p.onSendToGame!('falls'));
@@ -735,6 +765,8 @@ export function describePiece(p: PieceState): PieceModel {
   const icon = (id: string, why: string) => { if ((id.startsWith('panel:') ? panels.some((x) => `panel:${x.id}` === id) : has(id)) && icons.length < 10) icons.push({ id, why }); };
   if (t.trying) { icon('try', 'It is running'); icon('again', 'It is running'); }
   if (t.testing) { icon('strength', 'It is being tested'); icon('panel:strength', 'Its load'); }
+  if (t.parting) { icon('apart', 'It is taken apart'); icon('panel:apart', 'How far'); }
+  if (alive) icon('xray', 'To see inside');
   if (p.face && one) icon('panel:face', 'For the picked face');
   if (p.edges.length && one) icon('panel:edges', 'For the picked edges');
   if (n >= 2) {
@@ -756,6 +788,7 @@ export function describePiece(p: PieceState): PieceModel {
   if (n > 1) parts.push(`${n} picked`);
   else if (one) parts.push(one.name);
   if (t.trying) parts.push('trying it');
+  if (t.parting) parts.push('taken apart');
   if (t.testing) parts.push(t.found ? `under ${weightText(t.found.newtons)}: ${verdict(t.found)}` : 'testing its strength');
   if (p.enteredName) parts.push(`inside ${p.enteredName}`);
   if (p.isolated) parts.push(`isolated: ${p.isolatedNames}`);

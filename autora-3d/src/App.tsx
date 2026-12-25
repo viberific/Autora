@@ -36,7 +36,10 @@ import { useHistory } from './hooks/useHistory';
 import * as rigOps from './core/rigOps';
 import * as physicsOps from './core/physicsOps';
 import type { StrengthFound, StrengthOptions } from './components/strengthView';
+import type { ApartOptions } from './components/apartView';
 import type { TryOptions } from './components/tryView';
+import { aboutOf } from './physics/about';
+import { planOf } from './physics/plan';
 import { moveBoneHead } from './utils/rig';
 import { defaultSession } from './utils/repeat';
 import { thumbnailUrl } from './utils/thumbnail';
@@ -238,13 +241,22 @@ export default function App() {
 
   /** Try it: the model is alive on the canvas. Nothing of it is kept; how it is tried is remembered while the page is open. */
   const [trying, setTrying] = useState(false);
-  const [tryOptions, setTryOptions] = useState<TryOptions>({ gravity: 'earth', motors: true, slow: false, again: 0 });
+  const [tryOptions, setTryOptions] = useState<TryOptions>({ gravity: 'earth', motors: true, slow: false, again: 0, place: 'auto', upright: null });
   const tryout = useMemo(() => (trying ? tryOptions : null), [trying, tryOptions]);
   /** A strength test: a load on the model, and what came of it. The load starts afresh each time; how it is held is remembered. */
   const [testing, setTesting] = useState(false);
   const [strengthOptions, setStrengthOptions] = useState<StrengthOptions>({ newtons: null, way: [0, 0, -1], held: 'stands', over: 'spot', big: true });
   const [strengthFound, setStrengthFound] = useState<StrengthFound | null>(null);
   const strength = useMemo(() => (testing ? strengthOptions : null), [testing, strengthOptions]);
+  /** Taken apart, to look at how it is put together. */
+  const [parting, setParting] = useState(false);
+  const [apartOptions, setApartOptions] = useState<ApartOptions>({ amount: 1, into: 'parts' });
+  const apart = useMemo(() => (parting ? apartOptions : null), [parting, apartOptions]);
+  /** Wheels in one line: it is held upright, and the menu can let go of it. */
+  const balances = useMemo(() => {
+    if (!trying) return false;
+    try { return aboutOf(planOf(doc), doc.groups).balances; } catch { return false; }
+  }, [trying, doc]);
   /** The joint being set in the menu. */
   const [jointId, setJointId] = useState<string | null>(null);
   const told = useRef(false);
@@ -360,12 +372,22 @@ export default function App() {
         return { view: args.view };
       }
       if (name === 'ui_try') {
+        const around = args.around;
+        if (typeof around === 'string') setTryOptions((o) => ({ ...o, place: around as TryOptions['place'] }));
         if (args.on !== undefined && !!args.on !== trying) toggleTry();
-        return { trying: args.on === undefined ? trying : !!args.on, ...(api?.tried() ?? {}) };
+        return { trying: args.on === undefined ? trying : !!args.on, around: api?.place() ?? null, ...(api?.tried() ?? {}) };
       }
       if (name === 'ui_strength') {
         if (args.on !== undefined && !!args.on !== testing) toggleStrength();
         return { testing: args.on === undefined ? testing : !!args.on, ...(api?.strained() ?? {}) };
+      }
+      if (name === 'ui_apart') {
+        if (typeof args.amount === 'number' || args.into !== undefined) {
+          const amount = typeof args.amount === 'number' ? Math.min(1, Math.max(0, args.amount)) : undefined;
+          setApartOptions((o) => ({ amount: amount ?? o.amount, into: args.into === 'shapes' ? 'shapes' : args.into === 'parts' ? 'parts' : o.into }));
+        }
+        if (args.on !== undefined && !!args.on !== parting) toggleApart();
+        return { apart: args.on === undefined ? parting : !!args.on, ...(api?.parted() ?? {}) };
       }
       if (name === 'ui_xray') {
         setXray(!!args.on);
@@ -531,14 +553,8 @@ export default function App() {
    */
   /** How another shape joins the picked ones, in the words of what the person has in hand. */
   const ADDING = piece ? (phone ? 'Pick several, under Edit' : 'Shift-click, or Pick several') : 'press and hold a shape to add it';
-  const WALL_NOTE = 'Shapes drawn on a wall can be moved, resized, pulled out and repeated, but not joined or cut yet.';
-  const hasWallShape = (ids: string[]) => bodies.some((b) => ids.includes(b.id) && b.frame);
 
   const handleSubtractSelected = () => {
-    if (hasWallShape(selectedBodyIds)) {
-      notify(WALL_NOTE);
-      return;
-    }
     const last = bodies.find((b) => b.id === selectedBodyId);
     if (selectedBodyIds.length < 2 || !last) {
       notify(`Pick two shapes or more first (${ADDING}). The one picked last is cut out of the others.`);
@@ -717,10 +733,6 @@ export default function App() {
   };
 
   const handleMergeSelected = () => {
-    if (hasWallShape(selectedBodyIds)) {
-      notify(WALL_NOTE);
-      return;
-    }
     if (selectedBodyIds.length < 2) {
       notify(`Pick two shapes or more to join (${ADDING}).`);
       return;
@@ -883,8 +895,20 @@ export default function App() {
     setSelectedFace(null);
     return true;
   };
+  const toggleApart = () => {
+    setTrying(false);
+    setTesting(false);
+    if (parting) return setParting(false);
+    if (displayBodies.filter((b) => b.visible).length < 2) return notify('It is one shape: there is nothing to take apart.');
+    if (!handsOff()) return;
+    // One thing that moves as a whole still comes apart into its shapes.
+    const whole = planOf(doc).parts.length < 2;
+    setApartOptions((o) => ({ amount: o.amount || 1, into: whole ? 'shapes' : o.into }));
+    setParting(true);
+  };
   const toggleStrength = () => {
     setTrying(false);
+    setParting(false);
     setStrengthFound(null);
     if (testing) return setTesting(false);
     if (!handsOff()) return;
@@ -895,6 +919,7 @@ export default function App() {
   };
   const toggleTry = () => {
     setTesting(false);
+    setParting(false);
     if (trying) {
       setTrying(false);
       return;
@@ -941,7 +966,7 @@ export default function App() {
       } else if (key === 'y') {
         e.preventDefault();
         doRedo();
-      } else if (key === 'd' && selectedBodyId && !trying && !testing) {
+      } else if (key === 'd' && selectedBodyId && !trying && !testing && !parting) {
         e.preventDefault();
         handleCloneBody(selectedBodyId);
       }
@@ -952,12 +977,20 @@ export default function App() {
     if (testing) {
       if (key === 'escape') toggleStrength();
       else if (key === 't') toggleTry();
+      else if (key === 'e') toggleApart();
+      return;
+    }
+    if (parting) {
+      if (key === 'escape' || key === 'e') toggleApart();
+      else if (key === 't') toggleTry();
+      else if (key === 'x') setXray((v) => !v);
       return;
     }
     if (trying) {
       // What would change the shapes waits until it has stopped.
       if (key === 'escape' || key === 't') toggleTry();
       else if (key === 'r') tryAgain();
+      else if (key === 'e') toggleApart();
       else if (key === 'x') setXray((v) => !v);
       return;
     }
@@ -1015,6 +1048,9 @@ export default function App() {
         break;
       case 't':
         toggleTry();
+        break;
+      case 'e':
+        toggleApart();
         break;
       case 'g':
         if (joinedSelected) notify('This is a joined shape: it already moves as one.');
@@ -1249,6 +1285,11 @@ export default function App() {
       onTry: toggleTry,
       onAgain: tryAgain,
       onOptions: (patch) => setTryOptions((o) => ({ ...o, ...patch })),
+      balances,
+      parting,
+      apart: apartOptions,
+      onApart: toggleApart,
+      onApartOptions: (patch) => setApartOptions((o) => ({ ...o, ...patch })),
       testing,
       strength: strengthOptions,
       found: strengthFound,
@@ -1354,10 +1395,12 @@ export default function App() {
                   onTryEnd={(why) => {
                     setTrying(false);
                     setTesting(false);
+                    setParting(false);
                     setStrengthFound(null);
                     if (why) notify(why);
                   }}
                   strength={strength}
+                  apart={apart}
                   onStrength={(patch) => setStrengthOptions((o) => ({ ...o, ...patch }))}
                   onStrengthFound={setStrengthFound}
                   onPickParts={pickParts}

@@ -314,6 +314,55 @@ async function main() {
       assert.equal(JSON.stringify((await doc()).bodies), kept, "the model is as it was");
     });
 
+    await test("Take apart and See through are in View, and Try it is somewhere real; putting it back leaves the model and the view alone", async () => {
+      const ask = async (name: string, args: unknown = {}) => f.evaluate(async ([n, a]) => {
+        const r = await (window as unknown as { craft3d: { execute: (n: string, a: unknown) => Promise<{ result: Record<string, unknown> }> } }).craft3d.execute(n as string, a);
+        return r.result;
+      }, [name, args] as const);
+      await ask("shape_add", { kind: "box", name: "Second", x: 90, y: 40, width: 40, depth: 40, height: 30 });
+      await waitFor("a second shape", async () => (await doc()).bodies.length > 1);
+      const kept = JSON.stringify((await doc()).bodies);
+      const c = await canvasCentre(f);
+      const open = async () => { await page.mouse.click(c.x, c.y, { button: "right" }); await menu.waitFor({ timeout: 5_000 }); };
+      await open();
+      await under("View");
+      const view = await menu.locator(`${OPEN_PANEL} [role=menuitem]`).allTextContents();
+      assert.match(view[0]!, /^See through/);
+      assert.match(view[1]!, /^Take apart/);
+      await menu.locator(`${OPEN_PANEL} [role=menuitem]`).filter({ hasText: "Take apart" }).click();
+      await waitFor("it to come apart", async () => (await ask("ui_apart")).apart === true);
+      await sleep(900);
+      await shot(page, "10-apart");
+      await open();
+      const running = await rows();
+      const icons = await menu.locator(".pa-board-menu-icons > button").evaluateAll((bs) => bs.map((b) => b.getAttribute("data-icon")));
+      assert.ok(icons.includes("Put back together") && icons.includes("See through") && !icons.includes("Move") && !icons.includes("Try it"), icons.join(", "));
+      assert.ok(!running.some((t) => /^(Add|Edit|Combine|Send to)/.test(t)), running.join(" | "));
+      await sections("Model");
+      const panel = menu.locator(".pa-board-menu-controls");
+      for (const want of ["How far", "Into"]) assert.ok((await panel.innerText()).includes(want), want);
+      await shot(page, "11-apart-settings");
+      await shut();
+      await f.locator("canvas").first().focus().catch(() => undefined);
+      await page.keyboard.press("Escape");
+      await waitFor("it to be whole", async () => (await ask("ui_apart")).apart === false);
+      await ask("ui_try", { on: true });
+      await waitFor("the surroundings", async () => (await ask("ui_try")).around === "bench");
+      await sleep(1500);
+      await shot(page, "12-bench");
+      await open();
+      await sections("Model");
+      assert.ok((await panel.innerText()).includes("Around it"));
+      await shut();
+      await ask("ui_try", { around: "none" });
+      await waitFor("nothing round it", async () => (await ask("ui_try")).around === null);
+      await ask("ui_try", { on: false, around: "auto" });
+      await sleep(700);
+      assert.equal(JSON.stringify((await doc()).bodies), kept, "the model is as it was");
+      await ask("shape_delete", { ids: [JSON.parse(kept).at(-1).id] });
+      await waitFor("one shape again", async () => (await doc()).bodies.length === 1);
+    });
+
     await test("Delete and Clear the model do it at once, and one Undo brings it back: no question for what can be undone", async () => {
       const before = (await doc()).bodies.length;
       const c = await canvasCentre(f);

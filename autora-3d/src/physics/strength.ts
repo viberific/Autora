@@ -6,6 +6,7 @@
 import type { Body3D } from '../types';
 import { after, cutUp, throughLines, type Blocks } from './blocks';
 import { matterOf, type Matter } from './matter';
+import type { Plan } from './plan';
 import { solidOf, type Solid, type V3 } from './solid';
 import { Springs, type Pause } from './springs';
 
@@ -14,8 +15,8 @@ import { Springs, type Pause } from './springs';
  * before it gives way. What is tested is taken as one glued piece that bends a little and springs back. Newtons and mm; the
  * model's own axes (x right, y away, z up).
  */
-export type HeldBy = 'stands' | 'left' | 'right' | 'front' | 'back' | 'top' | 'bottom';
-export const HELD_BY: HeldBy[] = ['stands', 'left', 'right', 'front', 'back', 'top', 'bottom'];
+export type HeldBy = 'stands' | 'left' | 'right' | 'front' | 'back' | 'top' | 'bottom' | 'joints';
+export const HELD_BY: HeldBy[] = ['stands', 'left', 'right', 'front', 'back', 'top', 'bottom', 'joints'];
 
 export interface Load {
   at: V3;
@@ -44,24 +45,49 @@ export interface Outcome {
   notes: string[];
 }
 
+/** Where a tested thing is joined to what holds it. */
+export interface Pin { at: V3; axis: V3; round: boolean }
+
+/**
+ * Where the tested parts are held by their joints: on the ground, on something bolted down, or on something that stands (by
+ * itself or by its own joints). What only hangs from the tested parts holds nothing.
+ */
+export function pinsOf(plan: Plan, tested: Set<number>): Pin[] {
+  const floor = Math.min(0, ...plan.parts.map((p) => p.box.min[2]));
+  const size = Math.max(...plan.parts.flatMap((p) => p.box.max.map((v, k) => v - p.box.min[k])));
+  const stands = new Set<number>([-1, ...plan.parts.flatMap((p, i) => (!tested.has(i) && (p.fixed || p.box.min[2] < floor + size * 0.01) ? [i] : []))]);
+  for (let more = true; more; ) {
+    more = false;
+    for (const { a, b } of plan.joints) for (const [x, y] of [[a, b], [b, a]]) if (stands.has(x) && y >= 0 && !tested.has(y) && !stands.has(y)) { stands.add(y); more = true; }
+  }
+  return plan.joints.flatMap(({ joint, a, b }) => ((tested.has(a) && stands.has(b)) || (b >= 0 && tested.has(b) && stands.has(a)) ? [{ at: joint.at, axis: joint.axis, round: joint.kind === 'ball' }] : []));
+}
+
+/** Whether what is tested is up in the air, held by nothing but its joints. */
+export const hangs = (plan: Plan, tested: Set<number>) => {
+  const floor = Math.min(0, ...plan.parts.map((p) => p.box.min[2]));
+  const size = Math.max(...plan.parts.flatMap((p) => p.box.max.map((v, k) => v - p.box.min[k])));
+  return [...tested].every((i) => plan.parts[i].box.min[2] > floor + size * 0.01) && pinsOf(plan, tested).length > 0;
+};
+
 const G = 9.81;
-const SIDE: Record<Exclude<HeldBy, 'stands'>, [axis: 0 | 1 | 2, end: 0 | 1]> = { left: [0, 0], right: [0, 1], front: [1, 0], back: [1, 1], bottom: [2, 0], top: [2, 1] };
+const SIDE: Record<Exclude<HeldBy, 'stands' | 'joints'>, [axis: 0 | 1 | 2, end: 0 | 1]> = { left: [0, 0], right: [0, 1], front: [1, 0], back: [1, 1], bottom: [2, 0], top: [2, 1] };
 const TOO_FAR = 0.1;
 
 interface Face { axis: 0 | 1 | 2; out: 1 | -1; at: V3; area: number; corners: number[] }
 
 export class StrengthTest {
-  readonly solids: Solid[];
-  readonly bodies: Body3D[];
-  readonly matters: Matter[];
-  readonly blocks: Blocks;
+  solids: Solid[];
+  bodies: Body3D[];
+  matters: Matter[];
+  blocks: Blocks;
   readonly box: { min: V3; max: V3 };
   /** About how big a block is, mm. */
   readonly grain: number;
   /** kg, and its point of balance. */
   readonly mass: number;
   readonly balance: V3;
-  readonly springs: Springs;
+  springs: Springs;
   private faces: Face[];
   private others: Solid[];
   private own: Float64Array;
@@ -72,12 +98,16 @@ export class StrengthTest {
   private tensor: [Float64Array, Float64Array] | null = null;
   /** Corners left out when looking for the weakest spot: right under the load, and where it is held. */
   private near: Uint8Array;
+  /** Where it is joined to something that stands: see pinsOf. */
+  pins: Pin[] = [];
+  /** Names of small shapes that touch nothing and so were left out. */
+  leftOut: string[] = [];
   private feet: number[];
   private settled = '';
 
   /** `bodies` are tested as one piece; `others` are what else is there, for it to stand on. */
   constructor(bodies: Body3D[], others: Body3D[], budget = 5000) {
-    const lumps = bodies.flatMap((body) => { const solid = solidOf(body); return solid ? [{ body, solid, matter: matterOf(body) }] : []; });
+    let lumps = bodies.flatMap((body) => { const solid = solidOf(body); return solid ? [{ body, solid, matter: matterOf(body) }] : []; });
     if (!lumps.length) throw new StrengthError('There is nothing solid here to test.');
     if (lumps.length > 250) throw new StrengthError('That is too many shapes to test at once. Pick a few of them.');
     this.bodies = lumps.map((l) => l.body);
@@ -87,7 +117,21 @@ export class StrengthTest {
     this.blocks = cutUp(lumps, budget);
     if (!this.blocks.cell.length) throw new StrengthError('It is too thin to test.');
     this.springs = new Springs(this.blocks, this.matters);
-    if (this.pieces() > 1) throw new StrengthError('These parts do not touch each other, so a load on one would not reach the rest. Pick one part, or parts that touch.');
+    let loose = this.loose();
+    // A few small things that touch nothing (a chain drawn beside its frame) are left out, not a reason to give up.
+    const without = lumps.filter((l) => !loose.some((x) => x.body === l.body));
+    const bulk = (all: typeof lumps) => all.reduce((sum, l) => sum + l.solid.volume, 0);
+    if (loose.length && without.length && without.length < lumps.length && bulk(without) > 0.8 * bulk(lumps)) {
+      this.leftOut = lumps.filter((l) => !without.includes(l)).map((l) => l.body.name);
+      lumps = without;
+      this.bodies = lumps.map((l) => l.body);
+      this.solids = lumps.map((l) => l.solid);
+      this.matters = lumps.map((l) => l.matter);
+      this.blocks = cutUp(lumps, budget);
+      this.springs = new Springs(this.blocks, this.matters);
+      loose = this.loose();
+    }
+    if (loose.length) throw new StrengthError(`${loose.slice(0, 3).map((x) => x.name).join(', ')}${loose.length > 3 ? ` and ${loose.length - 3} more` : ''} ${loose.length > 1 ? 'do' : 'does'} not touch the rest, so a load on one would not reach the other. Pick one part, or parts that touch.`);
     this.box = { min: [0, 1, 2].map((k) => Math.min(...this.solids.map((s) => s.box.min[k]))) as V3, max: [0, 1, 2].map((k) => Math.max(...this.solids.map((s) => s.box.max[k]))) as V3 };
     const { cuts, cell, full, matter } = this.blocks;
     let [mass, volume] = [0, 0];
@@ -111,15 +155,24 @@ export class StrengthTest {
     this.feet = [];
   }
 
-  /** How many separate lumps the blocks make. */
-  private pieces(): number {
+  /** The shapes that hang together with the biggest lump of blocks in no way. */
+  private loose(): { name: string; body?: Body3D }[] {
     const { corners, count } = this.springs;
     const parent = Int32Array.from({ length: count }, (_, i) => i);
     const find = (p: number) => { while (parent[p] !== p) p = parent[p] = parent[parent[p]]; return p; };
     for (let e = 0; e < corners.length; e += 8) for (let c = 1; c < 8; c++) parent[find(corners[e + c])] = find(corners[e]);
-    let n = 0;
-    for (let p = 0; p < count; p++) if (find(p) === p) n++;
-    return n;
+    const lumps = new Map<number, { size: number; shapes: Set<number> }>();
+    for (let e = 0; e * 8 < corners.length; e++) {
+      const root = find(corners[e * 8]);
+      const lump = lumps.get(root) ?? { size: 0, shapes: new Set() };
+      lumps.set(root, lump);
+      lump.size++;
+      lump.shapes.add(this.blocks.matter[e]);
+    }
+    const [most, ...rest] = [...lumps.values()].sort((a, b) => b.size - a.size);
+    // Two lumps of one shape hang together by what lies between the blocks: a thin neck. It still cannot be worked out.
+    const apart = [...new Set(rest.flatMap((l) => [...l.shapes].filter((s) => !most.shapes.has(s))))].map((s) => ({ name: this.bodies[s].name, body: this.bodies[s] }));
+    return apart.length || !rest.length ? apart : [{ name: `Part of ${this.bodies[[...rest[0].shapes][0]].name}` }];
   }
 
   /** The sides of blocks with nothing next to them. */
@@ -178,7 +231,26 @@ export class StrengthTest {
     return [...found];
   }
 
+  /** The corners round where it is joined to what stands. */
+  private pinned(): number[] {
+    const { at, count } = this.springs;
+    const out = new Set<number>();
+    for (const pin of this.pins) {
+      const n = Math.hypot(...pin.axis);
+      const far = (p: number) => {
+        const d = pin.at.map((v, k) => at[p * 3 + k] - v);
+        const along = pin.round ? 0 : d.reduce((s, v, k) => s + (v * pin.axis[k]) / n, 0);
+        return Math.hypot(...d.map((v, k) => v - (along * pin.axis[k]) / n));
+      };
+      let least = Infinity;
+      for (let p = 0; p < count; p++) least = Math.min(least, far(p));
+      for (let p = 0; p < count; p++) if (far(p) <= least + this.grain * 0.75) out.add(p);
+    }
+    return [...out];
+  }
+
   private ending(side: Exclude<HeldBy, 'stands'>): number[] {
+    if (side === 'joints') return this.pinned();
     const { at, count } = this.springs;
     const [axis, end] = SIDE[side];
     let edge = end ? -Infinity : Infinity;
@@ -247,6 +319,9 @@ export class StrengthTest {
     const near = new Uint8Array(springs.count);
     const force = this.pressed(load, notes, near);
     this.feet = held === 'stands' ? this.standing(notes) : this.ending(held);
+    if (this.leftOut.length) notes.push(`Left out, because ${this.leftOut.length > 1 ? 'they touch' : 'it touches'} nothing: ${this.leftOut.slice(0, 4).join(', ')}.`);
+    if (!this.feet.length) throw new StrengthError('No joint holds it to anything that stands. Say another way it is held.');
+    if (held === 'joints') notes.push(`Held at ${this.pins.length > 1 ? `its ${this.pins.length} joints` : 'its joint'}, as if ${this.pins.length > 1 ? 'they were' : 'it was'} locked where ${this.pins.length > 1 ? 'they are' : 'it is'} drawn.`);
     let tips = held === 'stands' ? this.tipsAt(force) : null;
     const topples = tips !== null && tips < load.newtons;
     if (held === 'stands' && this.tipsAt(new Float64Array(force.length)) === 0) tips = 0;

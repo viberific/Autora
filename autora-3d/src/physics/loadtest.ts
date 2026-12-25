@@ -7,7 +7,7 @@ import type { Doc } from '../core/doc';
 import { fail } from '../core/errors';
 import { planOf } from './plan';
 import type { V3 } from './solid';
-import { HELD_BY, StrengthError, StrengthTest, type HeldBy, type Load } from './strength';
+import { HELD_BY, StrengthError, StrengthTest, hangs, pinsOf, type HeldBy, type Load } from './strength';
 
 /** A strength test with nobody watching: a load on a part, and in plain figures whether it holds. */
 export interface LoadArgs {
@@ -28,8 +28,7 @@ const r1 = (v: number) => { const r = Math.round(v * 10) / 10; return r === 0 ? 
 export async function loadTest(doc: Doc, a: LoadArgs) {
   const newtons = a.newtons !== undefined ? Number(a.newtons) : a.kg !== undefined ? Number(a.kg) * G : fail('Say how much: kg or newtons.');
   if (!Number.isFinite(newtons) || newtons <= 0 || newtons > 1e8) return fail('The load must be more than nothing (and at most ten thousand tonnes).');
-  const held = a.held ?? 'stands';
-  if (!HELD_BY.includes(held)) return fail(`held must be one of ${HELD_BY.join(', ')}.`);
+  if (a.held !== undefined && !HELD_BY.includes(a.held)) return fail(`held must be one of ${HELD_BY.join(', ')}.`);
   if (a.over !== undefined && a.over !== 'spot' && a.over !== 'face') return fail('over must be "spot" or "face".');
   const turn = typeof a.towards === 'number' ? (a.towards * Math.PI) / 180 : 0;
   const way: V3 = a.towards === undefined || a.towards === 'down' ? [0, 0, -1] : a.towards === 'up' ? [0, 0, 1] : typeof a.towards === 'number' && Number.isFinite(turn) ? [Math.cos(turn), Math.sin(turn), 0] : fail('towards must be degrees round from x (0 right, 90 away, 180 left, 270 to the front), "up" or "down".');
@@ -44,6 +43,8 @@ export async function loadTest(doc: Doc, a: LoadArgs) {
   if (a.ids !== undefined && (!Array.isArray(a.ids) || !a.ids.length)) return fail('ids must be a list of shape or group ids; leave it out for the whole model.');
   // A piece is tested whole: half of a group would not be held by the other half.
   const parts = new Set(a.ids ? a.ids.flatMap(shapesOf).map((id) => plan.partOf.get(id)!) : plan.parts.keys());
+  // Something in the middle of a machine is held where it turns, not by the ground far below it.
+  const held = a.held ?? (hangs(plan, parts) ? 'joints' : 'stands');
   const visible = doc.bodies.filter((b) => plan.partOf.has(b.id));
   const tested = visible.filter((b) => parts.has(plan.partOf.get(b.id)!));
   let test: StrengthTest;
@@ -53,8 +54,10 @@ export async function loadTest(doc: Doc, a: LoadArgs) {
     if (e instanceof StrengthError) return fail(e.message, 'Shapes that are glued or screwed together must touch in the model.');
     throw e;
   }
-  const on = a.load_on === undefined ? null : shapesOf(a.load_on).filter((id) => tested.some((b) => b.id === id));
-  if (on && !on.length) return fail('load_on is not part of what is tested.', 'Add it to ids.');
+  test.pins = pinsOf(plan, parts);
+  if (held === 'joints' && !test.pins.length) return fail('No joint holds it to anything that stands.', 'Give held another way, or add the joint with joint_set.');
+  const on = a.load_on === undefined ? null : shapesOf(a.load_on).filter((id) => test.bodies.some((b) => b.id === id));
+  if (on && !on.length) return fail('load_on is not part of what is tested.', 'Add it to ids; it must touch the rest.');
   const box = on ? test.solids.filter((_, i) => on.includes(test.bodies[i].id)).reduce((all, s) => ({ min: all.min.map((v, k) => Math.min(v, s.box.min[k])), max: all.max.map((v, k) => Math.max(v, s.box.max[k])) }), { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] }) : test.box;
   const top = [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, box.max[2]];
   const at = [a.at?.x ?? top[0], a.at?.y ?? top[1], a.at?.z ?? top[2]].map(Number) as V3;

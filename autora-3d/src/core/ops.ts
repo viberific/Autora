@@ -20,7 +20,7 @@ import { getBase, outwardNormal, wallEnds, withOutline } from '../utils/outline'
 import { MAX_HEIGHT, MIN_HEIGHT, extrudeFace, faceMeasure, setFaceMeasure } from '../utils/faces';
 import { EdgeGroup, applyEdgeChange, edgesAroundFace, edgesOfKind, edgeSize, maxBevelSize } from '../utils/edges';
 import { DRAWN_HEIGHT, DrawnOutline, circleOutline, drawnBody, rectangleOutline, shapeOutline } from '../utils/draw';
-import { wallFrame } from '../utils/frame';
+import { frameMatrix, wallFrame } from '../utils/frame';
 import { descendantGroups, groupChain } from '../utils/groups';
 import { movePlace, templateOf } from '../utils/library';
 import { bendThrough, defaultSession, spacing, toAround, transformLink, withCount, withSpacing } from '../utils/repeat';
@@ -679,8 +679,38 @@ export function ungroupShapes(doc: Doc, ids: IdGen, a: { group: string }): OpRes
   };
 }
 
-function noWall(bodies: Body3D[]) {
-  if (bodies.some((b) => b.frame)) fail('Shapes drawn on a wall cannot be joined or cut yet.');
+/** Whether shapes stand on walls that face the same way: laid down together, they join and cut like any others. */
+const sameWay = (bodies: Body3D[]) => bodies.every((b) => b.frame && Math.abs(Math.sin((b.frame.angle - bodies[0].frame!.angle) / 2)) < 1e-6);
+
+/** Shapes on walls that face the same way, laid down as if the first one's wall were the ground. */
+function laidDown(bodies: Body3D[], on: Frame): Map<string, Body3D> {
+  const [cos, sin] = [Math.cos(on.angle), Math.sin(on.angle)];
+  return new Map(bodies.map((b) => {
+    const f = b.frame!;
+    const [dx, dy] = [f.x - on.x, f.y - on.y];
+    const move = (ps: Point2D[]) => ps.map((p) => ({ ...p, x: round2(p.x + dy * cos - dx * sin), y: round2(p.y + f.h - on.h) }));
+    return [b.id, {
+      ...b,
+      frame: undefined,
+      points: move(b.points),
+      ...(b.basePoints ? { basePoints: move(b.basePoints) } : {}),
+      ...(b.holes ? { holes: b.holes.map(move) } : {}),
+      ...(b.holeBases ? { holeBases: b.holeBases.map(move) } : {}),
+      elevation: round2((b.elevation ?? 0) + dx * cos + dy * sin),
+    }];
+  }));
+}
+
+/** Does something to shapes on one wall with that wall laid down as the ground, and stands what came of it back up. */
+function onItsWall<T extends { created: string[] }>(doc: Doc, bodies: Body3D[], act: (doc: Doc) => OpResult<T>): OpResult<T> {
+  const on = bodies[0].frame!;
+  const flat = laidDown(bodies, on);
+  const { doc: out, result } = act({ ...doc, joints: undefined, bodies: doc.bodies.map((b) => flat.get(b.id) ?? b) });
+  const made = new Set([...result.created, ...bodies.map((b) => b.id)]);
+  const next = out.bodies.map((b) => (made.has(b.id) && !b.mesh ? { ...b, frame: on } : b));
+  const there = new Set(next.map((b) => b.id));
+  const pieces = next.filter((b) => result.created.includes(b.id));
+  return { doc: { ...out, bodies: next, joints: reassign(doc.joints, (id, at) => (flat.has(id) && !there.has(id) ? nearestTo(pieces, at) : undefined)) }, result };
 }
 
 const hexToRgb = (hex: string): [number, number, number] => {
@@ -697,6 +727,7 @@ function solidsOf(bodies: Body3D[]) {
   return bodies.map((b) => {
     const g = buildBodyGeometry(b);
     if (!g) return fail(`"${b.name}" has no solid to join or cut.`);
+    if (b.frame) g.applyMatrix4(frameMatrix(b.frame));
     const pos = g.getAttribute('position');
     const col = g.getAttribute('color');
     const own = hexToRgb(b.color);
@@ -792,8 +823,9 @@ function nearestTo(pieces: Body3D[], at: [number, number, number]): string | und
 export function joinShapes(doc: Doc, ids: IdGen, a: { ids: string[] }): OpResult<{ created: string[] }> {
   const targets = idList(doc, a.ids);
   if (targets.length < 2) return fail('Joining needs at least two shapes.');
-  noWall(targets);
-  if (targets.some((b) => b.mesh)) {
+  const walls = targets.some((b) => b.frame);
+  if (walls && sameWay(targets)) return onItsWall(doc, targets, (d) => joinShapes(d, ids, a));
+  if (walls || targets.some((b) => b.mesh)) {
     // A mesh has no outline to merge: the solids are joined instead, into one mesh shape (seams where they met can be smoothed).
     const { doc: made, body } = combineMeshes(doc, ids, targets, 'union', targets[0].name);
     const gone = new Set(targets.map((b) => b.id));
@@ -836,8 +868,9 @@ export function subtractShapes(doc: Doc, ids: IdGen, a: { from: string[]; cutter
   const cutterIds = new Set(cutters0.map((c) => c.id));
   const targets = targets0.filter((t) => !cutterIds.has(t.id));
   if (!targets.length) return fail('Nothing to cut from: "from" and "cutters" are the same shapes.');
-  noWall([...targets, ...cutters0]);
-  if ([...targets, ...cutters0].some((b) => b.mesh)) {
+  const walls = [...targets, ...cutters0].some((b) => b.frame);
+  if (walls && sameWay([...targets, ...cutters0])) return onItsWall(doc, [...targets, ...cutters0], (d) => subtractShapes(d, ids, a));
+  if (walls || [...targets, ...cutters0].some((b) => b.mesh)) {
     // With a mesh involved each target is cut as a solid: it becomes a mesh shape in its place, and the cutters are used up.
     let next = doc;
     const created: string[] = [];
@@ -943,9 +976,9 @@ export interface CutArgs {
 /** Cuts a pocket or a hole: draws the outline on the top of the target and subtracts it downwards. */
 export function cutInto(doc: Doc, ids: IdGen, a: CutArgs): OpResult<{ created: string[]; changed: boolean }> {
   const target = solid(doc, a.target);
-  if (target.frame) return fail('Cutting into shapes drawn on a wall is not supported yet.');
-  const surface = resolveSurface(doc, a.surface ?? { topOf: target.id });
-  if (surface.frame) return fail('Cutting from a wall is not supported yet.');
+  if (target.frame && a.surface) return fail('A shape drawn on a wall is cut from its own face: leave surface out.');
+  const surface = target.frame ? { elevation: round2((target.elevation ?? 0) + target.extrusionHeight) } : resolveSurface(doc, a.surface ?? { topOf: target.id });
+  if ('frame' in surface && surface.frame) return fail('Cutting from a wall is not supported yet.', 'Draw the cutter on that wall (shape_draw), move it in, and take it out with shapes_subtract.');
   const depth = a.depth === undefined ? target.extrusionHeight + 2 : num(a.depth, 'depth');
   if (depth <= 0) return fail('depth must be positive.');
   return cutWithOutline(doc, ids, { target: target.id, outline: sketchOutline(a as DrawArgs), from: surface.elevation, depth });
@@ -954,13 +987,12 @@ export function cutInto(doc: Doc, ids: IdGen, a: CutArgs): OpResult<{ created: s
 /** Cuts a drawn outline down into a shape from the height `from` (the top of the shape, by default) by `depth` mm. */
 export function cutWithOutline(doc: Doc, ids: IdGen, a: { target: string; outline: DrawnOutline; from?: number; depth?: number }): OpResult<{ created: string[]; changed: boolean }> {
   const target = solid(doc, a.target);
-  if (target.frame) return fail('Cutting into shapes drawn on a wall is not supported yet.');
   const surface = { elevation: a.from ?? round2((target.elevation ?? 0) + target.extrusionHeight) };
   const depth = a.depth ?? target.extrusionHeight + 2;
   const outline = a.outline;
   const cutterId = ids('body');
-  const lo = Math.max(0, round2(surface.elevation - depth));
-  const cutter = { ...drawnBody(outline, lo, cutterId, 'cutter', '#ef4444'), extrusionHeight: round2(Math.max(MIN_HEIGHT, surface.elevation - lo + 1)) };
+  const lo = target.frame ? round2(surface.elevation - depth) : Math.max(0, round2(surface.elevation - depth));
+  const cutter = { ...drawnBody(outline, lo, cutterId, 'cutter', '#ef4444'), frame: target.frame, extrusionHeight: round2(Math.max(MIN_HEIGHT, surface.elevation - lo + 1)) };
   const withCutter: Doc = { ...doc, bodies: [...doc.bodies, cutter] };
   return subtractShapes(withCutter, ids, { from: [target.id], cutters: [cutterId] });
 }

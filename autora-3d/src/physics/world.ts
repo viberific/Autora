@@ -91,6 +91,8 @@ export class World {
   private size: number;
   /** Pieces that bounce: which body, and how they answer a knock. */
   private springy: { geom: number; body: number; ref: [number, number]; on: boolean }[] = [];
+  /** The part that is kept from falling over, as a rider keeps a bicycle; -1 for none. */
+  private balanced = -1;
   private loads: { part: number; on: V3; force: V3; from: number; until: number }[] = [];
 
   constructor(plan: Plan, options: WorldOptions = {}) {
@@ -171,6 +173,7 @@ export class World {
       this.d.xfrc_applied.fill(0);
       if (this.held) this.pull(this.held);
       if (this.loads.length) this.press();
+      if (this.balanced >= 0) this.balance(this.balanced);
       if (this.springy.length) this.deaden();
       const before = this.d.time;
       mj!.mj_step(this.m, this.d);
@@ -235,6 +238,28 @@ export class World {
       if (i >= 0) this.m.actuator_forcerange.set(on ? [-p.joint.motor!.strength, p.joint.motor!.strength] : [0, 0], i * 2);
     });
     this.quiet = 0;
+  }
+
+  /** Holds this part upright, as somebody on it would, and lets go with -1: it still rolls, turns and can be knocked. */
+  setUpright(part: number) {
+    this.balanced = part;
+    this.quiet = 0;
+  }
+
+  private balance(part: number) {
+    const b = this.body[part];
+    const [q, w] = [this.d.xquat, this.d.cvel];
+    const up = new THREE.Vector3(0, 0, 1).applyQuaternion(new THREE.Quaternion(q[b * 4 + 1], q[b * 4 + 2], q[b * 4 + 3], q[b * 4]));
+    const lean = new THREE.Vector3(up.y, -up.x, 0);
+    const angle = Math.atan2(lean.length(), up.z);
+    // Three times what all the weight can topple it with, and slowed so that it does not rock.
+    const all = this.plan.parts.reduce((sum, p) => sum + (p.fixed ? 0 : p.mass), 0);
+    const strong = 3 * all * EARTH * this.size;
+    const slow = 2 * Math.sqrt(strong * all * this.size * this.size * 0.12);
+    const torque = lean.lengthSq() > 1e-12 ? lean.normalize().multiplyScalar(strong * Math.min(angle, 0.6)) : lean;
+    torque.x -= slow * w[b * 6];
+    torque.y -= slow * w[b * 6 + 1];
+    this.apply(b, new THREE.Vector3(), torque);
   }
 
   /** Something resting on, or pushing, a part: a force in newtons at a point of it (mm, where it was drawn), for a while. */

@@ -95,7 +95,7 @@ export const FAMILIES: Family[] = [
     about: "Panacea 3D engine: model, edit, measure and export shapes (STL for printing, GLB for games)",
     match: (n) => n.startsWith("cad_") && !GENERATE_3D.has(n),
     // Also "3D" on its own ("make a horse in 3D"), sculpting, meshes and low-poly forms: the organic work the modeller does too.
-    words: /\bautora 3d\b|\b3d\b|\bcad\b|\.(?:stl|glb|obj)\b|\bstl\b|\bextrud|\bbevel|\bprintable\b|\bsculpt|\b(?:3d |triangle |polygon )?mesh(?:es)?\b|\blow[- ]?poly\b|\bfigurine\b|\bhinges?\b|\bgearbox\b|\b(?:will|would|does) it (?:stand up|tip over|topple|balance|fall over)\b|\bhow (?:much|many) (?:weight|load|kg|kilos|pounds)\b.{0,40}\b(?:hold|take|carry|bear)\b|\bstrength test\b/i,
+    words: /\bautora 3d\b|\b3d\b|\bcad\b|\.(?:stl|glb|obj)\b|\bstl\b|\bextrud|\bbevel|\bprintable\b|\bsculpt|\b(?:3d |triangle |polygon )?mesh(?:es)?\b|\blow[- ]?poly\b|\bfigurine\b|\bhinges?\b|\bgearbox\b|\b(?:will|would|does) it (?:stand up|tip over|topple|balance|fall over)\b|\bhow (?:much|many) (?:weight|load|kg|kilos|pounds)\b.{0,40}\b(?:hold|take|carry|bear)\b|\bstrength test\b|\bexploded view\b/i,
   },
   {
     /* Generation mode for 3D: the person asked for a model to be made, so the agent makes the whole of it. The body plans

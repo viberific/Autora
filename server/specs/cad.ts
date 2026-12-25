@@ -417,7 +417,7 @@ export const cadSPECS: ToolSpec[] = [
   {
     "name": "cad_shape_cut",
     "group": "files",
-    "description": "Cut a hole or pocket into a shape: sketch an outline on its top face and cut it down by depth mm (or all the way through when depth is omitted). Upright shapes only.",
+    "description": "Cut a hole or pocket into a shape: sketch an outline on its top face and cut it down by depth mm (or all the way through when depth is omitted). A shape drawn on a wall is cut from its outer face: leave surface out and sketch in the numbers it was drawn in (x along the wall, y up, from the point it was drawn from).",
     "parameters": {
       "type": "object",
       "properties": {

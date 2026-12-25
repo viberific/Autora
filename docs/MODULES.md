@@ -699,6 +699,16 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   metres; `selectedBodyIds` may name a shape that has just gone (an undo), so a menu panel asks about `selected`. The engine is an
   estimate for stiff solids: it never says a thing is strong (that is the strength test, below). Tests: `tests/physics-3d.test.ts`, `tests/cad.test.ts`,
   `tests/ui-cad-piece.test.ts`.
+  **Looking inside, and where it is tried** (`autora-3d/patches/apart.patch`, applied after the strength patch): `aboutOf`
+  (`physics/about.ts`) tells from the plan what the wheels are, which way they roll, whether it needs balancing, which part a rider
+  would hold (`body`; never a wheel, which would then not turn) and where it would be at home; `createPlace` (`components/places.ts`)
+  draws that place with pictures it paints itself (no files, so the frame's policy holds), at true size and picked by nothing.
+  `ModelViewer3D`'s `sizeTo` makes haze, light, shadows, floor squares and how far one sees grow with the model from about 40 cm up:
+  a thing smaller than that looks as it always did. The view goes down (`stoop`) so the sky shows, along with what rolls away
+  (`onFollow`), and back on Stop unless the person turned it. `keepPace` draws coarser on a computer that cannot keep up.
+  `apartOf` (`physics/apart.ts`) says how far each part goes: the part the others hang from stays, each comes off along its joint
+  or the shortest way until its box is clear of all before it; `createApartView` answers the same calls as `createTryView`.
+  A shape drawn on a wall can be cut and joined in the wall's own flat space (`onItsWall` in `core/ops.ts`). Tests: `tests/apart-3d.test.ts`.
   **Testing strength** (`autora-3d/src/physics/strength.ts` and the files it stands on, `loadtest.ts`, `components/strengthView.ts`,
   `autora-3d/patches/strength.patch`, applied after the physics patch): our own small finite element solver, for one glued piece
   under a steady load. `cutUp` (`blocks.ts`) fills any closed solid, exact or sculpted, with blocks whose cuts follow its flat faces,

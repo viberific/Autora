@@ -123,7 +123,7 @@ export const TOOL_SPECS: ToolSpec[] = [
   {
     name: 'shape_cut',
     description:
-      'Cut a hole or pocket into a shape: sketch an outline on its top face and cut it down by depth mm (or all the way through when depth is omitted). Upright shapes only.',
+      'Cut a hole or pocket into a shape: sketch an outline on its top face and cut it down by depth mm (or all the way through when depth is omitted). A shape drawn on a wall is cut from its outer face: leave surface out and sketch in the numbers it was drawn in (x along the wall, y up, from the point it was drawn from).',
     inputSchema: obj({ target: { type: 'string' }, ...sketch, surface, depth: { type: 'number' } }, ['target', 'form']),
   },
   {
@@ -527,6 +527,7 @@ export const TOOL_SPECS: ToolSpec[] = [
       tilt: { type: 'object', description: 'The ground leans this many degrees, down towards a side.', properties: { degrees: { type: 'number' }, towards: { type: 'number', description: 'Degrees round from x: 0 right, 90 away, 180 left, 270 to the front.' } }, required: ['degrees'] },
       drop: { type: 'number', description: 'Everything loose starts this many mm off the ground.' },
       motors: { type: 'boolean', description: 'Whether motors run (default true).' },
+      upright: { type: 'boolean', description: 'Something holds it from falling over, as a rider holds a bicycle.' },
       loads: { type: 'array', description: 'Weights set on top of shapes.', items: obj({ on: { type: 'string' }, kg: { type: 'number' } }, ['on', 'kg']) },
       pushes: { type: 'array', description: 'Pushes on shapes, through their middle.', items: obj({ on: { type: 'string' }, newtons: { type: 'number' }, towards: { description: 'Degrees round from x (0 right, 90 away, 180 left, 270 to the front), or "up" or "down".', oneOf: [{ type: 'number' }, { type: 'string', enum: ['up', 'down'] }] }, from: { type: 'number', description: 'Seconds after the start (default 0).' }, seconds: { type: 'number', description: 'For how long (default 0.5).' } }, ['on', 'newtons', 'towards']) },
       expect: {
@@ -549,7 +550,7 @@ export const TOOL_SPECS: ToolSpec[] = [
       at: { ...point3, description: 'Or exactly where, in mm. Test the worst place too: the end of a shelf, the front edge of a seat.' },
       over: { type: 'string', enum: ['spot', 'face'], description: 'Pressing on a spot (default), or shared out over the whole flat face there.' },
       towards: { description: '"down" (default), "up", or degrees round from x (0 right, 90 away, 180 left, 270 to the front).', oneOf: [{ type: 'number' }, { type: 'string', enum: ['up', 'down'] }] },
-      held: { type: 'string', enum: ['stands', 'left', 'right', 'front', 'back', 'top', 'bottom'], description: '"stands" (default): it rests on the ground or on what is under it. Or the end of it that is bolted to something: a wall hook is held at its back.' },
+      held: { type: 'string', enum: ['stands', 'left', 'right', 'front', 'back', 'top', 'bottom', 'joints'], description: '"stands": it rests on the ground or on what is under it. Or the end of it that is bolted to something: a wall hook is held at its back. "joints": where it is joined to what stands, for a crank, a lever or a lid (the default for a part up in the air on its joints).' },
     }),
     readOnly: true,
   },
@@ -607,7 +608,20 @@ export const TOOL_SPECS: ToolSpec[] = [
   {
     name: 'ui_try',
     description: 'Start or stop Try it in the live app (the shapes come alive on the canvas; stopping puts every one back). Says where each part is now (its centre, mm) and how far each joint has gone.',
-    inputSchema: obj({ on: { type: 'boolean', description: 'Leave out to only look' } }),
+    inputSchema: obj({
+      on: { type: 'boolean', description: 'Leave out to only look' },
+      around: { type: 'string', enum: ['auto', 'road', 'room', 'bench', 'park', 'moon', 'space', 'none'], description: 'What is drawn round it; "auto" suits it to the model.' },
+    }),
+    uiOnly: true,
+  },
+  {
+    name: 'ui_apart',
+    description: 'Take the model apart in the live app, or put it back: every part slides out the way it comes off, to show how it goes together. Nothing in the model changes. Says where each piece has gone (mm).',
+    inputSchema: obj({
+      on: { type: 'boolean', description: 'Leave out to only look' },
+      amount: { type: 'number', description: 'How far, 0 to 1.' },
+      into: { type: 'string', enum: ['parts', 'shapes'], description: 'The parts that move, or every shape.' },
+    }),
     uiOnly: true,
   },
   {

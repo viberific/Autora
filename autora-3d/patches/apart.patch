@@ -1,0 +1,2575 @@
+diff --git a/autora-3d/src/App.tsx b/autora-3d/src/App.tsx
+index 2d1c040..e3c3283 100644
+--- a/autora-3d/src/App.tsx
++++ b/autora-3d/src/App.tsx
+@@ -36,7 +36,10 @@ import { useHistory } from './hooks/useHistory';
+ import * as rigOps from './core/rigOps';
+ import * as physicsOps from './core/physicsOps';
+ import type { StrengthFound, StrengthOptions } from './components/strengthView';
++import type { ApartOptions } from './components/apartView';
+ import type { TryOptions } from './components/tryView';
++import { aboutOf } from './physics/about';
++import { planOf } from './physics/plan';
+ import { moveBoneHead } from './utils/rig';
+ import { defaultSession } from './utils/repeat';
+ import { thumbnailUrl } from './utils/thumbnail';
+@@ -238,13 +241,22 @@ export default function App() {
+ 
+   /** Try it: the model is alive on the canvas. Nothing of it is kept; how it is tried is remembered while the page is open. */
+   const [trying, setTrying] = useState(false);
+-  const [tryOptions, setTryOptions] = useState<TryOptions>({ gravity: 'earth', motors: true, slow: false, again: 0 });
++  const [tryOptions, setTryOptions] = useState<TryOptions>({ gravity: 'earth', motors: true, slow: false, again: 0, place: 'auto', upright: null });
+   const tryout = useMemo(() => (trying ? tryOptions : null), [trying, tryOptions]);
+   /** A strength test: a load on the model, and what came of it. The load starts afresh each time; how it is held is remembered. */
+   const [testing, setTesting] = useState(false);
+   const [strengthOptions, setStrengthOptions] = useState<StrengthOptions>({ newtons: null, way: [0, 0, -1], held: 'stands', over: 'spot', big: true });
+   const [strengthFound, setStrengthFound] = useState<StrengthFound | null>(null);
+   const strength = useMemo(() => (testing ? strengthOptions : null), [testing, strengthOptions]);
++  /** Taken apart, to look at how it is put together. */
++  const [parting, setParting] = useState(false);
++  const [apartOptions, setApartOptions] = useState<ApartOptions>({ amount: 1, into: 'parts' });
++  const apart = useMemo(() => (parting ? apartOptions : null), [parting, apartOptions]);
++  /** Wheels in one line: it is held upright, and the menu can let go of it. */
++  const balances = useMemo(() => {
++    if (!trying) return false;
++    try { return aboutOf(planOf(doc), doc.groups).balances; } catch { return false; }
++  }, [trying, doc]);
+   /** The joint being set in the menu. */
+   const [jointId, setJointId] = useState<string | null>(null);
+   const told = useRef(false);
+@@ -360,13 +372,23 @@ export default function App() {
+         return { view: args.view };
+       }
+       if (name === 'ui_try') {
++        const around = args.around;
++        if (typeof around === 'string') setTryOptions((o) => ({ ...o, place: around as TryOptions['place'] }));
+         if (args.on !== undefined && !!args.on !== trying) toggleTry();
+-        return { trying: args.on === undefined ? trying : !!args.on, ...(api?.tried() ?? {}) };
++        return { trying: args.on === undefined ? trying : !!args.on, around: api?.place() ?? null, ...(api?.tried() ?? {}) };
+       }
+       if (name === 'ui_strength') {
+         if (args.on !== undefined && !!args.on !== testing) toggleStrength();
+         return { testing: args.on === undefined ? testing : !!args.on, ...(api?.strained() ?? {}) };
+       }
++      if (name === 'ui_apart') {
++        if (typeof args.amount === 'number' || args.into !== undefined) {
++          const amount = typeof args.amount === 'number' ? Math.min(1, Math.max(0, args.amount)) : undefined;
++          setApartOptions((o) => ({ amount: amount ?? o.amount, into: args.into === 'shapes' ? 'shapes' : args.into === 'parts' ? 'parts' : o.into }));
++        }
++        if (args.on !== undefined && !!args.on !== parting) toggleApart();
++        return { apart: args.on === undefined ? parting : !!args.on, ...(api?.parted() ?? {}) };
++      }
+       if (name === 'ui_xray') {
+         setXray(!!args.on);
+         return { xray: !!args.on };
+@@ -531,14 +553,8 @@ export default function App() {
+    */
+   /** How another shape joins the picked ones, in the words of what the person has in hand. */
+   const ADDING = piece ? (phone ? 'Pick several, under Edit' : 'Shift-click, or Pick several') : 'press and hold a shape to add it';
+-  const WALL_NOTE = 'Shapes drawn on a wall can be moved, resized, pulled out and repeated, but not joined or cut yet.';
+-  const hasWallShape = (ids: string[]) => bodies.some((b) => ids.includes(b.id) && b.frame);
+ 
+   const handleSubtractSelected = () => {
+-    if (hasWallShape(selectedBodyIds)) {
+-      notify(WALL_NOTE);
+-      return;
+-    }
+     const last = bodies.find((b) => b.id === selectedBodyId);
+     if (selectedBodyIds.length < 2 || !last) {
+       notify(`Pick two shapes or more first (${ADDING}). The one picked last is cut out of the others.`);
+@@ -717,10 +733,6 @@ export default function App() {
+   };
+ 
+   const handleMergeSelected = () => {
+-    if (hasWallShape(selectedBodyIds)) {
+-      notify(WALL_NOTE);
+-      return;
+-    }
+     if (selectedBodyIds.length < 2) {
+       notify(`Pick two shapes or more to join (${ADDING}).`);
+       return;
+@@ -883,8 +895,20 @@ export default function App() {
+     setSelectedFace(null);
+     return true;
+   };
++  const toggleApart = () => {
++    setTrying(false);
++    setTesting(false);
++    if (parting) return setParting(false);
++    if (displayBodies.filter((b) => b.visible).length < 2) return notify('It is one shape: there is nothing to take apart.');
++    if (!handsOff()) return;
++    // One thing that moves as a whole still comes apart into its shapes.
++    const whole = planOf(doc).parts.length < 2;
++    setApartOptions((o) => ({ amount: o.amount || 1, into: whole ? 'shapes' : o.into }));
++    setParting(true);
++  };
+   const toggleStrength = () => {
+     setTrying(false);
++    setParting(false);
+     setStrengthFound(null);
+     if (testing) return setTesting(false);
+     if (!handsOff()) return;
+@@ -895,6 +919,7 @@ export default function App() {
+   };
+   const toggleTry = () => {
+     setTesting(false);
++    setParting(false);
+     if (trying) {
+       setTrying(false);
+       return;
+@@ -941,7 +966,7 @@ export default function App() {
+       } else if (key === 'y') {
+         e.preventDefault();
+         doRedo();
+-      } else if (key === 'd' && selectedBodyId && !trying && !testing) {
++      } else if (key === 'd' && selectedBodyId && !trying && !testing && !parting) {
+         e.preventDefault();
+         handleCloneBody(selectedBodyId);
+       }
+@@ -952,12 +977,20 @@ export default function App() {
+     if (testing) {
+       if (key === 'escape') toggleStrength();
+       else if (key === 't') toggleTry();
++      else if (key === 'e') toggleApart();
++      return;
++    }
++    if (parting) {
++      if (key === 'escape' || key === 'e') toggleApart();
++      else if (key === 't') toggleTry();
++      else if (key === 'x') setXray((v) => !v);
+       return;
+     }
+     if (trying) {
+       // What would change the shapes waits until it has stopped.
+       if (key === 'escape' || key === 't') toggleTry();
+       else if (key === 'r') tryAgain();
++      else if (key === 'e') toggleApart();
+       else if (key === 'x') setXray((v) => !v);
+       return;
+     }
+@@ -1016,6 +1049,9 @@ export default function App() {
+       case 't':
+         toggleTry();
+         break;
++      case 'e':
++        toggleApart();
++        break;
+       case 'g':
+         if (joinedSelected) notify('This is a joined shape: it already moves as one.');
+         else if (selectedGroupId) handleUngroup(selectedGroupId);
+@@ -1249,6 +1285,11 @@ export default function App() {
+       onTry: toggleTry,
+       onAgain: tryAgain,
+       onOptions: (patch) => setTryOptions((o) => ({ ...o, ...patch })),
++      balances,
++      parting,
++      apart: apartOptions,
++      onApart: toggleApart,
++      onApartOptions: (patch) => setApartOptions((o) => ({ ...o, ...patch })),
+       testing,
+       strength: strengthOptions,
+       found: strengthFound,
+@@ -1354,10 +1395,12 @@ export default function App() {
+                   onTryEnd={(why) => {
+                     setTrying(false);
+                     setTesting(false);
++                    setParting(false);
+                     setStrengthFound(null);
+                     if (why) notify(why);
+                   }}
+                   strength={strength}
++                  apart={apart}
+                   onStrength={(patch) => setStrengthOptions((o) => ({ ...o, ...patch }))}
+                   onStrengthFound={setStrengthFound}
+                   onPickParts={pickParts}
+diff --git a/autora-3d/src/autora/piece.ts b/autora-3d/src/autora/piece.ts
+index 8375dba..26fd14b 100644
+--- a/autora-3d/src/autora/piece.ts
++++ b/autora-3d/src/autora/piece.ts
+@@ -31,6 +31,7 @@ import { bodyStats } from '../components/Sidebar';
+ import { sculptable } from '../components/TopBar';
+ import type { CubeFace } from '../components/ViewCube';
+ import { bendText, verdict, weightText, type StrengthFound, type StrengthOptions } from '../components/strengthView';
++import type { ApartOptions } from '../components/apartView';
+ import type { TryOptions } from '../components/tryView';
+ import type { JointArgs, PhysicsArgs } from '../core/physicsOps';
+ import type { Joint, JointKind } from '../types';
+@@ -109,7 +110,10 @@ const HOLDS: [id: StrengthOptions['held'], label: string, hint: string][] = [
+   ['stands', 'Where it stands', 'It rests on the ground, or on what is under it'],
+   ['back', 'Its back', 'Bolted there, as to a wall'], ['front', 'Its front', 'Bolted there'], ['left', 'Its left end', 'Bolted there'], ['right', 'Its right end', 'Bolted there'],
+   ['top', 'Its top', 'It hangs from there'], ['bottom', 'Its foot', 'Bolted down'],
++  ['joints', 'Its joints', 'Where it is joined to what stands: a crank, a lever, a lid'],
+ ];
++/** What can be round a model while it is tried. */
++const PLACES: [id: TryOptions['place'], label: string][] = [['auto', 'Fits the model'], ['road', 'Road'], ['room', 'Room'], ['bench', 'Workbench'], ['park', 'Park'], ['moon', 'The Moon'], ['space', 'Space'], ['none', 'Nothing']];
+ 
+ /** What the model does when it is tried, and how its parts are joined. */
+ export interface Motion {
+@@ -118,6 +122,13 @@ export interface Motion {
+   onTry: () => void;
+   onAgain: () => void;
+   onOptions: (patch: Partial<TryOptions>) => void;
++  /** It has its wheels in one line, so it is held upright unless the person lets go. */
++  balances: boolean;
++  /** Taken apart to look at. */
++  parting: boolean;
++  apart: ApartOptions;
++  onApart: () => void;
++  onApartOptions: (patch: Partial<ApartOptions>) => void;
+   /** A strength test is on. */
+   testing: boolean;
+   strength: StrengthOptions;
+@@ -138,7 +149,7 @@ export interface Motion {
+ 
+ /** The app's own keys, said beside their entries (S-S4). */
+ const KEYS: Record<string, string> = {
+-  draw: 'D', move: 'M', group: 'G', repeat: 'R', join: 'J', subtract: 'S', isolate: 'I', hide: 'H', delete: 'Del', xray: 'X',
++  draw: 'D', move: 'M', group: 'G', repeat: 'R', join: 'J', subtract: 'S', isolate: 'I', hide: 'H', delete: 'Del', xray: 'X', apart: 'E',
+   duplicate: 'Ctrl+D', undo: 'Ctrl+Z', redo: 'Ctrl+Y', try: 'T', again: 'R',
+ };
+ const VIEWS: [CubeFace | 'fit', string][] = [['fit', 'Fit everything'], ['iso', 'Corner'], ['front', 'Front'], ['back', 'Back'], ['left', 'Left'], ['right', 'Right'], ['top', 'Top'], ['bottom', 'Bottom']];
+@@ -195,10 +206,13 @@ export function describePiece(p: PieceState): PieceModel {
+   // ---- Try it (while it runs, what would change the shapes is put by: S-M6) ----------------------------------------------
+   const t = p.motion;
+   /** Played with or under a load: not to be changed until that has stopped. */
+-  const alive = t.trying || t.testing;
++  const alive = t.trying || t.testing || t.parting;
++  /** More than one shape shows, so there is something to take apart. */
++  const several = p.bodies.filter((b) => b.visible).length > 1;
+   if (p.bodyCount > 0) {
+-    if (!t.testing) entry('', 'try', t.trying ? 'Stop' : 'Try it', t.onTry, { on: t.trying });
+-    if (!t.trying) entry('', 'strength', t.testing ? 'Stop testing' : 'Test its strength', t.onTest, { on: t.testing });
++    if (t.parting) entry('', 'apart', 'Put back together', t.onApart, { on: true });
++    if (!t.testing && !t.parting) entry('', 'try', t.trying ? 'Stop' : 'Try it', t.onTry, { on: t.trying });
++    if (!t.trying && !t.parting) entry('', 'strength', t.testing ? 'Stop testing' : 'Test its strength', t.onTest, { on: t.testing });
+     if (t.trying) entry('', 'again', 'Start over', t.onAgain);
+   }
+ 
+@@ -498,7 +512,16 @@ export function describePiece(p: PieceState): PieceModel {
+   });
+ 
+   // ---- Trying it, what it is really made of, and how the parts are joined ------------------------------------------
+-  if (p.bodyCount > 0 && !t.testing) panel('try', 'Try it', (c, on) => {
++  if ((several || t.parting) && !t.trying && !t.testing) panel('apart', 'Take apart', (c, on) => {
++    c.push({ kind: 'button', id: 'go', label: t.parting ? 'Put back together' : 'Take apart', hint: t.parting ? 'As it was (E)' : 'Slides every part out, to see how it goes together (E)' });
++    on('go', t.onApart);
++    if (!t.parting) return;
++    c.push({ kind: 'slider', id: 'amount', label: 'How far', value: t.apart.amount, min: 0, max: 1, step: 0.01, percent: true });
++    on('amount', (v) => t.onApartOptions({ amount: num(v, 1) }));
++    c.push({ kind: 'choice', id: 'into', label: 'Into', value: t.apart.into, options: [{ value: 'parts', label: 'Parts that move' }, { value: 'shapes', label: 'Every shape' }] });
++    on('into', (v) => t.onApartOptions({ into: v === 'shapes' ? 'shapes' : 'parts' }));
++  });
++  if (p.bodyCount > 0 && !t.testing && !t.parting) panel('try', 'Try it', (c, on) => {
+     c.push({ kind: 'button', id: 'go', label: t.trying ? 'Stop' : 'Try it', hint: t.trying ? 'Everything goes back to where it is drawn (T)' : 'The model comes alive: drag its parts and let them fall (T)' });
+     on('go', t.onTry);
+     if (t.trying) {
+@@ -507,6 +530,12 @@ export function describePiece(p: PieceState): PieceModel {
+     }
+     c.push({ kind: 'choice', id: 'gravity', label: 'Gravity', value: t.options.gravity, options: [{ value: 'earth', label: 'Earth' }, { value: 'moon', label: 'Moon' }, { value: 'none', label: 'None' }] });
+     on('gravity', (v) => t.onOptions({ gravity: str(v) as TryOptions['gravity'] }));
++    c.push({ kind: 'choice', id: 'place', label: 'Around it', value: t.options.place, options: PLACES.map(([value, label]) => ({ value, label })) });
++    on('place', (v) => t.onOptions({ place: PLACES.find(([id]) => id === v)?.[0] ?? 'auto' }));
++    if (t.balances) {
++      c.push({ kind: 'toggle', id: 'upright', label: 'Held upright', value: t.options.upright ?? true, hint: 'As a rider would. Off, it falls over, as it does by itself' });
++      on('upright', (v) => t.onOptions({ upright: !!v }));
++    }
+     c.push({ kind: 'toggle', id: 'slow', label: 'Slow motion', value: t.options.slow });
+     on('slow', (v) => t.onOptions({ slow: !!v }));
+     if (t.joints.some((j) => j.motor)) {
+@@ -514,7 +543,7 @@ export function describePiece(p: PieceState): PieceModel {
+       on('motors', (v) => t.onOptions({ motors: !!v }));
+     }
+   });
+-  if (p.bodyCount > 0 && !t.trying) panel('strength', 'Strength', (c, on) => {
++  if (p.bodyCount > 0 && !t.trying && !t.parting) panel('strength', 'Strength', (c, on) => {
+     const [o, f] = [t.strength, t.found];
+     c.push({ kind: 'button', id: 'go', label: t.testing ? 'Stop testing' : 'Test its strength', hint: t.testing ? 'The model is as it was (Esc)' : 'Put a load on what is picked, or on the whole model, and see where it strains and bends' });
+     on('go', t.onTest);
+@@ -712,8 +741,9 @@ export function describePiece(p: PieceState): PieceModel {
+   });
+ 
+   // ---- View, Send to, File ---------------------------------------------------------------------------------------------
++  if (p.bodyCount > 0 && !t.testing) entry('View', 'xray', p.xray ? 'See through: on' : 'See through', p.onXray, { on: p.xray });
++  if (several && !alive) entry('View', 'apart', 'Take apart', t.onApart);
+   for (const [face, label] of VIEWS) entry('View', `view:${face}`, label, () => p.onView(face));
+-  entry('View', 'xray', p.xray ? 'See through: on' : 'See through', p.onXray, { on: p.xray });
+   if (p.onSendToGame && p.bodyCount > 0 && !alive) {
+     const what = n ? 'the pick' : 'the model';
+     entry('Send to', 'game:falls', `Games: ${what}, falling`, () => p.onSendToGame!('falls'));
+@@ -735,6 +765,8 @@ export function describePiece(p: PieceState): PieceModel {
+   const icon = (id: string, why: string) => { if ((id.startsWith('panel:') ? panels.some((x) => `panel:${x.id}` === id) : has(id)) && icons.length < 10) icons.push({ id, why }); };
+   if (t.trying) { icon('try', 'It is running'); icon('again', 'It is running'); }
+   if (t.testing) { icon('strength', 'It is being tested'); icon('panel:strength', 'Its load'); }
++  if (t.parting) { icon('apart', 'It is taken apart'); icon('panel:apart', 'How far'); }
++  if (alive) icon('xray', 'To see inside');
+   if (p.face && one) icon('panel:face', 'For the picked face');
+   if (p.edges.length && one) icon('panel:edges', 'For the picked edges');
+   if (n >= 2) {
+@@ -756,6 +788,7 @@ export function describePiece(p: PieceState): PieceModel {
+   if (n > 1) parts.push(`${n} picked`);
+   else if (one) parts.push(one.name);
+   if (t.trying) parts.push('trying it');
++  if (t.parting) parts.push('taken apart');
+   if (t.testing) parts.push(t.found ? `under ${weightText(t.found.newtons)}: ${verdict(t.found)}` : 'testing its strength');
+   if (p.enteredName) parts.push(`inside ${p.enteredName}`);
+   if (p.isolated) parts.push(`isolated: ${p.isolatedNames}`);
+diff --git a/autora-3d/src/components/ModelViewer3D.tsx b/autora-3d/src/components/ModelViewer3D.tsx
+index b669674..e9a0d94 100644
+--- a/autora-3d/src/components/ModelViewer3D.tsx
++++ b/autora-3d/src/components/ModelViewer3D.tsx
+@@ -26,7 +26,12 @@ import { EdgePath, defaultBevelSize, maxBevelSize, edgeKey, edgeSize, edgeStyle,
+ import { getBase, holeIndex, holeLoops, isHoleIndex, outwardNormal, wallEnds } from '../utils/outline';
+ import { DrawApi, createDrawTool } from './drawTool';
+ import { createStrengthView, type StrengthFound, type StrengthOptions, type StrengthView } from './strengthView';
++import { createApartView, type ApartOptions, type ApartView } from './apartView';
++import { createPlace, type Place, type PlaceOptions } from './places';
+ import { createTryView, type TryOptions, type TryView } from './tryView';
++import { aboutOf, type PlaceKind } from '../physics/about';
++import { planOf } from '../physics/plan';
++import { solidOf } from '../physics/solid';
+ import { jointMarks } from './jointMarks';
+ import { DrawnOutline } from '../utils/draw';
+ import { frameMatrix, frameNormal } from '../utils/frame';
+@@ -123,6 +128,10 @@ export interface ViewerApi {
+   tried(): ReturnType<TryView['state']>;
+   /** While its strength is tested: what was found. Null until then. */
+   strained(): ReturnType<StrengthView['state']>;
++  /** While it is taken apart: how far, and where each piece has gone. */
++  parted(): ReturnType<ApartView['state']> | null;
++  /** The surroundings it is tried in now. */
++  place(): PlaceKind | null;
+ }
+ 
+ /** What a press touches, worked out as a press works it out. */
+@@ -210,6 +219,8 @@ export interface ModelViewer3DProps {
+   strength?: StrengthOptions | null;
+   onStrength?: (patch: Partial<StrengthOptions>) => void;
+   onStrengthFound?: (found: StrengthFound | null) => void;
++  /** Taken apart to look at (apartView.ts). Never at the same time as the other two. */
++  apart?: ApartOptions | null;
+   /** Pick exactly these shapes (or add them, or take them out). */
+   onPickParts?: (ids: string[], extend: boolean) => void;
+ }
+@@ -452,6 +463,7 @@ export default function ModelViewer3D({
+   strength,
+   onStrength,
+   onStrengthFound,
++  apart,
+   onPickParts,
+   piece = false,
+   onMenu,
+@@ -618,12 +630,21 @@ export default function ModelViewer3D({
+     strength,
+     onStrength,
+     onStrengthFound,
++    apart,
+     onPickParts,
+   };
+   /** The model while it is being tried, and the one before it on its way back to where it was drawn. */
+-  const tryRef = useRef<TryView | StrengthView | null>(null);
+-  const homingRef = useRef<TryView | StrengthView | null>(null);
++  const tryRef = useRef<TryView | StrengthView | ApartView | null>(null);
++  const homingRef = useRef<TryView | StrengthView | ApartView | null>(null);
+   const hoverShapesRef = useRef<(ids: string[]) => void>(() => {});
++  const controlsRef = useRef<OrbitControls | null>(null);
++  /** The haze, the light and the floor, made to fit the model (or this box of it). */
++  const sizeToRef = useRef<(box?: THREE.Box3) => void>(() => {});
++  const placeRef = useRef<(o: PlaceOptions | null) => void>(() => {});
++  const placeKindRef = useRef<PlaceKind | null>(null);
++  const followRef = useRef<(by: THREE.Vector3) => void>(() => {});
++  /** The room it takes while it is taken apart. */
++  const partedBox = useRef<THREE.Box3 | null>(null);
+ 
+   // ---- Scene setup (once) -------------------------------------------------
+   useEffect(() => {
+@@ -666,8 +687,22 @@ export default function ModelViewer3D({
+     let envTexture: THREE.Texture | null = null;
+     let lit = '';
+     const key = new THREE.DirectionalLight('#ffffff', 1.15);
+-    const applyLook = (look: SceneLook | undefined) => {
+-      const want = JSON.stringify(look ?? null);
++    // ---- The stage: haze, light, shadows and floor as big as the model asks for, and the surroundings while it is tried ----
++    /** How much bigger than a thing on a desk it is (1 up to about 40 cm): everything round it grows by that. */
++    let grown = 1;
++    /** Where the light and the floor are centred: under the model, wherever it has gone while it is tried. */
++    const middle = new THREE.Vector3();
++    const sun = new THREE.Vector3(240, 420, 260);
++    let place: Place | null = null;
++    const oldPlaces: Place[] = [];
++    const aim = () => {
++      key.position.copy(sun).multiplyScalar(grown).add(middle);
++      key.target.position.copy(middle);
++      key.target.updateMatrixWorld();
++    };
++    const applyLook = (own: SceneLook | undefined) => {
++      const look = place?.look ?? own;
++      const want = JSON.stringify([look ?? null, place?.fog.near ?? null, place?.fog.color.getHex() ?? null]);
+       if (want === lit) return;
+       lit = want;
+       const l = lighting(look, pmrem);
+@@ -676,7 +711,7 @@ export default function ModelViewer3D({
+       scene.environment = envTexture;
+       scene.environmentIntensity = l.intensity;
+       // Outdoors the surroundings are seen behind the model too (softly), so glass shows what is behind it; the studio keeps the theme's backdrop.
+-      if (l.backdrop) {
++      if (l.backdrop && !place) {
+         scene.background = envTexture;
+         scene.backgroundBlurriness = 0.5;
+         scene.backgroundIntensity = l.intensity;
+@@ -685,12 +720,14 @@ export default function ModelViewer3D({
+         scene.background = floating ? null : backdrop;
+         scene.backgroundBlurriness = 0;
+         scene.backgroundIntensity = 1;
+-        scene.fog = fog;
++        scene.fog = place?.fog ?? fog;
+       }
+       renderer.toneMappingExposure = l.exposure;
+-      key.color.set(l.key.color);
+-      key.intensity = l.key.intensity;
+-      key.position.set(...l.key.position);
++      const from = place?.sun ?? l.key;
++      key.color.set(from.color);
++      key.intensity = from.intensity;
++      sun.set(...from.position);
++      aim();
+       invalidateRef.current(true);
+     };
+     applyLookRef.current = applyLook;
+@@ -699,15 +736,8 @@ export default function ModelViewer3D({
+     // Soft-edged shadows: hair and glass read better without hard pixel steps.
+     key.shadow.radius = 3;
+     key.shadow.mapSize.set(1536, 1536);
+-    key.shadow.camera.near = 50;
+-    key.shadow.camera.far = 1400;
+-    key.shadow.camera.left = -420;
+-    key.shadow.camera.right = 420;
+-    key.shadow.camera.top = 420;
+-    key.shadow.camera.bottom = -420;
+     key.shadow.bias = -0.0005;
+-    key.shadow.normalBias = 0.6;
+-    scene.add(key);
++    scene.add(key, key.target);
+ 
+     const shadowCatcher = new THREE.Mesh(
+       new THREE.PlaneGeometry(2400, 2400).rotateX(-Math.PI / 2),
+@@ -719,11 +749,14 @@ export default function ModelViewer3D({
+ 
+     // The floor's lines are the words' colour, faint: a step off the backdrop in a light window as in a dark one.
+     let grid: THREE.GridHelper | null = null;
++    /** A square of the floor is 20 mm, 40, 100, 200 and so on. */
++    let cells = 1;
+     const drawGrid = () => {
+       if (grid) { scene.remove(grid); grid.dispose(); }
+       const words = new THREE.Color(themed('slate-100', '#edeff5'));
+-      grid = new THREE.GridHelper(1200, 60, tinted(backdrop, words, 0.24), tinted(backdrop, words, 0.12));
++      grid = new THREE.GridHelper(1200 * cells, 60, tinted(backdrop, words, 0.24), tinted(backdrop, words, 0.12));
+       grid.position.y = -0.1;
++      grid.visible = !place;
+       scene.add(grid);
+     };
+     drawGrid();
+@@ -752,6 +785,101 @@ export default function ModelViewer3D({
+     const axisY = axis(new THREE.Vector3(0, 0.05, -140), '#34d399');
+     scene.add(axisX, axisY);
+ 
++    /** Moves the floor under the model, by whole squares so that its lines seem to stay. */
++    const floorTo = () => {
++      const square = 20 * cells;
++      grid?.position.set(Math.round(middle.x / square) * square, -0.1, Math.round(middle.z / square) * square);
++      shadowCatcher.position.set(middle.x, -0.05, middle.z);
++    };
++    /** Makes the haze, the light and the floor fit a box of the model (a bicycle must not vanish in the haze of a desk). */
++    const sizeTo = (box: THREE.Box3) => {
++      const reach = Math.max(Math.abs(box.min.x), box.max.x, Math.abs(box.min.z), box.max.z, box.max.y * 0.8);
++      grown = clamp(reach / 380, 1, 200);
++      fog.near = 900 * grown;
++      fog.far = 2800 * grown;
++      camera.near = clamp(grown, 1, 20);
++      camera.far = Math.max(4000 * grown, place?.far ?? 0);
++      camera.updateProjectionMatrix();
++      if (controlsRef.current) controlsRef.current.maxDistance = 2500 * grown;
++      const c = key.shadow.camera;
++      [c.near, c.far, c.left, c.right, c.top, c.bottom] = [50, 1400, -420, 420, 420, -420].map((v) => v * grown);
++      c.updateProjectionMatrix();
++      key.shadow.normalBias = 0.6 * grown;
++      shadowCatcher.scale.setScalar(grown);
++      axisX.scale.setScalar(grown);
++      axisY.scale.setScalar(grown);
++      const now = [1, 2, 5, 10, 20, 50, 100, 200].find((n) => n >= grown * 0.8) ?? 200;
++      if (now !== cells) { cells = now; drawGrid(); }
++      aim();
++      floorTo();
++      invalidateRef.current(true);
++    };
++    sizeToRef.current = (box) => sizeTo(box ?? modelBox());
++    /** The view glides down until what is behind the model shows, and back when that has gone, unless it was turned meanwhile. */
++    let stooped: { was: THREE.Vector3; now: THREE.Vector3 } | null = null;
++    const glide = (offset: THREE.Vector3) => {
++      const target = controlsRef.current!.target;
++      tweenRef.current = { start: performance.now(), fromPos: camera.position.clone(), toPos: target.clone().add(offset), fromTarget: target.clone(), toTarget: target.clone() };
++    };
++    const stoop = (degrees: number) => {
++      const c = controlsRef.current;
++      if (!c) return;
++      const was = camera.position.clone().sub(c.target);
++      const turn = new THREE.Spherical().setFromVector3(was);
++      const phi = ((90 - degrees) * Math.PI) / 180;
++      if (turn.phi >= phi) return;
++      turn.phi = phi;
++      stooped = { was, now: new THREE.Vector3().setFromSpherical(turn) };
++      glide(stooped.now);
++    };
++    const straighten = () => {
++      const c = controlsRef.current;
++      const s = stooped;
++      stooped = null;
++      if (!s || !c) return;
++      const now = (tweenRef.current ? tweenRef.current.toPos.clone().sub(tweenRef.current.toTarget) : camera.position.clone().sub(c.target));
++      if (now.distanceTo(s.now) < s.now.length() * 0.01) glide(s.was);
++    };
++    /** Puts the model somewhere, or takes it back out. */
++    placeRef.current = (o) => {
++      if (!o && !place) return;
++      const first = !place;
++      if (place) { place.leave(); oldPlaces.push(place); }
++      place = o ? createPlace(scene, camera, o) : null;
++      if (place && first) stoop(place.eye);
++      else if (!place) straighten();
++      [axisX, axisY].forEach((x) => (x.visible = !place));
++      if (grid) grid.visible = !place;
++      shadowCatcher.visible = !place;
++      sizeTo(modelBox());
++      applyLook(live.current.look);
++    };
++    followRef.current = (by) => {
++      camera.position.add(by);
++      controlsRef.current?.target.add(by);
++      const t = tweenRef.current;
++      if (t) for (const v of [t.fromPos, t.toPos, t.fromTarget, t.toTarget]) v.add(by);
++      middle.add(by);
++      if (middle.lengthSq() < 1e-6) middle.set(0, 0, 0);
++      place?.follow(middle);
++      aim();
++      floorTo();
++    };
++    /** The box round everything that is shown, in the scene. */
++    const modelBox = () => {
++      const box = new THREE.Box3();
++      live.current.bodies.forEach((b) => {
++        if (!b.visible) return;
++        const lo = b.elevation ?? 0;
++        const m = b.frame ? frameMatrix(b.frame) : IDENTITY;
++        b.points.forEach((p) => {
++          box.expandByPoint(new THREE.Vector3(p.x, lo, -p.y).applyMatrix4(m));
++          box.expandByPoint(new THREE.Vector3(p.x, lo + b.extrusionHeight, -p.y).applyMatrix4(m));
++        });
++      });
++      return box.isEmpty() ? box.set(new THREE.Vector3(-100, 0, -100), new THREE.Vector3(100, 50, 100)) : box;
++    };
++
+     const bodyGroup = new THREE.Group();
+     const helperGroup = new THREE.Group();
+     const hoverGroup = new THREE.Group();
+@@ -785,13 +913,32 @@ export default function ModelViewer3D({
+     let qualityTimer = 0;
+     const lowerQualityWhileBusy = () => {
+       if (fullRatio > 1 && renderer.getPixelRatio() !== 1) renderer.setPixelRatio(1);
++      sharpAgainIn(220);
++    };
++    const sharpAgainIn = (ms: number) => {
+       window.clearTimeout(qualityTimer);
+       qualityTimer = window.setTimeout(() => {
+         if (renderer.getPixelRatio() !== fullRatio) {
+           renderer.setPixelRatio(fullRatio);
+           invalidate();
+         }
+-      }, 220);
++      }, ms);
++    };
++    // The surroundings fill the whole view: a computer that cannot draw that fast (no graphics chip) draws it coarser while
++    // things move, so that they move at their real speed, and sharp again once they rest.
++    let coarse = 1;
++    let drawnAt = 0;
++    let pace = 0;
++    const keepPace = () => {
++      const now = performance.now();
++      const took = now - drawnAt;
++      drawnAt = now;
++      if (!place) { coarse = 1; pace = 0; return; }
++      if (took < 1000) pace = pace ? pace * 0.8 + took * 0.2 : took;
++      if (pace > 45 && coarse > 0.4) { coarse *= 0.75; pace = 0; }
++      if (coarse === 1) return;
++      if (renderer.getPixelRatio() !== fullRatio * coarse) renderer.setPixelRatio(fullRatio * coarse);
++      sharpAgainIn(500);
+     };
+ 
+     const raycaster = new THREE.Raycaster();
+@@ -1029,13 +1176,13 @@ export default function ModelViewer3D({
+         const see = live.current.xray;
+         entry.outline.visible = selected || hovered || see;
+         const line = entry.outline.material as THREE.LineBasicMaterial;
+-        line.opacity = selected ? 1 : see ? 0.6 : 0.45;
++        line.opacity = selected ? 1 : see ? 0.3 : 0.45;
+         // What is selected shows through whatever covers it, so a shape buried inside another is never lost.
+         line.depthTest = !selected;
+         entry.outline.renderOrder = selected ? 36 : 0;
+         const mesh = entry.group.children[0] as THREE.Mesh;
+         const ghost = mesh.userData.ghost as THREE.MeshStandardMaterial | undefined;
+-        if (ghost) ghost.opacity = selected ? 0.42 : 0.2;
++        if (ghost) ghost.opacity = selected ? 1 : 0.55;
+       });
+       invalidate();
+     };
+@@ -2121,6 +2268,8 @@ export default function ModelViewer3D({
+     controls.zoomToCursor = true;
+     controls.minDistance = 20;
+     controls.maxDistance = 2500;
++    controlsRef.current = controls;
++    sizeTo(modelBox());
+     controls.addEventListener('change', () => {
+       invalidate();
+       lowerQualityWhileBusy();
+@@ -2139,31 +2288,18 @@ export default function ModelViewer3D({
+ 
+     // ---- Camera framing ---------------------------------------------------
+     const frameView = (face: CubeFace | 'keep', instant = false, from?: THREE.Vector3, focus?: { center: THREE.Vector3; radius: number }) => {
+-      const box = new THREE.Box3();
+-      let any = false;
+-      live.current.bodies.forEach((b) => {
+-        if (!b.visible) return;
+-        any = true;
+-        const lo = b.elevation ?? 0;
+-        const m = frameOfBody(b);
+-        b.points.forEach((p) => {
+-          box.expandByPoint(new THREE.Vector3(p.x, lo, -p.y).applyMatrix4(m ?? IDENTITY));
+-          box.expandByPoint(new THREE.Vector3(p.x, lo + b.extrusionHeight, -p.y).applyMatrix4(m ?? IDENTITY));
+-        });
+-      });
++      const box = partedBox.current?.clone() ?? modelBox().translate(middle);
+       // While copies are being placed, frame them too so the whole row is in view.
+       const r = live.current.repeat;
+       if (r) {
+         const fm = frameOfBody(bodyOf(r.bodyId));
+         stops(r).forEach((p) => box.expandByPoint(new THREE.Vector3(p.x, 0, -p.y).applyMatrix4(fm ?? IDENTITY)));
+       }
+-      if (!any) box.set(new THREE.Vector3(-100, 0, -100), new THREE.Vector3(100, 50, 100));
+ 
+       const center = focus ? focus.center.clone() : box.getCenter(new THREE.Vector3());
+       const radius = focus ? focus.radius : Math.max(box.getBoundingSphere(new THREE.Sphere()).radius, 40);
+       const vFov = THREE.MathUtils.degToRad(camera.fov);
+       const fitFov = camera.aspect < 1 ? 2 * Math.atan(Math.tan(vFov / 2) * camera.aspect) : vFov;
+-      const distance = (radius / Math.sin(fitFov / 2)) * 1.2;
+ 
+       const directions: Record<CubeFace, THREE.Vector3> = {
+         iso: new THREE.Vector3(0.62, 0.55, 0.72),
+@@ -2175,6 +2311,19 @@ export default function ModelViewer3D({
+         left: new THREE.Vector3(-1, 0.08, 0),
+       };
+       const dir = from ? from.clone() : face === 'keep' ? camera.position.clone().sub(controls.target) : directions[face].clone();
++      let distance = (radius / Math.sin(fitFov / 2)) * 1.2;
++      if (partedBox.current) {
++        // Taken apart it is wide and flat: as near as all eight corners allow.
++        const back = dir.clone().normalize();
++        const right = new THREE.Vector3().crossVectors(camera.up, back).normalize();
++        const up = new THREE.Vector3().crossVectors(back, right);
++        const tan = Math.tan(vFov / 2) * 0.84;
++        distance = 0;
++        for (let i = 0; i < 8; i++) {
++          const c = new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).sub(center);
++          distance = Math.max(distance, c.dot(back) + Math.max(Math.abs(c.dot(up)) / tan, Math.abs(c.dot(right)) / (tan * camera.aspect)));
++        }
++      }
+       const toPos = center.clone().add(dir.normalize().multiplyScalar(distance));
+ 
+       if (instant) {
+@@ -2278,6 +2427,8 @@ export default function ModelViewer3D({
+         },
+         mmPerPixel: () => mmPerPixel(),
+         tried: () => { const s = tryRef.current?.state(); return s && 'parts' in s ? s : null; },
++        parted: () => { const s = tryRef.current?.state(); return s && 'pieces' in s ? s : null; },
++        place: () => placeKindRef.current,
+         strained: () => { const s = tryRef.current?.state(); return s && 'holdsKg' in s ? s : null; },
+         emptySpot: () => {
+           const r = renderer.domElement.getBoundingClientRect();
+@@ -2369,6 +2520,11 @@ export default function ModelViewer3D({
+       const alive = tryRef.current ?? homingRef.current;
+       if (alive?.frame(performance.now())) invalidate(true);
+       if (homingRef.current?.done) homingRef.current = null;
++      if (place?.frame(performance.now())) invalidate();
++      for (const old of [...oldPlaces]) {
++        if (old.frame(performance.now())) invalidate();
++        if (old.done) { old.dispose(); oldPlaces.splice(oldPlaces.indexOf(old), 1); }
++      }
+ 
+       const pop = popRef.current;
+       if (pop) {
+@@ -2403,6 +2559,7 @@ export default function ModelViewer3D({
+         shadowsDirty = false;
+       }
+       needsRender = false;
++      if (alive || place) keepPace();
+       renderer.render(scene, camera);
+       placePanel();
+     };
+@@ -2427,6 +2584,8 @@ export default function ModelViewer3D({
+       [bodyGroup, gizmoGroup, helperGroup, previewGroup, hoverGroup, rigGroup, jointGroup].forEach(clearGroup);
+       [shadowCatcher, axisX, axisY].forEach(disposeObject);
+       restyle.disconnect();
++      [place, ...oldPlaces].forEach((x) => x?.dispose());
++      controlsRef.current = null;
+       grid?.dispose();
+       envTexture?.dispose();
+       pmrem.dispose();
+@@ -2534,7 +2693,8 @@ export default function ModelViewer3D({
+   const repeating = !!repeat;
+   const drawing = !!draw;
+   const testing = !!strength;
+-  const trying = !!tryout || testing;
++  const parting = !!apart;
++  const trying = !!tryout || testing || parting;
+   const handsOff = repeating || drawing || trying;
+   // Opening a repeat brings the whole row into view; dragging it afterwards never moves the camera.
+   useEffect(() => {
+@@ -2977,8 +3137,16 @@ export default function ModelViewer3D({
+       onHover: (ids: string[]) => hoverShapesRef.current(ids),
+       onEnd: (why?: string) => live.current.onTryEnd?.(why),
+       accent: accentLight,
+-    };
+-    const view = live.current.strength
++      onFollow: (by: THREE.Vector3) => followRef.current(by),
++      onFrame: (box: THREE.Box3 | null) => {
++        partedBox.current = box;
++        sizeToRef.current(box ?? undefined);
++        frameViewRef.current('keep');
++      },
++    };
++    const view = live.current.apart
++      ? createApartView(host, live.current.apart)
++      : live.current.strength
+       ? createStrengthView({ ...host, onChange: (patch) => live.current.onStrength?.(patch), onFound: (found) => live.current.onStrengthFound?.(found) }, live.current.strength)
+       : createTryView(host, live.current.tryout!);
+     tryRef.current = view;
+@@ -2987,13 +3155,40 @@ export default function ModelViewer3D({
+       homingRef.current = view;
+       view.leave();
+     };
+-  }, [trying, testing, isSceneReady, tryout?.again]);
++  }, [trying, testing, parting, isSceneReady, tryout?.again]);
+   useEffect(() => {
+     const view = tryRef.current;
+     if (!view) return;
+-    if (strength && 'strained' in view) view.set(strength);
+-    else if (tryout && !('strained' in view)) view.set(tryout);
+-  }, [tryout, strength]);
++    if ('strained' in view) { if (strength) view.set(strength); }
++    else if ('apart' in view) { if (apart) view.set(apart); }
++    else if (tryout) view.set(tryout);
++  }, [tryout, strength, apart]);
++  // ---- Where it is tried: somewhere that suits it, unless the person says where ----------------------------------
++  const wanted = tryout?.place ?? null;
++  const pull = tryout?.gravity;
++  useEffect(() => {
++    if (!isSceneReady) return;
++    const none = () => { placeKindRef.current = null; placeRef.current(null); };
++    if (!wanted || wanted === 'none') return none();
++    const { bodies: all, groups: named, joints: held, look: own } = live.current;
++    let about;
++    try {
++      about = aboutOf(planOf({ bodies: all, groups: named ?? [], joints: held }), named ?? []);
++    } catch (e) {
++      console.error(e);
++      return none();
++    }
++    const kind = wanted !== 'auto' ? wanted : pull === 'moon' ? 'moon' : pull === 'none' ? 'space' : about.place;
++    const shown = all.filter((b) => b.visible);
++    const box = new THREE.Box3();
++    for (const b of shown) { const s = solidOf(b); if (s) { box.expandByPoint(new THREE.Vector3(s.box.min[0], s.box.min[2], -s.box.min[1])); box.expandByPoint(new THREE.Vector3(s.box.max[0], s.box.max[2], -s.box.max[1])); } }
++    if (box.isEmpty()) return none();
++    const c = box.getCenter(new THREE.Vector3());
++    const light = own?.environment === 'daylight' ? 'day' : own?.environment === 'sunset' ? 'dusk' : own?.environment === 'night' ? 'night' : document.documentElement.dataset.scheme === 'light' ? 'day' : 'dusk';
++    placeRef.current({ kind, hour: light, size: about.size, height: box.max.y, at: new THREE.Vector3(c.x, Math.min(0, box.min.y) - 0.05, c.z), heading: about.heading });
++    placeKindRef.current = kind;
++  }, [wanted, pull, isSceneReady, tint]);
++  useEffect(() => { if (isSceneReady && !partedBox.current) sizeToRef.current(); }, [bodies, isSceneReady]);
+   /* The model changed while it is alive. What it is made of, how a joint is set and another size it takes in its stride; a shape
+      or a joint that comes or goes ends it. A new colour or name is no matter to it, but the shapes were just put where they are drawn. */
+   const triedRef = useRef<{ bodies: Body3D[]; groups?: ShapeGroup[]; joints?: Joint[] } | null>(null);
+@@ -3133,6 +3328,8 @@ export default function ModelViewer3D({
+     onHint?.(
+       testing
+         ? 'Press a spot to put the load there · drag the end of the arrow to change it · Esc stops'
++        : parting
++        ? 'Click a part to pick it · drag to turn the view · Esc puts it back together'
+         : trying
+         ? 'Drag a part to move it · drag empty space to turn the view · Esc stops'
+         : draw
+@@ -3155,7 +3352,7 @@ export default function ModelViewer3D({
+           ? 'Drag to move · hold another shape to add it · arrow = height · dots = walls · ring = rotate'
+           : 'Click a shape to select it · drag empty space to orbit'
+     );
+-  }, [selectedBodyIds, selectedFace, moveOn, repeating, drawing, trying, testing, draw?.form, draw?.points.length, draw?.planeY, onHint]);
++  }, [selectedBodyIds, selectedFace, moveOn, repeating, drawing, trying, testing, parting, draw?.form, draw?.points.length, draw?.planeY, onHint]);
+ 
+   const pickerBody = selectedEdges.length ? bodies.find((b) => b.id === selectedEdges[0].bodyId) : undefined;
+   const pickerStyle: BevelStyle = pickerBody ? edgeStyle(pickerBody, selectedEdges.find((e) => e.kind !== 'corner') ?? selectedEdges[0]) ?? 'round' : 'round';
+diff --git a/autora-3d/src/components/apartView.ts b/autora-3d/src/components/apartView.ts
+new file mode 100644
+index 0000000..7c654f1
+--- /dev/null
++++ b/autora-3d/src/components/apartView.ts
+@@ -0,0 +1,243 @@
++/**
++ * @license
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++import * as THREE from 'three';
++import type { Body3D } from '../types';
++import { apartOf, type ApartInto } from '../physics/apart';
++import { planOf, type Plan } from '../physics/plan';
++import { solidOf, type V3 } from '../physics/solid';
++import { frameMatrix } from '../utils/frame';
++import type { TryHost } from './tryView';
++
++/**
++ * Taken apart: every part slides out the way it comes off, with a thin line back to where it belongs, to see what a thing is made
++ * of and how it goes together. Press a part and it is picked, for its menu. Put back together, the model is as it was: it is only
++ * looked at.
++ */
++export interface ApartOptions {
++  /** How far apart, 0 to 1. */
++  amount: number;
++  into: ApartInto;
++}
++
++export type ApartView = ReturnType<typeof createApartView>;
++
++const TAP_PX = 5;
++
++const toScene = (p: V3) => new THREE.Vector3(p[0], p[2], -p[1]);
++
++export function createApartView(host: TryHost & { onFrame: (box: THREE.Box3 | null) => void }, options: ApartOptions) {
++  const { api } = host;
++  const { scene, camera, dom } = api;
++  let opts = options;
++  let gone = false;
++  let done = false;
++  let plan: Plan = planOf(host.model());
++  let { far, parts: partFar } = apartOf(plan, opts.into);
++  /** What is drawn now, on its way to what is asked. */
++  let drawn = 0;
++  let last = performance.now();
++  let stale = true;
++  let label = '';
++  let press: { pointerId: number; x: number; y: number } | null = null;
++  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
++
++  const lines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({ color: host.accent(), transparent: true, opacity: 0.55 }));
++  lines.frustumCulled = false;
++  lines.raycast = () => {};
++  scene.add(lines);
++
++  /** What slides out as one: whole parts, or shapes. */
++  const pieces = () => (opts.into === 'parts' ? plan.parts.map((p) => p.bodies) : plan.parts.flatMap((p) => p.bodies.map((b) => [b])));
++  const boxOf = (much: number) => {
++    const box = new THREE.Box3();
++    for (const p of plan.parts) for (const b of p.bodies) {
++      const { min, max } = solidOf(b)!.box;
++      const off = toScene(far.get(b.id)!).multiplyScalar(much);
++      box.expandByPoint(toScene(min).add(off));
++      box.expandByPoint(toScene(max).add(off));
++    }
++    return box;
++  };
++
++  const show = () => {
++    const entries = host.entries();
++    for (const p of plan.parts) for (const b of p.bodies) {
++      const root = entries.get(b.id)?.root;
++      if (!root) continue;
++      const off = toScene(far.get(b.id)!).multiplyScalar(drawn);
++      root.matrix.makeTranslation(off);
++      if (b.frame) root.matrix.multiply(frameMatrix(b.frame));
++      root.matrixWorldNeedsUpdate = true;
++    }
++    // From where each part belongs to where it is; and in a part that is in shapes, from its place in the part.
++    const ends: THREE.Vector3[] = [];
++    const line = (bodies: Body3D[], from: THREE.Vector3, to: THREE.Vector3) => {
++      if (from.distanceTo(to) < 1) return;
++      const box = new THREE.Box3();
++      for (const b of bodies) { const { min, max } = solidOf(b)!.box; box.expandByPoint(toScene(min)); box.expandByPoint(toScene(max)); }
++      const home = box.getCenter(new THREE.Vector3());
++      ends.push(home.clone().add(from), home.add(to));
++    };
++    plan.parts.forEach((p, i) => {
++      const gone = toScene(partFar[i]).multiplyScalar(drawn);
++      line(p.bodies, new THREE.Vector3(), gone);
++      if (opts.into === 'shapes') for (const b of p.bodies) line([b], gone, toScene(far.get(b.id)!).multiplyScalar(drawn));
++    });
++    lines.geometry.dispose();
++    lines.geometry = new THREE.BufferGeometry().setFromPoints(ends);
++    if (ends.length) lines.computeLineDistances();
++    const size = plan.parts.length ? boxOf(0).getSize(new THREE.Vector3()).length() : 100;
++    (lines.material as THREE.LineDashedMaterial).dashSize = size * 0.008;
++    (lines.material as THREE.LineDashedMaterial).gapSize = size * 0.006;
++    lines.visible = ends.length > 0;
++  };
++
++  const raycaster = new THREE.Raycaster();
++  const under = (x: number, y: number): string | null => {
++    const r = dom.getBoundingClientRect();
++    raycaster.setFromCamera(new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1), camera);
++    const hit = raycaster.intersectObjects(api.bodyGroup.children, true).find((h) => h.object instanceof THREE.Mesh);
++    let o: THREE.Object3D | null = hit?.object ?? null;
++    while (o && !o.userData.bodyId) o = o.parent;
++    return o ? (o.userData.bodyId as string) : null;
++  };
++  const pieceWith = (id: string) => pieces().find((bodies) => bodies.some((b) => b.id === id)) ?? [];
++  const idsOf = (id: string) => [...new Set(pieceWith(id).map((b) => b.repeatOf ?? b.id))];
++  const nameOf = (id: string) => (opts.into === 'parts' ? plan.parts[plan.partOf.get(id)!].name : pieceWith(id)[0]?.name ?? '');
++  const say = (text: string, x = 0, y = 0) => {
++    const now = text && `${text}|${x}|${y}`;
++    if (now === label) return;
++    label = now;
++    api.setLabel(text ? { text, x, y } : null);
++  };
++  const frameIt = () => host.onFrame(boxOf(opts.amount));
++
++  const finish = () => {
++    drawn = 0;
++    show();
++    scene.remove(lines);
++    lines.geometry.dispose();
++    (lines.material as THREE.Material).dispose();
++    done = true;
++  };
++  frameIt();
++
++  return {
++    apart: true as const,
++
++    set(next: ApartOptions) {
++      if (next.into !== opts.into) { opts = next; ({ far, parts: partFar } = apartOf(plan, opts.into)); stale = true; frameIt(); }
++      opts = next;
++      api.invalidate();
++    },
++
++    /** The model changed: it is laid out afresh. */
++    changed() {
++      if (gone) return;
++      plan = planOf(host.model());
++      if (!plan.parts.length) return host.onEnd('There is nothing left to take apart.');
++      ({ far, parts: partFar } = apartOf(plan, opts.into));
++      stale = true;
++      api.invalidate();
++    },
++
++    redraw() {
++      if (done) return;
++      show();
++      api.invalidate();
++    },
++
++    delta(id: string): THREE.Matrix4 | null {
++      const off = far.get(id);
++      return off ? new THREE.Matrix4().makeTranslation(toScene(off).multiplyScalar(drawn)) : null;
++    },
++
++    frame(now: number): boolean {
++      const seconds = Math.min(0.05, (now - last) / 1000);
++      last = now;
++      if (done) return false;
++      const to = gone ? 0 : opts.amount;
++      if (!stale && drawn === to) { if (gone) finish(); return false; }
++      drawn = still || Math.abs(to - drawn) < 0.002 ? to : drawn + (to - drawn) * (1 - Math.exp(-seconds / (gone ? 0.07 : 0.14)));
++      stale = false;
++      show();
++      return true;
++    },
++
++    down(e: PointerEvent): boolean {
++      if (e.button === 0 && e.isPrimary) press = { pointerId: e.pointerId, x: e.clientX, y: e.clientY };
++      else press = null;
++      say('');
++      return false;
++    },
++
++    move(_e: PointerEvent): boolean {
++      return false;
++    },
++
++    up(e: PointerEvent): boolean {
++      const p = press;
++      press = null;
++      if (!p || p.pointerId !== e.pointerId || Math.hypot(e.clientX - p.x, e.clientY - p.y) > TAP_PX) return false;
++      const id = under(e.clientX, e.clientY);
++      const more = e.shiftKey || e.metaKey || e.ctrlKey || host.several();
++      if (id) host.onPick(idsOf(id), more);
++      else if (!more) host.onPick([], false);
++      return true;
++    },
++
++    pickAt(x: number, y: number) {
++      press = null;
++      say('');
++      const id = under(x, y);
++      if (!id) host.onPick([], false);
++      else if (!idsOf(id).some((i) => host.picked().includes(i))) host.onPick(idsOf(id), false);
++    },
++
++    cancel() {
++      press = null;
++      say('');
++    },
++
++    wheel(_e: WheelEvent): boolean {
++      return false;
++    },
++
++    get holding() {
++      return false;
++    },
++
++    /** The pointer over a part: its name beside it. */
++    hover(x: number, y: number): string {
++      const id = under(x, y);
++      host.onHover(id ? idsOf(id) : []);
++      const r = dom.getBoundingClientRect();
++      say(id ? nameOf(id) : '', Math.round(x - r.left + 16), Math.round(y - r.top - 32));
++      dom.style.cursor = id ? 'pointer' : 'default';
++      return id ? 'Click to pick it · drag to turn the view · Esc puts it back together' : 'Drag to turn the view · Esc puts it back together';
++    },
++
++    leave(now = false) {
++      if (done) return;
++      if (!gone) {
++        gone = true;
++        say('');
++        host.onHover([]);
++        host.onFrame(null);
++      }
++      if (now || still) finish();
++      api.invalidate();
++    },
++
++    get done() {
++      return done;
++    },
++
++    state() {
++      return { amount: opts.amount, into: opts.into, pieces: pieces().map((bodies) => ({ name: nameOf(bodies[0].id), out: far.get(bodies[0].id)!.map((v) => Math.round(v * opts.amount)) })) };
++    },
++  };
++}
+diff --git a/autora-3d/src/components/places.ts b/autora-3d/src/components/places.ts
+new file mode 100644
+index 0000000..f95e69f
+--- /dev/null
++++ b/autora-3d/src/components/places.ts
+@@ -0,0 +1,610 @@
++/**
++ * @license
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++import * as THREE from 'three';
++import type { SceneLook } from '../types';
++import type { PlaceKind } from '../physics/about';
++
++/**
++ * Somewhere for a model to be while it is tried: a road under a bicycle, a room round a shelf, a workbench under a toy. All of
++ * it is drawn here, at its true size, so it also shows how big the model is. It is only scenery: nothing in it is picked,
++ * bumped into, or kept with the model.
++ */
++export interface PlaceOptions {
++  kind: PlaceKind;
++  /** The hour: light by day, dusk in a dark window; `night` when the model's own light says so. */
++  hour: 'day' | 'dusk' | 'night';
++  /** The model: its longest side and height, mm, the middle of its foot in the scene, and which way it rolls (degrees round from x). */
++  size: number;
++  height: number;
++  at: THREE.Vector3;
++  heading: number;
++}
++
++const M = 1000;
++const FADE_MS = 450;
++
++/** The same picture every time: numbers that look random and are not. */
++function dice(seed: number) {
++  let s = seed >>> 0;
++  return () => {
++    s = (s + 0x6d2b79f5) >>> 0;
++    let t = Math.imul(s ^ (s >>> 15), 1 | s);
++    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
++    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
++  };
++}
++
++function picture(w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void, tiles = true): THREE.CanvasTexture {
++  const canvas = document.createElement('canvas');
++  [canvas.width, canvas.height] = [w, h];
++  draw(canvas.getContext('2d')!, w, h);
++  const t = new THREE.CanvasTexture(canvas);
++  t.colorSpace = THREE.SRGBColorSpace;
++  if (tiles) t.wrapS = t.wrapT = THREE.RepeatWrapping;
++  t.anisotropy = 8;
++  return t;
++}
++
++/** Specks over a colour: gravel, soil, cloth. */
++function grain(g: CanvasRenderingContext2D, w: number, h: number, base: string, much: number, seed: number) {
++  g.fillStyle = base;
++  g.fillRect(0, 0, w, h);
++  const image = g.getImageData(0, 0, w, h);
++  const roll = dice(seed);
++  for (let i = 0; i < image.data.length; i += 4) {
++    const d = (roll() - 0.5) * much;
++    for (let k = 0; k < 3; k++) image.data[i + k] += d;
++  }
++  g.putImageData(image, 0, 0);
++}
++
++/** Boards side by side, each with its own tone and a few lines of grain. */
++function boards(g: CanvasRenderingContext2D, w: number, h: number, count: number, tones: string[], seed: number, gap: string) {
++  const roll = dice(seed);
++  const wide = h / count;
++  for (let i = 0; i < count; i++) {
++    let x = -roll() * w * 0.5;
++    while (x < w) {
++      const long = w * (0.45 + roll() * 0.4);
++      g.fillStyle = tones[Math.floor(roll() * tones.length)];
++      g.fillRect(x, i * wide, long, wide);
++      g.globalAlpha = 0.07;
++      g.strokeStyle = '#000';
++      for (let n = 0; n < 9; n++) {
++        const y = i * wide + roll() * wide;
++        g.lineWidth = 0.6 + roll() * 1.6;
++        g.beginPath();
++        g.moveTo(x, y);
++        g.bezierCurveTo(x + long * 0.3, y + (roll() - 0.5) * 7, x + long * 0.6, y + (roll() - 0.5) * 7, x + long, y);
++        g.stroke();
++      }
++      g.globalAlpha = 1;
++      g.fillStyle = gap;
++      g.fillRect(x + long - 1, i * wide, 1.5, wide);
++      x += long;
++    }
++    g.fillStyle = gap;
++    g.fillRect(0, i * wide, w, 1.5);
++  }
++}
++
++/** `ground` is what the land fades into far off: the nearest hills, so there is no seam where the two meet. */
++interface Sky { top: string; low: string; ground: string }
++const SKIES: Record<PlaceOptions['hour'], Sky> = {
++  day: { top: '#5d9bd8', low: '#dcebf5', ground: '#8dac8c' },
++  dusk: { top: '#1c2547', low: '#e39a72', ground: '#4a4152' },
++  night: { top: '#050812', low: '#1d2743', ground: '#101726' },
++};
++
++function stars(g: CanvasRenderingContext2D, w: number, h: number, count: number, seed: number) {
++  const roll = dice(seed);
++  for (let i = 0; i < count; i++) {
++    g.globalAlpha = 0.25 + roll() * 0.75;
++    g.fillStyle = roll() > 0.85 ? '#ffe9c8' : '#ffffff';
++    const r = roll() ** 6 * 1.5 + 0.45;
++    g.beginPath();
++    g.arc(roll() * w, roll() * h, r, 0, Math.PI * 2);
++    g.fill();
++  }
++  g.globalAlpha = 1;
++}
++
++/** The sky all round, with hills along the bottom of it and a cloud or two. */
++function outside(hour: PlaceOptions['hour']): THREE.CanvasTexture {
++  return picture(2048, 1024, (g, w, h) => {
++    const sky = SKIES[hour];
++    const shade = g.createLinearGradient(0, 0, 0, h / 2);
++    shade.addColorStop(0, sky.top);
++    shade.addColorStop(hour === 'dusk' ? 0.62 : 0.55, hour === 'dusk' ? '#6b4d78' : sky.top);
++    shade.addColorStop(1, sky.low);
++    g.fillStyle = shade;
++    g.fillRect(0, 0, w, h / 2 + 1);
++    g.fillStyle = sky.ground;
++    g.fillRect(0, h / 2, w, h / 2);
++    if (hour !== 'day') {
++      g.save();
++      g.beginPath();
++      g.rect(0, 0, w, h * (hour === 'night' ? 0.46 : 0.26));
++      g.clip();
++      stars(g, w, h * 0.46, hour === 'night' ? 900 : 260, 5);
++      g.restore();
++    }
++    const roll = dice(11);
++    if (hour !== 'night') for (let c = 0; c < 9; c++) {
++      const [x, y, big] = [(c + roll() * 0.7) * (w / 9), h * (0.24 + roll() * 0.15), 26 + roll() * 34];
++      for (let n = 0; n < 16; n++) {
++        const [cx, cy, r] = [x + (roll() - 0.5) * big * 5, y + (roll() - 0.5) * big * 0.6, big * (0.35 + roll() * 0.75)];
++        for (const turn of [-w, 0, w]) {
++          const puff = g.createRadialGradient(cx + turn, cy, 0, cx + turn, cy, r);
++          const tone = hour === 'day' ? '255,255,255' : '255,190,170';
++          puff.addColorStop(0, `rgba(${tone},${hour === 'day' ? 0.34 : 0.13})`);
++          puff.addColorStop(1, `rgba(${tone},0)`);
++          g.fillStyle = puff;
++          g.fillRect(cx + turn - r, cy - r, r * 2, r * 2);
++        }
++      }
++    }
++    // Hills, the further ones paler; whole waves round, so the two ends of the picture meet.
++    const hills = hour === 'day' ? ['#b5cbd3', '#9fbcb0', sky.ground] : hour === 'dusk' ? ['#a5707a', '#6f5268', sky.ground] : ['#19223a', '#141c30', sky.ground];
++    hills.forEach((tone, i) => {
++      g.fillStyle = tone;
++      g.beginPath();
++      g.moveTo(0, h / 2 + 2);
++      for (let x = 0; x <= w; x += 4) {
++        const a = (x / w) * Math.PI * 2;
++        const up = 0.5 + 0.28 * Math.sin(a * (3 + i * 2) + i * 2.1) + 0.16 * Math.sin(a * (7 + i * 3) + i) + 0.06 * Math.sin(a * (19 + i * 4));
++        g.lineTo(x, h / 2 - up * (44 - i * 13));
++      }
++      g.lineTo(w, h / 2 + 2);
++      g.fill();
++    });
++  }, false);
++}
++
++/** Black, with stars; the Earth low over the Moon. */
++function heavens(earth: boolean): THREE.CanvasTexture {
++  return picture(4096, 2048, (g, w, h) => {
++    g.fillStyle = '#04050a';
++    g.fillRect(0, 0, w, h);
++    const band = g.createLinearGradient(0, 0, w, h);
++    for (const [at, a] of [[0.2, 0], [0.42, 0.1], [0.5, 0.17], [0.6, 0.08], [0.8, 0]]) band.addColorStop(at, `rgba(120,130,190,${a})`);
++    g.fillStyle = band;
++    g.fillRect(0, 0, w, h);
++    stars(g, w, h, 4200, 3);
++    if (!earth) return;
++    // Seen behind the model in the view a model opens in.
++    const [x, y, r] = [w * 0.60, h * 0.40, 70];
++    const glow = g.createRadialGradient(x, y, r * 0.9, x, y, r * 1.7);
++    glow.addColorStop(0, 'rgba(120,180,255,0.45)');
++    glow.addColorStop(1, 'rgba(120,180,255,0)');
++    g.fillStyle = glow;
++    g.fillRect(x - r * 2, y - r * 2, r * 4, r * 4);
++    g.save();
++    g.beginPath();
++    g.arc(x, y, r, 0, Math.PI * 2);
++    g.clip();
++    g.fillStyle = '#2f6fb5';
++    g.fillRect(x - r, y - r, r * 2, r * 2);
++    const roll = dice(8);
++    for (const [tone, n, big] of [['#4f8a4c', 9, 0.34], ['rgba(255,255,255,0.72)', 26, 0.17]] as const) {
++      g.fillStyle = tone;
++      for (let i = 0; i < n; i++) {
++        g.beginPath();
++        g.ellipse(x + (roll() - 0.5) * r * 2, y + (roll() - 0.5) * r * 2, r * big * (0.5 + roll()), r * big * 0.4 * (0.4 + roll()), roll() * 3, 0, Math.PI * 2);
++        g.fill();
++      }
++    }
++    const dark = g.createLinearGradient(x - r, y - r, x + r, y + r);
++    dark.addColorStop(0.45, 'rgba(0,0,10,0)');
++    dark.addColorStop(0.85, 'rgba(0,0,10,0.85)');
++    g.fillStyle = dark;
++    g.fillRect(x - r, y - r, r * 2, r * 2);
++    g.restore();
++  }, false);
++}
++
++/** A workshop out of focus: a plain wall, darker below, with a few soft lights. */
++function workshop(hour: PlaceOptions['hour']): THREE.CanvasTexture {
++  return picture(1024, 512, (g, w, h) => {
++    const wall = g.createLinearGradient(0, 0, 0, h);
++    const [a, b, c] = hour === 'day' ? ['#e9e3d8', '#d3cabb', '#a99a86'] : ['#2b2825', '#3b322b', '#241d19'];
++    wall.addColorStop(0, a);
++    wall.addColorStop(0.42, b);
++    wall.addColorStop(0.55, c);
++    g.fillStyle = wall;
++    g.fillRect(0, 0, w, h);
++    const roll = dice(21);
++    for (let i = 0; i < 26; i++) {
++      const [x, y, r] = [roll() * w, h * (0.24 + roll() * 0.22), 12 + roll() * 26];
++      const spot = g.createRadialGradient(x, y, 0, x, y, r);
++      const tone = hour === 'day' ? '255,250,235' : ['255,190,110', '255,150,90', '150,180,255'][i % 3];
++      spot.addColorStop(0, `rgba(${tone},${hour === 'day' ? 0.4 : 0.28})`);
++      spot.addColorStop(0.75, `rgba(${tone},${hour === 'day' ? 0.3 : 0.2})`);
++      spot.addColorStop(1, `rgba(${tone},0)`);
++      g.fillStyle = spot;
++      g.fillRect(x - r, y - r, r * 2, r * 2);
++    }
++  }, false);
++}
++
++export type Place = ReturnType<typeof createPlace>;
++
++export function createPlace(scene: THREE.Scene, camera: THREE.Camera, o: PlaceOptions) {
++  const { kind, hour, size } = o;
++  const group = new THREE.Group();
++  /** What stays round the eye, and what stays under the model as it goes. */
++  const dome = new THREE.Group();
++  const ground = new THREE.Group();
++  group.add(dome, ground);
++  const used: { dispose: () => void }[] = [];
++  const keep = <T extends { dispose: () => void }>(x: T): T => { used.push(x); return x; };
++  const mesh = (g: THREE.BufferGeometry, m: THREE.Material, into: THREE.Object3D = group) => {
++    const x = new THREE.Mesh(keep(g), m);
++    x.raycast = () => {};
++    into.add(x);
++    return x;
++  };
++  const paint = (color: string, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) => keep(new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0, ...extra }));
++  const [from, until, far] = kind === 'bench' ? [1.1 * M + size, 3.4 * M + size * 3, 9 * M] : kind === 'room' ? [60 * M, 90 * M, 40 * M] : [14 * M + size * 2, 75 * M + size * 4, 95 * M + size * 5];
++  /** How far anything may stand from the middle without being in the way of the model. */
++  const clear = Math.max(size * 0.75, 60);
++
++  /** A flat ground out to where it fades, in a picture `tile` mm wide. */
++  const flat = (texture: THREE.Texture, tile: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}, w = until * 2.2, d = w, lift = 0, order = 0) => {
++    keep(texture);
++    texture.repeat.set(w / tile, d / tile);
++    const m = paint('#ffffff', { map: texture, ...extra });
++    if (order) { m.polygonOffset = true; m.polygonOffsetFactor = m.polygonOffsetUnits = -order * 4; }
++    const x = mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), m, ground);
++    x.position.y = lift;
++    x.receiveShadow = true;
++    x.renderOrder = -9 + order;
++    return x;
++  };
++  const sky = (texture: THREE.Texture) => {
++    const m = keep(new THREE.MeshBasicMaterial({ map: keep(texture), side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false }));
++    mesh(new THREE.SphereGeometry(far * 0.96, 48, 24), m, dome).renderOrder = -20;
++  };
++
++  /** A tree of a few round masses, many at once. */
++  const trees = (places: { x: number; z: number; tall: number }[], into: THREE.Object3D) => {
++    const tones = hour === 'day' ? ['#5f8f52', '#75a05a', '#4d7f4e'] : hour === 'dusk' ? ['#3c4a45', '#4a5248', '#34423f'] : ['#17231f', '#1c2a22', '#14201d'];
++    const bark = paint(hour === 'day' ? '#7a5f49' : '#2f2830');
++    const leaf = paint('#ffffff', { flatShading: true });
++    const trunks = new THREE.InstancedMesh(keep(new THREE.CylinderGeometry(0.035, 0.055, 0.5, 7).translate(0, 0.25, 0)), bark, places.length);
++    const crowns = new THREE.InstancedMesh(keep(new THREE.IcosahedronGeometry(1, 2)), leaf, places.length * 4);
++    const roll = dice(31);
++    const m = new THREE.Matrix4();
++    const c = new THREE.Color();
++    places.forEach((p, i) => {
++      trunks.setMatrixAt(i, m.makeScale(p.tall, p.tall, p.tall).setPosition(p.x, 0, p.z));
++      const tone = tones[Math.floor(roll() * tones.length)];
++      [[0, 0.62, 0, 0.25], [0.15, 0.52, 0.06, 0.18], [-0.14, 0.55, -0.05, 0.19], [0.02, 0.8, -0.02, 0.17]].forEach(([x, y, z, r], k) => {
++        const s = r * p.tall * (0.9 + roll() * 0.25);
++        crowns.setMatrixAt(i * 4 + k, m.makeScale(s, s * 0.92, s).setPosition(p.x + x * p.tall, y * p.tall, p.z + z * p.tall));
++        crowns.setColorAt(i * 4 + k, c.set(tone).offsetHSL(0, 0, (roll() - 0.5) * 0.05));
++      });
++    });
++    const spot = keep(picture(64, 64, (g, w, h) => {
++      const s = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
++      s.addColorStop(0, 'rgba(0,0,0,0.42)');
++      s.addColorStop(0.5, 'rgba(0,0,0,0.24)');
++      s.addColorStop(1, 'rgba(0,0,0,0)');
++      g.fillStyle = s;
++      g.fillRect(0, 0, w, h);
++    }, false));
++    const shade = new THREE.InstancedMesh(keep(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), keep(new THREE.MeshBasicMaterial({ map: spot, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -12, polygonOffsetUnits: -12 })), places.length);
++    shade.renderOrder = -6;
++    places.forEach((p, i) => shade.setMatrixAt(i, m.makeScale(p.tall * 0.85, 1, p.tall * 0.85).setPosition(p.x, 0, p.z)));
++    for (const x of [trunks, crowns, shade]) { x.raycast = () => {}; x.castShadow = false; x.frustumCulled = false; used.push(x); into.add(x); }
++  };
++  const lawn = () => picture(256, 256, (g, w, h) => {
++    grain(g, w, h, hour === 'day' ? '#7fa05f' : hour === 'dusk' ? '#4b5347' : '#18211e', hour === 'day' ? 26 : 12, 2);
++    const roll = dice(6);
++    g.lineWidth = 1;
++    for (let i = 0; i < 700; i++) {
++      const [x, y] = [roll() * w, roll() * h];
++      g.strokeStyle = roll() > 0.5 ? 'rgba(20,40,10,0.13)' : 'rgba(230,250,190,0.10)';
++      g.beginPath();
++      g.moveTo(x, y);
++      g.lineTo(x + (roll() - 0.5) * 5, y - 3 - roll() * 7);
++      g.stroke();
++    }
++  });
++
++  /** How far the ground goes before it looks the same again: it moves on by whole ones, so it seems to stay. */
++  let step = 0;
++  let look: SceneLook = { environment: hour === 'day' ? 'daylight' : 'studio', exposure: hour === 'day' ? 1 : hour === 'dusk' ? 0.8 : 0.55 };
++  /** A sun of its own: low and warm in the evening, so the model stays as clear to see as by day. */
++  let sun: { color: string; intensity: number; position: [number, number, number] } | null = hour === 'day' ? null : hour === 'dusk' ? { color: '#ffc094', intensity: 1.5, position: [330, 230, 240] } : { color: '#a9bcff', intensity: 0.9, position: [-240, 380, 240] };
++  let haze = SKIES[hour].ground;
++
++  if (kind === 'road') {
++    sky(outside(hour));
++    step = 24 * M;
++    const along = new THREE.Group();
++    along.rotation.y = (o.heading * Math.PI) / 180;
++    const wide = Math.max(3.4 * M, o.size * 1.5);
++    flat(lawn(), 2 * M);
++    const tar = picture(512, 512, (g, w, h) => {
++      grain(g, w, h, hour === 'day' ? '#73767c' : hour === 'dusk' ? '#41404b' : '#1c2029', 20, 4);
++      const roll = dice(14);
++      for (let i = 0; i < 900; i++) {
++        g.fillStyle = roll() > 0.5 ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.12)';
++        g.fillRect(roll() * w, roll() * h, 1 + roll() * 2, 1 + roll() * 2);
++      }
++    });
++    const length = until * 2.2;
++    const road = flat(tar, 2 * M, { roughness: 0.95 }, length, wide, 0, 1);
++    along.add(road);
++    const line = paint(hour === 'day' ? '#f3f1ea' : '#b9b5ae', { roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 });
++    const bar = (w: number, d: number, z: number, x = 0) => {
++      const b = mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), line, along);
++      b.position.set(x, 0, z);
++      b.receiveShadow = true;
++      b.renderOrder = -7;
++    };
++    for (const s of [-1, 1]) bar(length, 90, s * (wide / 2 - 160));
++    // The model stands beside the middle line, not on it.
++    const middle = Math.min(wide * 0.28, 950);
++    const dashes = new THREE.InstancedMesh(keep(new THREE.PlaneGeometry(2 * M, 100).rotateX(-Math.PI / 2)), line, Math.ceil(length / (4 * M)));
++    for (let i = 0; i < dashes.count; i++) dashes.setMatrixAt(i, new THREE.Matrix4().setPosition((i - dashes.count / 2) * 4 * M, 0, -middle));
++    dashes.raycast = () => {};
++    dashes.frustumCulled = false;
++    dashes.receiveShadow = true;
++    dashes.renderOrder = -7;
++    used.push(dashes);
++    along.add(dashes);
++    const row: { x: number; z: number; tall: number }[] = [];
++    // Three trees that come round again and again, so the road can go on for ever.
++    for (let n = -3; n <= 3; n++) for (const [x, off, tall] of [[1.5, 1.6, 4.4], [9.5, 3.6, 5.6], [17, 2.3, 4.9]]) for (const s of [-1, 1]) row.push({ x: (n * 24 + x + (s > 0 ? 4 : 0)) * M, z: s * (wide / 2 + (off + (s > 0 ? 0.8 : 0)) * M), tall: tall * M * (s > 0 ? 0.92 : 1.05) });
++    trees(row, along);
++    ground.add(along);
++  } else if (kind === 'park') {
++    sky(outside(hour));
++    flat(lawn(), 2 * M);
++    const roll = dice(77);
++    const spots: { x: number; z: number; tall: number }[] = [];
++    for (let i = 0; i < 46; i++) {
++      const [a, far] = [roll() * Math.PI * 2, clear + 3.5 * M + size * 0.6 + roll() ** 0.7 * 34 * M];
++      spots.push({ x: Math.cos(a) * far, z: Math.sin(a) * far, tall: (3.6 + roll() * 3.2) * M });
++    }
++    trees(spots, group);
++    const petals = new THREE.InstancedMesh(keep(new THREE.SphereGeometry(1, 6, 4)), paint('#ffffff'), 260);
++    const c = new THREE.Color();
++    for (let i = 0; i < petals.count; i++) {
++      const [a, off] = [roll() * Math.PI * 2, clear + 0.3 * M + roll() * 9 * M];
++      const r = 14 + roll() * 12;
++      petals.setMatrixAt(i, new THREE.Matrix4().makeScale(r, r * 0.6, r).setPosition(Math.cos(a) * off, 26, Math.sin(a) * off));
++      petals.setColorAt(i, c.set(['#ffffff', '#ffe27a', '#f4a9c0', '#c9b6f2'][i % 4]).multiplyScalar(hour === 'day' ? 1 : 0.45));
++    }
++    petals.raycast = () => {};
++    petals.frustumCulled = false;
++    used.push(petals);
++    group.add(petals);
++  } else if (kind === 'moon' || kind === 'space') {
++    sky(heavens(kind === 'moon'));
++    look = { environment: 'studio', exposure: 0.9 };
++    sun = { color: '#ffffff', intensity: 2, position: [380, 260, 180] };
++    haze = '#04050a';
++    if (kind === 'moon') {
++      step = 0;
++      // Pits with a raised edge, drawn twice: how high the ground is, which the light then shapes, and a little of its colour.
++      const pits = (g: CanvasRenderingContext2D, w: number, h: number, stops: [number, string][]) => {
++        const roll = dice(13);
++        for (let i = 0; i < 260; i++) {
++          const [x, y, r] = [roll() * w, roll() * h, 3 + roll() ** 7 * 90];
++          for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) {
++            const pit = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
++            for (const [at, tone] of stops) pit.addColorStop(at, tone);
++            g.fillStyle = pit;
++            g.fillRect(x + dx - r, y + dy - r, r * 2, r * 2);
++          }
++        }
++      };
++      const dust = picture(1024, 1024, (g, w, h) => {
++        grain(g, w, h, '#8b8a87', 16, 9);
++        pits(g, w, h, [[0, 'rgba(70,70,72,0.16)'], [0.7, 'rgba(70,70,72,0.12)'], [0.84, 'rgba(215,212,205,0.14)'], [1, 'rgba(150,150,146,0)']]);
++      });
++      const high = keep(picture(1024, 1024, (g, w, h) => {
++        grain(g, w, h, '#808080', 10, 10);
++        pits(g, w, h, [[0, 'rgba(20,20,20,0.6)'], [0.45, 'rgba(30,30,30,0.55)'], [0.78, 'rgba(225,225,225,0.55)'], [1, 'rgba(128,128,128,0)']]);
++      }));
++      high.colorSpace = THREE.NoColorSpace;
++      const wideAs = Math.max(6 * M, size * 3);
++      high.repeat.setScalar((until * 2.2) / wideAs);
++      flat(dust, wideAs, { bumpMap: high, bumpScale: 12 });
++      const roll = dice(19);
++      const rocks = new THREE.InstancedMesh(keep(new THREE.IcosahedronGeometry(1, 0)), paint('#8b8a86', { flatShading: true }), 130);
++      for (let i = 0; i < rocks.count; i++) {
++        const [a, r] = [roll() * Math.PI * 2, (0.03 + roll() ** 5 * 0.55) * Math.max(M, size * 0.6)];
++        const off = clear + r * 2 + roll() ** 0.6 * 24 * Math.max(M, size * 0.6);
++        rocks.setMatrixAt(i, new THREE.Matrix4().makeRotationY(roll() * 6).scale(new THREE.Vector3(r, r * 0.7, r * 0.85)).setPosition(Math.cos(a) * off, r * 0.2, Math.sin(a) * off));
++      }
++      rocks.raycast = () => {};
++      rocks.frustumCulled = false;
++      rocks.castShadow = true;
++      used.push(rocks);
++      group.add(rocks);
++    }
++  } else if (kind === 'room') {
++    const [w, d] = [Math.max(4.6 * M, size * 2.6), Math.max(4 * M, size * 2.4)];
++    const h = Math.max(2.5 * M, o.height * 1.35);
++    const day = hour === 'day';
++    look = { environment: 'studio', exposure: day ? 1.02 : 0.72 };
++    sun = null;
++    haze = day ? '#efeae1' : '#2a2624';
++    const floor = flat(picture(1024, 1024, (g, a, b) => boards(g, a, b, 8, day ? ['#c69f73', '#bd9468', '#cfa97e', '#b88f63'] : ['#6d5441', '#654d3b', '#755b47', '#5f4837'], 41, 'rgba(40,24,10,0.55)')), 1.1 * M, { roughness: 0.6 }, w, d);
++    floor.renderOrder = -9;
++    // Walls are seen from the inside only: the ones between the eye and the model are not there.
++    const wall = paint(day ? '#ece6da' : '#4a4643', { side: THREE.BackSide, roughness: 1 });
++    const box = mesh(new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0), [wall, wall, keep(new THREE.MeshBasicMaterial({ visible: false })), keep(new THREE.MeshBasicMaterial({ visible: false })), wall, wall] as unknown as THREE.Material);
++    box.renderOrder = -10;
++    box.receiveShadow = true;
++    /** Something flat on a wall, facing in: only seen when its wall is. 0 is the back wall, then round to the left, the front, the right. */
++    const onWall = (side: 0 | 1 | 2 | 3, x: number, y: number, wide: number, high: number, m: THREE.Material, out = 6) => {
++      const p = mesh(new THREE.PlaneGeometry(wide, high), m);
++      const deep = (side % 2 ? w : d) / 2 - out;
++      p.rotation.y = side * (Math.PI / 2);
++      p.position.set(0, y, 0).add(new THREE.Vector3(x, 0, -deep).applyAxisAngle(new THREE.Vector3(0, 1, 0), p.rotation.y));
++      p.receiveShadow = true;
++      return p;
++    };
++    const skirting = paint(day ? '#fbf9f4' : '#5d5854', { roughness: 0.7 });
++    for (const s of [0, 1, 2, 3] as const) onWall(s, 0, 55, s % 2 ? d : w, 110, skirting, 14);
++    const glass = keep(new THREE.MeshBasicMaterial({ map: keep(outside(hour)), toneMapped: false, fog: false }));
++    glass.map!.repeat.set(0.16, 0.3);
++    glass.map!.offset.set(0.1, 0.48);
++    for (const s of [0, 3] as const) {
++      const at = s ? -d * 0.05 : -w * 0.17;
++      const [ww, hh, y] = [1.35 * M, 1.25 * M, Math.min(1.62 * M, h * 0.62)];
++      onWall(s, at, y, ww + 150, hh + 150, skirting, 10);
++      onWall(s, at, y, ww, hh, glass, 16);
++      onWall(s, at, y, 38, hh, skirting, 22);
++      onWall(s, at, y, ww, 38, skirting, 22);
++    }
++    const art = picture(256, 320, (g, a, b) => {
++      g.fillStyle = '#f4ede0'; g.fillRect(0, 0, a, b);
++      for (const [x, y, r, tone] of [[92, 118, 58, '#d98a5b'], [158, 170, 70, '#6e97a3'], [110, 226, 46, '#e3bd62']] as const) { g.globalAlpha = 0.9; g.fillStyle = tone; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }
++      g.globalAlpha = 1;
++    }, false);
++    onWall(0, w * 0.27, Math.min(1.6 * M, h * 0.6), 560, 690, paint('#54463b'), 10);
++    onWall(0, w * 0.27, Math.min(1.6 * M, h * 0.6), 500, 630, paint(day ? '#ffffff' : '#8a8580', { map: keep(art) }), 16);
++    // A plant in the corner.
++    const corner = new THREE.Vector3(-w / 2 + 420, 0, -d / 2 + 420);
++    const pot = mesh(new THREE.CylinderGeometry(150, 115, 260, 28), paint(day ? '#d9d2c5' : '#6b655e'));
++    pot.position.copy(corner).setY(130);
++    pot.castShadow = true;
++    const roll = dice(51);
++    const leafy = new THREE.Shape().moveTo(0, 0).quadraticCurveTo(0.24, 0.45, 0, 1).quadraticCurveTo(-0.24, 0.45, 0, 0);
++    const leaves = new THREE.InstancedMesh(keep(new THREE.ShapeGeometry(leafy, 8)), paint(day ? '#5f8b5c' : '#32473a', { side: THREE.DoubleSide }), 22);
++    for (let i = 0; i < leaves.count; i++) {
++      const long = 420 + roll() * 430;
++      const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.15 + roll() * 0.75, (i / 22) * Math.PI * 4 + roll(), 0, 'YXZ'));
++      leaves.setMatrixAt(i, new THREE.Matrix4().compose(corner.clone().setY(250), turn, new THREE.Vector3(long, long, long)));
++    }
++    leaves.raycast = () => {};
++    leaves.castShadow = true;
++    used.push(leaves);
++    group.add(leaves);
++  } else {
++    // A workbench, with what lies on one: true sizes, so a small thing is seen to be small.
++    const day = hour === 'day';
++    sky(workshop(hour));
++    look = { environment: 'studio', exposure: day ? 1 : 0.7 };
++    sun = null;
++    haze = day ? '#b9ac99' : '#2b231e';
++    flat(picture(1024, 1024, (g, a, b) => boards(g, a, b, 4, day ? ['#c9a477', '#c39c6e', '#d0ac80'] : ['#7a5f47', '#715741', '#82664d'], 61, 'rgba(50,30,12,0.4)')), 620, { roughness: 0.55 });
++    const back = -clear;
++    const rule = picture(1024, 96, (g, a, b) => {
++      grain(g, a, b, '#c9cdd2', 10, 71);
++      g.fillStyle = '#23262b';
++      g.font = '22px sans-serif';
++      g.textAlign = 'center';
++      for (let mm = 0; mm <= 300; mm++) {
++        const x = 10 + (mm / 300) * (a - 20);
++        g.fillRect(x - 0.6, 0, 1.2, mm % 10 === 0 ? 34 : mm % 5 === 0 ? 24 : 15);
++        if (mm % 10 === 0 && mm && mm < 300) g.fillText(String(mm / 10), x, 58);
++      }
++    }, false);
++    const steel = paint('#ffffff', { map: keep(rule), metalness: 0.35, roughness: 0.42 });
++    const plain = paint('#b9bec4', { metalness: 0.5, roughness: 0.4 });
++    const ruler = mesh(new THREE.BoxGeometry(310, 1.4, 29), [plain, plain, steel, plain, plain, plain] as unknown as THREE.Material);
++    ruler.position.set(-20, 0.7, back - 34);
++    const pencil = new THREE.Group();
++    const wood = mesh(new THREE.CylinderGeometry(3.7, 3.7, 150, 6), paint('#e2a73b', { roughness: 0.45, flatShading: true }), pencil);
++    const tip = mesh(new THREE.ConeGeometry(3.7, 16, 6), paint('#e9cfa8'), pencil);
++    tip.position.y = 83;
++    const lead = mesh(new THREE.ConeGeometry(1.2, 5, 6), paint('#2c2c30'), pencil);
++    lead.position.y = 88.8;
++    const rubber = mesh(new THREE.CylinderGeometry(3.7, 3.7, 12, 12), paint('#d98b86'), pencil);
++    rubber.position.y = -80;
++    pencil.rotation.set(0, 0.5, Math.PI / 2, 'YXZ');
++    pencil.position.set(clear + 78, 3.4, clear * 0.25 + 20);
++    group.add(pencil);
++    const mug = new THREE.Group();
++    const glaze = paint(day ? '#5b7f95' : '#4a6879', { roughness: 0.3, side: THREE.DoubleSide });
++    const profile = [[0, 0], [37, 0], [40, 4], [41, 92], [39, 95], [37, 92], [36, 8], [0, 7]].map(([x, y]) => new THREE.Vector2(x, y));
++    const cup = mesh(new THREE.LatheGeometry(profile, 44), glaze, mug);
++    const tea = mesh(new THREE.CircleGeometry(36.6, 36).rotateX(-Math.PI / 2), paint('#5a3520', { roughness: 0.15 }), mug);
++    tea.position.y = 76;
++    const handle = mesh(new THREE.TorusGeometry(25, 5.5, 12, 28, Math.PI), glaze, mug);
++    handle.position.set(39, 50, 0);
++    handle.rotation.z = -Math.PI / 2;
++    mug.position.set(-clear - 95, 0, back - 70);
++    mug.rotation.y = 0.6;
++    group.add(mug);
++    for (const x of [ruler, wood, tip, lead, rubber, cup, handle]) x.castShadow = x.receiveShadow = true;
++  }
++
++  group.position.copy(o.at);
++  const fog = new THREE.Fog(haze, from, until);
++  // It comes up out of nothing: everything see-through for a moment, then solid.
++  const materials = new Map<THREE.Material, { opacity: number; transparent: boolean }>();
++  group.traverse((x) => {
++    const m = (x as THREE.Mesh).material;
++    for (const each of Array.isArray(m) ? m : m ? [m] : []) materials.set(each, { opacity: each.opacity, transparent: each.transparent });
++  });
++  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
++  let shown = still ? 1 : 0;
++  let to = 1;
++  let last = performance.now();
++  let fading: boolean | null = null;
++  const fade = () => {
++    const now = shown < 1;
++    materials.forEach((was, m) => {
++      m.opacity = was.opacity * shown;
++      if (now !== fading) { m.transparent = now || was.transparent; m.needsUpdate = true; }
++    });
++    fading = now;
++  };
++  fade();
++  scene.add(group);
++  dome.position.copy(camera.position).sub(group.position);
++
++  return {
++    /** The light that goes with it, and how far one sees. */
++    look,
++    sun,
++    fog,
++    far,
++    /** The highest one looks down on it from, degrees: low enough outdoors to see the sky. */
++    eye: kind === 'bench' ? 24 : kind === 'room' ? 20 : 9,
++    /** Whether shadows and the floor are its own (there is none in space). */
++    grounded: kind !== 'space',
++
++    /** The model has gone this far from where it began (in the scene): the ground goes along under it, by whole steps. */
++    follow(gone: THREE.Vector3) {
++      const way = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), (o.heading * Math.PI) / 180);
++      if (step) ground.position.copy(way).multiplyScalar(Math.round(gone.dot(way) / step) * step);
++    },
++
++    /** One frame. True while it is coming or going. */
++    frame(now: number): boolean {
++      dome.position.copy(camera.position).sub(group.position);
++      const passed = now - last;
++      last = now;
++      if (shown === to) return false;
++      shown = still ? to : to > shown ? Math.min(to, shown + passed / FADE_MS) : Math.max(to, shown - passed / FADE_MS);
++      fade();
++      return true;
++    },
++
++    leave() {
++      to = 0;
++      last = performance.now();
++    },
++
++    get done() {
++      return to === 0 && shown === 0;
++    },
++
++    dispose() {
++      scene.remove(group);
++      used.forEach((x) => x.dispose());
++    },
++  };
++}
+diff --git a/autora-3d/src/components/strengthView.ts b/autora-3d/src/components/strengthView.ts
+index 1e9e5c3..1988a4f 100644
+--- a/autora-3d/src/components/strengthView.ts
++++ b/autora-3d/src/components/strengthView.ts
+@@ -7,7 +7,7 @@ import * as THREE from 'three';
+ import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+ import { planOf } from '../physics/plan';
+ import type { V3 } from '../physics/solid';
+-import { StrengthError, StrengthTest, type HeldBy, type Load, type Outcome } from '../physics/strength';
++import { StrengthError, StrengthTest, hangs, pinsOf, type HeldBy, type Load, type Outcome } from '../physics/strength';
+ import type { TryHost } from './tryView';
+ 
+ /**
+@@ -275,7 +275,7 @@ export function createStrengthView(host: StrengthHost, options: StrengthOptions)
+       const v = knob.position.clone().project(camera);
+       const bends = test && found && !busy ? test.at(newtons()).bends : 0;
+       const text = busy || !found || !test ? `${newtons() ? `${weightText(newtons())} · ` : ''}working it out` : `${weightText(newtons())} · ${verdict({ newtons: newtons(), holds: found.holds, tips: found.tips })}${bends < 0.01 ? '' : ` · ${bendText(bends)}`}`;
+-const wide = text.length * 6.6 + 18;
++      const wide = text.length * 6.6 + 18;
+       next = { text, x: Math.round(Math.max(8, Math.min(Math.max((v.x * 0.5 + 0.5) * r.width + 16, EDGE), r.width - EDGE - wide))), y: Math.round(Math.min(Math.max(EDGE, (-v.y * 0.5 + 0.5) * r.height - 42), r.height - EDGE - 26)) };
+     }
+     const key = next ? `${next.text}|${next.x}|${next.y}` : '';
+@@ -301,6 +301,13 @@ const wide = text.length * 6.6 + 18;
+     const bodies = host.model().bodies.filter((b) => b.visible);
+     const next = new StrengthTest(bodies.filter((b) => ids.has(b.id)), bodies.filter((b) => !ids.has(b.id)), 3000);
+     hide(false);
++    const plan = planOf(host.model());
++    const parts = new Set([...ids].flatMap((id) => plan.partOf.get(id) ?? []));
++    next.pins = pinsOf(plan, parts);
++    // Something in the middle of a machine is held where it turns, until the person says otherwise.
++    const same = ids.size === tested.size && [...ids].every((id) => tested.has(id));
++    const held = !same && hangs(plan, parts) ? 'joints' : opts.held === 'joints' && !next.pins.length ? 'stands' : opts.held;
++    if (held !== opts.held) { opts = { ...opts, held }; host.onChange({ held }); }
+     test = next;
+     tested = ids;
+     found = null;
+@@ -352,7 +359,9 @@ const wide = text.length * 6.6 + 18;
+       report();
+       api.invalidate();
+     } catch (e) {
+-      if (!(e instanceof Dropped)) { console.error(e); end('The strength test did not work out here.'); }
++      if (e instanceof Dropped) return;
++      if (!(e instanceof StrengthError)) console.error(e);
++      end(e instanceof StrengthError ? e.message : 'The strength test did not work out here.');
+     }
+   };
+   /** Once the hand has come to rest: what lets go of the ground depends on how much and which way. */
+diff --git a/autora-3d/src/components/tryView.ts b/autora-3d/src/components/tryView.ts
+index 9261bf8..b79c37f 100644
+--- a/autora-3d/src/components/tryView.ts
++++ b/autora-3d/src/components/tryView.ts
+@@ -7,6 +7,7 @@ import * as THREE from 'three';
+ import type { Body3D, Joint, ShapeGroup } from '../types';
+ import type { DrawApi } from './drawTool';
+ import { EARTH, PhysicsError, World, initPhysics } from '../physics/world';
++import { aboutOf, type PlaceKind } from '../physics/about';
+ import { planOf, type Plan } from '../physics/plan';
+ import { solidOf, type V3 } from '../physics/solid';
+ import { frameMatrix } from '../utils/frame';
+@@ -21,6 +22,10 @@ export interface TryOptions {
+   gravity: 'earth' | 'moon' | 'none';
+   motors: boolean;
+   slow: boolean;
++  /** What is drawn round it: chosen to suit the model, one the person picked, or nothing. */
++  place: 'auto' | PlaceKind | 'none';
++  /** Held upright, as a rider holds a bicycle; null: when it is a thing that needs one. */
++  upright: boolean | null;
+   /** Counted up to start over. */
+   again: number;
+ }
+@@ -38,6 +43,8 @@ export interface TryHost {
+   /** It is over, and why when that is not the person's doing. */
+   onEnd: (why?: string) => void;
+   accent: () => string;
++  /** The view goes along by this much (in the scene), with its light and its ground. */
++  onFollow: (by: THREE.Vector3) => void;
+ }
+ 
+ export type TryView = ReturnType<typeof createTryView>;
+@@ -112,6 +119,11 @@ export function createTryView(host: TryHost, options: TryOptions) {
+   let label = '';
+   let leaving: { start: number; from: { root: THREE.Object3D; at: THREE.Vector3; turn: THREE.Quaternion; home: THREE.Matrix4 }[] } | null = null;
+   let placed = false;
++  /** The heaviest loose thing: when it goes off, the view goes with it, and has gone this far. */
++  let lead = -1;
++  let balances = false;
++  let following = false;
++  const followed = new THREE.Vector3();
+ 
+   const raycaster = new THREE.Raycaster();
+   const ray = (x: number, y: number) => {
+@@ -194,6 +206,8 @@ export function createTryView(host: TryHost, options: TryOptions) {
+       await new Promise((go) => requestAnimationFrame(go));
+       if (gone) return;
+       world = new World(planOf(host.model()), { gravity: GRAVITY[opts.gravity], motors: opts.motors });
++      ({ balances, body: lead } = aboutOf(plan()));
++      hold();
+       last = performance.now();
+       api.invalidate();
+     } catch (e) {
+@@ -340,7 +354,28 @@ export function createTryView(host: TryHost, options: TryOptions) {
+     else say('');
+   };
+ 
++  /** Keeps something that rolls or slides away in sight. Not while the hand is on it: then the view stays still. */
++  const follow = (seconds: number) => {
++    if (lead < 0 || !world || grab) return;
++    const [at, home] = [world.pose(lead).at, plan().parts[lead].centre];
++    const off = new THREE.Vector3(at[0] - home[0], 0, home[1] - at[1]).sub(followed);
++    const { min, max } = plan().parts[lead].box;
++    const size = Math.max(...max.map((v, k) => v - min[k]));
++    const from = off.length();
++    if (!following && from < size * 0.4) return;
++    following = from > size * 0.004;
++    if (!following) return;
++    off.multiplyScalar(1 - Math.exp(-seconds / 0.22));
++    followed.add(off);
++    host.onFollow(off);
++  };
++
++  /** Held from falling over, or let go. */
++  const hold = () => world?.setUpright(opts.upright ?? balances ? lead : -1);
++
+   const finish = () => {
++    if (followed.lengthSq()) host.onFollow(followed.clone().negate());
++    followed.set(0, 0, 0);
+     leaving?.from.forEach(({ root, home }) => {
+       root.matrix.copy(home);
+       root.matrixWorldNeedsUpdate = true;
+@@ -364,6 +399,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
+     set(next: TryOptions) {
+       if (world && next.gravity !== opts.gravity) world.setGravity(GRAVITY[next.gravity]);
+       if (world && next.motors !== opts.motors) world.setMotors(next.motors);
++      if (world && next.upright !== opts.upright) { opts = next; hold(); }
+       opts = next;
+     },
+ 
+@@ -376,6 +412,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
+           drop();
+           world.dispose();
+           world = next;
++          hold();
+           this.redraw();
+           return;
+         }
+@@ -404,6 +441,11 @@ export function createTryView(host: TryHost, options: TryOptions) {
+       if (leaving) {
+         const t = Math.min(1, (now - leaving.start) / BACK_MS);
+         const ease = 1 - (1 - t) ** 3;
++        if (followed.lengthSq()) {
++          const back = followed.clone().multiplyScalar(-Math.min(1, ease * 1.02));
++          followed.add(back);
++          host.onFollow(back);
++        }
+         const p = new THREE.Vector3();
+         const q = new THREE.Quaternion();
+         const s = new THREE.Vector3();
+@@ -436,6 +478,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
+         return true;
+       }
+       show();
++      follow(seconds);
+       return true;
+     },
+ 
+diff --git a/autora-3d/src/core/index.ts b/autora-3d/src/core/index.ts
+index 0af8b28..ab5964a 100644
+--- a/autora-3d/src/core/index.ts
++++ b/autora-3d/src/core/index.ts
+@@ -15,4 +15,7 @@ export type { CommandEntry, Who } from './commands';
+ export { AgentError } from './errors';
+ export { initManifold, manifoldReady } from '../utils/manifoldBoolean';
+ export { initPhysics } from '../physics/world';
++export { planOf } from '../physics/plan';
++export { aboutOf } from '../physics/about';
++export { apartOf } from '../physics/apart';
+ export type { ShapeSummary, SceneSummary } from './inspect';
+diff --git a/autora-3d/src/core/ops.ts b/autora-3d/src/core/ops.ts
+index 13a4e40..19059c6 100644
+--- a/autora-3d/src/core/ops.ts
++++ b/autora-3d/src/core/ops.ts
+@@ -20,7 +20,7 @@ import { getBase, outwardNormal, wallEnds, withOutline } from '../utils/outline'
+ import { MAX_HEIGHT, MIN_HEIGHT, extrudeFace, faceMeasure, setFaceMeasure } from '../utils/faces';
+ import { EdgeGroup, applyEdgeChange, edgesAroundFace, edgesOfKind, edgeSize, maxBevelSize } from '../utils/edges';
+ import { DRAWN_HEIGHT, DrawnOutline, circleOutline, drawnBody, rectangleOutline, shapeOutline } from '../utils/draw';
+-import { wallFrame } from '../utils/frame';
++import { frameMatrix, wallFrame } from '../utils/frame';
+ import { descendantGroups, groupChain } from '../utils/groups';
+ import { movePlace, templateOf } from '../utils/library';
+ import { bendThrough, defaultSession, spacing, toAround, transformLink, withCount, withSpacing } from '../utils/repeat';
+@@ -679,8 +679,38 @@ export function ungroupShapes(doc: Doc, ids: IdGen, a: { group: string }): OpRes
+   };
+ }
+ 
+-function noWall(bodies: Body3D[]) {
+-  if (bodies.some((b) => b.frame)) fail('Shapes drawn on a wall cannot be joined or cut yet.');
++/** Whether shapes stand on walls that face the same way: laid down together, they join and cut like any others. */
++const sameWay = (bodies: Body3D[]) => bodies.every((b) => b.frame && Math.abs(Math.sin((b.frame.angle - bodies[0].frame!.angle) / 2)) < 1e-6);
++
++/** Shapes on walls that face the same way, laid down as if the first one's wall were the ground. */
++function laidDown(bodies: Body3D[], on: Frame): Map<string, Body3D> {
++  const [cos, sin] = [Math.cos(on.angle), Math.sin(on.angle)];
++  return new Map(bodies.map((b) => {
++    const f = b.frame!;
++    const [dx, dy] = [f.x - on.x, f.y - on.y];
++    const move = (ps: Point2D[]) => ps.map((p) => ({ ...p, x: round2(p.x + dy * cos - dx * sin), y: round2(p.y + f.h - on.h) }));
++    return [b.id, {
++      ...b,
++      frame: undefined,
++      points: move(b.points),
++      ...(b.basePoints ? { basePoints: move(b.basePoints) } : {}),
++      ...(b.holes ? { holes: b.holes.map(move) } : {}),
++      ...(b.holeBases ? { holeBases: b.holeBases.map(move) } : {}),
++      elevation: round2((b.elevation ?? 0) + dx * cos + dy * sin),
++    }];
++  }));
++}
++
++/** Does something to shapes on one wall with that wall laid down as the ground, and stands what came of it back up. */
++function onItsWall<T extends { created: string[] }>(doc: Doc, bodies: Body3D[], act: (doc: Doc) => OpResult<T>): OpResult<T> {
++  const on = bodies[0].frame!;
++  const flat = laidDown(bodies, on);
++  const { doc: out, result } = act({ ...doc, joints: undefined, bodies: doc.bodies.map((b) => flat.get(b.id) ?? b) });
++  const made = new Set([...result.created, ...bodies.map((b) => b.id)]);
++  const next = out.bodies.map((b) => (made.has(b.id) && !b.mesh ? { ...b, frame: on } : b));
++  const there = new Set(next.map((b) => b.id));
++  const pieces = next.filter((b) => result.created.includes(b.id));
++  return { doc: { ...out, bodies: next, joints: reassign(doc.joints, (id, at) => (flat.has(id) && !there.has(id) ? nearestTo(pieces, at) : undefined)) }, result };
+ }
+ 
+ const hexToRgb = (hex: string): [number, number, number] => {
+@@ -697,6 +727,7 @@ function solidsOf(bodies: Body3D[]) {
+   return bodies.map((b) => {
+     const g = buildBodyGeometry(b);
+     if (!g) return fail(`"${b.name}" has no solid to join or cut.`);
++    if (b.frame) g.applyMatrix4(frameMatrix(b.frame));
+     const pos = g.getAttribute('position');
+     const col = g.getAttribute('color');
+     const own = hexToRgb(b.color);
+@@ -792,8 +823,9 @@ function nearestTo(pieces: Body3D[], at: [number, number, number]): string | und
+ export function joinShapes(doc: Doc, ids: IdGen, a: { ids: string[] }): OpResult<{ created: string[] }> {
+   const targets = idList(doc, a.ids);
+   if (targets.length < 2) return fail('Joining needs at least two shapes.');
+-  noWall(targets);
+-  if (targets.some((b) => b.mesh)) {
++  const walls = targets.some((b) => b.frame);
++  if (walls && sameWay(targets)) return onItsWall(doc, targets, (d) => joinShapes(d, ids, a));
++  if (walls || targets.some((b) => b.mesh)) {
+     // A mesh has no outline to merge: the solids are joined instead, into one mesh shape (seams where they met can be smoothed).
+     const { doc: made, body } = combineMeshes(doc, ids, targets, 'union', targets[0].name);
+     const gone = new Set(targets.map((b) => b.id));
+@@ -836,8 +868,9 @@ export function subtractShapes(doc: Doc, ids: IdGen, a: { from: string[]; cutter
+   const cutterIds = new Set(cutters0.map((c) => c.id));
+   const targets = targets0.filter((t) => !cutterIds.has(t.id));
+   if (!targets.length) return fail('Nothing to cut from: "from" and "cutters" are the same shapes.');
+-  noWall([...targets, ...cutters0]);
+-  if ([...targets, ...cutters0].some((b) => b.mesh)) {
++  const walls = [...targets, ...cutters0].some((b) => b.frame);
++  if (walls && sameWay([...targets, ...cutters0])) return onItsWall(doc, [...targets, ...cutters0], (d) => subtractShapes(d, ids, a));
++  if (walls || [...targets, ...cutters0].some((b) => b.mesh)) {
+     // With a mesh involved each target is cut as a solid: it becomes a mesh shape in its place, and the cutters are used up.
+     let next = doc;
+     const created: string[] = [];
+@@ -943,9 +976,9 @@ export interface CutArgs {
+ /** Cuts a pocket or a hole: draws the outline on the top of the target and subtracts it downwards. */
+ export function cutInto(doc: Doc, ids: IdGen, a: CutArgs): OpResult<{ created: string[]; changed: boolean }> {
+   const target = solid(doc, a.target);
+-  if (target.frame) return fail('Cutting into shapes drawn on a wall is not supported yet.');
+-  const surface = resolveSurface(doc, a.surface ?? { topOf: target.id });
+-  if (surface.frame) return fail('Cutting from a wall is not supported yet.');
++  if (target.frame && a.surface) return fail('A shape drawn on a wall is cut from its own face: leave surface out.');
++  const surface = target.frame ? { elevation: round2((target.elevation ?? 0) + target.extrusionHeight) } : resolveSurface(doc, a.surface ?? { topOf: target.id });
++  if ('frame' in surface && surface.frame) return fail('Cutting from a wall is not supported yet.', 'Draw the cutter on that wall (shape_draw), move it in, and take it out with shapes_subtract.');
+   const depth = a.depth === undefined ? target.extrusionHeight + 2 : num(a.depth, 'depth');
+   if (depth <= 0) return fail('depth must be positive.');
+   return cutWithOutline(doc, ids, { target: target.id, outline: sketchOutline(a as DrawArgs), from: surface.elevation, depth });
+@@ -954,13 +987,12 @@ export function cutInto(doc: Doc, ids: IdGen, a: CutArgs): OpResult<{ created: s
+ /** Cuts a drawn outline down into a shape from the height `from` (the top of the shape, by default) by `depth` mm. */
+ export function cutWithOutline(doc: Doc, ids: IdGen, a: { target: string; outline: DrawnOutline; from?: number; depth?: number }): OpResult<{ created: string[]; changed: boolean }> {
+   const target = solid(doc, a.target);
+-  if (target.frame) return fail('Cutting into shapes drawn on a wall is not supported yet.');
+   const surface = { elevation: a.from ?? round2((target.elevation ?? 0) + target.extrusionHeight) };
+   const depth = a.depth ?? target.extrusionHeight + 2;
+   const outline = a.outline;
+   const cutterId = ids('body');
+-  const lo = Math.max(0, round2(surface.elevation - depth));
+-  const cutter = { ...drawnBody(outline, lo, cutterId, 'cutter', '#ef4444'), extrusionHeight: round2(Math.max(MIN_HEIGHT, surface.elevation - lo + 1)) };
++  const lo = target.frame ? round2(surface.elevation - depth) : Math.max(0, round2(surface.elevation - depth));
++  const cutter = { ...drawnBody(outline, lo, cutterId, 'cutter', '#ef4444'), frame: target.frame, extrusionHeight: round2(Math.max(MIN_HEIGHT, surface.elevation - lo + 1)) };
+   const withCutter: Doc = { ...doc, bodies: [...doc.bodies, cutter] };
+   return subtractShapes(withCutter, ids, { from: [target.id], cutters: [cutterId] });
+ }
+diff --git a/autora-3d/src/core/tools.ts b/autora-3d/src/core/tools.ts
+index ecee5d5..2c0fae0 100644
+--- a/autora-3d/src/core/tools.ts
++++ b/autora-3d/src/core/tools.ts
+@@ -123,7 +123,7 @@ export const TOOL_SPECS: ToolSpec[] = [
+   {
+     name: 'shape_cut',
+     description:
+-      'Cut a hole or pocket into a shape: sketch an outline on its top face and cut it down by depth mm (or all the way through when depth is omitted). Upright shapes only.',
++      'Cut a hole or pocket into a shape: sketch an outline on its top face and cut it down by depth mm (or all the way through when depth is omitted). A shape drawn on a wall is cut from its outer face: leave surface out and sketch in the numbers it was drawn in (x along the wall, y up, from the point it was drawn from).',
+     inputSchema: obj({ target: { type: 'string' }, ...sketch, surface, depth: { type: 'number' } }, ['target', 'form']),
+   },
+   {
+@@ -527,6 +527,7 @@ export const TOOL_SPECS: ToolSpec[] = [
+       tilt: { type: 'object', description: 'The ground leans this many degrees, down towards a side.', properties: { degrees: { type: 'number' }, towards: { type: 'number', description: 'Degrees round from x: 0 right, 90 away, 180 left, 270 to the front.' } }, required: ['degrees'] },
+       drop: { type: 'number', description: 'Everything loose starts this many mm off the ground.' },
+       motors: { type: 'boolean', description: 'Whether motors run (default true).' },
++      upright: { type: 'boolean', description: 'Something holds it from falling over, as a rider holds a bicycle.' },
+       loads: { type: 'array', description: 'Weights set on top of shapes.', items: obj({ on: { type: 'string' }, kg: { type: 'number' } }, ['on', 'kg']) },
+       pushes: { type: 'array', description: 'Pushes on shapes, through their middle.', items: obj({ on: { type: 'string' }, newtons: { type: 'number' }, towards: { description: 'Degrees round from x (0 right, 90 away, 180 left, 270 to the front), or "up" or "down".', oneOf: [{ type: 'number' }, { type: 'string', enum: ['up', 'down'] }] }, from: { type: 'number', description: 'Seconds after the start (default 0).' }, seconds: { type: 'number', description: 'For how long (default 0.5).' } }, ['on', 'newtons', 'towards']) },
+       expect: {
+@@ -549,7 +550,7 @@ export const TOOL_SPECS: ToolSpec[] = [
+       at: { ...point3, description: 'Or exactly where, in mm. Test the worst place too: the end of a shelf, the front edge of a seat.' },
+       over: { type: 'string', enum: ['spot', 'face'], description: 'Pressing on a spot (default), or shared out over the whole flat face there.' },
+       towards: { description: '"down" (default), "up", or degrees round from x (0 right, 90 away, 180 left, 270 to the front).', oneOf: [{ type: 'number' }, { type: 'string', enum: ['up', 'down'] }] },
+-      held: { type: 'string', enum: ['stands', 'left', 'right', 'front', 'back', 'top', 'bottom'], description: '"stands" (default): it rests on the ground or on what is under it. Or the end of it that is bolted to something: a wall hook is held at its back.' },
++      held: { type: 'string', enum: ['stands', 'left', 'right', 'front', 'back', 'top', 'bottom', 'joints'], description: '"stands": it rests on the ground or on what is under it. Or the end of it that is bolted to something: a wall hook is held at its back. "joints": where it is joined to what stands, for a crank, a lever or a lid (the default for a part up in the air on its joints).' },
+     }),
+     readOnly: true,
+   },
+@@ -607,7 +608,20 @@ export const TOOL_SPECS: ToolSpec[] = [
+   {
+     name: 'ui_try',
+     description: 'Start or stop Try it in the live app (the shapes come alive on the canvas; stopping puts every one back). Says where each part is now (its centre, mm) and how far each joint has gone.',
+-    inputSchema: obj({ on: { type: 'boolean', description: 'Leave out to only look' } }),
++    inputSchema: obj({
++      on: { type: 'boolean', description: 'Leave out to only look' },
++      around: { type: 'string', enum: ['auto', 'road', 'room', 'bench', 'park', 'moon', 'space', 'none'], description: 'What is drawn round it; "auto" suits it to the model.' },
++    }),
++    uiOnly: true,
++  },
++  {
++    name: 'ui_apart',
++    description: 'Take the model apart in the live app, or put it back: every part slides out the way it comes off, to show how it goes together. Nothing in the model changes. Says where each piece has gone (mm).',
++    inputSchema: obj({
++      on: { type: 'boolean', description: 'Leave out to only look' },
++      amount: { type: 'number', description: 'How far, 0 to 1.' },
++      into: { type: 'string', enum: ['parts', 'shapes'], description: 'The parts that move, or every shape.' },
++    }),
+     uiOnly: true,
+   },
+   {
+diff --git a/autora-3d/src/physics/about.ts b/autora-3d/src/physics/about.ts
+new file mode 100644
+index 0000000..3cc91a6
+--- /dev/null
++++ b/autora-3d/src/physics/about.ts
+@@ -0,0 +1,80 @@
++/**
++ * @license
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++import type { ShapeGroup } from '../types';
++import type { Plan } from './plan';
++
++/** Where a model is tried: the surroundings drawn round it. */
++export type PlaceKind = 'road' | 'room' | 'bench' | 'park' | 'moon' | 'space';
++
++/** What can be told about a model from its parts: what it rolls on, which way, and where it would be at home. */
++export interface About {
++  /** The parts that are wheels on the ground. */
++  wheels: number[];
++  /** Which way it rolls: degrees round from x, seen from above. 0 when it does not. */
++  heading: number;
++  /** It stands on wheels in one line, so it falls over unless somebody balances it: a bicycle, a scooter. */
++  balances: boolean;
++  /** What a rider would sit on and hold: the heaviest loose part that is not a wheel. -1 when nothing is loose. */
++  body: number;
++  /** Its longest side, mm. */
++  size: number;
++  /** Where it would be at home. */
++  place: PlaceKind;
++}
++
++const ON_ROADS = /\b(bi|tri|motor|mono)?(cycle|bike|trike)s?\b|\b(car|truck|lorry|van|bus|scooter|skateboard|wagon|cart|go-?kart|tractor|vehicle|trailer|buggy|pedals?|tyres?|tires?)\b/i;
++const INDOORS = /\b(table|chair|stool|shelf|shelves|bookcase|desk|lamp|sofa|couch|bed|cabinet|drawers?|cupboard|door|wardrobe|dresser|nightstand|mirror|rug|fireplace|tv|piano)\b/i;
++const OUTDOORS = /\b(tree|swing|slide|bench|tent|garden|fence|gate|bridge|house|shed|cabin|barn|tower|well|fountain|dog|cat|horse|cow|sheep|deer|fox|bear|lion|dinosaur|dragon|elephant|giraffe|bird|birdhouse|kennel|greenhouse|see-?saw|playground|statue|windmill|rocket|plane|glider|kite)\b/i;
++
++/** Smaller than this it stands on a workbench, whatever it is: a toy car is a thing on a table. */
++const ON_A_BENCH = 450;
++/** Bigger than this it does not fit in a room. */
++const INDOORS_AT_MOST = 2600;
++
++export function aboutOf(plan: Plan, groups: ShapeGroup[] = []): About {
++  const { parts } = plan;
++  const floor = Math.min(0, ...parts.map((p) => p.box.min[2]));
++  const span = [0, 1, 2].map((k) => Math.max(...parts.map((p) => p.box.max[k])) - Math.min(...parts.map((p) => p.box.min[k])));
++  const size = Math.max(...span);
++
++  // A wheel turns about a level axle, is as high as it is long, thinner along the axle, and reaches the ground.
++  const wheels = new Map<number, [number, number]>();
++  for (const { joint, a, b } of plan.joints) {
++    if (joint.kind !== 'hinge') continue;
++    const [x, y, z] = joint.axis;
++    const flat = Math.hypot(x, y);
++    if (flat < 0.98 * Math.hypot(x, y, z)) continue;
++    for (const i of [a, b]) {
++      if (i < 0 || parts[i].fixed) continue;
++      const { min, max } = parts[i].box;
++      const high = max[2] - min[2];
++      const [ux, uy] = [Math.abs(x) / flat, Math.abs(y) / flat];
++      // How far its box goes along the axle and across it, for an axle that lies along x or y or between them.
++      const [along, across] = [(max[0] - min[0]) * ux + (max[1] - min[1]) * uy, (max[0] - min[0]) * uy + (max[1] - min[1]) * ux];
++      const middle = joint.at[2] - min[2];
++      if (min[2] < floor + size * 0.02 && high > size * 0.04 && Math.abs(middle - high / 2) < high * 0.06 && (along < across * 0.9 ? Math.abs(across - high) < high * 0.35 : false)) wheels.set(i, [x / flat, y / flat]);
++    }
++  }
++  const on = [...wheels.keys()];
++  const axle = on.length ? wheels.get(on[0])! : null;
++  const heading = axle ? ((Math.atan2(axle[0], -axle[1]) * 180) / Math.PI + 360) % 180 : 0;
++  // In one line: nothing but its wheels on the ground, and those narrow for how high it is.
++  const down = parts.flatMap((p, i) => (p.box.min[2] < floor + size * 0.02 ? [i] : []));
++  const track = axle ? down.flatMap((i) => [0, 1].map((s) => { const b = parts[i].box; const c = [0, 1].map((k) => (b.min[k] + b.max[k]) / 2); const half = ((b.max[0] - b.min[0]) * axle[0] ** 2 + (b.max[1] - b.min[1]) * axle[1] ** 2) / 2; return c[0] * axle[0] + c[1] * axle[1] + (s ? half : -half); })) : [];
++  const balances = on.length > 0 && down.every((i) => wheels.has(i)) && Math.max(...track) - Math.min(...track) < span[2] * 0.2;
++
++  const names = [...groups.map((g) => g.name), ...parts.flatMap((p) => p.bodies.map((b) => b.name))].join(' , ');
++  const place: PlaceKind = size < ON_A_BENCH ? 'bench'
++    : on.length || ON_ROADS.test(names) ? 'road'
++    : INDOORS.test(names) && size < INDOORS_AT_MOST * 1.5 ? 'room'
++    : OUTDOORS.test(names) || size > INDOORS_AT_MOST ? 'park'
++    : 'room';
++  const loose = parts.flatMap((p, i) => (p.fixed || wheels.has(i) ? [] : [i]));
++  // The one its wheels are on, when it has any; else the heaviest.
++  const bears = (i: number) => plan.joints.filter(({ a, b }) => (a === i && wheels.has(b)) || (b === i && wheels.has(a))).length;
++  const body = loose.sort((a, b) => bears(b) - bears(a) || parts[b].mass - parts[a].mass)[0] ?? -1;
++  return { body, wheels: on, heading, balances, size, place };
++}
+diff --git a/autora-3d/src/physics/apart.ts b/autora-3d/src/physics/apart.ts
+new file mode 100644
+index 0000000..ce532b4
+--- /dev/null
++++ b/autora-3d/src/physics/apart.ts
+@@ -0,0 +1,133 @@
++/**
++ * @license
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++import type { Plan } from './plan';
++import { solidOf, type V3 } from './solid';
++
++/** Taken apart into what moves as one piece, or into every shape there is. */
++export type ApartInto = 'parts' | 'shapes';
++
++interface Box { min: V3; max: V3 }
++interface Item {
++  box: Box;
++  /** What it comes off: it goes along with that first. -1 for what stays where it is. */
++  from: number;
++  /** The way it comes off when a joint says: along an axle, up out of a slide. */
++  way?: V3;
++}
++
++const mid = (b: Box, k: number) => (b.min[k] + b.max[k]) / 2;
++const long = (b: Box) => Math.max(...b.max.map((v, k) => v - b.min[k]));
++
++/**
++ * How far each thing goes to be clear of everything put down before it. It leaves what it comes off outwards, by the shortest
++ * way, or along its joint: so a wheel comes off its axle, a lid goes up and a drawer comes out.
++ */
++function spread(items: Item[], gap: number): V3[] {
++  const out: V3[] = items.map(() => [0, 0, 0]);
++  const placed: number[] = [];
++  const at = (i: number, off: V3): Box => ({ min: items[i].box.min.map((v, k) => v + off[k]) as V3, max: items[i].box.max.map((v, k) => v + off[k]) as V3 });
++  /** How far along `way` from `start` until it is clear. */
++  const clear = (i: number, start: V3, way: V3): number => {
++    let far = 0;
++    for (let round = 0; round < 60; round++) {
++      const me = at(i, start.map((v, k) => v + way[k] * far) as V3);
++      let push = 0;
++      for (const p of placed) {
++        const o = at(p, out[p]);
++        if ([0, 1, 2].some((k) => me.min[k] >= o.max[k] + gap * 0.999 || me.max[k] <= o.min[k] - gap * 0.999)) continue;
++        // Out of this one along the way: the first of the three directions to come clear.
++        const need = Math.min(...[0, 1, 2].map((k) => (Math.abs(way[k]) < 1e-3 ? Infinity : (way[k] > 0 ? o.max[k] + gap - me.min[k] : me.max[k] - o.min[k] + gap) / Math.abs(way[k]))));
++        push = Math.max(push, need);
++      }
++      if (push <= 1e-6) return far;
++      far += push + 1e-6;
++    }
++    return far;
++  };
++  const visit = (i: number) => {
++    placed.push(i);
++    const mine = items.flatMap((it, k) => (it.from === i && k !== i ? [k] : []));
++    const off = (k: number) => [0, 1, 2].map((d) => mid(items[k].box, d) - mid(items[i].box, d));
++    // The nearest first, so that things on one axle stay in their order.
++    for (const k of mine.sort((a, b) => Math.hypot(...off(a)) - Math.hypot(...off(b)))) {
++      const d = off(k);
++      const own = long(items[k].box);
++      const ways: { way: V3; cost: number }[] = [];
++      const { way } = items[k];
++      if (way) {
++        const n = Math.hypot(...way);
++        const lies = way.reduce((s, v, a) => s + (v / n) * d[a], 0);
++        // In the middle of its axle there is no telling which end it comes off: then it leaves sideways, as a wheel leaves a fork.
++        if (Math.abs(lies) > 0.02 * long(items[i].box)) ways.push({ way: way.map((v) => (v / n) * Math.sign(lies)) as V3, cost: 0.4 });
++      }
++      if (!ways.length) {
++        for (const a of [0, 1, 2]) for (const s of [1, -1]) {
++          if (d[a] * s < -0.02 * own) continue;
++          const lined = way && Math.abs(way[a]) / Math.hypot(...way) > 0.7;
++          ways.push({ way: [0, 0, 0].map((_, b) => (b === a ? s : 0)) as V3, cost: (a === 2 && s < 0 ? 1.4 : 1) * (lined ? 1.5 : 1) * (Math.abs(d[a]) < 0.02 * own ? 1.6 : 1) });
++        }
++      }
++      const best = ways.map((w) => ({ w, far: clear(k, out[i], w.way) })).sort((a, b) => a.far * a.w.cost - b.far * b.w.cost)[0];
++      out[k] = out[i].map((v, a) => v + best.w.way[a] * best.far) as V3;
++      visit(k);
++    }
++  };
++  items.forEach((it, i) => it.from < 0 && visit(i));
++  return out;
++}
++
++/** Everything hung from the biggest thing: `next` says what each is joined to, and which way it comes off. */
++function tree(boxes: Box[], weight: number[], next: { a: number; b: number; way?: V3 }[]): Item[] {
++  const items: Item[] = boxes.map((box) => ({ box, from: -1 }));
++  const seen = new Set<number>();
++  const base = weight.indexOf(Math.max(...weight));
++  let queue = [base];
++  seen.add(base);
++  while (queue.length) {
++    const later: number[] = [];
++    for (const i of queue) for (const l of next) {
++      const k = l.a === i ? l.b : l.b === i ? l.a : -1;
++      if (k < 0 || seen.has(k)) continue;
++      seen.add(k);
++      items[k] = { box: boxes[k], from: i, way: l.way };
++      later.push(k);
++    }
++    queue = later;
++  }
++  boxes.forEach((_, i) => !seen.has(i) && (items[i] = { box: boxes[i], from: base }));
++  return items;
++}
++
++export interface Apart {
++  /** How far every shape goes, mm. */
++  far: Map<string, V3>;
++  /** How far the part it is in goes, by the part's place in the plan: what is over is the shape coming off its part. */
++  parts: V3[];
++}
++
++/** Where everything is when the model is wholly taken apart. Nothing of it ends up under the ground. */
++export function apartOf(plan: Plan, into: ApartInto): Apart {
++  const { parts } = plan;
++  const size = Math.max(...[0, 1, 2].map((k) => Math.max(...parts.map((p) => p.box.max[k])) - Math.min(...parts.map((p) => p.box.min[k]))));
++  const out = new Map<string, V3>();
++  const boxes: Box[] = parts.map((p) => {
++    const own = p.bodies.map((b) => solidOf(b)!.box);
++    if (into === 'parts' || own.length < 2) {
++      p.bodies.forEach((b) => out.set(b.id, [0, 0, 0]));
++      return p.box;
++    }
++    const far = spread(tree(own, own.map((b) => b.max.reduce((v, m, k) => v * Math.max(1, m - b.min[k]), 1)), []), Math.max(1, size * 0.022));
++    p.bodies.forEach((b, i) => out.set(b.id, far[i]));
++    return { min: [0, 1, 2].map((k) => Math.min(...own.map((b, i) => b.min[k] + far[i][k]))) as V3, max: [0, 1, 2].map((k) => Math.max(...own.map((b, i) => b.max[k] + far[i][k]))) as V3 };
++  });
++  const joined = plan.joints.filter((j) => j.b >= 0).map((j) => ({ a: j.a, b: j.b, way: j.joint.kind === 'ball' ? undefined : (j.joint.axis as V3) }));
++  const far = spread(tree(boxes, parts.map((p) => (p.fixed ? 1e9 : 0) + p.mass), joined), size * 0.05);
++  const low = Math.min(...boxes.map((b, i) => b.min[2] + far[i][2]));
++  const lift = Math.max(0, Math.min(0, ...parts.map((p) => p.box.min[2])) - low);
++  const gone = far.map((f) => [f[0], f[1], f[2] + lift] as V3);
++  parts.forEach((p, i) => p.bodies.forEach((b) => out.set(b.id, out.get(b.id)!.map((v, k) => v + gone[i][k]) as V3)));
++  return { far: out, parts: gone };
++}
+diff --git a/autora-3d/src/physics/loadtest.ts b/autora-3d/src/physics/loadtest.ts
+index 86aa1b7..69fb654 100644
+--- a/autora-3d/src/physics/loadtest.ts
++++ b/autora-3d/src/physics/loadtest.ts
+@@ -7,7 +7,7 @@ import type { Doc } from '../core/doc';
+ import { fail } from '../core/errors';
+ import { planOf } from './plan';
+ import type { V3 } from './solid';
+-import { HELD_BY, StrengthError, StrengthTest, type HeldBy, type Load } from './strength';
++import { HELD_BY, StrengthError, StrengthTest, hangs, pinsOf, type HeldBy, type Load } from './strength';
+ 
+ /** A strength test with nobody watching: a load on a part, and in plain figures whether it holds. */
+ export interface LoadArgs {
+@@ -28,8 +28,7 @@ const r1 = (v: number) => { const r = Math.round(v * 10) / 10; return r === 0 ?
+ export async function loadTest(doc: Doc, a: LoadArgs) {
+   const newtons = a.newtons !== undefined ? Number(a.newtons) : a.kg !== undefined ? Number(a.kg) * G : fail('Say how much: kg or newtons.');
+   if (!Number.isFinite(newtons) || newtons <= 0 || newtons > 1e8) return fail('The load must be more than nothing (and at most ten thousand tonnes).');
+-  const held = a.held ?? 'stands';
+-  if (!HELD_BY.includes(held)) return fail(`held must be one of ${HELD_BY.join(', ')}.`);
++  if (a.held !== undefined && !HELD_BY.includes(a.held)) return fail(`held must be one of ${HELD_BY.join(', ')}.`);
+   if (a.over !== undefined && a.over !== 'spot' && a.over !== 'face') return fail('over must be "spot" or "face".');
+   const turn = typeof a.towards === 'number' ? (a.towards * Math.PI) / 180 : 0;
+   const way: V3 = a.towards === undefined || a.towards === 'down' ? [0, 0, -1] : a.towards === 'up' ? [0, 0, 1] : typeof a.towards === 'number' && Number.isFinite(turn) ? [Math.cos(turn), Math.sin(turn), 0] : fail('towards must be degrees round from x (0 right, 90 away, 180 left, 270 to the front), "up" or "down".');
+@@ -44,6 +43,8 @@ export async function loadTest(doc: Doc, a: LoadArgs) {
+   if (a.ids !== undefined && (!Array.isArray(a.ids) || !a.ids.length)) return fail('ids must be a list of shape or group ids; leave it out for the whole model.');
+   // A piece is tested whole: half of a group would not be held by the other half.
+   const parts = new Set(a.ids ? a.ids.flatMap(shapesOf).map((id) => plan.partOf.get(id)!) : plan.parts.keys());
++  // Something in the middle of a machine is held where it turns, not by the ground far below it.
++  const held = a.held ?? (hangs(plan, parts) ? 'joints' : 'stands');
+   const visible = doc.bodies.filter((b) => plan.partOf.has(b.id));
+   const tested = visible.filter((b) => parts.has(plan.partOf.get(b.id)!));
+   let test: StrengthTest;
+@@ -53,8 +54,10 @@ export async function loadTest(doc: Doc, a: LoadArgs) {
+     if (e instanceof StrengthError) return fail(e.message, 'Shapes that are glued or screwed together must touch in the model.');
+     throw e;
+   }
+-  const on = a.load_on === undefined ? null : shapesOf(a.load_on).filter((id) => tested.some((b) => b.id === id));
+-  if (on && !on.length) return fail('load_on is not part of what is tested.', 'Add it to ids.');
++  test.pins = pinsOf(plan, parts);
++  if (held === 'joints' && !test.pins.length) return fail('No joint holds it to anything that stands.', 'Give held another way, or add the joint with joint_set.');
++  const on = a.load_on === undefined ? null : shapesOf(a.load_on).filter((id) => test.bodies.some((b) => b.id === id));
++  if (on && !on.length) return fail('load_on is not part of what is tested.', 'Add it to ids; it must touch the rest.');
+   const box = on ? test.solids.filter((_, i) => on.includes(test.bodies[i].id)).reduce((all, s) => ({ min: all.min.map((v, k) => Math.min(v, s.box.min[k])), max: all.max.map((v, k) => Math.max(v, s.box.max[k])) }), { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] }) : test.box;
+   const top = [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, box.max[2]];
+   const at = [a.at?.x ?? top[0], a.at?.y ?? top[1], a.at?.z ?? top[2]].map(Number) as V3;
+diff --git a/autora-3d/src/physics/strength.ts b/autora-3d/src/physics/strength.ts
+index bd10329..af6c682 100644
+--- a/autora-3d/src/physics/strength.ts
++++ b/autora-3d/src/physics/strength.ts
+@@ -6,6 +6,7 @@
+ import type { Body3D } from '../types';
+ import { after, cutUp, throughLines, type Blocks } from './blocks';
+ import { matterOf, type Matter } from './matter';
++import type { Plan } from './plan';
+ import { solidOf, type Solid, type V3 } from './solid';
+ import { Springs, type Pause } from './springs';
+ 
+@@ -14,8 +15,8 @@ import { Springs, type Pause } from './springs';
+  * before it gives way. What is tested is taken as one glued piece that bends a little and springs back. Newtons and mm; the
+  * model's own axes (x right, y away, z up).
+  */
+-export type HeldBy = 'stands' | 'left' | 'right' | 'front' | 'back' | 'top' | 'bottom';
+-export const HELD_BY: HeldBy[] = ['stands', 'left', 'right', 'front', 'back', 'top', 'bottom'];
++export type HeldBy = 'stands' | 'left' | 'right' | 'front' | 'back' | 'top' | 'bottom' | 'joints';
++export const HELD_BY: HeldBy[] = ['stands', 'left', 'right', 'front', 'back', 'top', 'bottom', 'joints'];
+ 
+ export interface Load {
+   at: V3;
+@@ -44,24 +45,49 @@ export interface Outcome {
+   notes: string[];
+ }
+ 
++/** Where a tested thing is joined to what holds it. */
++export interface Pin { at: V3; axis: V3; round: boolean }
++
++/**
++ * Where the tested parts are held by their joints: on the ground, on something bolted down, or on something that stands (by
++ * itself or by its own joints). What only hangs from the tested parts holds nothing.
++ */
++export function pinsOf(plan: Plan, tested: Set<number>): Pin[] {
++  const floor = Math.min(0, ...plan.parts.map((p) => p.box.min[2]));
++  const size = Math.max(...plan.parts.flatMap((p) => p.box.max.map((v, k) => v - p.box.min[k])));
++  const stands = new Set<number>([-1, ...plan.parts.flatMap((p, i) => (!tested.has(i) && (p.fixed || p.box.min[2] < floor + size * 0.01) ? [i] : []))]);
++  for (let more = true; more; ) {
++    more = false;
++    for (const { a, b } of plan.joints) for (const [x, y] of [[a, b], [b, a]]) if (stands.has(x) && y >= 0 && !tested.has(y) && !stands.has(y)) { stands.add(y); more = true; }
++  }
++  return plan.joints.flatMap(({ joint, a, b }) => ((tested.has(a) && stands.has(b)) || (b >= 0 && tested.has(b) && stands.has(a)) ? [{ at: joint.at, axis: joint.axis, round: joint.kind === 'ball' }] : []));
++}
++
++/** Whether what is tested is up in the air, held by nothing but its joints. */
++export const hangs = (plan: Plan, tested: Set<number>) => {
++  const floor = Math.min(0, ...plan.parts.map((p) => p.box.min[2]));
++  const size = Math.max(...plan.parts.flatMap((p) => p.box.max.map((v, k) => v - p.box.min[k])));
++  return [...tested].every((i) => plan.parts[i].box.min[2] > floor + size * 0.01) && pinsOf(plan, tested).length > 0;
++};
++
+ const G = 9.81;
+-const SIDE: Record<Exclude<HeldBy, 'stands'>, [axis: 0 | 1 | 2, end: 0 | 1]> = { left: [0, 0], right: [0, 1], front: [1, 0], back: [1, 1], bottom: [2, 0], top: [2, 1] };
++const SIDE: Record<Exclude<HeldBy, 'stands' | 'joints'>, [axis: 0 | 1 | 2, end: 0 | 1]> = { left: [0, 0], right: [0, 1], front: [1, 0], back: [1, 1], bottom: [2, 0], top: [2, 1] };
+ const TOO_FAR = 0.1;
+ 
+ interface Face { axis: 0 | 1 | 2; out: 1 | -1; at: V3; area: number; corners: number[] }
+ 
+ export class StrengthTest {
+-  readonly solids: Solid[];
+-  readonly bodies: Body3D[];
+-  readonly matters: Matter[];
+-  readonly blocks: Blocks;
++  solids: Solid[];
++  bodies: Body3D[];
++  matters: Matter[];
++  blocks: Blocks;
+   readonly box: { min: V3; max: V3 };
+   /** About how big a block is, mm. */
+   readonly grain: number;
+   /** kg, and its point of balance. */
+   readonly mass: number;
+   readonly balance: V3;
+-  readonly springs: Springs;
++  springs: Springs;
+   private faces: Face[];
+   private others: Solid[];
+   private own: Float64Array;
+@@ -72,12 +98,16 @@ export class StrengthTest {
+   private tensor: [Float64Array, Float64Array] | null = null;
+   /** Corners left out when looking for the weakest spot: right under the load, and where it is held. */
+   private near: Uint8Array;
++  /** Where it is joined to something that stands: see pinsOf. */
++  pins: Pin[] = [];
++  /** Names of small shapes that touch nothing and so were left out. */
++  leftOut: string[] = [];
+   private feet: number[];
+   private settled = '';
+ 
+   /** `bodies` are tested as one piece; `others` are what else is there, for it to stand on. */
+   constructor(bodies: Body3D[], others: Body3D[], budget = 5000) {
+-    const lumps = bodies.flatMap((body) => { const solid = solidOf(body); return solid ? [{ body, solid, matter: matterOf(body) }] : []; });
++    let lumps = bodies.flatMap((body) => { const solid = solidOf(body); return solid ? [{ body, solid, matter: matterOf(body) }] : []; });
+     if (!lumps.length) throw new StrengthError('There is nothing solid here to test.');
+     if (lumps.length > 250) throw new StrengthError('That is too many shapes to test at once. Pick a few of them.');
+     this.bodies = lumps.map((l) => l.body);
+@@ -87,7 +117,21 @@ export class StrengthTest {
+     this.blocks = cutUp(lumps, budget);
+     if (!this.blocks.cell.length) throw new StrengthError('It is too thin to test.');
+     this.springs = new Springs(this.blocks, this.matters);
+-    if (this.pieces() > 1) throw new StrengthError('These parts do not touch each other, so a load on one would not reach the rest. Pick one part, or parts that touch.');
++    let loose = this.loose();
++    // A few small things that touch nothing (a chain drawn beside its frame) are left out, not a reason to give up.
++    const without = lumps.filter((l) => !loose.some((x) => x.body === l.body));
++    const bulk = (all: typeof lumps) => all.reduce((sum, l) => sum + l.solid.volume, 0);
++    if (loose.length && without.length && without.length < lumps.length && bulk(without) > 0.8 * bulk(lumps)) {
++      this.leftOut = lumps.filter((l) => !without.includes(l)).map((l) => l.body.name);
++      lumps = without;
++      this.bodies = lumps.map((l) => l.body);
++      this.solids = lumps.map((l) => l.solid);
++      this.matters = lumps.map((l) => l.matter);
++      this.blocks = cutUp(lumps, budget);
++      this.springs = new Springs(this.blocks, this.matters);
++      loose = this.loose();
++    }
++    if (loose.length) throw new StrengthError(`${loose.slice(0, 3).map((x) => x.name).join(', ')}${loose.length > 3 ? ` and ${loose.length - 3} more` : ''} ${loose.length > 1 ? 'do' : 'does'} not touch the rest, so a load on one would not reach the other. Pick one part, or parts that touch.`);
+     this.box = { min: [0, 1, 2].map((k) => Math.min(...this.solids.map((s) => s.box.min[k]))) as V3, max: [0, 1, 2].map((k) => Math.max(...this.solids.map((s) => s.box.max[k]))) as V3 };
+     const { cuts, cell, full, matter } = this.blocks;
+     let [mass, volume] = [0, 0];
+@@ -111,15 +155,24 @@ export class StrengthTest {
+     this.feet = [];
+   }
+ 
+-  /** How many separate lumps the blocks make. */
+-  private pieces(): number {
++  /** The shapes that hang together with the biggest lump of blocks in no way. */
++  private loose(): { name: string; body?: Body3D }[] {
+     const { corners, count } = this.springs;
+     const parent = Int32Array.from({ length: count }, (_, i) => i);
+     const find = (p: number) => { while (parent[p] !== p) p = parent[p] = parent[parent[p]]; return p; };
+     for (let e = 0; e < corners.length; e += 8) for (let c = 1; c < 8; c++) parent[find(corners[e + c])] = find(corners[e]);
+-    let n = 0;
+-    for (let p = 0; p < count; p++) if (find(p) === p) n++;
+-    return n;
++    const lumps = new Map<number, { size: number; shapes: Set<number> }>();
++    for (let e = 0; e * 8 < corners.length; e++) {
++      const root = find(corners[e * 8]);
++      const lump = lumps.get(root) ?? { size: 0, shapes: new Set() };
++      lumps.set(root, lump);
++      lump.size++;
++      lump.shapes.add(this.blocks.matter[e]);
++    }
++    const [most, ...rest] = [...lumps.values()].sort((a, b) => b.size - a.size);
++    // Two lumps of one shape hang together by what lies between the blocks: a thin neck. It still cannot be worked out.
++    const apart = [...new Set(rest.flatMap((l) => [...l.shapes].filter((s) => !most.shapes.has(s))))].map((s) => ({ name: this.bodies[s].name, body: this.bodies[s] }));
++    return apart.length || !rest.length ? apart : [{ name: `Part of ${this.bodies[[...rest[0].shapes][0]].name}` }];
+   }
+ 
+   /** The sides of blocks with nothing next to them. */
+@@ -178,7 +231,26 @@ export class StrengthTest {
+     return [...found];
+   }
+ 
++  /** The corners round where it is joined to what stands. */
++  private pinned(): number[] {
++    const { at, count } = this.springs;
++    const out = new Set<number>();
++    for (const pin of this.pins) {
++      const n = Math.hypot(...pin.axis);
++      const far = (p: number) => {
++        const d = pin.at.map((v, k) => at[p * 3 + k] - v);
++        const along = pin.round ? 0 : d.reduce((s, v, k) => s + (v * pin.axis[k]) / n, 0);
++        return Math.hypot(...d.map((v, k) => v - (along * pin.axis[k]) / n));
++      };
++      let least = Infinity;
++      for (let p = 0; p < count; p++) least = Math.min(least, far(p));
++      for (let p = 0; p < count; p++) if (far(p) <= least + this.grain * 0.75) out.add(p);
++    }
++    return [...out];
++  }
++
+   private ending(side: Exclude<HeldBy, 'stands'>): number[] {
++    if (side === 'joints') return this.pinned();
+     const { at, count } = this.springs;
+     const [axis, end] = SIDE[side];
+     let edge = end ? -Infinity : Infinity;
+@@ -247,6 +319,9 @@ export class StrengthTest {
+     const near = new Uint8Array(springs.count);
+     const force = this.pressed(load, notes, near);
+     this.feet = held === 'stands' ? this.standing(notes) : this.ending(held);
++    if (this.leftOut.length) notes.push(`Left out, because ${this.leftOut.length > 1 ? 'they touch' : 'it touches'} nothing: ${this.leftOut.slice(0, 4).join(', ')}.`);
++    if (!this.feet.length) throw new StrengthError('No joint holds it to anything that stands. Say another way it is held.');
++    if (held === 'joints') notes.push(`Held at ${this.pins.length > 1 ? `its ${this.pins.length} joints` : 'its joint'}, as if ${this.pins.length > 1 ? 'they were' : 'it was'} locked where ${this.pins.length > 1 ? 'they are' : 'it is'} drawn.`);
+     let tips = held === 'stands' ? this.tipsAt(force) : null;
+     const topples = tips !== null && tips < load.newtons;
+     if (held === 'stands' && this.tipsAt(new Float64Array(force.length)) === 0) tips = 0;
+diff --git a/autora-3d/src/physics/tryout.ts b/autora-3d/src/physics/tryout.ts
+index dd7520b..5671ce2 100644
+--- a/autora-3d/src/physics/tryout.ts
++++ b/autora-3d/src/physics/tryout.ts
+@@ -7,6 +7,7 @@ import * as THREE from 'three';
+ import type { Joint } from '../types';
+ import type { Doc } from '../core/doc';
+ import { fail } from '../core/errors';
++import { aboutOf } from './about';
+ import { planOf, type Plan } from './plan';
+ import type { V3 } from './solid';
+ import { EARTH, PhysicsError, World, initPhysics, type WorldOptions } from './world';
+@@ -14,6 +15,8 @@ import { EARTH, PhysicsError, World, initPhysics, type WorldOptions } from './wo
+ /** A model tried out with nobody watching: let it go for some seconds and say, in plain figures, what it did. */
+ export interface TryArgs extends Pick<WorldOptions, 'gravity' | 'tilt' | 'drop' | 'motors'> {
+   seconds?: number;
++  /** Held from falling over, as a rider holds a bicycle. */
++  upright?: boolean;
+   loads?: { on: string; kg: number }[];
+   pushes?: { on: string; newtons: number; towards: number | 'up' | 'down'; from?: number; seconds?: number }[];
+   expect?: { what: 'stands' | 'stays' | 'moves' | 'reaches'; shape?: string; joint?: string; value?: number }[];
+@@ -53,6 +56,7 @@ export async function tryOut(doc: Doc, a: TryArgs) {
+   const drop = number(a.drop, 'drop', 0, 5000) ?? 0;
+   const tilt = a.tilt ? { degrees: number(a.tilt.degrees, 'tilt.degrees', 0, 80) ?? 0, towards: number(a.tilt.towards, 'tilt.towards', -360, 360) ?? 0 } : undefined;
+   const plan = planOf(doc);
++  const about = aboutOf(plan, doc.groups);
+   if (!plan.parts.length) return fail('There is nothing visible to try.', 'Add a shape first.');
+   const partOf = (id: unknown, what: string): number => {
+     const members = doc.groups.find((g) => g.id === id)?.bodyIds ?? [String(id)];
+@@ -97,6 +101,7 @@ export async function tryOut(doc: Doc, a: TryArgs) {
+     throw e;
+   }
+   try {
++    if (a.upright) world.setUpright(about.body);
+     for (const l of loads) world.push(l.part, l.at, [0, 0, -l.kg * EARTH]);
+     for (const p of pushes) world.push(p.part, p.at, p.force, p.from, p.until);
+     const m = new THREE.Matrix4();
+@@ -165,6 +170,7 @@ export async function tryOut(doc: Doc, a: TryArgs) {
+           }
+         : {}),
+       ...(plan.stuck.length ? { takenAsOnePiece: plan.stuck.slice(0, 12).map((s) => `${s.a} and ${s.b} overlap`) } : {}),
++      ...(about.balances ? { balance: a.upright ? 'It was held upright, as a rider would.' : 'It stands on wheels in one line, so nothing but a rider keeps it up: give upright: true to try how it goes with one.' } : {}),
+       ...(world.notes.length || world.broke || world.time < seconds - 0.05 ? { notes: [...world.notes, ...(world.broke ? ['It flew apart: something is forced into the same place as something else, or a motor is far too strong. What came before that is above.'] : world.time < seconds - 0.05 ? ['Too much is touching to work all of it out in time; it was stopped early.'] : [])] } : {}),
+       estimate: 'Rigid shapes with handbook weights and grip: good for whether it stands, swings and clears, not a safety test. Nothing in the model was changed.',
+     };
+diff --git a/autora-3d/src/physics/world.ts b/autora-3d/src/physics/world.ts
+index d9da3da..767150d 100644
+--- a/autora-3d/src/physics/world.ts
++++ b/autora-3d/src/physics/world.ts
+@@ -91,6 +91,8 @@ export class World {
+   private size: number;
+   /** Pieces that bounce: which body, and how they answer a knock. */
+   private springy: { geom: number; body: number; ref: [number, number]; on: boolean }[] = [];
++  /** The part that is kept from falling over, as a rider keeps a bicycle; -1 for none. */
++  private balanced = -1;
+   private loads: { part: number; on: V3; force: V3; from: number; until: number }[] = [];
+ 
+   constructor(plan: Plan, options: WorldOptions = {}) {
+@@ -171,6 +173,7 @@ export class World {
+       this.d.xfrc_applied.fill(0);
+       if (this.held) this.pull(this.held);
+       if (this.loads.length) this.press();
++      if (this.balanced >= 0) this.balance(this.balanced);
+       if (this.springy.length) this.deaden();
+       const before = this.d.time;
+       mj!.mj_step(this.m, this.d);
+@@ -237,6 +240,28 @@ export class World {
+     this.quiet = 0;
+   }
+ 
++  /** Holds this part upright, as somebody on it would, and lets go with -1: it still rolls, turns and can be knocked. */
++  setUpright(part: number) {
++    this.balanced = part;
++    this.quiet = 0;
++  }
++
++  private balance(part: number) {
++    const b = this.body[part];
++    const [q, w] = [this.d.xquat, this.d.cvel];
++    const up = new THREE.Vector3(0, 0, 1).applyQuaternion(new THREE.Quaternion(q[b * 4 + 1], q[b * 4 + 2], q[b * 4 + 3], q[b * 4]));
++    const lean = new THREE.Vector3(up.y, -up.x, 0);
++    const angle = Math.atan2(lean.length(), up.z);
++    // Three times what all the weight can topple it with, and slowed so that it does not rock.
++    const all = this.plan.parts.reduce((sum, p) => sum + (p.fixed ? 0 : p.mass), 0);
++    const strong = 3 * all * EARTH * this.size;
++    const slow = 2 * Math.sqrt(strong * all * this.size * this.size * 0.12);
++    const torque = lean.lengthSq() > 1e-12 ? lean.normalize().multiplyScalar(strong * Math.min(angle, 0.6)) : lean;
++    torque.x -= slow * w[b * 6];
++    torque.y -= slow * w[b * 6 + 1];
++    this.apply(b, new THREE.Vector3(), torque);
++  }
++
+   /** Something resting on, or pushing, a part: a force in newtons at a point of it (mm, where it was drawn), for a while. */
+   push(part: number, on: V3, force: V3, from = 0, until = Infinity) {
+     const c = this.plan.parts[part].centre;

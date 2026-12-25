@@ -116,7 +116,7 @@ await test("bad asks are refused in plain words", async () => {
   await made("pine", { x: 100, y: 0, width: 20, depth: 20, height: 20 });
   await refuse({}, /kg or newtons/);
   await refuse({ kg: -1 }, /more than nothing/);
-  await refuse({ kg: 1 }, /do not touch/);
+  await refuse({ kg: 1 }, /Box 2 does not touch the rest/); // it says which
   await refuse({ kg: 1, ids: ["nope"] }, /No visible shape/);
   await refuse({ kg: 1, ids: [one], held: "sideways" }, /held must be/);
   await refuse({ commands: [{ tool: "physics_load", args: { kg: 1 } }] }, /cannot be part of a batch/, "batch");

@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { planOf } from '../physics/plan';
 import type { V3 } from '../physics/solid';
-import { StrengthError, StrengthTest, type HeldBy, type Load, type Outcome } from '../physics/strength';
+import { StrengthError, StrengthTest, hangs, pinsOf, type HeldBy, type Load, type Outcome } from '../physics/strength';
 import type { TryHost } from './tryView';
 
 /**
@@ -275,7 +275,7 @@ export function createStrengthView(host: StrengthHost, options: StrengthOptions)
       const v = knob.position.clone().project(camera);
       const bends = test && found && !busy ? test.at(newtons()).bends : 0;
       const text = busy || !found || !test ? `${newtons() ? `${weightText(newtons())} · ` : ''}working it out` : `${weightText(newtons())} · ${verdict({ newtons: newtons(), holds: found.holds, tips: found.tips })}${bends < 0.01 ? '' : ` · ${bendText(bends)}`}`;
-const wide = text.length * 6.6 + 18;
+      const wide = text.length * 6.6 + 18;
       next = { text, x: Math.round(Math.max(8, Math.min(Math.max((v.x * 0.5 + 0.5) * r.width + 16, EDGE), r.width - EDGE - wide))), y: Math.round(Math.min(Math.max(EDGE, (-v.y * 0.5 + 0.5) * r.height - 42), r.height - EDGE - 26)) };
     }
     const key = next ? `${next.text}|${next.x}|${next.y}` : '';
@@ -301,6 +301,13 @@ const wide = text.length * 6.6 + 18;
     const bodies = host.model().bodies.filter((b) => b.visible);
     const next = new StrengthTest(bodies.filter((b) => ids.has(b.id)), bodies.filter((b) => !ids.has(b.id)), 3000);
     hide(false);
+    const plan = planOf(host.model());
+    const parts = new Set([...ids].flatMap((id) => plan.partOf.get(id) ?? []));
+    next.pins = pinsOf(plan, parts);
+    // Something in the middle of a machine is held where it turns, until the person says otherwise.
+    const same = ids.size === tested.size && [...ids].every((id) => tested.has(id));
+    const held = !same && hangs(plan, parts) ? 'joints' : opts.held === 'joints' && !next.pins.length ? 'stands' : opts.held;
+    if (held !== opts.held) { opts = { ...opts, held }; host.onChange({ held }); }
     test = next;
     tested = ids;
     found = null;
@@ -352,7 +359,9 @@ const wide = text.length * 6.6 + 18;
       report();
       api.invalidate();
     } catch (e) {
-      if (!(e instanceof Dropped)) { console.error(e); end('The strength test did not work out here.'); }
+      if (e instanceof Dropped) return;
+      if (!(e instanceof StrengthError)) console.error(e);
+      end(e instanceof StrengthError ? e.message : 'The strength test did not work out here.');
     }
   };
   /** Once the hand has come to rest: what lets go of the ground depends on how much and which way. */
