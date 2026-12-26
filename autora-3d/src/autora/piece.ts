@@ -77,6 +77,12 @@ export interface PieceState extends RailProps {
   isolatedNames: string;
   xray: boolean;
   onXray: () => void;
+  /** Section view: a cutting plane through the model, or null when off. */
+  section: { axis: 'x' | 'y' | 'z'; at: number } | null;
+  onSection: (next: { axis: 'x' | 'y' | 'z'; at: number } | null) => void;
+  /** Leaving a comment: while true, a press on the model picks the point. */
+  commentMode: boolean;
+  onCommentMode: (on: boolean) => void;
   onView: (face: CubeFace | 'fit') => void;
   onPickParts: (ids: string[], extend: boolean) => void;
   onRename: (kind: 'shape' | 'object' | 'item', id: string, name: string) => void;
@@ -742,6 +748,19 @@ export function describePiece(p: PieceState): PieceModel {
 
   // ---- View, Send to, File ---------------------------------------------------------------------------------------------
   if (p.bodyCount > 0 && !t.testing) entry('View', 'xray', p.xray ? 'See through: on' : 'See through', p.onXray, { on: p.xray });
+  if (p.bodyCount > 0 && !t.testing) entry('View', 'section', p.section ? 'Section: on' : 'Section view', () => p.onSection(p.section ? null : { axis: 'x', at: 0 }), { on: !!p.section });
+  if (p.bodyCount > 0 && !t.testing) entry('View', 'comment', p.commentMode ? 'Comment: pick a point' : 'Leave a comment', () => p.onCommentMode(!p.commentMode), { on: p.commentMode });
+  if (p.section) {
+    panel('section', 'Section', (c, on) => {
+      c.push({ kind: 'heading', text: 'Cut plane' });
+      c.push({ kind: 'choice', id: 'axis', label: 'Faces', value: p.section!.axis, options: [{ value: 'x', label: 'X' }, { value: 'y', label: 'Y' }, { value: 'z', label: 'Z' }] });
+      on('axis', (v) => p.onSection({ axis: v as 'x' | 'y' | 'z', at: p.section!.at }));
+      c.push({ kind: 'slider', id: 'at', label: 'Position', value: p.section!.at, min: -300, max: 300, step: 1, unit: 'mm' });
+      on('at', (v) => p.onSection({ axis: p.section!.axis, at: Number(v) }));
+      c.push({ kind: 'button', id: 'off', label: 'Turn section off' });
+      on('off', () => p.onSection(null));
+    });
+  }
   if (several && !alive) entry('View', 'apart', 'Take apart', t.onApart);
   for (const [face, label] of VIEWS) entry('View', `view:${face}`, label, () => p.onView(face));
   if (p.onSendToGame && p.bodyCount > 0 && !alive) {
@@ -767,6 +786,7 @@ export function describePiece(p: PieceState): PieceModel {
   if (t.testing) { icon('strength', 'It is being tested'); icon('panel:strength', 'Its load'); }
   if (t.parting) { icon('apart', 'It is taken apart'); icon('panel:apart', 'How far'); }
   if (alive) icon('xray', 'To see inside');
+  if (p.section) icon('panel:section', 'Its cut');
   if (p.face && one) icon('panel:face', 'For the picked face');
   if (p.edges.length && one) icon('panel:edges', 'For the picked edges');
   if (n >= 2) {

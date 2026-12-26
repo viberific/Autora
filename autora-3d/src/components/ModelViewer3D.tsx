@@ -38,7 +38,7 @@ import { DrawnOutline } from '../utils/draw';
 import { frameMatrix, frameNormal } from '../utils/frame';
 import { BodyTransform, scaleBodyAbout, selectionBounds, transformBody } from '../utils/transform';
 import { bendHandle, bendThrough, copyTransforms, stops, withCopies } from '../utils/repeat';
-import { Eye, Slice } from 'lucide-react';
+import { Eye, Slice, MessageSquare } from 'lucide-react';
 import type { Rig } from '../types';
 import { posePositions, skinMatrices, usableBind } from '../utils/rig';
 import ViewCube, { CubeFace } from './ViewCube';
@@ -171,6 +171,10 @@ export interface ModelViewer3DProps {
   /** Section view: a plane that cuts the model open so what is inside can be seen. Null when off. */
   section?: SectionView | null;
   onSection?: (next: SectionView | null) => void;
+  /** Leaving a comment: while true, a press on the model calls onCommentAt with the point pressed (mm) instead of picking. */
+  commentMode?: boolean;
+  onCommentAt?: (at: [number, number, number], bodyId: string | null) => void;
+  onCommentMode?: (on: boolean) => void;
   /** The open Draw sketch, or null. The viewer shows it and reads the pointer; the app owns it. */
   draw: DrawSession | null;
   onUpdateDraw: (next: DrawSession) => void;
@@ -443,6 +447,9 @@ export default function ModelViewer3D({
   onToggleXray,
   section,
   onSection,
+  commentMode,
+  onCommentAt,
+  onCommentMode,
   draw,
   onUpdateDraw,
   onFinishDraw,
@@ -2000,6 +2007,15 @@ export default function ModelViewer3D({
     };
     const onPointerDown = (e: PointerEvent) => {
       if (live.current.draw) return;
+      // Leaving a comment: the press reports the point on the model, and does not pick or drag.
+      if (live.current.commentMode) {
+        const hit = resolveHit(e.clientX, e.clientY, false);
+        if (hit?.type === 'body') {
+          const world = entriesRef.current.get(hit.bodyId)?.root.localToWorld(hit.point.clone()) ?? hit.point.clone();
+          live.current.onCommentAt?.([world.x, -world.z, world.y], hit.bodyId);
+        }
+        return;
+      }
       if (tryRef.current) {
         const trying = tryRef.current;
         trying.down(e);
@@ -3555,6 +3571,19 @@ export default function ModelViewer3D({
         >
           <Slice size={13} />
           Section
+        </button>
+        <button
+          type="button"
+          onClick={() => onCommentMode?.(!commentMode)}
+          aria-pressed={!!commentMode}
+          aria-label="Leave a comment on the model"
+          title="Press a point on the model and leave a note about what should change there"
+          className={`h-7 px-2.5 rounded-full border flex items-center gap-1.5 text-xs transition-colors ${
+            commentMode ? 'bg-accent-500 border-accent-300 text-white' : 'bg-slate-800/90 border-white/10 text-slate-300 hover:text-white hover:bg-slate-800'
+          }`}
+        >
+          <MessageSquare size={13} />
+          Comment
         </button>
       </ViewCube>}
 
