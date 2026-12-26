@@ -20,7 +20,7 @@ import { contextWindow, isPriced, modelsFor, priceCall, providerSpec, vendorLabe
 import { historyFor } from "../history";
 import { smartRecall, type Judge } from "../recall";
 import { conversationTargets, mainTarget, taskModelChoice, type Target } from "../roles";
-import { coolingFor, coolWords, coolWordsFor, gearLabel, lastTurnOf, routeTurn, type Route } from "../router";
+import { coolingFor, coolWordsFor, gearLabel, lastTurnOf, routeTurn, type Route } from "../router";
 import { takesEffort } from "../modelprofile";
 import { getAgent } from "../agents";
 import { talkVoice } from "../talkvoice";

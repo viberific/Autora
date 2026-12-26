@@ -220,6 +220,9 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.520: The phone chat sheet no longer sticks between a little and half while Autora is working, and the words at the top of the conversation now appear as you drag it open instead of only when you let go. A provider that hits its limit is set aside until the reset time it gives (for Gemini, about five days), and the message now says the subscription's command-line allowance is spent rather than that the account is out of credit.
+
+
   0.9.519: On a phone, the work area now has two clear modes. Canvas is the board, where you pan between apps. Focus is the piece you are working on, maximised as a card in a frame of its own with a sliver of the board showing round it. The chat at Full is that same floating card over the board instead of a flush sheet, with a thin border and a shadow, so you always see where you are. A maximised tool uses the same frame.
 
 

@@ -369,7 +369,7 @@ export function coolingReset(id: string, now = Date.now()): number | null {
 }
 
 /** A reset time in plain words, for a message: "until 9pm" when it is today, else "until Dec 29, 9pm". */
-export function untilWords(at: number, now = Date.now()): string {
+function untilWords(at: number, now = Date.now()): string {
   const d = new Date(at);
   const time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
   const sameDay = new Date(now).toDateString() === d.toDateString();
