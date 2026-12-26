@@ -1,0 +1,67 @@
+{
+  "format": "autora-3d/1",
+  "title": "Hard push on the lever tip",
+  "target": 2,
+  "body": "lever",
+  "clamps": [
+    {
+      "name": "Pivot",
+      "faces": [
+        [
+          [
+            94,
+            -6,
+            10
+          ],
+          [
+            106,
+            -6,
+            10
+          ],
+          [
+            94,
+            6,
+            10
+          ],
+          [
+            106,
+            6,
+            10
+          ],
+          [
+            94,
+            -6,
+            16
+          ],
+          [
+            106,
+            6,
+            16
+          ]
+        ]
+      ]
+    }
+  ],
+  "forces": [
+    {
+      "name": "Hand",
+      "faces": [
+        [
+          [
+            93.795,
+            59.678,
+            13
+          ]
+        ]
+      ],
+      "force": [
+        40,
+        0,
+        0
+      ]
+    }
+  ],
+  "inputs": [
+    "lever"
+  ]
+}

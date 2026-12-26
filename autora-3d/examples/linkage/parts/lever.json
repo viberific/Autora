@@ -1,0 +1,40 @@
+{
+  "part": "Lever",
+  "material": "PLA",
+  "color": "#3a7d44",
+  "madeBy": [
+    "print"
+  ],
+  "shapes": [
+    {
+      "kind": "roundedBox",
+      "name": "bar",
+      "x": -3.103,
+      "y": 29.839,
+      "width": 72,
+      "depth": 12,
+      "height": 6,
+      "elevation": 10,
+      "turn": 95.936
+    }
+  ],
+  "frames": {
+    "pivot": {
+      "origin": [
+        0,
+        0,
+        8
+      ]
+    },
+    "tip": {
+      "origin": [
+        -6.205,
+        59.678,
+        18
+      ]
+    }
+  },
+  "checks": [
+    "min_wall(1.2 mm)"
+  ]
+}

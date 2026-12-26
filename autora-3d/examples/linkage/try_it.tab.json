@@ -1,0 +1,108 @@
+{
+  "format": "autora-3d/1",
+  "title": "Try it",
+  "about": "Turn the crank and watch the lever rock",
+  "design": {
+    "fixed": "base"
+  },
+  "sliders": [
+    {
+      "name": "Crank speed",
+      "id": "speed",
+      "range": [
+        "10 rpm",
+        "60 rpm"
+      ],
+      "value": "30 rpm",
+      "step": "5 rpm",
+      "shownAs": "spin (rpm)"
+    },
+    {
+      "name": "Hand force",
+      "id": "hand",
+      "range": [
+        0,
+        "20 N"
+      ],
+      "value": "8 N",
+      "step": "1 N",
+      "shownAs": "force (N)"
+    }
+  ],
+  "let": {
+    "work": "hand * crank.length * 2 * pi"
+  },
+  "readouts": [
+    {
+      "name": "Lever swing",
+      "value": "travel of rocker",
+      "as": "angle (deg)"
+    },
+    {
+      "name": "Big gear against the crank",
+      "value": "ratio of g2 to pedal"
+    },
+    {
+      "name": "Work a turn",
+      "text": "{work as torque (N\u00b7m)}"
+    }
+  ],
+  "camera": {
+    "from": [
+      "30 deg",
+      "35 deg"
+    ],
+    "at": [
+      50,
+      -20,
+      10
+    ],
+    "span": "0.35 m"
+  },
+  "scenes": [
+    {
+      "title": "Turn the crank",
+      "duration": "6.5 s",
+      "expect": [
+        "turns of pedal over 2.5",
+        "ratio of g2 to pedal near -0.5",
+        "travel of rocker near 51.4 deg",
+        "no stalls"
+      ],
+      "inputs": [
+        "3 mm <= plate <= 10 mm"
+      ],
+      "steps": [
+        {
+          "t": "0.3 s",
+          "for": "6 s",
+          "drive": "pedal",
+          "to": "90 deg + speed * 6 s",
+          "most": "2 N\u00b7m",
+          "button": "Turn"
+        }
+      ]
+    },
+    {
+      "title": "Hold the lever",
+      "duration": "2 s",
+      "expect": [
+        "no stalls"
+      ],
+      "steps": [
+        {
+          "t": 0,
+          "for": "1.5 s",
+          "drive": "pedal",
+          "to": "90 deg + 1 rev",
+          "most": "0.2 N\u00b7m"
+        },
+        {
+          "t": 0,
+          "change": "lever",
+          "opacity": 0.4
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "part": "Rod",
+  "material": "PLA",
+  "color": "#2f6690",
+  "madeBy": [
+    "print"
+  ],
+  "shapes": [
+    {
+      "kind": "roundedBox",
+      "name": "bar",
+      "x": 46.897,
+      "y": 42.339,
+      "width": 112,
+      "depth": 10,
+      "height": 6,
+      "elevation": 20,
+      "turn": 20.291
+    }
+  ],
+  "frames": {
+    "a": {
+      "origin": [
+        0,
+        25,
+        18
+      ]
+    },
+    "b": {
+      "origin": [
+        93.795,
+        59.678,
+        18
+      ]
+    }
+  },
+  "checks": [
+    "min_wall(1.2 mm)"
+  ]
+}

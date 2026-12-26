@@ -1,0 +1,47 @@
+{
+  "part": "Crank",
+  "material": "PLA",
+  "color": "#c8553d",
+  "madeBy": [
+    "print"
+  ],
+  "params": {
+    "length": {
+      "value": 25,
+      "unit": "mm",
+      "label": "Crank length"
+    }
+  },
+  "shapes": [
+    {
+      "kind": "roundedBox",
+      "name": "arm",
+      "x": 0,
+      "y": "length / 2",
+      "width": 12,
+      "depth": "length + 12",
+      "height": 6,
+      "elevation": 10
+    }
+  ],
+  "frames": {
+    "pivot": {
+      "origin": [
+        0,
+        0,
+        8
+      ]
+    },
+    "pin": {
+      "origin": [
+        0,
+        "length",
+        18
+      ]
+    }
+  },
+  "checks": [
+    "min_wall(1.2 mm)",
+    "fits(220 mm, 220 mm, 250 mm)"
+  ]
+}

@@ -41,6 +41,11 @@ export interface WorldOptions {
   drop?: number;
   /** Whether motors are running at the start. */
   motors?: boolean;
+  /**
+   * Joints a scene drives to a target (Try it's `drive` step), each with the most it may push (N·m for a hinge, N for a slider).
+   * They are hung in the tree, never closing a loop, so they can be driven. A drive starts off: `drive()` takes hold.
+   */
+  drives?: { joint: string; most: number; pace?: number }[];
 }
 
 export const EARTH = 9.81;
@@ -94,6 +99,15 @@ export class World {
   /** The part that is kept from falling over, as a rider keeps a bicycle; -1 for none. */
   private balanced = -1;
   private loads: { part: number; on: V3; force: V3; from: number; until: number }[] = [];
+  /** Driven joints: which actuator and how much it may push. */
+  /**
+   * Driven joints. A drive holds its joint to the target by a constraint, worked out with every other one (a loop of joints
+   * included), and lets go and pushes as hard as it may instead when holding would take more than that.
+   */
+  private driven = new Map<string, { eq: number; most: number; kind: Joint['kind']; q: number; v: number; target: number | null; rate: number; held: boolean; force: number; over: number; cool: number }>();
+  private eqStride = 0;
+  /** Which part each engine body is (-1: the world). */
+  private partOfBody: number[] = [];
 
   constructor(plan: Plan, options: WorldOptions = {}) {
     if (!mj) throw new PhysicsError('The physics engine is not running yet.');
@@ -116,6 +130,15 @@ export class World {
       this.jointAt.set(p.joint.id, { q: this.m.jnt_qposadr[at], v: this.m.jnt_dofadr[at], kind: p.joint.kind });
     });
     this.actuators = built.motors;
+    this.eqStride = this.m.neq ? (this.m.eq_data as ArrayLike<number>).length / this.m.neq : 0;
+    built.drives.forEach((d, i) => {
+      const kind = plan.joints.find((p) => p.joint.id === d.joint)!.joint.kind;
+      const at = this.jointAt.get(d.joint)!;
+      const eq = mj!.mj_name2id(this.m, mj!.mjtObj.mjOBJ_EQUALITY.value, `drive${i}`);
+      this.driven.set(d.joint, { eq, most: d.most, kind, q: at.q, v: at.v, target: null, rate: 0, held: false, force: 0, over: 0, cool: 0 });
+    });
+    this.partOfBody = Array.from({ length: this.m.nbody }, () => -1);
+    this.body.forEach((b, i) => (this.partOfBody[b] = i));
     const [ref, owner] = [this.m.geom_solref, this.m.geom_bodyid];
     for (let i = 0; i < this.m.ngeom; i++) if (ref[i * 2 + 1] < 0.999) this.springy.push({ geom: i, body: owner[i], ref: [ref[i * 2], ref[i * 2 + 1]], on: true });
     this.heft = plan.parts.map((_, i) => plan.parts.reduce((sum, p, k) => sum + (this.root[k] === this.root[i] && !p.fixed ? p.mass : 0), 0));
@@ -165,6 +188,113 @@ export class World {
     all.delete();
   }
 
+  /**
+   * Drives a joint towards `target` (degrees or mm from where it is drawn), which is itself moving at `rate` a second, pushing
+   * at most `most` (N·m, or N). A hand on a crank: it keeps up while that is enough, and falls behind (stalls) when it is not.
+   * Null lets go. False when the joint is not one this world drives.
+   */
+  drive(id: string, target: number | null, most?: number, rate = 0): boolean {
+    const d = this.driven.get(id);
+    if (!d) return false;
+    if (most !== undefined) d.most = most;
+    const unit = d.kind === 'slider' ? MM : RAD;
+    if (target === null) {
+      d.target = null;
+      this.hold(d, false);
+      this.d.qfrc_applied[d.v] = 0;
+    } else {
+      const was = d.target;
+      d.target = target * unit;
+      d.rate = rate * unit;
+      // Taking hold where it is, so nothing jumps.
+      if (was === null) this.hold(d, Math.abs(d.target - this.d.qpos[d.q]) < (d.kind === 'slider' ? MM : RAD));
+    }
+    this.quiet = 0;
+    return true;
+  }
+
+  private hold(d: { eq: number; held: boolean; over: number; cool: number }, on: boolean) {
+    d.held = on;
+    d.over = 0;
+    d.cool = on ? 0 : 20;
+    this.d.eq_active[d.eq] = on ? 1 : 0;
+  }
+
+  /** Each step, before it: where each drive holds its joint, or how hard it pushes when it has let go. */
+  private steer() {
+    for (const d of this.driven.values()) {
+      if (d.target === null) continue;
+      const q = this.d.qpos[d.q];
+      const near = d.kind === 'slider' ? MM : RAD;
+      const band = d.kind === 'slider' ? 0.5 * MM : 0.5 * RAD;
+      const vband = d.kind === 'slider' ? 0.02 : 0.2;
+      const err = d.target - q;
+      const derr = d.rate - this.d.qvel[d.v];
+      if (d.held) {
+        // The force it took to hold it last step; more than it may push for a few steps running, and it lets go.
+        d.force = this.constraintForce(d.eq);
+        d.over = Math.abs(d.force) > d.most ? d.over + 1 : 0;
+        if (d.over > 2) this.hold(d, false);
+      } else {
+        if (d.cool > 0) d.cool--;
+        if (d.cool === 0 && Math.abs(err) < near && (err * derr < 0 || (Math.abs(err) < 0.1 * near && Math.abs(derr) < 0.1 * vband))) this.hold(d, true);
+      }
+      if (d.held) {
+        this.d.qfrc_applied[d.v] = 0;
+        (this.m.eq_data as Float64Array)[d.eq * this.eqStride] = d.target;
+      } else {
+        d.force = Math.max(-d.most, Math.min(d.most, d.most * (err / band + 0.25 * (derr / vband))));
+        this.d.qfrc_applied[d.v] = d.force;
+      }
+      d.target += d.rate * STEP;
+    }
+  }
+
+  /** The force an equality constraint makes on its joint now. */
+  private constraintForce(eq: number): number {
+    const [type, id, force] = [this.d.efc_type as ArrayLike<number>, this.d.efc_id as ArrayLike<number>, this.d.efc_force as ArrayLike<number>];
+    const kind = mj!.mjtConstraint.mjCNSTR_EQUALITY.value;
+    for (let i = 0; i < this.d.nefc; i++) if (type[i] === kind && id[i] === eq) return force[i];
+    return 0;
+  }
+
+  /** How hard a driven joint is pushing now: N·m, or N for a slider; null when it is not driven. */
+  effort(id: string): number | null {
+    const d = this.driven.get(id);
+    if (!d) return null;
+    if (d.target === null) return 0;
+    return Math.max(-d.most, Math.min(d.most, d.force));
+  }
+
+  /** How much a driven joint may push. */
+  most(id: string): number | null {
+    return this.driven.get(id)?.most ?? null;
+  }
+
+  /** Which parts touch now: pairs of part numbers (-1 is the ground or the world), each once, and how deep they are in, mm. */
+  contacts(): { a: number; b: number; depth: number }[] {
+    const out = new Map<string, { a: number; b: number; depth: number }>();
+    this.touching((c) => {
+      const [a, b] = c.bodies.map((x) => this.partOfBody[x] ?? -1).sort((x, y) => x - y);
+      if (a === b) return;
+      const key = `${a},${b}`;
+      const was = out.get(key);
+      const depth = Math.max(0, -c.dist / MM);
+      if (!was || depth > was.depth) out.set(key, { a, b, depth });
+    });
+    return [...out.values()];
+  }
+
+  /** How far apart the two sides of a joint are now, mm: none for a joint in the tree; for one that closes a loop, how far it has opened. */
+  apart(id: string): number {
+    const p = this.plan.joints.find((x) => x.joint.id === id);
+    if (!p) return 0;
+    const at = new THREE.Vector3(p.joint.at[0], p.joint.at[2], -p.joint.at[1]);
+    const one = at.clone().applyMatrix4(this.moved(p.a));
+    const two = p.b < 0 ? at : at.clone().applyMatrix4(this.moved(p.b));
+    return one.distanceTo(two);
+  }
+
   /** Lets `seconds` pass. */
   advance(seconds: number) {
     if (this.broke) return;
@@ -175,6 +305,7 @@ export class World {
       if (this.loads.length) this.press();
       if (this.balanced >= 0) this.balance(this.balanced);
       if (this.springy.length) this.deaden();
+      if (this.driven.size) this.steer();
       const before = this.d.time;
       mj!.mj_step(this.m, this.d);
       // The engine puts everything back to the start when a number stops being one; that is the end of this try.
@@ -415,12 +546,14 @@ interface Written {
   tree: PlannedJoint[];
   /** Ids of the joints that are driven, in the engine's order. */
   motors: string[];
+  /** Joints a scene drives, after the motors in the engine's order. */
+  drives: { joint: string; most: number }[];
   /** How big it all is, m. */
   size: number;
 }
 
 /** What to hang on what: sliders first (they cannot be closed up again afterwards), then what is driven or limited. */
-const weightOf = ({ joint: j }: PlannedJoint) => (j.kind === 'slider' ? 8 : 0) + (j.motor || j.follows ? 4 : 0) + (j.min !== undefined || j.max !== undefined || j.spring ? 2 : 0) + (j.kind === 'hinge' ? 1 : 0);
+const weightOf = ({ joint: j }: PlannedJoint, driven: Set<string>) => (j.close ? -100 : 0) + (driven.has(j.id) ? 16 : 0) + (j.kind === 'slider' ? 8 : 0) + (j.motor || j.follows ? 4 : 0) + (j.min !== undefined || j.max !== undefined || j.spring ? 2 : 0) + (j.kind === 'hinge' ? 1 : 0);
 
 function write(plan: Plan, options: WorldOptions): Written {
   const notes: string[] = [];
@@ -436,7 +569,8 @@ function write(plan: Plan, options: WorldOptions): Written {
   const find = (i: number): number => (lead[i] === i ? i : (lead[i] = find(lead[i])));
   const inTree: PlannedJoint[] = [];
   const loops: PlannedJoint[] = [];
-  for (const p of [...plan.joints].sort((x, y) => weightOf(y) - weightOf(x))) {
+  const driven = new Set((options.drives ?? []).map((d) => d.joint));
+  for (const p of [...plan.joints].sort((x, y) => weightOf(y, driven) - weightOf(x, driven))) {
     const [a, b] = [find(node(p.a)), find(node(p.b))];
     if (a === b) loops.push(p);
     else {
@@ -518,7 +652,9 @@ function write(plan: Plan, options: WorldOptions): Written {
     const points = j.kind === 'ball' ? [j.at] : [1, -1].map((s) => j.at.map((v, k) => v + (s * j.axis[k] * size) / MM / 8));
     for (const at of points) equal.push(`<connect body1="p${p.a}" ${p.b < 0 ? '' : `body2="p${p.b}"`} anchor="${vec(at.map((v, k) => v - c[k]), MM)}" solref="${STIFF} 1" solimp="0.95 0.99 0.0001"/>`);
     if (j.motor || j.min !== undefined || j.max !== undefined || j.follows) notes.push(`${j.name} closes a ring of joints, so its motor and stops are left out; put them on another joint of the ring.`);
+    if (driven.has(j.id)) notes.push(`${j.name} closes a ring of joints, so it cannot be driven; drive another joint of the ring.`);
   }
+  for (const p of plan.joints) if (p.joint.close && !loops.includes(p)) notes.push(`${p.joint.name} is marked to close a loop, but there is no loop for it to close: it is an ordinary joint.`);
   const place = new Map(tree.map((p, i) => [p.joint.id, i]));
   for (const p of tree) {
     const f = p.joint.follows;
@@ -534,6 +670,14 @@ function write(plan: Plan, options: WorldOptions): Written {
     motors.push(p.joint.id);
     return [`<velocity joint="j${i}" kv="${n(m.strength / (0.1 * pace(p.joint)))}" forcerange="${n(-m.strength)} ${n(m.strength)}"/>`];
   });
+  const steered: { joint: string; most: number }[] = [];
+  for (const d of options.drives ?? []) {
+    const i = tree.findIndex((p) => p.joint.id === d.joint);
+    if (i < 0 || tree[i].joint.kind === 'ball') continue;
+    steered.push(d);
+    // Held by a constraint that moves with the target, off until the drive takes hold.
+    equal.push(`<joint name="drive${steered.length - 1}" joint1="j${i}" polycoef="0 0 0 0 0" active="false" solref="${STIFF} 1" solimp="0.95 0.99 0.0001"/>`);
+  }
   const passing = [...new Set(plan.passing.filter(([a, b]) => a !== b).map(([a, b]) => [a, b].map((i) => (i < 0 ? 'world' : `p${i}`)).sort().join(' ')))].map((k) => k.split(' '));
   const g = options.gravity ?? EARTH;
   const [lean, side] = [(options.tilt?.degrees ?? 0) * RAD, (options.tilt?.towards ?? 0) * RAD];
@@ -546,7 +690,7 @@ function write(plan: Plan, options: WorldOptions): Written {
 <contact>${passing.map(([a, b]) => `<exclude body1="${a}" body2="${b}"/>`).join('')}</contact>
 <equality>${equal.join('')}</equality>
 <actuator>${drives.join('')}</actuator></mujoco>`;
-  return { xml, notes, root, tree, motors, size };
+  return { xml, notes, root, tree, motors, drives: steered, size };
 }
 
 /** How fast a motor means to go, rad/s or m/s; one told to hold still counts as very slow. */
@@ -563,7 +707,7 @@ function jointXml({ joint: j }: PlannedJoint, flipped: boolean, child: Plan['par
   const limited = j.min !== undefined || j.max !== undefined;
   const range = limited ? ` limited="true" range="${n(Math.min(0, j.min ?? -1e6) * unit)} ${n(Math.max(0, j.max ?? 1e6) * unit)}"` : '';
   // N·mm a degree is N·m a radian after these two; N a mm is N a metre.
-  const spring = j.spring ? ` stiffness="${n(slider ? j.spring / MM : (j.spring * MM) / RAD)}"` : '';
+  const spring = j.spring ? ` stiffness="${n(slider ? j.spring / MM : (j.spring * MM) / RAD)}"${j.rest !== undefined ? ` springref="${n((j.rest - (j.start ?? 0)) * unit)}"` : ''}` : '';
   const turned = new THREE.Vector3(...child.centre).sub(new THREE.Vector3(...j.at)).length() * MM;
   // A motor has a weight of its own to get going: ten steps to full speed, or a strong one on a light part would never steady.
   const armature = j.motor ? ` armature="${n((j.motor.strength * STEP * 10) / pace(j))}"` : '';

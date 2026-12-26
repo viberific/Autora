@@ -1,0 +1,53 @@
+{
+  "part": "Base",
+  "material": "6061-T6",
+  "color": "#5b6470",
+  "madeBy": [
+    "machine"
+  ],
+  "fixed": true,
+  "shapes": [
+    {
+      "kind": "box",
+      "name": "plate",
+      "x": 50,
+      "y": -30,
+      "width": 200,
+      "depth": 170,
+      "height": "plate"
+    }
+  ],
+  "frames": {
+    "crank_pivot": {
+      "origin": [
+        0,
+        0,
+        8
+      ]
+    },
+    "lever_pivot": {
+      "origin": [
+        100,
+        0,
+        8
+      ]
+    },
+    "g1": {
+      "origin": [
+        0,
+        -80,
+        8
+      ]
+    },
+    "g2": {
+      "origin": [
+        60,
+        -80,
+        8
+      ]
+    }
+  },
+  "checks": [
+    "min_wall(2 mm)"
+  ]
+}

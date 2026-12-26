@@ -1,0 +1,54 @@
+{
+  "format": "autora-3d/1",
+  "title": "Crank, rod and lever, with a gear pair",
+  "units": "metric",
+  "params": {
+    "plate": {
+      "value": 5,
+      "min": 3,
+      "max": 10,
+      "unit": "mm",
+      "label": "Base plate thickness"
+    }
+  },
+  "parts": [
+    {
+      "name": "base",
+      "file": "parts/base.json"
+    },
+    {
+      "name": "crank",
+      "file": "parts/crank.json"
+    },
+    {
+      "name": "rod",
+      "file": "parts/rod.json"
+    },
+    {
+      "name": "lever",
+      "file": "parts/lever.json"
+    },
+    {
+      "name": "gear_small",
+      "file": "parts/gear_small.json"
+    },
+    {
+      "name": "gear_big",
+      "file": "parts/gear_big.json"
+    }
+  ],
+  "assembly": "main.asm.json",
+  "tabs": [
+    "try_it.tab.json",
+    "build.tab.json"
+  ],
+  "tests": [
+    "lever.test.json"
+  ],
+  "risks": [
+    "pinch"
+  ],
+  "notes": [
+    "A crank-rocker four-bar: 25 mm crank, 100 mm rod, 60 mm lever, 100 mm between the pivots."
+  ]
+}

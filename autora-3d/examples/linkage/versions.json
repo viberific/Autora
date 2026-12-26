@@ -1,0 +1,16 @@
+{
+ "format": "autora-3d/1",
+ "versions": [
+  {
+   "name": "baseline",
+   "savedAt": "2026-12-26T01:54:59.245Z",
+   "note": "Tier 1 as built",
+   "parts": 6,
+   "shapes": 6,
+   "joints": 6,
+   "params": {
+    "plate": 5
+   }
+  }
+ ]
+}

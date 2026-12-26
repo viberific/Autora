@@ -29,6 +29,10 @@ import type { AgentHost } from './core/agent';
 import Sidebar from './components/Sidebar';
 import Rail, { type RailProps, usePhone } from './components/Rail';
 import LeftPane, { type PaneTab } from './components/LeftPane';
+import DesignPane from './components/DesignPane';
+import { compile, decompile } from './project/design';
+import { saveVersion, restoreVersion } from './project/versions';
+import { addComment } from './project/comments';
 import TopBar, { sculptable } from './components/TopBar';
 import { DEFAULT_BRUSH, type Brush } from './utils/sculpt';
 import { DEFAULT_GROOM, type GroomBrush } from './utils/hair';
@@ -238,6 +242,12 @@ export default function App() {
 
   /** See-through mode: shapes turn glassy so what is inside another shape can be picked. */
   const [xray, setXray] = useState(false);
+  /** Section view: a cutting plane through the model, or null when off. */
+  const [section, setSection] = useState<{ axis: 'x' | 'y' | 'z'; at: number } | null>(null);
+  /** Leaving a comment: a press on the model picks the point, then the note is typed here. */
+  const [commentMode, setCommentMode] = useState(false);
+  const [commentDraft, setCommentDraft] = useState<{ at: [number, number, number]; bodyId: string | null } | null>(null);
+  const [commentText, setCommentText] = useState('');
 
   /** Try it: the model is alive on the canvas. Nothing of it is kept; how it is tried is remembered while the page is open. */
   const [trying, setTrying] = useState(false);
@@ -1253,6 +1263,10 @@ export default function App() {
     isolatedNames,
     xray,
     onXray: () => setXray((v) => !v),
+    section,
+    onSection: setSection,
+    commentMode,
+    onCommentMode: setCommentMode,
     onView: (face) => viewerApi.current?.view(face),
     onPickParts: pickParts,
     onRename: handlePaneRename,
@@ -1337,6 +1351,30 @@ export default function App() {
             onPlaceItem={handlePlaceItem}
             onShareItem={handleShareItem}
             onRemoveItem={handleRemoveItem}
+            design={
+              doc.design ? (
+                <DesignPane
+                  doc={doc}
+                  onSaveVersion={(name) => {
+                    const files = doc.design?.files ?? {};
+                    const out = saveVersion(files, name);
+                    setDoc((d) => (d.design ? { design: { ...d.design, files: { ...d.design.files, ...out } } } : {}));
+                    notify(`Saved version “${name}”.`);
+                  }}
+                  onRestoreVersion={(name) => {
+                    const files = doc.design?.files ?? {};
+                    try {
+                      const out = restoreVersion(files, name);
+                      const c = compile(out);
+                      setDocRaw(settle(c.doc));
+                      notify(`Restored “${name}”.`);
+                    } catch (e) {
+                      notify(e instanceof Error ? e.message : String(e));
+                    }
+                  }}
+                />
+              ) : undefined
+            }
           />
         )}
         {/* Viewport */}
@@ -1361,6 +1399,14 @@ export default function App() {
                   apiRef={viewerApi}
                   xray={xray}
                   onToggleXray={() => setXray((v) => !v)}
+                  section={section}
+                  onSection={setSection}
+                  commentMode={commentMode}
+                  onCommentMode={setCommentMode}
+                  onCommentAt={(at, bodyId) => {
+                    setCommentDraft({ at, bodyId });
+                    setCommentMode(false);
+                  }}
                   draw={draw}
                   onUpdateDraw={setDraw}
                   onFinishDraw={handleFinishDraw}
@@ -1437,6 +1483,55 @@ export default function App() {
                   </div>
                 )}
           </div>
+
+          {/* Leaving a comment: the note for the point just picked. */}
+          {!piece && commentDraft && (
+            <div className="absolute z-30 left-1/2 -translate-x-1/2 bottom-24 w-[min(24rem,calc(100%-1.5rem))] rounded-2xl bg-slate-900/95 border border-white/12 backdrop-blur shadow-xl p-2.5 flex flex-col gap-2">
+              <p className="text-[11px] text-slate-400">
+                Comment at [{commentDraft.at.map((n) => Math.round(n)).join(', ')}] mm
+              </p>
+              <textarea
+                autoFocus
+                value={commentText}
+                onChange={(e) => setCommentText(e.target.value)}
+                placeholder="What should change here?"
+                aria-label="Comment text"
+                rows={2}
+                className="w-full rounded-xl bg-white/6 border border-white/8 px-2.5 py-1.5 text-[12px] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-accent-400 resize-none"
+              />
+              <div className="flex justify-end gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCommentDraft(null);
+                    setCommentText('');
+                  }}
+                  className="h-7 px-3 rounded-full bg-white/6 hover:bg-white/12 text-[11px] text-slate-300"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={!commentText.trim()}
+                  onClick={() => {
+                    const files = doc.design?.files ?? {};
+                    try {
+                      const out = addComment(files, commentText, commentDraft.at, { bodyId: commentDraft.bodyId ?? undefined });
+                      setDoc((d) => (d.design ? { design: { ...d.design, files: { ...d.design.files, ...out.files } } } : {}));
+                      notify(`Comment ${out.comment.id} left.`);
+                    } catch (e) {
+                      notify(e instanceof Error ? e.message : String(e));
+                    }
+                    setCommentDraft(null);
+                    setCommentText('');
+                  }}
+                  className="h-7 px-3 rounded-full bg-accent-500 hover:bg-accent-400 disabled:opacity-40 text-[11px] font-medium text-white"
+                >
+                  Leave comment
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Bottom-center stack: isolation state and toasts */}
           <div className="absolute z-30 left-1/2 -translate-x-1/2 bottom-3 w-[calc(100%-1.5rem)] max-w-xl flex flex-col items-center gap-2 pointer-events-none [&>*]:pointer-events-auto">
