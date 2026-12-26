@@ -249,6 +249,8 @@ interface Candidate {
   /** What a call costs here on average, or its list price, or Infinity when nobody knows. */
   avg: number;
   calls: number;
+  /** The model this provider would call: a limit can be per model (a subscription's quota is), not per provider. */
+  model?: string;
   /** How the model it would call has been doing here (server/modelscore.ts), 0 to 1, when there is enough to go on. */
   score?: number;
   confident?: boolean;
@@ -259,7 +261,10 @@ const POOR_SCORE = 0.5;
 const poor = (c: Candidate) => (c.confident && typeof c.score === "number" && c.score < POOR_SCORE ? 1 : 0);
 
 /** Why a provider was set aside, and until when (ms since the epoch). */
-const cooling = new Map<string, { until: number; why: string }>();
+const cooling = new Map<string, { until: number; why: string; note?: string }>();
+let onCooling: (() => void) | null = null;
+/** server.ts keeps the cooldowns across a restart, so a limit that resets in hours is not forgotten on a reboot. */
+export function onCoolingChange(fn: () => void): void { onCooling = fn; }
 
 /** How long each kind of failure keeps a provider aside. */
 const COOL_MS: Record<CoolReason, number> = {
@@ -270,6 +275,47 @@ const COOL_MS: Record<CoolReason, number> = {
   model: 30 * 60_000,
   silent: 15 * 60_000,
 };
+
+/**
+ * When a vendor's own message says its limit resets, as ms from `now`, or null when it does not say.
+ * "Resets in 122h38m55s" (Antigravity's Gemini quota), "reset at 5pm", "resets at 14:30", "try again in 20 minutes",
+ * "Retry-After: 120". A reset already past is null: the provider is tried again now.
+ */
+export function resetAfterMs(message: string, now = Date.now()): number | null {
+  const m = message.replace(/\s+/g, " ");
+  /* "Resets in 122h38m55s", "in 2 hours 30 minutes", "in 90s", "in 1 day". */
+  const dur = /\b(?:resets?|try again|available|retry|wait)\b[^0-9]{0,20}(?:in\s+)?((?:\d+(?:\.\d+)?\s*(?:days?|d|hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\s*){1,4})/i.exec(m);
+  if (dur) {
+    let ms = 0;
+    for (const part of dur[1]!.matchAll(/(\d+(?:\.\d+)?)\s*(days?|d|hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)/gi)) {
+      const n = Number(part[1]);
+      const u = part[2]!.toLowerCase();
+      ms += n * (u.startsWith("d") ? 86_400_000 : u.startsWith("h") ? 3_600_000 : u.startsWith("m") ? 60_000 : 1000);
+    }
+    if (ms > 0) return ms;
+  }
+  /* "resets at 5pm", "reset at 14:30", "resets at 2026-12-29T21:00:00Z". */
+  const iso = /\b(?:resets?|reset)\b[^0-9]{0,16}(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:?\d{2})?)/i.exec(m);
+  if (iso) {
+    const at = Date.parse(iso[1]!.replace(" ", "T"));
+    if (Number.isFinite(at) && at > now) return at - now;
+  }
+  const clock = /\b(?:resets?|reset)\b[^0-9]{0,16}(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/i.exec(m);
+  if (clock) {
+    let hour = Number(clock[1]);
+    const minute = Number(clock[2] ?? 0);
+    const ampm = clock[3]?.toLowerCase();
+    if (ampm === "pm" && hour < 12) hour += 12;
+    if (ampm === "am" && hour === 12) hour = 0;
+    if (hour < 24 && minute < 60) {
+      const d = new Date(now);
+      d.setHours(hour, minute, 0, 0);
+      if (d.getTime() <= now) d.setDate(d.getDate() + 1);
+      return d.getTime() - now;
+    }
+  }
+  return null;
+}
 /** `busy`: the vendor is up but had no room for this request (a concurrency limit, an overloaded
     gateway, a 503) -- a short step aside, not a rate limit and not a provider that is down.
     `silent`: it did not answer at all -- it went quiet or timed out through every retry. */
@@ -288,17 +334,59 @@ export function coolReasonFor(status: number | null, message: string): CoolReaso
   return null;
 }
 
-/** Set a provider aside after a failure that will not clear on a retry. */
-export function coolDown(id: string, reason: CoolReason, now = Date.now()): void {
-  cooling.set(id, { until: now + COOL_MS[reason], why: reason });
+/** Set a provider aside after a failure that will not clear on a retry. `message` is what the vendor said: when it
+    says when its limit resets, that is how long it stays aside instead of the default wait. `model`, when given, sets
+    that one model aside (the provider's other models can still answer): a subscription's quota is per model, so
+    cooling the whole provider over one model's limit is what made Gemini look out of quota when it was not. */
+export function coolDown(id: string, reason: CoolReason, now = Date.now(), message = ""): void {
+  const reset = resetAfterMs(message, now);
+  cooling.set(id, { until: now + (reset ?? COOL_MS[reason]), why: reason, ...(reset ? { note: message.slice(0, 200) } : {}) });
+  onCooling?.();
 }
 
-/** Whether a provider is set aside now, and why. */
+/** Whether a provider (or one of its models, when named) is set aside now, and why. */
 export function coolingFor(id: string, now = Date.now()): CoolReason | null {
   const c = cooling.get(id);
   if (!c) return null;
   if (c.until <= now) { cooling.delete(id); return null; }
   return c.why as CoolReason;
+}
+
+/** Until when a provider is set aside (ms since the epoch), or null when it is not. */
+export function coolingUntil(id: string, now = Date.now()): number | null {
+  const c = cooling.get(id);
+  if (!c) return null;
+  if (c.until <= now) { cooling.delete(id); return null; }
+  return c.until;
+}
+
+/** The reset time the vendor itself named, or null when it named none (then the default wait applies and is not said
+    as if it were the vendor's own). */
+export function coolingReset(id: string, now = Date.now()): number | null {
+  const c = cooling.get(id);
+  if (!c || c.until <= now) return null;
+  return c.note ? c.until : null;
+}
+
+/** A reset time in plain words, for a message: "until 9pm" when it is today, else "until Dec 29, 9pm". */
+export function untilWords(at: number, now = Date.now()): string {
+  const d = new Date(at);
+  const time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const sameDay = new Date(now).toDateString() === d.toDateString();
+  return sameDay ? `at ${time}` : `on ${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })} at ${time}`;
+}
+
+/** What has been set aside, as plain data, and taking it back after a restart: a reset time hours away must outlive
+    a restart, or the limited model is tried again on the next boot. */
+export function coolingSnapshot(): Record<string, { until: number; why: string; note?: string }> {
+  return Object.fromEntries(cooling);
+}
+export function restoreCooling(saved: Record<string, { until?: unknown; why?: unknown; note?: unknown }> | null | undefined): void {
+  for (const [id, v] of Object.entries(saved ?? {})) {
+    if (typeof v?.why === "string" && v.why in COOL_MS && typeof v.until === "number") {
+      cooling.set(id, { until: v.until, why: v.why, ...(typeof v.note === "string" ? { note: v.note } : {}) });
+    }
+  }
 }
 
 /** For tests, and for the person pressing Check in Settings: every provider is back in the running. */
@@ -311,6 +399,23 @@ export function coolWords(reason: CoolReason): string {
   return reason === "quota" ? "is out of quota or credit" : reason === "rate_limit" ? "hit its rate limit"
     : reason === "busy" ? "is busy right now (too many requests at once)"
     : reason === "auth" ? "refused its sign-in or key" : reason === "silent" ? "did not answer" : "no longer has that model";
+}
+
+/** The same, for a provider known by id: a subscription has an allowance, not a credit balance, so "out of quota or
+    credit" reads wrong for Gemini or Claude on their plan. */
+export function coolWordsFor(id: string, reason: CoolReason, subscription = false): string {
+  return subscription && reason === "quota" ? "has used its allowance for now" : coolWords(reason);
+}
+
+/** A provider's limit in one sentence, with when it comes back when that is known: "Gemini (subscription) has used its
+    allowance for now (back about 9pm on Dec 31)". `until` is ms since the epoch, or null when the vendor did not say.
+    For a subscription the allowance is the command-line tool's, not the vendor's own app: the Gemini app keeps working
+    when Antigravity's quota is spent, and saying "Gemini is out of quota" there read as the account being limited. */
+export function coolSentence(id: string, label: string, reason: CoolReason, subscription: boolean, until: number | null, now = Date.now()): string {
+  const said = subscription && reason === "quota"
+    ? `${label} has used its command-line allowance for now (the vendor's own app has its own)`
+    : `${label} ${coolWordsFor(id, reason, subscription)}`;
+  return until && until > now ? `${said}, back ${untilWords(until, now)}` : said;
 }
 
 /* ---- saying it once -------------------------------------------------------------------------------------------
@@ -354,6 +459,8 @@ export function restoreSaid(saved: Record<string, { why?: unknown; at?: unknown 
  * of those, a model that has confidently been doing badly here (POOR_SCORE) comes after the others.
  */
 export function rankProviders(list: Candidate[], now = Date.now()): Candidate[] {
+  /* A provider whose model is set aside goes last, as does one set aside wholly. A limit on one model of a provider
+     (a subscription's quota) leaves the provider's other models to answer, so it is only its chosen model that counts. */
   const tier = (c: Candidate) => (coolingFor(c.id, now) ? 3 : c.subscription ? 0 : c.local ? 2 : 1);
   /* Within a tier, one whose model has been doing badly here (its own mistakes only: wrong tools, loops, thumbs down,
      replies asked for again; never a harness failure) goes behind the rest, cost or not. */

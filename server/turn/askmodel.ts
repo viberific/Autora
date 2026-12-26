@@ -14,7 +14,7 @@ import { autoEffort, takesEffort } from "../modelprofile";
 import { permissionsOf, workMode } from "../modes";
 import { modelsFor, providerSpec, vendorLabel } from "../providers";
 import { mainTarget, type Target } from "../roles";
-import { coolDown, coolWords, firstToSay, providerBack } from "../router";
+import { coolDown, coolSentence, coolWordsFor, coolingReset, firstToSay, providerBack } from "../router";
 import { endpointPinFor } from "../state";
 import { sleep } from "../timing";
 import { terminalDir } from "../tools";
@@ -238,7 +238,7 @@ export async function askModel(run: TurnRun): Promise<ChatTurn | null> {
       const signin = refusedCli ? { provider: answering.provider, label: vendorLabel(answering.provider) } : null;
       if (refusedCli) host.subscriptionLapsed(answering.provider as "claude-cli" | "gemini-cli", session.id);
       if (cool) {
-        const moved = await moveOn(run, answering, cool, signin);
+        const moved = await moveOn(run, answering, cool, signin, detail);
         if (moved === "held") return null;
         if (moved === "moved") {
           attempt -= 1;
@@ -321,31 +321,39 @@ function noteAnswered(run: TurnRun, answering: Target, turn: ChatTurn, sentEstim
 async function moveOn(
   run: TurnRun, answering: Target, cool: Parameters<typeof coolDown>[1],
   signin: { provider: string; label: string } | null,
+  detail = "",
 ): Promise<"moved" | "held" | "stay"> {
   const { session, host, result } = run;
-  coolDown(answering.provider, cool);
+  /* Set aside until the vendor's own reset time when it gives one (router.ts resetAfterMs), else the default wait. */
+  coolDown(answering.provider, cool, Date.now(), detail);
   const next = host.providerFor(session).active;
   if (next.held && next.problem) {
     /* Not retried: the provider is set aside, and the one after it is the person's choice to make. */
     result.error = next.problem;
     run.emit("system.error", "system", { error: next.problem, ...(signin ? { signin } : {}) });
     return "held";
-  } else if (next.provider && !next.problem && next.provider !== answering.provider) {
+  } else if (next.provider && !next.problem && (next.provider !== answering.provider || next.model !== answering.model)) {
     /* Said once, not on every round and not again in the next chat: the same outage is news only the first
        time (router.ts firstToSay), until that provider answers again. After that the move is quiet: the line
        under the thread and the header's pill say where the chat is. */
     const news = firstToSay(answering.provider, cool);
     const where = `${vendorLabel(next.provider)} (${next.model || "its default model"})`;
+    const sameVendor = next.provider === answering.provider;
+    const subscription = Boolean(providerSpec(answering.provider)?.cli);
+    const until = coolingReset(answering.provider);
+    const said = coolSentence(answering.provider, vendorLabel(answering.provider), cool, subscription, until);
     const message = signin
       ? `${signin.label}'s sign-in has expired, so this chat moved to ${where} for now. Sign in again to go back to the subscription.`
-      : `${vendorLabel(answering.provider)} ${coolWords(cool)}, so this chat moved to ${where}. Chats use it until ${vendorLabel(answering.provider)} answers again.`;
+      : sameVendor
+        ? `${said} on ${answering.model}, so this chat moved to its ${next.model} instead.`
+        : `${said}, so this chat moved to ${where}. Chats use it until ${vendorLabel(answering.provider)} answers again.`;
     run.emit("system.log", "system", {
       message, activity: `Moved to ${vendorLabel(next.provider)}`,
       ...(news ? {} : { quiet: true }),
       ...(signin && news ? { signin } : {}),
     });
     if (news && !signin) {
-      host.notify({ tone: "info", title: `${vendorLabel(answering.provider)} ${coolWords(cool)}`, detail: message, session: session.id }, "notices");
+      host.notify({ tone: "info", title: `${vendorLabel(answering.provider)} ${coolWordsFor(answering.provider, cool, subscription)}`, detail: message, session: session.id }, "notices");
     }
     run.taskRole = null;
     run.taskHeld = "";

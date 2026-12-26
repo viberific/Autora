@@ -150,6 +150,62 @@ async function main() {
       assert.ok((await gapNow()) <= 2, "followed to the newest");
     });
 
+    await test("expanding, the top fade follows the list while the finger is still down: words are not hidden until let go", async () => {
+      /* The mask is computed from the list's top edge. Left where it was computed, it covered the words a drag had just
+         brought into view until the finger let go. */
+      const maskGap = () => page.evaluate(() => {
+        const list = document.querySelector<HTMLElement>(".conversation-flow .thread")!;
+        const lr = list.getBoundingClientRect();
+        const msgs = [...document.querySelectorAll<HTMLElement>(".conversation-flow .msg")];
+        const top = msgs.find((m) => { const b = m.getBoundingClientRect(); return b.bottom > lr.top + 2 && b.top < lr.bottom; });
+        if (!top) return null;
+        const b = top.getBoundingClientRect();
+        const mt = /transparent (\d+(?:\.\d+)?)px/.exec(top.style.getPropertyValue("--flow-edge-mask"));
+        if (!mt) return null;
+        return Math.round(Number(mt[1]) - Math.max(0, lr.top - b.top));
+      });
+      // Retract to the strip first, then pull back up.
+      const box = await sheet();
+      await pull(cdp, box.x + 40, box.y + 20, box.y + 320);
+      await sleep(900);
+      const low = await sheet();
+      const x = low.x + 40, from = low.y + 20;
+      const at = (y: number) => [{ x, y, radiusX: 4, radiusY: 4, force: 1, id: 1 }];
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(from) });
+      const gaps: number[] = [];
+      for (const dy of [-70, -140, -210]) {
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(from + dy) });
+        await sleep(160);
+        const g = await maskGap();
+        if (g !== null) gaps.push(g);
+      }
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await sleep(900);
+      assert.ok(gaps.length > 0, "the top message was measurable mid-drag");
+      for (const g of gaps) assert.ok(Math.abs(g) <= 3, `the fade tracks the list while the finger is down (off by ${gaps.join(", ")}px)`);
+    });
+
+    await test("a descendant animation (the working mark breathing) does not stop the sheet settling after a drag", async () => {
+      await page.evaluate(`(() => {
+        const st = document.createElement("style");
+        st.textContent = "@keyframes spinX { to { transform: rotate(360deg); } } .spin-x { display:inline-block; width:4px; height:4px; animation: spinX 2s linear infinite; }";
+        document.head.appendChild(st);
+        const d = document.createElement("span"); d.className = "spin-x"; d.textContent = ".";
+        document.querySelector(".conversation-flow.is-sheet .conversation-flow__entry").appendChild(d);
+      })()`);
+      try {
+        const box = await sheet();
+        await pull(cdp, box.x + 40, box.y + 20, box.y + 300);
+        await sleep(1200);
+        const gliding = await page.locator(".conversation-flow.is-sheet[data-gliding]").count();
+        const inline = await page.evaluate(() => (document.querySelector<HTMLElement>(".conversation-flow.is-sheet")!).style.height);
+        assert.equal(gliding, 0, "settled: data-gliding is gone");
+        assert.equal(inline, "", "and the inline height from the drag is cleared");
+      } finally {
+        await page.evaluate(`document.querySelector(".spin-x")?.remove()`);
+      }
+    });
+
     await test("closing the menu slides the same drawer out, never taken off the page halfway", async () => {
       await page.getByRole("button", { name: "Open the menu" }).click();
       await page.waitForSelector(".drawer-scrim .rail.is-drawer");

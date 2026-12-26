@@ -9,7 +9,7 @@
  */
 import assert from "node:assert/strict";
 import {
-  clearCooling, coolDown, coolReasonFor, coolingFor, lastTurnOf, rankProviders, routeTurn, stepUp, switchCost, type Gear,
+  clearCooling, coolDown, coolReasonFor, coolSentence, coolWordsFor, coolingFor, coolingReset, coolingUntil, lastTurnOf, rankProviders, resetAfterMs, restoreCooling, coolingSnapshot, routeTurn, stepUp, switchCost, type Gear,
 } from "../server/router";
 import { perTokenPrice } from "../server/providers";
 
@@ -186,6 +186,54 @@ test("providers: a signed-in subscription first, keys by cost, the local server 
     { id: "claude-cli", subscription: true, local: false, avg: Infinity, calls: 0 },
   ]).map((c) => c.id);
   assert.deepEqual(order, ["claude-cli", "deepseek", "anthropic", "local"]);
+});
+
+test("a vendor's own reset time is read, and the provider stays aside until then", () => {
+  const now = 1_000_000;
+  /* What Antigravity's Gemini says when its quota is spent. */
+  const gemini = "ERROR: Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 122h38m55s.";
+  assert.equal(resetAfterMs(gemini, now), (122 * 3600 + 38 * 60 + 55) * 1000);
+  assert.equal(resetAfterMs("Rate limit reached. Resets in 2 hours 30 minutes.", now), (2 * 3600 + 30 * 60) * 1000);
+  assert.equal(resetAfterMs("Claude usage limit reached. Your limit will reset at 5pm.", now) !== null, true);
+  assert.equal(resetAfterMs("try again in 20 minutes", now), 20 * 60_000);
+  assert.equal(resetAfterMs("rate limited", now), null, "nothing said: the default wait is used");
+
+  clearCooling();
+  coolDown("gemini-cli", "quota", now, gemini);
+  const until = coolingUntil("gemini-cli", now)!;
+  assert.equal(until - now, (122 * 3600 + 38 * 60 + 55) * 1000, "aside until the reset it named, not for the default hour");
+  assert.equal(coolingFor("gemini-cli", now + 3 * 3600_000), "quota", "still aside three hours later");
+  assert.equal(coolingFor("gemini-cli", until + 1), null, "back once the reset has passed");
+  clearCooling();
+});
+
+test("the cooldown, with its reset time, survives a restart", () => {
+  const now = 1_000_000;
+  clearCooling();
+  coolDown("gemini-cli", "quota", now, "Resets in 5h");
+  const saved = JSON.parse(JSON.stringify(coolingSnapshot()));
+  clearCooling();
+  assert.equal(coolingFor("gemini-cli", now + 1000), null, "forgotten on a restart before this");
+  restoreCooling(saved);
+  assert.equal(coolingFor("gemini-cli", now + 1000), "quota", "restored, so the limited model is not tried again on boot");
+  clearCooling();
+});
+
+test("a subscription is said to have reached its limit, not to be out of credit", () => {
+  assert.equal(coolWordsFor("gemini-cli", "quota", true), "has used its allowance for now");
+  assert.equal(coolWordsFor("deepseek", "quota", false), "is out of quota or credit");
+  const now = 1_000_000;
+  const until = now + 5 * 3600_000;
+  const line = coolSentence("gemini-cli", "Gemini (subscription)", "quota", true, until, now);
+  assert.match(line, /^Gemini \(subscription\) has used its command-line allowance for now \(the vendor's own app has its own\), back .+$/, line);
+  /* The default wait is not the vendor's own reset time, so it is not said as one. */
+  clearCooling();
+  coolDown("deepseek", "silent", now);
+  assert.equal(coolingReset("deepseek", now + 1000), null, "no reset time was given");
+  coolDown("deepseek", "quota", now, "Resets in 3h");
+  assert.equal(coolingReset("deepseek", now + 1000), now + 3 * 3600_000, "the vendor's own reset time is kept");
+  clearCooling();
+  assert.equal(coolSentence("gemini-cli", "Gemini (subscription)", "quota", true, null, now), "Gemini (subscription) has used its command-line allowance for now (the vendor's own app has its own)");
 });
 
 test("a provider that hit its limit is set aside for a while, and comes back", () => {

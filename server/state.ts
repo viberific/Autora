@@ -20,7 +20,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { cliSignedIn, setClaudeTokenSource, setLapseStore } from "./clibin";
-import { coolingFor, coolWords, rankProviders, switchCost } from "./router";
+import { coolingFor, coolWords, coolWordsFor, rankProviders, switchCost } from "./router";
 import { modelScore } from "./modelscore";
 import { isEphemeral } from "./ephemeral";
 import { AUTO_ROUTERS, PROVIDERS, autoPriceOf, autoRoleModel, perTokenPrice, providerSpec, type AutoRole } from "./providers";
@@ -1170,6 +1170,7 @@ export function modelFor(providerId: string): string {
   return chosen || providerSpec(providerId)?.defaultModel || "";
 }
 
+
 /** The model a spoken turn is answered by, when one is named for the
     provider. Empty means talk mode uses the main model. */
 /** A provider's key and address, or null when it cannot be reached (no key; a
@@ -1416,10 +1417,10 @@ function standInFor(named: Resolved): Resolved {
   if (cost.severe) {
     return {
       ...named, held: true,
-      problem: `${providerSpec(named.provider)?.label ?? named.provider} ${coolWords(why)}, and the next model that could answer costs much more: ${cost.text} It was not chosen on its own. Type /model to choose it (or another), or wait until ${providerSpec(named.provider)?.label ?? named.provider} is back.`,
+      problem: `${providerSpec(named.provider)?.label ?? named.provider} ${coolWordsFor(named.provider, why, Boolean(providerSpec(named.provider)?.cli))}, and the next model that could answer costs much more: ${cost.text} It was not chosen on its own. Type /model to choose it (or another), or wait until ${providerSpec(named.provider)?.label ?? named.provider} is back.`,
     };
   }
-  return { ...alt, standIn: named.provider, why: `${providerSpec(named.provider)?.label ?? named.provider} ${coolWords(why)}, so this answers in its place until it is back.` };
+  return { ...alt, standIn: named.provider, why: `${providerSpec(named.provider)?.label ?? named.provider} ${coolWordsFor(named.provider, why, Boolean(providerSpec(named.provider)?.cli))}, so this answers in its place until it is back.` };
 }
 
 function resolveOnce(opts: { prefer?: string; pin?: { provider: string; model: string } | null; auto?: boolean; exclude?: string[] }): Resolved {
@@ -1462,11 +1463,13 @@ function resolveOnce(opts: { prefer?: string; pin?: { provider: string; model: s
         return { id: p.id, avg, calls: rows.length, subscription: Boolean(p.cli), local: p.id === "local", score: standing.score, confident: standing.confident };
       }));
     const top = scored[0];
-    const earlier = opts.prefer ? scored.find((c) => c.id === opts.prefer && !coolingFor(c.id)) : undefined;
+    /* Whether a provider is set aside for this chat: its chosen model's own limit, or the provider as a whole. */
+    const aside = (c: { id: string } | undefined, now = Date.now()) => (c ? coolingFor(c.id, now) : null);
+    const earlier = opts.prefer ? scored.find((c) => c.id === opts.prefer && !aside(c)) : undefined;
     /* The chat's earlier provider is kept, so a conversation is not re-read without its cache on every turn -- unless a
        signed-in subscription can answer and the earlier one is a billed vendor: a chat that fell to DeepSeek while the
        subscription was set aside goes back to it once it is. One uncached re-read on a plan already paid for costs nothing per token. */
-    const backToPlan = Boolean(earlier && top && top.subscription && !earlier.subscription && !coolingFor(top.id));
+    const backToPlan = Boolean(earlier && top && top.subscription && !earlier.subscription && !aside(top));
     const kept = backToPlan ? undefined : earlier;
     chosen = kept?.id ?? top?.id ?? "";
     const label = (id: string) => providerSpec(id)?.label ?? id;
@@ -1476,12 +1479,12 @@ function resolveOnce(opts: { prefer?: string; pin?: { provider: string; model: s
         ? `Automatic moved this chat back to ${label(chosen)}: a signed-in subscription comes first, and it can answer again.`
         : top?.subscription
           ? `Automatic puts a signed-in subscription first, since its calls are already paid for; ${label(chosen)} is one.`
-          : top && coolingFor(top.id)
+          : top && aside(top)
             ? `Every connected provider is set aside for now; ${label(chosen)} is the least bad.`
             : top?.local
               ? "The local server is the only connected provider."
               : `${scored.some((c) => c.subscription)
-                ? `${scored.filter((c) => c.subscription).map((c) => label(c.id)).join(" and ")} ${coolWords(coolingFor(scored.find((c) => c.subscription)!.id) ?? "silent")} for now`
+                ? `${scored.filter((c) => c.subscription).map((c) => label(c.id)).join(" and ")} ${coolWordsFor(scored.find((c) => c.subscription)!.id, aside(scored.find((c) => c.subscription)) ?? "silent", true)} for now`
                 : autoSubscriptions ? "No subscription is signed in on this host" : "Automatic is told not to use subscriptions here (AUTORA_AUTO_SUBSCRIPTIONS=0)"}, so it chose ${label(chosen)}, the cheapest connected provider per call.`;
     if (!chosen) {
       /* Automatic never picks a router (see AUTO_ROUTERS), so a person whose only

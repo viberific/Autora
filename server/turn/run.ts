@@ -16,11 +16,11 @@ import type { ChatTurn } from "../llm";
 import { streamChat } from "../llm";
 import type { MemoryGraph, MemoryRecord, Recalled } from "../memory";
 import { endpointPinFor, isAutomatic, recordUsage, state, type Resolved } from "../state";
-import { contextWindow, isPriced, modelsFor, priceCall, vendorLabel } from "../providers";
+import { contextWindow, isPriced, modelsFor, priceCall, providerSpec, vendorLabel } from "../providers";
 import { historyFor } from "../history";
 import { smartRecall, type Judge } from "../recall";
 import { conversationTargets, mainTarget, taskModelChoice, type Target } from "../roles";
-import { coolingFor, coolWords, gearLabel, lastTurnOf, routeTurn, type Route } from "../router";
+import { coolingFor, coolWords, coolWordsFor, gearLabel, lastTurnOf, routeTurn, type Route } from "../router";
 import { takesEffort } from "../modelprofile";
 import { getAgent } from "../agents";
 import { talkVoice } from "../talkvoice";
@@ -206,7 +206,7 @@ export class TurnRun {
     this.mayMove = !(agentRuns.get(session.id) && getAgent(agentRuns.get(session.id)!.agent)?.model?.model);
     if (this.active.standIn && this.active.provider) {
       emitEvent(session, "system.log", "system", {
-        message: `Answering on ${vendorLabel(this.active.provider)} while ${vendorLabel(this.active.standIn)} ${coolWords(coolingFor(this.active.standIn) ?? "silent")}.`,
+        message: `Answering on ${vendorLabel(this.active.provider)} while ${vendorLabel(this.active.standIn)} ${coolWordsFor(this.active.standIn, coolingFor(this.active.standIn) ?? "silent", Boolean(providerSpec(this.active.standIn)?.cli))}.`,
         quiet: true, activity: `On ${vendorLabel(this.active.provider)} while ${vendorLabel(this.active.standIn)} is out`,
       });
     }

@@ -180,16 +180,26 @@ export function ConversationFlow({
     startMoving(root);
     const run = root.animate([{ height: `${from.height}px` }, { height: `${to.height}px` }], { duration, easing });
     follow();
+    /* A glide that never reports finishing (its run replaced mid-flight, or the finish handler bailing on a finger that
+       has since gone) used to leave the sheet stuck at an in-between height with data-gliding still on. Whatever
+       happens, once the animation's time is up and no finger owns the sheet, it settles. */
+    const guard = window.setTimeout(() => {
+      if (gliding.current && !sheetDrag.current?.active) { stopMoving(root); lastBox.current = root.getBoundingClientRect(); }
+    }, duration + 250);
     const done = () => {
       // A cancelled run reports late; by then a newer one (or a finger) may own the sheet.
       if (sheetDrag.current?.active) return;
-      if (root.getAnimations().some((a) => a !== run && a.playState === "running")) return;
+      /* Only another glide of the sheet holds this one back: getAnimations() with subtree (the default) would count the
+         working mark breathing or a streaming word landing under the sheet, and the sheet would never settle while
+         Autora was working. */
+      if (root.getAnimations({ subtree: false }).some((a) => a !== run && a.playState === "running")) return;
+      window.clearTimeout(guard);
       stopMoving(root);
       lastBox.current = root.getBoundingClientRect();
     };
     run.onfinish = done;
     run.oncancel = done;
-    return () => run.cancel();
+    return () => { window.clearTimeout(guard); run.cancel(); };
   };
   // How far open the sheet is, as two numbers on the root for the stylesheet: p runs 0 to 1 from canvas only to a little
   // (the preview gives way to the messages), q from half to full (the steps fade in and the list sets off from the
@@ -218,6 +228,10 @@ export function ConversationFlow({
     nav?.style.setProperty("--flow-sheet-h", `${Math.round(Math.max(0, h + foot))}px`);
     // The messages stay on the newest at every height: the sheet grows and shrinks above them, it never scrolls them.
     toNewest(root);
+    /* The top fade is measured from the list's own top edge, so it has to be redrawn as the sheet moves: left at the
+       height it was computed at, its transparent band covered the words the drag had just brought into view, and they
+       only appeared once the finger let go. */
+    refreshEdge.current();
   };
   const follow = () => {
     cancelAnimationFrame(frame.current);
@@ -419,8 +433,6 @@ export function ConversationFlow({
     const faded = new Set<HTMLElement>();
     const update = () => {
       frame = 0;
-      // While the sheet moves the list is scrolled every frame; the fade waits for it to settle (stopMoving).
-      if (gliding.current) return;
       if (history.getAttribute("aria-hidden") !== "true") {
         history.style.setProperty("--flow-history-height", `${history.getBoundingClientRect().height}px`);
       }

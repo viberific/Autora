@@ -133,7 +133,7 @@ import { projectMap } from "./server/projectmap";
 import { failuresBriefing } from "./server/failedcalls";
 import { pastToolCalls } from "./server/history";
 import { learnedProfiles, restoreLearned } from "./server/modelprofile";
-import { answeredBy, coolingFor, coolWords, restoreSaid, saidSnapshot, switchCost, isEffortSetting, isModelPin, lastTurnOf, modelBriefing, routeTurn, GEAR_NAMES, type Route, type RouteInput } from "./server/router";
+import { answeredBy, coolingFor, coolingSnapshot, coolWordsFor, onCoolingChange, restoreCooling, restoreSaid, saidSnapshot, switchCost, isEffortSetting, isModelPin, lastTurnOf, modelBriefing, routeTurn, GEAR_NAMES, type Route, type RouteInput } from "./server/router";
 
 import { interruptedWork, resumeNote, type InterruptedWork, type ResumeEvent } from "./server/resume";
 import { healthBriefing } from "./server/toolhealth";
@@ -3383,6 +3383,10 @@ export function startAgentTask(
 restoreLearned(readDoc("model-learned"), () => saveDoc("model-learned", learnedProfiles));
 /* Which providers' outages have been said (server/router.ts firstToSay), so a restart does not say them again. */
 restoreSaid(readDoc("provider-outages"), () => saveDoc("provider-outages", saidSnapshot));
+/* Who is set aside and until when: a limit that resets in hours must outlive a restart, or the limited model is tried
+   again on the next boot. */
+restoreCooling(readDoc("provider-cooling"));
+onCoolingChange(() => saveDoc("provider-cooling", () => coolingSnapshot()));
 
 /** A new schedule, planned and saved: from the Automations page, or from an
     offer the person said yes to. */
@@ -3544,7 +3548,7 @@ function priceHold(r: Resolved, last: { provider: string; model: string } | null
   if (!price.severe) return r;
   return {
     ...r, held: true,
-    problem: `${vendorLabel(last.provider)} ${coolWords(coolingFor(last.provider)!)}, and the next model Automatic would use costs much more: ${price.text} Automatic did not move this chat there on its own. Type /model to choose it (or another), or wait until ${vendorLabel(last.provider)} is back.`,
+    problem: `${vendorLabel(last.provider)} ${coolWordsFor(last.provider, coolingFor(last.provider)!, Boolean(providerSpec(last.provider)?.cli))}, and the next model Automatic would use costs much more: ${price.text} Automatic did not move this chat there on its own. Type /model to choose it (or another), or wait until ${vendorLabel(last.provider)} is back.`,
   };
 }
 
