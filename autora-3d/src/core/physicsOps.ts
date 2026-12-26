@@ -161,7 +161,8 @@ export function setJoint(doc: Doc, ids: IdGen, a: JointArgs): OpResult<{ joint: 
   const given = (v: number | null | undefined) => (v === undefined || v === null ? v : num(v, 'min/max', -1e6, 1e6) - s0);
   const max = pick(a.max === undefined ? undefined : given(a.max), kept?.max);
   const min = pick(a.min === undefined ? undefined : given(a.min), kept?.min);
-  if (kind !== 'ball' && kind !== 'fixed' && ((min !== undefined && min > 1e-9) || (max !== undefined && max < -1e-9))) return fail(`It is drawn at ${s0}, outside its limits${min !== undefined ? ` from ${round(min + s0)}` : ''}${max !== undefined ? ` to ${round(max + s0)}` : ''}.`, 'Draw it inside its limits, or say what it reads as drawn with start.');
+  // Only when a joint says what it reads as drawn can a limit be outside the old sign rule: without one, min/max are checked below as they always were.
+  if (next.start !== undefined && kind !== 'ball' && kind !== 'fixed' && ((min !== undefined && min > 1e-9) || (max !== undefined && max < -1e-9))) return fail(`It is drawn at ${s0}, outside its limits${min !== undefined ? ` from ${round(min + s0)}` : ''}${max !== undefined ? ` to ${round(max + s0)}` : ''}.`, 'Draw it inside its limits, or say what it reads as drawn with start.');
   const close = pick(a.close, kept?.close);
   if (close) next.close = true;
   const rest = pick(a.rest, kept?.rest);

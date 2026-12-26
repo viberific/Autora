@@ -748,6 +748,7 @@ export function describePiece(p: PieceState): PieceModel {
 
   // ---- View, Send to, File ---------------------------------------------------------------------------------------------
   if (p.bodyCount > 0 && !t.testing) entry('View', 'xray', p.xray ? 'See through: on' : 'See through', p.onXray, { on: p.xray });
+  if (several && !alive) entry('View', 'apart', 'Take apart', t.onApart);
   if (p.bodyCount > 0 && !t.testing) entry('View', 'section', p.section ? 'Section: on' : 'Section view', () => p.onSection(p.section ? null : { axis: 'x', at: 0 }), { on: !!p.section });
   if (p.bodyCount > 0 && !t.testing) entry('View', 'comment', p.commentMode ? 'Comment: pick a point' : 'Leave a comment', () => p.onCommentMode(!p.commentMode), { on: p.commentMode });
   if (p.section) {
@@ -761,7 +762,6 @@ export function describePiece(p: PieceState): PieceModel {
       on('off', () => p.onSection(null));
     });
   }
-  if (several && !alive) entry('View', 'apart', 'Take apart', t.onApart);
   for (const [face, label] of VIEWS) entry('View', `view:${face}`, label, () => p.onView(face));
   if (p.onSendToGame && p.bodyCount > 0 && !alive) {
     const what = n ? 'the pick' : 'the model';
