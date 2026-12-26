@@ -129,8 +129,9 @@ export async function runTest(doc: Doc, text: string, path = 'test'): Promise<Te
     throw e;
   }
   const limit = Math.min(found.holds, found.tips ?? Infinity);
-  const factor = Number.isFinite(limit) ? Number((limit / total).toPrecision(3)) : null;
-  const pass = factor !== null && factor >= target;
+  const unbounded = !Number.isFinite(limit);
+  const factor = unbounded ? null : Number((limit / total).toPrecision(3));
+  const pass = unbounded || (factor !== null && factor >= target);
   const weak = test.bodies[found.weakestShape];
   const material = test.matters[found.weakestShape]?.id ?? 'unknown';
   const report: TestReport = {
@@ -147,7 +148,7 @@ export async function runTest(doc: Doc, text: string, path = 'test'): Promise<Te
     notes: [...notes, ...found.notes],
     notChecked: [...NOT_CHECKED, ...(material === 'unknown' ? ['The material has no known breaking strength.'] : [])],
     result: pass
-      ? `PASS (estimated) ${factor}x against a target of ${target}`
+      ? `PASS (estimated) ${unbounded ? 'holds with any load' : `${factor}x`} against a target of ${target}`
       : `FAIL against a target of ${target}: safety factor ${factor ?? 'none'}${found.tips !== null && found.tips <= total ? ' (it tips over first)' : ''}`,
   };
   return report;
