@@ -1,0 +1,75 @@
+{
+  "format": "autora-3d/1",
+  "title": "Build it",
+  "parts": [
+    {
+      "name": "base",
+      "material": "6061-T6",
+      "madeBy": [
+        "machine"
+      ],
+      "qty": 1
+    }
+  ],
+  "steps": [
+    {
+      "n": 1,
+      "work": "print",
+      "parts": [
+        "crank",
+        "rod",
+        "lever",
+        "gear_small",
+        "gear_big"
+      ],
+      "text": "Print the moving parts flat on the bed."
+    },
+    {
+      "n": 2,
+      "work": "drill",
+      "parts": [
+        "base"
+      ],
+      "text": "Drill the four 4 mm pivot holes in the base."
+    },
+    {
+      "n": 3,
+      "work": "assemble",
+      "parts": [
+        "crank",
+        "rod",
+        "lever"
+      ],
+      "text": "Pin the rod between the crank and the lever."
+    }
+  ],
+  "shopping": [
+    {
+      "name": "M4 shoulder bolt",
+      "designation": "ISO 7379 M4 x 6 x 10",
+      "qty": 5
+    },
+    {
+      "name": "M4 nut",
+      "designation": "ISO 4032 M4",
+      "qty": 5
+    }
+  ],
+  "printer": {
+    "bed": [
+      220,
+      220,
+      250
+    ],
+    "process": "FDM"
+  },
+  "templates": [
+    {
+      "name": "Base drilling template",
+      "parts": [
+        "base"
+      ],
+      "scale": 1
+    }
+  ]
+}

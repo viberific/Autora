@@ -1,0 +1,90 @@
+{
+  "assembly": "Linkage",
+  "use": [
+    {
+      "name": "base",
+      "part": "parts/base.json"
+    },
+    {
+      "name": "crank",
+      "part": "parts/crank.json"
+    },
+    {
+      "name": "rod",
+      "part": "parts/rod.json"
+    },
+    {
+      "name": "lever",
+      "part": "parts/lever.json",
+      "at": [
+        100,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "gear_small",
+      "part": "parts/gear_small.json",
+      "at": [
+        0,
+        -80,
+        0
+      ]
+    },
+    {
+      "name": "gear_big",
+      "part": "parts/gear_big.json",
+      "at": [
+        60,
+        -80,
+        0
+      ]
+    }
+  ],
+  "joints": [
+    {
+      "name": "pedal",
+      "kind": "revolute",
+      "a": "base.crank_pivot",
+      "b": "crank.pivot",
+      "at": 90
+    },
+    {
+      "name": "rocker",
+      "kind": "revolute",
+      "a": "base.lever_pivot",
+      "b": "lever.pivot",
+      "at": 95.936
+    },
+    {
+      "name": "rod_big",
+      "kind": "revolute",
+      "a": "crank.pin",
+      "b": "rod.a",
+      "free": true
+    },
+    {
+      "name": "rod_top",
+      "kind": "revolute",
+      "a": "rod.b",
+      "b": "lever.tip",
+      "close": true
+    },
+    {
+      "name": "g1",
+      "kind": "revolute",
+      "a": "base.g1",
+      "b": "gear_small.axle",
+      "follows": "pedal",
+      "ratio": 1
+    },
+    {
+      "name": "g2",
+      "kind": "revolute",
+      "a": "base.g2",
+      "b": "gear_big.axle",
+      "follows": "g1",
+      "ratio": -0.5
+    }
+  ]
+}

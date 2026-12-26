@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Body3D, Joint, LibraryItem, Point2D, RepeatLink, Rig, SceneLook, ShapeGroup } from '../types';
+import { Body3D, DesignState, Joint, LibraryItem, NamedFrame, Point2D, RepeatLink, Rig, SceneLook, ShapeGroup } from '../types';
 import { refreshStale } from '../utils/rig';
-import { followShapes, isJoint } from '../physics/joints';
+import { followFrames, followShapes, isFrame, isJoint } from '../physics/joints';
 import { syncInstances } from '../utils/library';
 import { normalizeGroups } from '../utils/groups';
 import { syncRepeats } from '../utils/repeat';
@@ -25,6 +25,10 @@ export interface Doc {
   rig?: Rig;
   /** What holds the shapes together and lets them move (absent: nothing does). */
   joints?: Joint[];
+  /** Named places on shapes (`frame.steer`): where joints go and tests hold (absent: none). */
+  frames?: NamedFrame[];
+  /** The text files the model was compiled from, when it was written as a design (absent: it was only modelled). */
+  design?: DesignState;
 }
 
 /** Makes ids. Each caller supplies its own so ids stay unique (the app uses time, an agent session a counter). */
@@ -46,11 +50,12 @@ export const settle = (raw: Doc): Doc => {
   const rig = refreshStale(out.rig, out.bodies);
   // A joint goes where its shape goes, and goes with it.
   const joints = followShapes(out.joints, out.bodies);
-  return rig === out.rig && joints === out.joints ? out : { ...out, rig, joints };
+  const frames = followFrames(out.frames, out.bodies);
+  return rig === out.rig && joints === out.joints && frames === out.frames ? out : { ...out, rig, joints, frames };
 };
 
 /** The saved form of a document: what doc_get, export json and the window's file hold. The rig is there only when there is one. */
-export const savedDoc = (doc: Doc) => ({ bodies: doc.bodies, groups: doc.groups, repeats: doc.repeats, library: doc.library, ...(doc.look ? { look: doc.look } : {}), ...(doc.rig ? { rig: doc.rig } : {}), ...(doc.joints?.length ? { joints: doc.joints } : {}) });
+export const savedDoc = (doc: Doc) => ({ bodies: doc.bodies, groups: doc.groups, repeats: doc.repeats, library: doc.library, ...(doc.look ? { look: doc.look } : {}), ...(doc.rig ? { rig: doc.rig } : {}), ...(doc.joints?.length ? { joints: doc.joints } : {}), ...(doc.frames?.length ? { frames: doc.frames } : {}), ...(doc.design ? { design: doc.design } : {}) });
 
 /** The scene a new document starts with: one plain block. */
 export const starterBodies = (): Body3D[] => {
@@ -84,12 +89,20 @@ export function parseDoc(raw: unknown): Doc | null {
   const look = d.look && typeof d.look === 'object' && typeof d.look.environment === 'string' ? { look: d.look } : {};
   const rig = d.rig && typeof d.rig === 'object' && Array.isArray(d.rig.bones) ? { rig: d.rig } : {};
   const joints = Array.isArray(d.joints) && d.joints.length ? { joints: d.joints.filter(isJoint) } : {};
-  return settle({ bodies: d.bodies, groups: d.groups, repeats: Array.isArray(d.repeats) ? d.repeats : [], library: Array.isArray(d.library) ? d.library : [], ...look, ...rig, ...joints });
+  const frames = Array.isArray(d.frames) && d.frames.length ? { frames: d.frames.filter(isFrame) } : {};
+  const design = isDesign(d.design) ? { design: d.design } : {};
+  return settle({ bodies: d.bodies, groups: d.groups, repeats: Array.isArray(d.repeats) ? d.repeats : [], library: Array.isArray(d.library) ? d.library : [], ...look, ...rig, ...joints, ...frames, ...design });
+}
+
+/** Whether something read from a file is the design a model was compiled from. */
+function isDesign(raw: unknown): raw is DesignState {
+  const d = raw as Partial<DesignState> | null;
+  return !!d && typeof d === 'object' && !!d.files && typeof d.files === 'object' && Object.values(d.files).every((v) => typeof v === 'string') && Array.isArray(d.parts) && typeof d.built === 'string';
 }
 
 /** A counter-based id generator that never reuses an id already in `doc`. */
 export function counterIds(doc: Doc, start = 1): IdGen {
-  const used = new Set([...doc.bodies.map((b) => b.id), ...doc.groups.map((g) => g.id), ...doc.repeats.map((r) => r.linkId), ...doc.library.map((i) => i.id), ...(doc.joints ?? []).map((j) => j.id)]);
+  const used = new Set([...doc.bodies.map((b) => b.id), ...doc.groups.map((g) => g.id), ...doc.repeats.map((r) => r.linkId), ...doc.library.map((i) => i.id), ...(doc.joints ?? []).map((j) => j.id), ...(doc.frames ?? []).map((f) => f.id)]);
   let n = start;
   return (kind) => {
     let id = `${kind}_${n++}`;

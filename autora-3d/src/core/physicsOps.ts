@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import type { Body3D, Joint, JointKind, Physical } from '../types';
+import type { Body3D, Joint, JointKind, NamedFrame, Physical } from '../types';
 import { JOINT_KINDS, stance } from '../physics/joints';
 import { MATTER, matterById, matterOf } from '../physics/matter';
 import { planOf, spotFor } from '../physics/plan';
@@ -81,10 +81,11 @@ export function setPhysics(doc: Doc, a: PhysicsArgs): OpResult<{ ids: string[]; 
 export interface JointArgs {
   id?: string;
   name?: string;
-  kind?: JointKind;
+  kind?: JointKind | 'revolute' | 'prismatic';
   a?: string;
   b?: string | null;
-  at?: { x?: number; y?: number; z?: number };
+  /** A point, or the name of a frame (frame_set): its origin is the point and its z the axis. */
+  at?: { x?: number; y?: number; z?: number } | string;
   axis?: 'x' | 'y' | 'z' | { x?: number; y?: number; z?: number };
   min?: number | null;
   max?: number | null;
@@ -92,6 +93,12 @@ export interface JointArgs {
   spring?: number | null;
   resist?: number | null;
   follows?: { joint?: string; ratio?: number } | null;
+  /** Closes a loop of joints: held by a constraint rather than hung in the tree. */
+  close?: boolean | null;
+  /** What it reads as drawn (degrees or mm): min, max and rest are then in the same numbers. */
+  start?: number | null;
+  /** Where a spring pulls it back to (in its reading). */
+  rest?: number | null;
 }
 
 const KIND_NAMES: Record<JointKind, string> = { hinge: 'Hinge', slider: 'Slider', ball: 'Ball joint', fixed: 'Fixing' };
@@ -122,7 +129,7 @@ function endOf(doc: Doc, id: unknown, what: string): string {
 export function setJoint(doc: Doc, ids: IdGen, a: JointArgs): OpResult<{ joint: ReturnType<typeof jointView>; note?: string }> {
   const all = doc.joints ?? [];
   const old = a.id === undefined ? undefined : all.find((j) => j.id === a.id) ?? fail(`No joint "${a.id}".`, `Joints: ${all.map((j) => `${j.id} (${j.name})`).join(', ') || 'none'}`);
-  const kind = a.kind ?? old?.kind ?? 'hinge';
+  const kind: JointKind = a.kind === 'revolute' ? 'hinge' : a.kind === 'prismatic' ? 'slider' : a.kind ?? old?.kind ?? 'hinge';
   if (!JOINT_KINDS.includes(kind)) return fail(`kind must be one of ${JOINT_KINDS.join(', ')}.`);
   if (!old && a.a === undefined) return fail('A new joint needs a: the shape that moves (and b: the shape it is held by, or null for the ground).');
   const from = a.a === undefined ? old!.a : endOf(doc, a.a, 'a');
@@ -132,9 +139,11 @@ export function setJoint(doc: Doc, ids: IdGen, a: JointArgs): OpResult<{ joint: 
   const moved = !old || old.a !== from || old.b !== to || old.kind !== kind;
   const spot = moved && (!old || a.a !== undefined || a.b !== undefined) ? spotFor(kind, body, to === null ? null : need(doc, to)) : null;
   if (!old && !spot) return fail(`"${body.name}" has nothing solid to hold.`);
-  const start: V3 = spot?.at ?? old!.at;
-  const at: V3 = a.at ? ([a.at.x ?? start[0], a.at.y ?? start[1], a.at.z ?? start[2]].map((v, k) => round(num(v, `at.${'xyz'[k]}`, -1e6, 1e6))) as V3) : (start.map((v) => round(v)) as V3);
-  const axis = a.axis !== undefined ? wayOf(a.axis) : (spot?.axis ?? old!.axis);
+  const frame = typeof a.at === 'string' ? frameByName(doc, a.at) : null;
+  const begin: V3 = spot?.at ?? old!.at;
+  const place = typeof a.at === 'object' && a.at ? a.at : null;
+  const at: V3 = frame ? (frame.origin.map((v) => round(v)) as V3) : place ? ([place.x ?? begin[0], place.y ?? begin[1], place.z ?? begin[2]].map((v, k) => round(num(v, `at.${'xyz'[k]}`, -1e6, 1e6))) as V3) : (begin.map((v) => round(v)) as V3);
+  const axis = a.axis !== undefined ? wayOf(a.axis) : frame ? frame.z : (spot?.axis ?? old!.axis);
 
   const next: Joint = { id: old?.id ?? ids('joint'), name: a.name?.trim() || old?.name || named(doc, kind), kind, a: from, b: to, at, axis, ref: stance(body) };
   // What the person or agent left out stays as it was, as long as it still means the same: degrees are not mm.
@@ -142,14 +151,30 @@ export function setJoint(doc: Doc, ids: IdGen, a: JointArgs): OpResult<{ joint: 
   const turns = kind === 'hinge';
   const pick = <T,>(given: T | null | undefined, was: T | undefined): T | undefined => (given === null ? undefined : given === undefined ? was : given);
   const straight = kind === 'hinge' || kind === 'slider';
-  const max = pick(a.max, kept?.max);
-  const min = pick(a.min, kept?.min);
+  // Limits and a spring's rest are said in what the joint reads; it is stored from where it is drawn.
+  const start = pick(a.start, kept?.start);
+  if (start !== undefined) {
+    if (kind === 'ball' || kind === 'fixed') return fail('start is for a hinge or a slider: what it reads as drawn.');
+    next.start = num(start, 'start', -36000, 36000);
+  }
+  const s0 = next.start ?? 0;
+  const given = (v: number | null | undefined) => (v === undefined || v === null ? v : num(v, 'min/max', -1e6, 1e6) - s0);
+  const max = pick(a.max === undefined ? undefined : given(a.max), kept?.max);
+  const min = pick(a.min === undefined ? undefined : given(a.min), kept?.min);
+  if (kind !== 'ball' && kind !== 'fixed' && ((min !== undefined && min > 1e-9) || (max !== undefined && max < -1e-9))) return fail(`It is drawn at ${s0}, outside its limits${min !== undefined ? ` from ${round(min + s0)}` : ''}${max !== undefined ? ` to ${round(max + s0)}` : ''}.`, 'Draw it inside its limits, or say what it reads as drawn with start.');
+  const close = pick(a.close, kept?.close);
+  if (close) next.close = true;
+  const rest = pick(a.rest, kept?.rest);
+  if (rest !== undefined) {
+    if (kind === 'ball' || kind === 'fixed') return fail('rest is for a hinge or a slider with a spring.');
+    next.rest = num(rest, 'rest', -36000, 36000);
+  }
   if (kind === 'ball') {
     if (max !== undefined) next.max = num(max, 'max (how far it leans, degrees)', 0, 180);
   } else if (straight) {
     const far = turns ? 36000 : 1e5;
-    if (min !== undefined) next.min = num(min, 'min', -far, 0);
-    if (max !== undefined) next.max = num(max, 'max', 0, far);
+    if (min !== undefined) next.min = round(num(min, 'min', -far, 0));
+    if (max !== undefined) next.max = round(num(max, 'max', 0, far));
     const motor = pick(a.motor, kept?.motor);
     if (motor) {
       next.motor = {
@@ -175,6 +200,46 @@ export function setJoint(doc: Doc, ids: IdGen, a: JointArgs): OpResult<{ joint: 
   const plan = planOf(doc2);
   const why = plan.notes.find((n) => n.startsWith(`${next.name} `));
   return { doc: doc2, result: { joint: jointView(doc2, next), ...(why ? { note: why } : {}) } };
+}
+
+/** A named frame, by its name ("frame.steer") or id. */
+export function frameByName(doc: Doc, name: string): NamedFrame {
+  const all = doc.frames ?? [];
+  return all.find((f) => f.name === name || f.id === name) ?? fail(`No frame "${name}".`, `Frames: ${all.map((f) => f.name).join(', ') || 'none (frame_set makes one)'}`);
+}
+
+export interface FrameArgs {
+  name: string;
+  on?: string | null;
+  origin: { x?: number; y?: number; z?: number };
+  z?: 'x' | 'y' | 'z' | { x?: number; y?: number; z?: number };
+  x?: 'x' | 'y' | 'z' | { x?: number; y?: number; z?: number };
+}
+
+/** Names a place and a direction on a shape (`place(origin, z, x)`). It goes along when the shape is moved, turned or resized. */
+export function setFrame(doc: Doc, ids: IdGen, a: FrameArgs): OpResult<{ frame: NamedFrame }> {
+  const name = String(a.name ?? '').trim();
+  if (!name) return fail('A frame needs a name ("frame.steer").');
+  const on = a.on === undefined || a.on === null || a.on === 'world' ? null : endOf(doc, a.on, 'on');
+  const o = a.origin ?? fail('origin {x, y, z} is needed, mm.');
+  const origin = [o.x ?? 0, o.y ?? 0, o.z ?? 0].map((v, k) => round(num(v, `origin.${'xyz'[k]}`, -1e6, 1e6))) as V3;
+  const z = a.z === undefined ? ([0, 0, 1] as V3) : wayOf(a.z);
+  let x = a.x === undefined ? (Math.abs(z[0]) > 0.9 ? ([0, 1, 0] as V3) : ([1, 0, 0] as V3)) : wayOf(a.x);
+  // x is kept square to z.
+  const d = x[0] * z[0] + x[1] * z[1] + x[2] * z[2];
+  const sq = x.map((v, k) => v - d * z[k]);
+  const len = Math.hypot(...sq);
+  if (len < 1e-6) return fail('x must not point along z.');
+  x = sq.map((v) => round(v / len, 1e6)) as V3;
+  const all = doc.frames ?? [];
+  const old = all.find((f) => f.name === name);
+  const frame: NamedFrame = { id: old?.id ?? ids('frame'), name, on, origin, z, x, ...(on ? { ref: stance(need(doc, on)) } : {}) };
+  return { doc: { ...doc, frames: old ? all.map((f) => (f === old ? frame : f)) : [...all, frame] }, result: { frame } };
+}
+
+export function removeFrame(doc: Doc, a: { name: string }): OpResult<{ removed: string }> {
+  const f = frameByName(doc, String(a.name));
+  return { doc: { ...doc, frames: (doc.frames ?? []).filter((x) => x !== f) }, result: { removed: f.name } };
 }
 
 function named(doc: Doc, kind: JointKind): string {

@@ -499,14 +499,14 @@ export const TOOL_SPECS: ToolSpec[] = [
   {
     name: 'joint_set',
     description:
-      'Hold one shape to another so it can only move one way: hinge (turns: a door, a wheel, a lever), slider (runs along a line: a drawer, a piston), ball (turns every way about a point) or fixed (does not move). a is the shape that moves, b what holds it (null: the ground). Left out, the place and axis are worked out: on a round shape\'s own axis, else where the two meet. Give id to change a joint; null clears a setting. min and max are how far it goes from where it is drawn (degrees or mm; min is 0 or less, max 0 or more). A joint goes along when its shape is moved, turned or resized.',
+      'Hold one shape to another so it can only move one way: hinge (also "revolute": turns: a door, a wheel, a lever), slider (runs along a line: a drawer, a piston), ball (turns every way about a point) or fixed (does not move). a is the shape that moves, b what holds it (null: the ground). Left out, the place and axis are worked out: on a round shape\'s own axis, else where the two meet; at may also name a frame (frame_set), whose origin and z are then the point and axis. Give id to change a joint; null clears a setting. min and max are how far it goes from where it is drawn (degrees or mm; min is 0 or less, max 0 or more); with start (what it reads as drawn: "the crank is drawn at 50 degrees") min, max and rest are in its own reading instead. A loop of joints (a crank, a rod and a lever back to the frame) works: mark the joint that closes it with close, and drive or limit another joint of the loop. A joint goes along when its shape is moved, turned or resized.',
     inputSchema: obj({
       id: { type: 'string', description: 'Only to change a joint that is there.' },
       name: { type: 'string' },
-      kind: { type: 'string', enum: ['hinge', 'slider', 'ball', 'fixed'] },
+      kind: { type: 'string', enum: ['hinge', 'revolute', 'slider', 'ball', 'fixed'] },
       a: { type: 'string', description: 'The shape (or group) that moves.' },
       b: { type: ['string', 'null'], description: 'The shape (or group) it is held by; null is the ground.' },
-      at: { ...point3, required: [], description: 'A point on the joint, mm: x, y on the ground and z up.' },
+      at: { description: 'A point on the joint, mm: x, y on the ground and z up; or the name of a frame (frame_set).', oneOf: [{ ...point3, required: [] }, { type: 'string' }] },
       axis: { description: 'What it turns about or runs along: "x" (left to right), "y" (front to back), "z" (up), or a direction {x, y, z}. A hinge turns counter-clockwise seen from the tip of its axis.', oneOf: [{ type: 'string', enum: ['x', 'y', 'z'] }, { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } } }] },
       min: { type: ['number', 'null'] },
       max: { type: ['number', 'null'], description: 'For a ball joint: how far it leans, degrees.' },
@@ -514,8 +514,23 @@ export const TOOL_SPECS: ToolSpec[] = [
       spring: { type: ['number', 'null'], description: 'Pulls it back to where it is drawn: N·mm a degree (hinge) or N a mm (slider).' },
       resist: { type: ['number', 'null'], description: 'What it takes to get it moving, so it holds where it is put: N·m (hinge) or N (slider).' },
       follows: { description: 'Goes as another joint goes: ratio of its own degrees (or mm) for each one of the other\'s. Two meshing gears of 20 and 40 teeth: the big one follows the small one with ratio -0.5. A belt: a positive ratio.', oneOf: [{ type: 'object', properties: { joint: { type: 'string' }, ratio: { type: 'number' } } }, { type: 'null' }] },
+      close: { type: ['boolean', 'null'], description: 'This joint closes a loop of joints: it is held by a constraint, so its motor and stops are not used.' },
+      start: { type: ['number', 'null'], description: 'What the joint reads as it is drawn (degrees or mm). min, max and rest are then in the same reading.' },
+      rest: { type: ['number', 'null'], description: 'Where the spring pulls it back to, in its reading (default: as drawn).' },
     }),
   },
+  {
+    name: 'frame_set',
+    description: 'Name a place and a direction on a shape, as place(origin, z, x): "frame.steer" where the fork turns, "crank.pin" where the rod goes on. A joint can then be put there (joint_set at: the frame\'s name, its z the axis), and a design file can name it. It goes along when its shape is moved, turned or resized. Setting a name again changes that frame.',
+    inputSchema: obj({
+      name: { type: 'string', description: 'Usually the part\'s name and its own: "frame.steer".' },
+      on: { type: ['string', 'null'], description: 'The shape or group it is on (null: the world).' },
+      origin: { ...point3, required: [], description: 'Where it is, mm.' },
+      z: { description: 'Its z: the axis a joint there turns about or runs along. Default up.', oneOf: [{ type: 'string', enum: ['x', 'y', 'z'] }, { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } } }] },
+      x: { description: 'Its x, square to z (it is made square).', oneOf: [{ type: 'string', enum: ['x', 'y', 'z'] }, { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } } }] },
+    }, ['name', 'origin']),
+  },
+  { name: 'frame_remove', description: 'Take a named frame away. Joints already put there stay where they are.', inputSchema: obj({ name: { type: 'string' } }, ['name']) },
   { name: 'joint_remove', description: 'Take a joint away. The shapes stay.', inputSchema: obj({ id: { type: 'string' } }, ['id']) },
   {
     name: 'physics_try',
@@ -775,6 +790,10 @@ export function runDocTool(ctx: ToolContext, name: string, rawArgs: unknown): To
       return done(physicsOps.setJoint(doc, ids, a as physicsOps.JointArgs));
     case 'joint_remove':
       return done(physicsOps.removeJoint(doc, a as { id: string }));
+    case 'frame_set':
+      return done(physicsOps.setFrame(doc, ids, a as physicsOps.FrameArgs));
+    case 'frame_remove':
+      return done(physicsOps.removeFrame(doc, a as { name: string }));
     case 'physics_load':
       return fail('physics_load cannot be part of a batch.', 'Make the changes first, then call it by itself.');
     case 'physics_try':

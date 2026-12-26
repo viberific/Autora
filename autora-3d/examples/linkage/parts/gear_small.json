@@ -1,0 +1,28 @@
+{
+  "part": "Small gear",
+  "material": "Nylon",
+  "color": "#d9a441",
+  "madeBy": [
+    "print"
+  ],
+  "shapes": [
+    {
+      "kind": "cylinder",
+      "name": "disc",
+      "x": 0,
+      "y": 0,
+      "width": 40,
+      "height": 6,
+      "elevation": 10
+    }
+  ],
+  "frames": {
+    "axle": {
+      "origin": [
+        0,
+        0,
+        8
+      ]
+    }
+  }
+}

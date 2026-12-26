@@ -221,8 +221,61 @@ export interface Joint {
   resist?: number;
   /** Goes as another joint goes, `ratio` of its own degrees or mm for each one of the other's: gears, a belt, a rack. */
   follows?: { joint: string; ratio: number };
+  /** Closes a loop of joints (a crank, a rod and a lever back to the frame): held by a constraint, never part of the tree. */
+  close?: boolean;
+  /** What the joint reads as it is drawn (degrees or mm), so a design can say "it is drawn at 50 deg" and its limits and drives are in its own numbers. */
+  start?: number;
+  /** Where a spring pulls it back to, in the joint's own reading (default: where it is drawn). */
+  rest?: number;
   /** Where shape `a` stood when `at` was last true, so the joint goes along when the shape is moved, turned or resized. */
   ref?: number[];
+}
+
+/** A named place and direction on a shape (`place(origin, z, x)`): where a joint goes, what a test holds. It goes along with its shape. */
+export interface NamedFrame {
+  id: string;
+  /** The part's name and its own: "frame.steer". */
+  name: string;
+  /** The shape it sits on (null: the world). */
+  on: string | null;
+  origin: [number, number, number];
+  /** The frame's z (a joint's axis) and x, unit vectors. */
+  z: [number, number, number];
+  x: [number, number, number];
+  ref?: number[];
+}
+
+/** One part of a design that was written as files: which shapes it made and what it is as a thing to make. */
+export interface DesignPart {
+  name: string;
+  file: string;
+  shapes: string[];
+  group?: string;
+  material?: string;
+  madeBy?: string[];
+  color?: string;
+  qty?: number;
+  designation?: string;
+  bought?: boolean;
+  checks?: string[];
+  /** Its params as they were worked out, in their own units. */
+  params?: Record<string, number>;
+  /** A short mark of its shapes right after it was made, to tell whether it was changed by hand since. */
+  mark: string;
+}
+
+/** The text files a model was compiled from (design.json, parts, the assembly, tabs and tests), kept with it. */
+export interface DesignState {
+  files: Record<string, string>;
+  /** A mark of the shapes and joints right after compiling. */
+  built: string;
+  parts: DesignPart[];
+  /** The design's params as worked out, in their own units. */
+  params: Record<string, number>;
+  /** Joints by the design's names: joint id. */
+  joints: Record<string, string>;
+  /** A mark of the joints right after compiling. */
+  jointMark?: string;
 }
 
 export interface Body3D {

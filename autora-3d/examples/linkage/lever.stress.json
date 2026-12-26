@@ -1,0 +1,46 @@
+{
+ "title": "Hard push on the lever tip",
+ "pass": true,
+ "factor": 2.91,
+ "target": 2,
+ "body": "lever",
+ "applied": [
+  {
+   "name": "Hand",
+   "newtons": 40,
+   "at": [
+    93.795,
+    59.678,
+    13
+   ],
+   "way": [
+    1,
+    0,
+    0
+   ]
+  }
+ ],
+ "weakest": {
+  "shape": "lever",
+  "material": "plastic",
+  "at": [
+   92.40947161222759,
+   9.717777146233452,
+   15
+  ]
+ },
+ "holdsUpToN": 116.5,
+ "bendsMm": 0.969,
+ "tipsAtN": null,
+ "notes": [
+  "Held at its clamp, as if bolted there."
+ ],
+ "notChecked": [
+  "Heat, wear, repeated and sudden loads, screws, welds and glue lines are NOT CHECKED.",
+  "Print layers, wood grain and long thin parts buckling are NOT CHECKED.",
+  "A pass is an estimate from handbook strengths, never a fact."
+ ],
+ "result": "PASS (estimated) 2.91x against a target of 2",
+ "ranAt": "2026-12-26T01:35:05.049Z",
+ "design": "Crank, rod and lever, with a gear pair"
+}

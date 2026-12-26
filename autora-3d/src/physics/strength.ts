@@ -29,6 +29,8 @@ export interface Load {
 
 export interface Outcome {
   load: Load;
+  /** Every force in the test, when there was more than one. */
+  loads?: Load[];
   held: HeldBy;
   /** The most that any of it is strained at this load: 1 is where it gives way. */
   worst: number;
@@ -100,6 +102,8 @@ export class StrengthTest {
   private near: Uint8Array;
   /** Where it is joined to something that stands: see pinsOf. */
   pins: Pin[] = [];
+  /** Spots a test clamps down (a stress test's clamps), held as if bolted there. Each clamp is the box its points span. */
+  clamps: V3[][] = [];
   /** Names of small shapes that touch nothing and so were left out. */
   leftOut: string[] = [];
   private feet: number[];
@@ -246,6 +250,15 @@ export class StrengthTest {
       for (let p = 0; p < count; p++) least = Math.min(least, far(p));
       for (let p = 0; p < count; p++) if (far(p) <= least + this.grain * 0.75) out.add(p);
     }
+    // A clamp holds every corner inside the face it names (padded by one grain), as a bolted flange would.
+    for (const face of this.clamps) {
+      if (!face.length) continue;
+      const lo = [0, 1, 2].map((k) => Math.min(...face.map((p) => p[k])) - this.grain * 0.75);
+      const hi = [0, 1, 2].map((k) => Math.max(...face.map((p) => p[k])) + this.grain * 0.75);
+      for (let p = 0; p < count; p++) {
+        if ([0, 1, 2].every((k) => at[p * 3 + k] >= lo[k] && at[p * 3 + k] <= hi[k])) out.add(p);
+      }
+    }
     return [...out];
   }
 
@@ -314,20 +327,37 @@ export class StrengthTest {
 
   /** Puts the load on and works out everything. Give the same load with other `newtons` to `at`, which is instant. */
   async solve(load: Load, held: HeldBy, pause: Pause = () => {}): Promise<Outcome> {
+    return this.solveAll([load], held, pause);
+  }
+
+  /** Several loads at once (a hand and a rod, a rider and a pedal), each on its own spot. The most it is strained is at their sum. */
+  async solveAll(loads: Load[], held: HeldBy, pause: Pause = () => {}): Promise<Outcome> {
+    if (!loads.length) throw new StrengthError('A test needs at least one force.');
+    const load = loads[0];
+    const newtons = loads.reduce((sum, l) => sum + l.newtons, 0);
     const { springs } = this;
     const notes: string[] = [];
     const near = new Uint8Array(springs.count);
-    const force = this.pressed(load, notes, near);
+    const force = new Float64Array(springs.count * 3);
+    for (const l of loads) {
+      const one = this.pressed(l, notes, near);
+      for (let i = 0; i < force.length; i++) force[i] += one[i];
+    }
     this.feet = held === 'stands' ? this.standing(notes) : this.ending(held);
     if (this.leftOut.length) notes.push(`Left out, because ${this.leftOut.length > 1 ? 'they touch' : 'it touches'} nothing: ${this.leftOut.slice(0, 4).join(', ')}.`);
     if (!this.feet.length) throw new StrengthError('No joint holds it to anything that stands. Say another way it is held.');
-    if (held === 'joints') notes.push(`Held at ${this.pins.length > 1 ? `its ${this.pins.length} joints` : 'its joint'}, as if ${this.pins.length > 1 ? 'they were' : 'it was'} locked where ${this.pins.length > 1 ? 'they are' : 'it is'} drawn.`);
+    if (held === 'joints') {
+      const how = this.clamps.length
+        ? `${this.clamps.length > 1 ? `${this.clamps.length} clamps` : 'its clamp'}, as if bolted there`
+        : `${this.pins.length > 1 ? `its ${this.pins.length} joints` : 'its joint'}, as if ${this.pins.length > 1 ? 'they were' : 'it was'} locked where ${this.pins.length > 1 ? 'they are' : 'it is'} drawn`;
+      notes.push(`Held at ${how}.`);
+    }
     let tips = held === 'stands' ? this.tipsAt(force) : null;
-    const topples = tips !== null && tips < load.newtons;
+    const topples = tips !== null && tips < newtons;
     if (held === 'stands' && this.tipsAt(new Float64Array(force.length)) === 0) tips = 0;
     // A thing that only rests lifts where it is pulled up: those feet let go, until none of what is left is pulling.
     const down = new Set(this.feet);
-    const sideways = Math.hypot(load.way[0], load.way[1]) > 0.02;
+    const sideways = loads.some((l) => Math.hypot(l.way[0], l.way[1]) > 0.02);
     const rests = held === 'stands' && !topples;
     /** Holds the feet that press: from sinking, and from sliding too when they `grip`. */
     const hold = async (grip: boolean, afresh: boolean) => {
@@ -340,12 +370,12 @@ export class StrengthTest {
       this.settled = key;
       await pause();
     };
-    const all = this.own.map((v, i) => v + load.newtons * force[i]);
+    const all = this.own.map((v, i) => v + newtons * force[i]);
     const back = new Float64Array(all.length);
     let first: Float64Array | undefined;
     /** Lets go of the feet that would be pulling on the ground, until none is. */
     const letGo = async (grip: boolean) => {
-      const total = this.mass * G + load.newtons;
+      const total = this.mass * G + newtons;
       await hold(grip, true);
       for (let round = 0; round < 8; round++) {
         first = (await springs.moves(all, pause, 0.01, first)).u;
@@ -400,10 +430,10 @@ export class StrengthTest {
     if (filled / cell.length < 0.62) notes.push('It is thin and curved, so this is rough: a thicker wall gives a surer answer.');
     if (!done) notes.push('It was not worked out all the way, so this is rough.');
     const holds = this.holdsUpTo();
-    const now = this.at(load.newtons);
+    const now = this.at(newtons);
     const longest = Math.max(...this.box.max.map((v, k) => v - this.box.min[k]));
     if (now.bends > longest * TOO_FAR) notes.push('It bends so far that the figures are only a rough guide.');
-    return { load, held, ...now, holds, tips, notes };
+    return { load, loads, held, ...now, holds, tips, notes };
   }
 
   /** Keeps what only rests from drifting, without holding it: one foot stays put, and another cannot swing round it. */

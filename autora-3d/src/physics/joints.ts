@@ -4,7 +4,7 @@
  */
 
 import * as THREE from 'three';
-import type { Body3D, Joint, JointKind } from '../types';
+import type { Body3D, Joint, JointKind, NamedFrame } from '../types';
 import { frameMatrix } from '../utils/frame';
 
 /** Joints as they are kept with the model: checked when read, and carried along when the shape they hold is changed. */
@@ -133,4 +133,30 @@ export function reassign(joints: Joint[] | undefined, to: (id: string, at: V3) =
     const { ref, ...rest } = j;
     return { ...rest, a, b, ...(a === j.a && ref ? { ref } : {}) };
   });
+}
+
+/** Whether something read from a file is a named frame. */
+export function isFrame(raw: unknown): raw is NamedFrame {
+  const f = raw as Partial<NamedFrame> | null;
+  return !!f && typeof f === 'object' && typeof f.id === 'string' && typeof f.name === 'string' && (f.on === null || typeof f.on === 'string') && triple(f.origin) && triple(f.z) && triple(f.x);
+}
+
+/** Named frames after the shapes changed: as a joint goes with its shape, so does a frame; one on a shape that is gone goes too. */
+export function followFrames(frames: NamedFrame[] | undefined, bodies: Body3D[]): NamedFrame[] | undefined {
+  if (!frames?.length) return frames;
+  const by = new Map(bodies.map((b) => [b.id, b]));
+  const kept = frames.filter((f) => f.on === null || by.has(f.on));
+  let changed = kept.length !== frames.length;
+  const out = kept.map((f) => {
+    if (f.on === null) return f;
+    const now = stance(by.get(f.on)!);
+    if (f.ref && f.ref.length === now.length && f.ref.every((n, i) => n === now[i])) return f;
+    changed = true;
+    if (!f.ref) return { ...f, ref: now };
+    const as = (axis: V3) => ({ at: f.origin, axis } as Joint);
+    const z = carried(as(f.z), f.ref, now);
+    const x = carried(as(f.x), f.ref, now);
+    return z && x ? { ...f, origin: z.at, z: z.axis, x: x.axis, ref: now } : { ...f, ref: now };
+  });
+  return changed ? out : frames;
 }
