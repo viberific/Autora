@@ -238,8 +238,9 @@
 .stage.is-expanded .pa-window { flex: 1; height: auto; min-height: 0; }
 .panacea-workspace .pdf-bar-app { display: none; }
 .thread-wrap.is-immersive > .stage {
-  position: fixed; inset: 0; z-index: var(--z-cover); display: flex; flex-direction: column;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  position: fixed; inset: calc(6px + env(safe-area-inset-top, 0px)) 6px calc(6px + env(safe-area-inset-bottom, 0px)) 6px; z-index: var(--z-cover); display: flex; flex-direction: column;
+  background: var(--bg); border: 1px solid var(--glass-line); border-radius: var(--r-xl); overflow: hidden;
+  box-shadow: var(--glass-shadow), var(--glass-shine);
 }
 .thread-wrap.is-immersive .panacea-workspace, .thread-wrap.is-immersive .stage-body { flex: 1; min-height: 0; max-height: none; display: flex; flex-direction: column; }
 .thread-wrap.is-immersive .stage-pane:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
