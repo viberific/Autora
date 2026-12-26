@@ -15,7 +15,7 @@ import { groupChain } from '../utils/groups';
  * independent copy). Both a shape and an object can be named, and both can be kept in the library.
  */
 
-export type PaneTab = 'shapes' | 'objects' | 'library';
+export type PaneTab = 'shapes' | 'objects' | 'library' | 'design';
 
 export interface LibraryEntry {
   id: string;
@@ -44,6 +44,8 @@ export interface LeftPaneProps {
   onPlaceItem: (id: string) => void;
   onShareItem: (id: string) => void;
   onRemoveItem: (id: string) => void;
+  /** The Design tab: the design's checks, tests, Try it, Build it, versions and comments. */
+  design?: React.ReactNode;
 }
 
 const sameBodies = (a: Body3D[], b: Body3D[]) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -148,6 +150,7 @@ export default function LeftPane(props: LeftPaneProps) {
     { id: 'shapes', label: 'Shapes', count: shapes.length },
     { id: 'objects', label: 'Objects', count: objects.length },
     { id: 'library', label: 'Library', count: props.library.length },
+    ...(props.design ? [{ id: 'design' as PaneTab, label: 'Design', count: 0 }] : []),
   ];
 
   return (
@@ -186,6 +189,8 @@ export default function LeftPane(props: LeftPaneProps) {
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto px-2 pb-3">
+        {tab === 'design' && props.design}
+
         {tab === 'shapes' && (
           shapes.length === 0
             ? <p className="px-2 py-4 text-xs text-slate-400">No shapes yet. Add one from Shape.</p>

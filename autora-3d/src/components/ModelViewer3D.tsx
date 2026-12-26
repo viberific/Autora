@@ -38,7 +38,7 @@ import { DrawnOutline } from '../utils/draw';
 import { frameMatrix, frameNormal } from '../utils/frame';
 import { BodyTransform, scaleBodyAbout, selectionBounds, transformBody } from '../utils/transform';
 import { bendHandle, bendThrough, copyTransforms, stops, withCopies } from '../utils/repeat';
-import { Eye } from 'lucide-react';
+import { Eye, Slice } from 'lucide-react';
 import type { Rig } from '../types';
 import { posePositions, skinMatrices, usableBind } from '../utils/rig';
 import ViewCube, { CubeFace } from './ViewCube';
@@ -141,6 +141,12 @@ export type ViewerHit =
   | { type: 'edge'; bodyId: string; kind: EdgeSel['kind']; index: number }
   | { type: 'body'; bodyId: string; face: { kind: FaceSel['kind']; index?: number } };
 
+/** A cutting plane through the model, in mm: `axis` is the direction it faces and `at` where it sits along it. */
+export interface SectionView {
+  axis: 'x' | 'y' | 'z';
+  at: number;
+}
+
 export interface ModelViewer3DProps {
   apiRef?: React.MutableRefObject<ViewerApi | null>;
   bodies: Body3D[];
@@ -162,6 +168,9 @@ export interface ModelViewer3DProps {
   /** See-through mode: every shape turns glassy so what is inside another shape can be seen and picked. */
   xray: boolean;
   onToggleXray: () => void;
+  /** Section view: a plane that cuts the model open so what is inside can be seen. Null when off. */
+  section?: SectionView | null;
+  onSection?: (next: SectionView | null) => void;
   /** The open Draw sketch, or null. The viewer shows it and reads the pointer; the app owns it. */
   draw: DrawSession | null;
   onUpdateDraw: (next: DrawSession) => void;
@@ -432,6 +441,8 @@ export default function ModelViewer3D({
   onFinishRepeat,
   xray,
   onToggleXray,
+  section,
+  onSection,
   draw,
   onUpdateDraw,
   onFinishDraw,
@@ -479,6 +490,8 @@ export default function ModelViewer3D({
   const [dragLabel, setDragLabel] = useState<{ text: string; x: number; y: number } | null>(null);
 
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  /** The scene, for effects that touch every material at once (the section plane). */
+  const sceneRef = useRef<THREE.Scene | null>(null);
   const bodyGroupRef = useRef<THREE.Group | null>(null);
   const gizmoGroupRef = useRef<THREE.Group | null>(null);
   const helperGroupRef = useRef<THREE.Group | null>(null);
@@ -656,6 +669,7 @@ export default function ModelViewer3D({
     const height = container.clientHeight || 500;
 
     const scene = new THREE.Scene();
+    sceneRef.current = scene;
     // The background follows the theme (Autora sends its own when this is its window), and the floor fades into it.
     const backdrop = backdropColor();
     const fog = new THREE.Fog(backdrop.getHex(), 900, 2800);
@@ -669,6 +683,7 @@ export default function ModelViewer3D({
     const floating = isPiece();
     if (floating) scene.background = null;
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', alpha: floating });
+    renderer.localClippingEnabled = true;
     const fullRatio = Math.min(window.devicePixelRatio, 2);
     renderer.setSize(width, height);
     renderer.setPixelRatio(fullRatio);
@@ -2723,6 +2738,20 @@ export default function ModelViewer3D({
   useEffect(() => {
     applyXrayRef.current();
   }, [xray, isSceneReady]);
+  // Section view: one clipping plane on every material in the scene. Off clears it from all of them.
+  useEffect(() => {
+    const plane = section ? new THREE.Plane(new THREE.Vector3(section.axis === 'x' ? -1 : 0, section.axis === 'y' ? -1 : 0, section.axis === 'z' ? -1 : 0), section.axis === 'x' ? section.at : section.axis === 'y' ? -section.at : section.at) : null;
+    sceneRef.current?.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+      if (!m) return;
+      for (const mat of Array.isArray(m) ? m : [m]) {
+        if (!('clippingPlanes' in mat)) continue;
+        (mat as THREE.Material & { clippingPlanes: THREE.Plane[] | null }).clippingPlanes = plane ? [plane] : null;
+        mat.needsUpdate = true;
+      }
+    });
+    invalidateRef.current(true);
+  }, [section, isSceneReady]);
   useEffect(() => {
     if (isSceneReady) applyLookRef.current(look);
   }, [look, isSceneReady]);
@@ -3514,7 +3543,54 @@ export default function ModelViewer3D({
           <Eye size={13} />
           See through
         </button>
+        <button
+          type="button"
+          onClick={() => onSection?.(section ? null : { axis: 'x', at: 0 })}
+          aria-pressed={!!section}
+          aria-label="Section view"
+          title="Cut the model open with a plane, to see what is inside"
+          className={`h-7 px-2.5 rounded-full border flex items-center gap-1.5 text-xs transition-colors ${
+            section ? 'bg-accent-500 border-accent-300 text-white' : 'bg-slate-800/90 border-white/10 text-slate-300 hover:text-white hover:bg-slate-800'
+          }`}
+        >
+          <Slice size={13} />
+          Section
+        </button>
       </ViewCube>}
+
+      {!piece && section && (
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-2.5 py-1.5 rounded-full bg-slate-900/95 border border-white/12 backdrop-blur shadow-xl">
+          <Slice size={13} className="text-accent-300 shrink-0" />
+          <span className="text-xs text-slate-300">Cut</span>
+          <div className="flex gap-0.5">
+            {(['x', 'y', 'z'] as const).map((ax) => (
+              <button
+                key={ax}
+                type="button"
+                onClick={() => onSection?.({ axis: ax, at: section.at })}
+                aria-pressed={section.axis === ax}
+                className={`h-6 w-6 rounded-full text-[11px] font-semibold transition-colors ${section.axis === ax ? 'bg-accent-500 text-white' : 'bg-white/6 text-slate-300 hover:bg-white/12'}`}
+              >
+                {ax.toUpperCase()}
+              </button>
+            ))}
+          </div>
+          <input
+            type="range"
+            aria-label="Section plane position"
+            min={-300}
+            max={300}
+            step={1}
+            value={section.at}
+            onChange={(e) => onSection?.({ axis: section.axis, at: Number(e.target.value) })}
+            className="w-32 accent-accent-500"
+          />
+          <span className="text-[11px] tabular-nums text-slate-400 w-12 text-right">{section.at} mm</span>
+          <button type="button" onClick={() => onSection?.(null)} aria-label="Close section view" className="h-6 px-2 rounded-full bg-white/6 hover:bg-white/12 text-[11px] text-slate-300">
+            Off
+          </button>
+        </div>
+      )}
 
       {dragLabel && (
         <div

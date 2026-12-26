@@ -29,6 +29,9 @@ import type { AgentHost } from './core/agent';
 import Sidebar from './components/Sidebar';
 import Rail, { type RailProps, usePhone } from './components/Rail';
 import LeftPane, { type PaneTab } from './components/LeftPane';
+import DesignPane from './components/DesignPane';
+import { compile, decompile } from './project/design';
+import { saveVersion, restoreVersion } from './project/versions';
 import TopBar, { sculptable } from './components/TopBar';
 import { DEFAULT_BRUSH, type Brush } from './utils/sculpt';
 import { DEFAULT_GROOM, type GroomBrush } from './utils/hair';
@@ -238,6 +241,8 @@ export default function App() {
 
   /** See-through mode: shapes turn glassy so what is inside another shape can be picked. */
   const [xray, setXray] = useState(false);
+  /** Section view: a cutting plane through the model, or null when off. */
+  const [section, setSection] = useState<{ axis: 'x' | 'y' | 'z'; at: number } | null>(null);
 
   /** Try it: the model is alive on the canvas. Nothing of it is kept; how it is tried is remembered while the page is open. */
   const [trying, setTrying] = useState(false);
@@ -1337,6 +1342,30 @@ export default function App() {
             onPlaceItem={handlePlaceItem}
             onShareItem={handleShareItem}
             onRemoveItem={handleRemoveItem}
+            design={
+              doc.design ? (
+                <DesignPane
+                  doc={doc}
+                  onSaveVersion={(name) => {
+                    const files = doc.design?.files ?? {};
+                    const out = saveVersion(files, name);
+                    setDoc((d) => (d.design ? { design: { ...d.design, files: { ...d.design.files, ...out } } } : {}));
+                    notify(`Saved version “${name}”.`);
+                  }}
+                  onRestoreVersion={(name) => {
+                    const files = doc.design?.files ?? {};
+                    try {
+                      const out = restoreVersion(files, name);
+                      const c = compile(out);
+                      setDocRaw(settle(c.doc));
+                      notify(`Restored “${name}”.`);
+                    } catch (e) {
+                      notify(e instanceof Error ? e.message : String(e));
+                    }
+                  }}
+                />
+              ) : undefined
+            }
           />
         )}
         {/* Viewport */}
@@ -1361,6 +1390,8 @@ export default function App() {
                   apiRef={viewerApi}
                   xray={xray}
                   onToggleXray={() => setXray((v) => !v)}
+                  section={section}
+                  onSection={setSection}
                   draw={draw}
                   onUpdateDraw={setDraw}
                   onFinishDraw={handleFinishDraw}

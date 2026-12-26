@@ -33,3 +33,12 @@ export { validateStrength, physicsText } from '../project/validate';
 export type { PhysicsCheck } from '../project/validate';
 export { make3mf, layOut, bedText } from '../project/threemf';
 export type { BedReport, PlateItem } from '../project/threemf';
+// Tier 2: named versions, drawings brought in, comments on the model, a picture with no browser.
+export { saveVersion, listVersions, restoreVersion, versionFiles, compareVersions, designFiles, versionsText, diffText, readIndex, VERSIONS_FILE } from '../project/versions';
+export type { VersionEntry, VersionDiff } from '../project/versions';
+export { parseDrawing, parseDXF, parseSVG, drawingPart, drawingText } from '../project/drawing';
+export type { Drawing, Outline } from '../project/drawing';
+export { addComment, resolveComment, editComment, removeComment, readComments, commentsText, COMMENTS_FILE } from '../project/comments';
+export type { Comment } from '../project/comments';
+export { makePNG, renderPixels } from '../project/png';
+export type { PictureOptions } from '../project/png';

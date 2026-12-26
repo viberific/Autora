@@ -1,0 +1,16 @@
+{
+ "format": "autora-3d/1",
+ "comments": [
+  {
+   "id": "c1",
+   "text": "Make the crank arm 2 mm thicker here",
+   "at": [
+    12,
+    20,
+    14
+   ],
+   "part": "crank",
+   "createdAt": "2026-12-26T01:55:53.302Z"
+  }
+ ]
+}
