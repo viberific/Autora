@@ -140,6 +140,10 @@ export function ConversationFlow({
     geometry.current = measureSheet(root, restBox.current);
     gliding.current = true;
     root.dataset.gliding = "";
+    /* The message list keeps the height it has now for the whole move (ConversationFlow.css): the sheet's changing height
+       is taken by the box around it, so the list is laid out once here rather than on every frame of the glide. */
+    const list = root.querySelector<HTMLElement>(".conversation-flow__conversation");
+    if (list) root.style.setProperty("--flow-glide-h", `${Math.round(list.getBoundingClientRect().height)}px`);
   };
   /** The sheet lies over the canvas, so the board never changes size with it: once the sheet is at rest the board is
       told how much of its foot is covered (--flow-sheet-h keeps its bottom row above the sheet) and that the room
@@ -163,6 +167,7 @@ export function ConversationFlow({
     gliding.current = false;
     delete root.dataset.gliding;
     root.style.removeProperty("height");
+    root.style.removeProperty("--flow-glide-h");
     geometry.current = null;
     // At rest the steps behind a full sheet open or close; the list lands on the newest in this frame, not a beat later.
     toNewest(root);
@@ -433,17 +438,30 @@ export function ConversationFlow({
     let messages: HTMLElement[] = [];
     let dirty = true;
     const faded = new Set<HTMLElement>();
+    /* Whether a message holds a fixed overlay (a maximised widget, an expanded picture): it stays unmasked. Read from the
+       DOM once per message and kept until the thread changes, not per frame: walking every child of every visible message
+       with getComputedStyle was 95 calls a frame while the sheet was dragged, and that is what made the drag stutter. */
+    let fixedIn = new WeakMap<HTMLElement, boolean>();
+    const hasFixed = (message: HTMLElement) => {
+      let held = fixedIn.get(message);
+      if (held === undefined) {
+        held = Array.from(message.querySelectorAll("*")).some((node) => getComputedStyle(node).position === "fixed");
+        fixedIn.set(message, held);
+      }
+      return held;
+    };
     const update = () => {
       frame = 0;
-      if (history.getAttribute("aria-hidden") !== "true") {
-        history.style.setProperty("--flow-history-height", `${history.getBoundingClientRect().height}px`);
-      }
       const thread = history.querySelector<HTMLElement>(".thread");
       if (!thread) return;
       if (dirty) {
         messages = Array.from(thread.querySelectorAll<HTMLElement>(".msg"));
+        fixedIn = new WeakMap();
         dirty = false;
       }
+      /* Every read first, then every write: a style written between two measurements makes the browser lay the sheet out
+         again for the next one. */
+      const historyHeight = history.getAttribute("aria-hidden") !== "true" ? history.getBoundingClientRect().height : null;
       const edge = thread.getBoundingClientRect().top;
       // Messages follow DOM order. Find the live top edge without measuring every old turn.
       let low = 0;
@@ -454,17 +472,20 @@ export function ConversationFlow({
         else high = middle;
       }
       const next = new Set<HTMLElement>();
+      const starts = new Map<HTMLElement, number>();
       for (let index = low; index < messages.length; index += 1) {
         const message = messages[index];
         const rect = message.getBoundingClientRect();
         if (rect.top >= edge + 36) break;
         // Fade only the bubble's top strip, never a long reply's entire visible body.
         // A focused control or fixed overlay stays unmasked, including its focus ring.
-        if (message.contains(document.activeElement)
-          || Array.from(message.querySelectorAll("*")).some((node) => getComputedStyle(node).position === "fixed")) continue;
-        const start = edge - rect.top;
-        message.style.setProperty("--flow-edge-mask", `linear-gradient(to bottom, transparent ${start}px, var(--text) ${start + 36}px)`);
+        if (message.contains(document.activeElement) || hasFixed(message)) continue;
+        starts.set(message, edge - rect.top);
         next.add(message);
+      }
+      if (historyHeight !== null) history.style.setProperty("--flow-history-height", `${historyHeight}px`);
+      for (const [message, start] of starts) {
+        message.style.setProperty("--flow-edge-mask", `linear-gradient(to bottom, transparent ${start}px, var(--text) ${start + 36}px)`);
       }
       for (const message of faded) {
         if (!next.has(message)) message.style.removeProperty("--flow-edge-mask");
