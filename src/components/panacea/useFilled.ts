@@ -5,6 +5,8 @@ import type { WorkBox } from "../../lib/workspaceViewport";
 
 /** The closest a maximised photo, table or board is looked at: as close as the canvas goes. */
 const CLOSEST = 2;
+/** On a phone the card keeps the conversation's own margin on every side: the same 8px the sheet stands in. */
+const INSET = 8;
 
 type View = { x: number; y: number; zoom: number };
 type Room = { w: number; h: number };
@@ -40,7 +42,7 @@ export function useFilled(root: RefObject<HTMLElement | null>, id: string | null
   // Maximised again, it is shown whole.
   useEffect(() => () => setCloser(null), [id]);
   if (!id || !own || !room) return null;
-  const all = { w: Math.max(320, size?.width ?? room.w), h: Math.max(120, size?.whole ?? room.h) };
+  const all = { w: Math.max(320, (size?.width ?? room.w) - (size ? INSET * 2 : 0)), h: Math.max(120, (size?.whole ?? room.h) - (size ? INSET * 2 : 0)) };
   // A photo's own shape, as large as fits: its box on the canvas is rounded to the grid, which is not what fills this.
   const shape = surface?.kind === "image" ? surfaceBox(surface, all.w, all.h) : all, fit = Math.min(all.w / shape.w, all.h / shape.h);
   const box = { x: own.x, y: own.y, w: shape.w * fit, h: shape.h * fit };
@@ -51,7 +53,9 @@ export function useFilled(root: RefObject<HTMLElement | null>, id: string | null
       const end = start + length - space / zoom;
       return start >= end ? (start + end) / 2 : Math.min(end, Math.max(start, to));
     };
-    return { zoom, x: along(box.x, box.w, all.w, v.x), y: along(box.y, box.h, all.h, v.y) };
+    // A phone's card stands the same 8px in from each edge as the conversation's sheet does.
+    const pad = size ? INSET : 0;
+    return { zoom, x: along(box.x, box.w, all.w, v.x) - pad, y: along(box.y, box.h, all.h, v.y) - pad };
   };
   const look = (v: View) => { const view = held(v); setCloser({ id, view }); return view; };
   return { box, view: held(closer?.id === id ? closer.view : { x: 0, y: 0, zoom: 1 }), look: surface ? look : null };

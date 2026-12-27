@@ -104,21 +104,25 @@ async function main() {
     });
     await page.context().close();
 
-    await test("on a phone the dock is one tab at the edge, and the list opens whole beside it", async () => {
+    await test("on a phone the work menu is one button in the header, and its list opens whole over the board", async () => {
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
       const phone = await ctx.newPage();
       phone.on("pageerror", (e) => errors.push(e.message));
       await phone.goto(`${app.base}/?session=${s}`);
       await phone.waitForSelector('[data-surface="b3"]', { state: "attached" });
-      const tab = phone.locator(".pw-jump-tab");
-      await tab.waitFor();
-      await until("only its tab at rest", async () => (await phone.locator(".pw-jump-dock").boundingBox())!.x >= 389);
-      await phone.getByRole("button", { name: "Show the work buttons", exact: true }).tap();
+      const menu = phone.locator(".phone-work-btn");
+      await menu.waitFor();
+      await until("the dock is gone on a phone", async () => (await phone.locator(".pw-jump-dock").count()) === 0);
+      await menu.tap();
       await sleep(350);
-      await phone.getByRole("button", { name: "Pieces (5)", exact: true }).tap();
-      const list = await listed(phone);
-      assert.notEqual(await phone.evaluate(() => document.activeElement?.tagName), "INPUT", "no keyboard over the list until the field is tapped");
-      await list.getByRole("button", { name: "Jump to Places", exact: true }).tap();
+      const list = phone.locator(".phone-work-list");
+      await list.waitFor();
+      const seen = await list.evaluate((el) => {
+        const b = el.getBoundingClientRect();
+        return { inside: b.left >= 0 && b.top >= 0 && b.right <= window.innerWidth && b.bottom <= window.innerHeight };
+      });
+      assert.ok(seen.inside, "the whole list is inside the window");
+      await list.getByRole("menuitem", { name: "Go to Places", exact: true }).tap();
       await until("the view is on it", () => shown(phone, "b2"));
       await ctx.close();
     });

@@ -53,7 +53,7 @@ async function main() {
     /** The card sits under the header and ends where the conversation starts. */
     const cardInRoom = (piece: string) => until(`${piece} is the card in the room`, async () => {
       const c = await box(piece), h = await box("header.top"), s = await box(".conversation-flow");
-      return c.top === h.bottom && Math.abs(c.bottom - s.top) <= 2 && c.right - c.left > 200 ? "" : JSON.stringify({ c, h, s });
+      return c.left === 8 && c.right === W - 8 && c.top === h.bottom + 8 && Math.abs(c.bottom - (s.top - 8)) <= 2 && c.right - c.left > 200 ? "" : JSON.stringify({ c, h, s });
     });
 
     const s = await app.newSession("Phone card", "build");
@@ -95,7 +95,7 @@ async function main() {
       await sleep(600);
       const before = await box(MUSIC), sheetBefore = await box(".conversation-flow");
       assert.ok(sheetBefore.top > 150 && sheetBefore.top < H - 200, `the conversation is open at half (top ${sheetBefore.top})`);
-      assert.ok(Math.abs(before.bottom - sheetBefore.top) <= 2, `the card ends where the sheet starts (${before.bottom} / ${sheetBefore.top})`);
+      assert.ok(Math.abs(before.bottom - (sheetBefore.top - 8)) <= 2, `the card ends 8px above the sheet (${before.bottom} / ${sheetBefore.top})`);
       // Pull the sheet down by its handle: the card takes the room the sheet gives back.
       const handle = await box(".conversation-flow__handle");
       const x = (handle.left + handle.right) / 2, y = (handle.top + handle.bottom) / 2;
@@ -106,7 +106,7 @@ async function main() {
       await sleep(900);
       const after = await box(MUSIC), sheet = await box(".conversation-flow");
       assert.ok(after.bottom > before.bottom + 20, `the card grew as the sheet went down (${before.bottom} -> ${after.bottom})`);
-      assert.ok(Math.abs(after.bottom - sheet.top) <= 2, `and ends where the sheet starts (${after.bottom} / ${sheet.top})`);
+      assert.ok(Math.abs(after.bottom - (sheet.top - 8)) <= 2, `and ends 8px above the sheet (${after.bottom} / ${sheet.top})`);
       await shot(page, "2b-follow");
     });
 
@@ -149,6 +149,30 @@ async function main() {
       const z = await page.locator(".phone-work-list").evaluate((el) => Number(getComputedStyle(el).zIndex) || 0);
       assert.ok(z >= 100, `and stands above the header and the sheet (z ${z})`);
       await shot(page, "4-menu-full");
+    });
+
+    await test("each app's handle on the board has a Maximise button that slots its card into the focused view", async () => {
+      // Back to the board, nothing focused: the app stands on the canvas with its handle.
+      await page.keyboard.press("Escape");
+      await sleep(300);
+      await page.locator(".phone-work-btn").tap();
+      await sleep(300);
+      await page.locator(".phone-work-row", { hasText: "The board" }).tap();
+      await until("the board again", async () => ((await page.locator(".is-max").count()) === 0 ? "" : "still focused"));
+      // The chat is still full from the test before: fold it back down so the board is on screen to tap.
+      await page.locator(".conversation-flow__handle").focus();
+      for (let i = 0; i < 3; i += 1) { await page.keyboard.press("ArrowDown"); await sleep(500); }
+      await sleep(700);
+      // A tap on the piece picks it, which shows its handle.
+      const piece = await box(MUSIC);
+      await page.touchscreen.tap((piece.left + piece.right) / 2, (piece.top + piece.bottom) / 2);
+      await sleep(500);
+      const max = page.locator(`${MUSIC} .pw-handle button[aria-label^="Maximise"]`);
+      assert.equal(await max.count(), 1, "the app's handle has a Maximise button");
+      await max.tap();
+      await cardInRoom(MUSIC);
+      assert.equal(await page.locator(".is-takeover").count(), 0, "the same focused card, not a takeover");
+      await shot(page, "5-handle-max");
     });
 
     await ctx.close();

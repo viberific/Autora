@@ -1952,7 +1952,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
                 its right-click menu. A phone has the same handle, shown once a tap picks the piece (S-F1, S-W2, NA-9); its menu is
                 the long press. */}
             <SurfaceHandle name={s.title} meta={KINDS[s.kind].meta(s)} icon={s.kind === "image" ? <IconImage size={14} /> : s.kind === "data" ? <IconTable size={14} /> : s.board?.diagram === "flowchart" ? <IconOrg size={14} /> : <IconGrid size={14} />}
-              zoom={view.zoom} room={at.w * view.zoom} bar={isMaxed(s.id) ? bar : null} renaming={renamingSurface === s.id} onClose={() => closePiece(s)}
+              zoom={view.zoom} room={at.w * view.zoom} bar={isMaxed(s.id) ? bar : null} maxed={isMaxed(s.id)} renaming={renamingSurface === s.id} onClose={() => closePiece(s)}
               onRenamed={(name) => { setRenamingSurface(null); if (name) edit((d) => { const t = d.surfaces.find((x) => x.id === s.id); if (t) t.title = name.slice(0, 80); }, `Renamed ${s.title} to ${name}`); }}
               onGrab={surfaceGesture(s, "move")} onMenu={(x, y) => menuOn(s.id, x, y)}
               onMaximize={() => toggleMax(s.id)} />

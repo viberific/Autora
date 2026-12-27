@@ -52,22 +52,6 @@ async function main() {
       for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) { said = await fn(); if (!said) return; }
       throw new Error(`${what}: ${said}`);
     };
-    /** The colours in a band of the screen, as they are seen: one, when it is plain. */
-    const colours = async (top: number, height: number, left = 0, width = W) => {
-      const png = (await page.screenshot({ clip: { x: left, y: top, width, height } })).toString("base64");
-      return page.evaluate(async (b64) => {
-        const img = new Image(); img.src = `data:image/png;base64,${b64}`; await img.decode();
-        const c = document.createElement("canvas"); c.width = img.width; c.height = img.height;
-        const g = c.getContext("2d")!; g.drawImage(img, 0, 0);
-        const d = g.getImageData(0, 0, c.width, c.height).data, seen = new Set<string>();
-        for (let i = 0; i < d.length; i += 4) seen.add(`${d[i]},${d[i + 1]},${d[i + 2]}`);
-        return [...seen];
-      }, png);
-    };
-    const plain = async (what: string, top: number, height: number, left?: number, width?: number) => {
-      const seen = await colours(top, height, left, width);
-      assert.equal(seen.length, 1, `${what} is one colour, not ${seen.length}: ${seen.slice(0, 4).join(" / ")}`);
-    };
 
     const tool = await app.newSession("Phone tool", "build"), data = await app.newSession("Phone table", "build");
     assert.equal((await app.api("POST", `/api/studio/${tool}/open`)).status, 200);

@@ -220,6 +220,9 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.522: On a phone the app card now keeps the same margin on all four sides as the conversation card, instead of running to the screen edge. Every app on the board has a Maximise button on its handle (two arrows pointing out) that slots its card into the focused view, the same as picking it from the "..." menu.
+
+
   0.9.521: On a phone an app is no longer taken full screen. It is a large card in the room above the conversation, and it grows and shrinks with the chat sheet as you drag it: a full chat gives half the screen back when an app is focused. The "..." at the top right of the header lists the board and every app open, and tapping one flies the camera to it and slots its card in. Follow is on by default, so as Autora works the card follows the app it is working in. The "..." no longer gets squashed when the chat is full, and its list floats above the page with a shadow.
 
 
