@@ -220,6 +220,9 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.524: Dragging the chat card open or closed on a phone keeps the messages on screen again. The 0.9.523 change that stopped the list being re-laid out every frame measured its height after it had already been collapsed, so the messages were pinned away until you let go and only the message box stayed visible. The message box also no longer gets squeezed as the card closes.
+
+
   0.9.523: Opening and closing the chat sheet on a phone is smooth now. On a long conversation every frame of the glide was re-laying out the whole message list, which is what made it choppy. The list is now laid out once when the sheet starts to move, and the newest message stays in view as the sheet shrinks.
 
 
