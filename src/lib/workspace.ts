@@ -52,3 +52,5 @@ export function workspaceSurface(mode: WorkspaceMode): string {
 export const CANVAS_BAR_SLOT = "top-canvas-slot";
 /** And the one a maximised piece's handle stands in, after the chat's name (components/panacea/headerSlot.ts). */
 export const PIECE_BAR_SLOT = "top-piece-slot";
+/** A phone's work menu (the board and every app open, Board's dock): the header's top right, so it is in reach over a card too. */
+export const PHONE_MENU_SLOT = "top-phone-menu";

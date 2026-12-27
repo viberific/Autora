@@ -261,15 +261,15 @@ async function main() {
       const frame = await editorIn(phone);
       await officeMenuPick(frame, "@max");
       /* Full screen on a phone is the tool and nothing else: the app's top bar and the conversation are put away (styles.css
-         .is-takeover; Autora is a bubble over the tool), and the window has the phone's whole screen. */
-      await phone.waitForSelector('.pw-engine.is-takeover[data-engine="pdf"]', { timeout: 5_000 });
+         .is-max; Autora is a bubble over the tool), and the window has the phone's whole screen. */
+      await phone.waitForSelector('.pw-engine.is-max[data-engine="pdf"]', { timeout: 5_000 });
       await sleep(1200);
-      const full = await phone.locator('.pw-engine.is-takeover[data-engine="pdf"] .pdf-window').boundingBox();
+      const full = await phone.locator('.pw-engine.is-max[data-engine="pdf"] .pdf-window').boundingBox();
       assert.ok(full && full.width >= 389 && full.height >= 700, `the real editor has the phone's whole screen: ${JSON.stringify(full)}`);
       const away = await phone.evaluate(`({ conversation: getComputedStyle(document.querySelector(".conversation-flow")).visibility, top: getComputedStyle(document.querySelector("header.top")).visibility })`) as { conversation: string; top: string };
       assert.deepEqual(away, { conversation: "hidden", top: "hidden" }, "the conversation and the top bar are put away");
       await officeMenuPick(frame, "@max");
-      await phone.waitForSelector('.pw-engine.is-takeover[data-engine="pdf"]', { state: "detached", timeout: 5_000 });
+      await phone.waitForSelector('.pw-engine.is-max[data-engine="pdf"]', { state: "detached", timeout: 5_000 });
       assert.equal(await phone.evaluate(`getComputedStyle(document.querySelector(".conversation-flow")).visibility`), "visible", "and the conversation is back once it is left");
       // Restored on the canvas too (a maximised window is kept with it), before this page goes.
       for (let i = 0; i < 40; i++) {
@@ -289,7 +289,7 @@ async function main() {
       const drawn = await editorIn(phone);
       assert.ok(await waitDrawn(drawn), "the page is drawn");
       await officeMenuPick(drawn, "@max");
-      await phone.waitForSelector('.pw-engine.is-takeover[data-engine="pdf"]', { timeout: 5_000 }); // the conversation is put away under a full-screen tool
+      await phone.waitForSelector('.pw-engine.is-max[data-engine="pdf"]', { timeout: 5_000 }); // the conversation is put away under a full-screen tool
       await sleep(600);
       const frame = await editorIn(phone);
       assert.ok(await waitDrawn(frame), "the page is still drawn");
@@ -481,7 +481,7 @@ async function main() {
       for (const id of ["@rename", "@close"]) assert.ok(file.some((e) => e.startsWith(`${id}=`)), `${id} on a phone: ${file.join(", ")}`);
       assert.ok(file.some((e) => e.startsWith("@max=")) && file.some((e) => e.startsWith("@save=")) && file.some((e) => e.startsWith("@load=")), file.join(", "));
       await tap(frame, "#autora-pmenu [data-entry='@max']");
-      await phone.waitForSelector('.pw-engine.is-takeover[data-engine="pdf"]', { state: "detached", timeout: 5_000 });
+      await phone.waitForSelector('.pw-engine.is-max[data-engine="pdf"]', { state: "detached", timeout: 5_000 });
       await phone.close();
     });
 

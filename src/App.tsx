@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useFullscreen, useWritingFull } from "./lib/fullscreen";
+import { useFullscreen } from "./lib/fullscreen";
 import { leave } from "./lib/leaving";
 import { onReach } from "./lib/reach";
 import { SessionStream, mergeEvents, type StreamStatus } from "./lib/stream";
@@ -15,7 +15,7 @@ import { resetPreview, setPreviewFrame, setPreviewState, usePreviewState, type P
 import { WidgetCell } from "./components/WidgetCell";
 import { AppPreview, CadWindow, GameWindow, OfficeWindow, OpenCutWindow, PhoneWindow, PhotoWindow, ScreencastCell, SpectraWindow, StudioWindow } from "./components/lazyWindows";
 import { PanaceaWorkspace } from "./components/PanaceaWorkspace";
-import { CANVAS_BAR_SLOT, PIECE_BAR_SLOT, pieceKey, pieceMode, pieceSlot, type NativeWorkspaceActions, type PieceKey, type WorkspaceMode } from "./lib/workspace";
+import { CANVAS_BAR_SLOT, PHONE_MENU_SLOT, PIECE_BAR_SLOT, pieceKey, pieceMode, pieceSlot, type NativeWorkspaceActions, type PieceKey, type WorkspaceMode } from "./lib/workspace";
 import { useWorkspaceFocus, workspaceToolKey } from "./lib/workspaceFocus";
 import { resetCad, setCadState, useCadState } from "./lib/caddesk";
 import { emitGamePlay, resetGame, setGameState, useGameState } from "./lib/gamedesk";
@@ -41,8 +41,6 @@ import { tabsOf, type OpenWindow } from "./lib/sideWindow";
 import { useSideWindow, useWidgetWindow } from "./lib/useSideWindow";
 import { Thread, type Outgoing } from "./components/Thread";
 import { ConversationFlow } from "./components/panacea/ConversationFlow";
-import { AutoraTab } from "./components/AutoraTab";
-import { DocBubbles } from "./components/DocBubbles";
 import { previewOf, useSheetFolded, useSheetHeight } from "./components/panacea/chatLayout";
 import { hiddenStepCount, lastProblem } from "./lib/workspaceThread";
 import { Rail, pageFromAddress, pageLabel, type PageId } from "./components/Rail";
@@ -1680,25 +1678,9 @@ export function App() {
   const [sheetAsked, setSheetAsked] = useState(false);
   const quietPhone = phoneLayout && openWindows.some((w) => w.pane !== "panacea" || modelReady !== false) && !sheetAsked && !chatCollapsed
     && !view.buckets.some((bucket) => bucket.prompt || bucket.attachments.length > 0);
-  /* A window made full screen on a phone (its Full screen button, or its title bar's Maximise) takes the screen: the sheet
-     drops to its strip, so a message can still be typed; a tap on the strip brings the conversation back. */
+  /* A window made full screen on a phone (its Full screen button, or its title bar's Maximise) is the Focus card: it fills
+     the room above the conversation's sheet, and the sheet gives way to it. */
   const [windowFull] = useFullscreen();
-  const fullPhone = phoneLayout && windowFull;
-  /* While a tool has the phone's whole screen the header and the conversation wait behind a tab at its edge (AutoraTab): a tap
-     brings them in around the tool, in the tab's place, and they start put away each time a tool goes full screen. */
-  const [asked, setAsked] = useState(false);
-  useEffect(() => { setAsked(false); }, [fullPhone]);
-  const ask = useCallback(() => setAsked(true), []);
-  const unask = useCallback(() => {
-    // The keyboard goes with the box it was typing in.
-    (document.activeElement as HTMLElement | null)?.closest<HTMLElement>(".conversation-flow textarea")?.blur();
-    setAsked(false);
-  }, []);
-  // The grip over the message box sends them away again (ConversationFlow), and so does a touch on the tool.
-  useEffect(() => {
-    if (!fullPhone || !asked) return;
-    return onReach(".pw-engine.is-takeover", null, unask);
-  }, [fullPhone, asked, unask]);
   const officeLooks = OFFICE_PANES.flatMap((o) => {
     const win = windowAt(o.kind);
     return win ? [{ pane: o.pane as "pages" | "sheets" | "slides", working: win.working ?? win.source, name: win.name }] : [];
@@ -1750,17 +1732,6 @@ export function App() {
     if (requiresInput) lines.push({ who: "Autora", text: "Waiting for your answer…" });
     return lines;
   }, [view.transcript, view.buckets, requiresInput]);
-  /** What the agent said last, for the bubble over a full-screen tool. */
-  const lastSaid = useMemo(() => {
-    for (let i = view.transcript.length - 1; i >= 0; i -= 1) if (view.transcript[i].role === "agent") return view.transcript[i].text;
-    return "";
-  }, [view.transcript]);
-  /** What the person asked last, for the bubble over a full-screen tool. */
-  const lastAsked = useMemo(() => {
-    for (let i = view.transcript.length - 1; i >= 0; i -= 1) if (view.transcript[i].role === "user") return view.transcript[i].text;
-    return "";
-  }, [view.transcript]);
-  const writingFull = useWritingFull();
   const hiddenSteps = useMemo(() => hiddenStepCount(view.buckets[view.buckets.length - 1]?.cells ?? []), [view.buckets]);
   // Nothing said yet (and nothing waiting to be answered): the conversation is only its message box.
   const chatEmpty = !requiresInput && !view.busy && outbox.length === 0 && view.transcript.length === 0 && !view.buckets.some((bucket) => bucket.prompt || bucket.attachments.length > 0);
@@ -1770,8 +1741,17 @@ export function App() {
     setChatCollapsed((collapsed) => !collapsed);
   }, [setChatCollapsed]);
   /* A phone's conversation is folded, and what a press on it does. */
-  const chatShut = phoneLayout && (fullPhone ? !asked : chatCollapsed || quietPhone);
-  const toggleChat = !phoneLayout ? undefined : fullPhone ? (asked ? unask : ask) : quietPhone ? () => setSheetAsked(true) : retractChat;
+  const chatShut = phoneLayout && (chatCollapsed || quietPhone);
+  const toggleChat = !phoneLayout ? undefined : quietPhone ? () => setSheetAsked(true) : retractChat;
+  /* An app focused on a phone takes the room above the sheet: a full sheet gives half of it back, and the card slots in
+     above the conversation. Only when a piece takes the room (not every time the sheet is pulled): afterwards the person
+     can spread the conversation over the work again whenever they want to read. */
+  const hadRoom = useRef(false);
+  useEffect(() => {
+    const has = phoneLayout && windowFull;
+    if (has && !hadRoom.current && sheet === "full") setSheet("half");
+    hadRoom.current = has;
+  }, [phoneLayout, windowFull, sheet, setSheet]);
   /* On a phone, reaching for the work gives it the screen: a touch on the board folds the conversation to its strip (a tap
      on the strip brings it back). The sheet covered half of a small screen while the person was trying to use what was
      under it, and only its handle put it away. */
@@ -2145,6 +2125,9 @@ export function App() {
               bar at the top, not a second one under it. Empty until there is native work on the canvas. */}
           {page === "chat" && <div id={CANVAS_BAR_SLOT} className="top-canvas-slot" data-chat={currentName} />}
 
+          {/* A phone's work menu: the board and every app open, at the top right, over a card as well as over the board. */}
+          {phoneLayout && page === "chat" && <div id={PHONE_MENU_SLOT} className="top-phone-menu" />}
+
           {/* Dark / light / auto, always in reach at the top right on a desktop. A phone has no room in its header:
               the same switch is in Settings -> Appearance, and both write the one setting. */}
           {!phoneLayout && (
@@ -2216,17 +2199,9 @@ export function App() {
 
         {/* The conversation stays mounted under the other pages, so leaving
             it and coming back keeps your place in the thread. */}
-        <div className={`chat-view pw-full-workspace${fullPhone ? " is-takeover" : ""}${fullPhone && asked ? " is-asked" : ""}`} role="main" hidden={page !== "chat"}>
-        {/* What is said passes over the tool, and Autora is a tab at its edge; not over a document being written in, whose own menu
-            asks Autora (S-F6). */}
-        {fullPhone && page === "chat" && !asked && <DocBubbles say={lastSaid} ask={lastAsked} />}
-        {fullPhone && page === "chat" && !asked && !writingFull && (
-          <AutoraTab onOpen={ask} busy={view.busy && !view.asking} waiting={requiresInput} say={lastSaid} />
-        )}
-
-        <ConversationFlow collapsed={chatShut} onToggle={toggleChat}
-          onPutAway={fullPhone && asked ? unask : undefined}
-          phone={phoneLayout} empty={chatEmpty && !needsSetup} sheet={needsSetup && sheet === "low" ? "half" : sheet} onSheet={setSheet} preview={chatPreview} hiddenSteps={hiddenSteps}
+        <div className="chat-view pw-full-workspace" role="main" hidden={page !== "chat"}>
+          <ConversationFlow collapsed={chatShut} onToggle={toggleChat}
+            phone={phoneLayout} empty={chatEmpty && !needsSetup} sheet={needsSetup && sheet === "low" ? "half" : sheet} onSheet={setSheet} preview={chatPreview} hiddenSteps={hiddenSteps}
           conversation={<>
           <Thread
             workspaceHosted

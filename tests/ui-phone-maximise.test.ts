@@ -81,19 +81,20 @@ async function main() {
       assert.ok(menu.bottom <= header.bottom && work.top === header.bottom, `and in the header, the work right under it: ${JSON.stringify({ menu, header, work })}`);
     });
 
-    await test("a maximised tool has the whole screen: behind the clock and the home bar there is its own ground, nothing of the canvas", async () => {
+    await test("a maximised tool is a card in the room above the conversation, not the whole screen", async () => {
       await page.locator(`${MUSIC} .st-window`).evaluate((el) => {
         const b = el.getBoundingClientRect();
         el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: b.left + 40, clientY: b.top + 20 }));
       });
       await (await groupRow(page, "File")).dispatchEvent("click");
       await page.locator(OPEN_PANEL).getByRole("menuitem", { name: "Maximise" }).dispatchEvent("click");
-      await page.waitForSelector(".pw-engine.is-takeover");
+      await page.waitForSelector(".pw-engine.is-max");
       await sleep(600);
-      assert.deepEqual(await box(".pw-engine.is-takeover"), { left: 0, top: 0, right: W, bottom: H });
-      assert.equal((await box(`${MUSIC} .st-window`)).top, CLOCK, "the tool itself begins under the clock");
-      await plain("behind the clock", 0, CLOCK);
-      await plain("behind the home bar", H - HOME, HOME);
+      const card = await box(".pw-engine.is-max"), head = await box("header.top"), sheet = await box(".conversation-flow");
+      assert.equal(card.top, head.bottom, "the card starts under the header");
+      assert.ok(Math.abs(card.bottom - sheet.top) <= 1, `and ends where the conversation starts (${card.bottom} / ${sheet.top})`);
+      assert.ok(card.bottom - card.top > 200, "with room to work in");
+      assert.equal(await page.locator(".autora-tab").count(), 0, "no tab at the edge: the conversation is there");
     });
 
     await open(data);

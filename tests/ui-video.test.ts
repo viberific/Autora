@@ -367,7 +367,7 @@ async function main() {
       // Maximise, in File, is its full screen.
       await hold();
       await pick("File", /^Maximi[sz]e/);
-      await phone.waitForSelector('.pw-engine[data-engine="video"] .pdf-window.is-full, .pw-engine[data-engine="video"].is-takeover', { timeout: 5_000 });
+      await phone.waitForSelector('.pw-engine[data-engine="video"] .pdf-window.is-full, .pw-engine[data-engine="video"].is-max', { timeout: 5_000 });
       assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false, "no sideways scroll");
       // Two fingers on the timeline zoom it, and the menu has no entry for that (S-M10).
       await hold();

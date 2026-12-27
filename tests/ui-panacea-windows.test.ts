@@ -175,12 +175,12 @@ async function main() {
         await phone.locator(OPEN_PANEL).getByRole("menuitem", { name }).dispatchEvent("click");
       };
       await entry("Maximise");
-      await phone.waitForSelector('.pw-engine.is-takeover[data-work="engine:studio"]', { timeout: 10_000 });
+      await phone.waitForSelector('.pw-engine.is-max[data-work="engine:studio"]', { timeout: 10_000 });
       await sleep(900);
-      const at = (await phone.locator('.pw-engine.is-takeover[data-work="engine:studio"]').boundingBox())!;
+      const at = (await phone.locator('.pw-engine.is-max[data-work="engine:studio"]').boundingBox())!;
       assert.ok(at.width >= 389 && at.height >= 700, `the tool has the screen: ${JSON.stringify(at)}`);
       await entry("Restore");
-      await phone.waitForSelector('.pw-engine.is-takeover', { state: "detached", timeout: 10_000 });
+      await phone.waitForSelector('.pw-engine.is-max', { state: "detached", timeout: 10_000 });
       await ctx.close();
     });
     assert.deepEqual(errors, [], "no page errors");

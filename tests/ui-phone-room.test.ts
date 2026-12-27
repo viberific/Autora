@@ -80,7 +80,7 @@ async function main() {
       await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     };
     const sheetShut = () => page.locator(".conversation-flow.is-collapsed").count();
-    const takeover = () => page.evaluate("(() => { const r = document.querySelector('.pw-engine.is-takeover')?.getBoundingClientRect(); return r ? { top: Math.round(r.top), bottom: Math.round(r.bottom) } : null; })()") as Promise<{ top: number; bottom: number } | null>;
+    const takeover = () => page.evaluate("(() => { const r = document.querySelector('.pw-engine.is-max')?.getBoundingClientRect(); return r ? { top: Math.round(r.top), bottom: Math.round(r.bottom) } : null; })()") as Promise<{ top: number; bottom: number } | null>;
     const keyboard = (cover: number) => page.evaluate(`(() => {
       const vv = window.visualViewport;
       Object.defineProperty(vv, "height", { configurable: true, get: () => innerHeight - ${cover} });
@@ -111,7 +111,7 @@ async function main() {
       await menu.waitFor({ timeout: 5_000 });
       await (await groupRow(menu, /^File/)).dispatchEvent("click");
       await menu.locator(`${OPEN_PANEL} [role=menuitem]`, { hasText: /^Maximise/ }).dispatchEvent("click");
-      await page.waitForSelector(".pw-engine.is-takeover", { timeout: 5_000 });
+      await page.waitForSelector(".pw-engine.is-max", { timeout: 5_000 });
       await sleep(500);
       assert.deepEqual(await takeover(), { top: 0, bottom: H });
       await shot(page, "3-max");
@@ -123,8 +123,6 @@ async function main() {
       await sleep(200);
       assert.equal((await takeover())?.bottom, H - 336, "the piece stops above the keyboard");
       assert.equal(await page.evaluate("Math.round(document.getElementById('root').getBoundingClientRect().height)"), H - 336, "the app is the height above the keyboard");
-      const tab = await page.evaluate("Math.round(document.querySelector('.autora-tab').getBoundingClientRect().bottom)") as number;
-      assert.ok(tab <= H - 336, `Autora's tab is above the keyboard (${tab})`);
       await shot(page, "3b-keyboard");
       await keyboard(0);
       await waitFor("the keyboard gone", async () => (await page.evaluate("document.documentElement.hasAttribute('data-keyboard')")) === false, 3_000);
@@ -132,17 +130,14 @@ async function main() {
       assert.equal((await takeover())?.bottom, H, "the whole screen again");
     });
 
-    await test("the conversation from Autora's tab takes the foot of the screen and the work moves up above it, not dimmed", async () => {
-      const b = await page.locator(".autora-tab").boundingBox();
-      assert.ok(b, "the tab is there");
-      await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
-      await page.waitForSelector(".chat-view.is-asked", { timeout: 5_000 });
+    await test("a full conversation gives half of the screen back, and the card above it moves up, not dimmed", async () => {
+      await page.locator(".conversation-flow__handle").tap();
       await sleep(900);
       const sheetTop = await page.evaluate("Math.round(document.querySelector('.conversation-flow').getBoundingClientRect().top)") as number;
       const work = (await takeover())!;
       assert.ok(Math.abs(work.bottom - sheetTop) <= 2, `the work ends where the conversation starts (${work.bottom} / ${sheetTop})`);
       assert.ok(work.bottom - work.top > 150, "and is still big enough to use");
-      const dim = await page.evaluate("getComputedStyle(document.querySelector('.pw-engine.is-takeover'), '::after').backgroundColor") as string;
+      const dim = await page.evaluate("getComputedStyle(document.querySelector('.pw-engine.is-max'), '::after').backgroundColor") as string;
       assert.ok(/rgba\(0, 0, 0, 0\)|transparent/.test(dim), `nothing dims it (${dim})`);
       await shot(page, "4-asked");
     });
@@ -150,7 +145,7 @@ async function main() {
     await test("a touch in the piece puts the conversation away again", async () => {
       const at = await frameBox();
       await touch(at.x + at.width / 2, at.y + Math.min(at.height / 2, 120));
-      await waitFor("the conversation put away", async () => (await page.locator(".chat-view.is-asked").count()) === 0, 5_000);
+      await waitFor("the conversation folded", async () => (await sheetShut()) === 1, 5_000);
       await sleep(500);
       assert.equal((await takeover())?.bottom, H, "the whole screen again");
     });
