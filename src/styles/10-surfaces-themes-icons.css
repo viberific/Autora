@@ -27,6 +27,42 @@
   .top .session-btn { flex: 0 1 50%; max-width: 50%; }
   .top .session-btn .session-name { flex: 1 1 auto; max-width: none; text-align: left; }
 }
+/* A phone's work menu: the "..." at the top right of the header, and the list it opens (PhoneWorkMenu.tsx). The button never
+   shrinks: a full conversation or a long chat name used to squeeze it. The list floats above everything, with a shadow
+   and a border so it reads as on top of the page. */
+.top-phone-menu { display: contents; }
+.phone-work-menu { display: flex; align-items: center; flex: 0 0 auto; }
+.phone-work-btn { flex: 0 0 auto; width: var(--top-pill-h, 36px); height: var(--top-pill-h, 36px); padding: 0; border-radius: 50%; }
+.phone-work-list {
+  position: fixed; z-index: var(--z-max); right: max(8px, env(safe-area-inset-right)); top: calc(var(--top-h) + 4px);
+  width: min(280px, calc(100vw - 16px)); max-height: min(70dvh, 460px); overflow: hidden auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; gap: 2px; padding: 6px;
+  background: var(--s1); border: 1px solid var(--border-strong); border-radius: var(--r-lg);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.42), 0 2px 8px rgba(0, 0, 0, 0.3), var(--glass-shine);
+  animation: paArrive var(--dur-2) var(--ease) both;
+}
+.phone-work-list h4 { margin: 6px 8px 2px; font-size: var(--fs-xs); font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.04em; }
+.phone-work-list section { display: flex; flex-direction: column; gap: 2px; }
+.phone-work-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 10px; border: 0; border-radius: var(--r-md);
+  background: transparent; color: var(--text); font: inherit; font-size: var(--fs-base); text-align: left; cursor: pointer;
+}
+.phone-work-row > span:first-of-type { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phone-work-row:is(:hover, :focus-visible) { background: var(--s3); }
+.phone-work-row.is-on { color: var(--accent-light); }
+.phone-work-follow { margin-top: 4px; border-top: 1px solid var(--border); border-radius: 0 0 var(--r-md) var(--r-md); }
+.phone-work-follow.is-on { color: var(--live); }
+.phone-work-follow-note { font-size: var(--fs-xs); color: var(--text-3); }
+
+/* A phone's card that fills the room above the conversation (a maximised app, or the piece being worked on): a large card with
+   rounded corners, not the whole screen. It follows the sheet as the sheet is pulled (lib/frameCoordinates.ts, phoneRoom). */
+@media (--phone) {
+  .panacea-workspace.is-phone .pw-engine.is-max,
+  .panacea-workspace.is-phone .pa-surface.is-max {
+    border-radius: var(--r-xl); border: 1px solid var(--glass-line); box-shadow: var(--glass-shadow); overflow: hidden;
+  }
+}
+
 /* When the header is too full, things give way in turn (App.tsx, lib/rowfit.ts) and nothing is squeezed but the names: what has left the row
    is hidden and still as wide as it is, so that it is known when it fits again. */
 .top > :not(.session-btn) { flex-shrink: 0; }
@@ -44,6 +80,9 @@
 @media (--phone) {
   body:not(:has(.conversation-flow.is-full)) .top:has(.top-piece-slot > .pw-handle) :is(.session-btn, .top-presence) { display: none; }
   body:has(.conversation-flow.is-full) .top-piece-slot { display: none; }
+  /* A piece in the header brings its own controls (name, Maximise, Close) and the work menu: the chat's pills give way so
+     the name is never cut to a few letters. They are in the conversation's sheet at the foot. */
+  .top:has(.top-piece-slot > .pw-handle) :is(.mode-pill-wrap, .learn-toggle, .effort-wrap) { display: none; }
 }
 /* No pill is drawn round it there, so the name starts at its dot and its chevron follows it, over the conversation it names. */
 @media (min-width: 1180px) {

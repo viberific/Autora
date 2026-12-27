@@ -72,12 +72,24 @@ export function phoneRoom(board: Element, was: PhoneRoom | null): PhoneRoom {
   const folded = !!sheet && sheet.matches(".is-collapsed, .is-empty") && !("gliding" in sheet.dataset);
   const keyboard = document.documentElement.hasAttribute("data-keyboard");
   // On its side with the keyboard up for the work, the strip has stepped aside (styles/19-phone-tools.css) and is no height at all.
-  const at = sheet?.getBoundingClientRect(), foot = at && at.height > 0 ? Math.min(at.top, rect.bottom) : rect.bottom;
-  if (was && was.width === rect.width && (!folded || keyboard)) {
-    return folded && board.contains(document.activeElement) ? { ...was, whole: Math.max(0, foot - rect.top) } : was;
+  const at = sheet?.getBoundingClientRect();
+  // A sheet opened to full covers the board: the card keeps the room a half sheet leaves, so it never collapses to nothing
+  // while the person reads (the same floor as aboveSheet for the work on the board).
+  const half = Math.max(rect.height * 0.55, Math.min(rect.height, 320));
+  const floor = rect.top + rect.height - half;
+  // Only a sheet opened to full (its top at the top of the board) leaves the card the room a half sheet leaves; a sheet at
+  // half or a little is followed exactly, so the card ends where the sheet starts.
+  const foot = at && at.height > 0 ? (at.top <= rect.top + rect.height * 0.2 ? Math.max(at.top, floor) : at.top) : rect.bottom;
+  const whole = Math.max(0, foot - rect.top);
+  // The card that fills the room follows the sheet as it is pulled: its height is the room above the sheet, live. The
+  // pieces on the board keep the size they were drawn to, so pulling the sheet never reshapes what is on the canvas.
+  // With the keyboard up, only the work being typed in follows it: writing to Autora leaves the card the room it had.
+  if (was && was.width === rect.width) {
+    if (keyboard && !board.contains(document.activeElement)) return was;
+    return { ...was, whole };
   }
   // Before it has once been at rest, by what its strip will hold: the message box in the sheet's own margins.
   const strip = sheet?.matches(".is-beside") ? 0 : folded && !keyboard ? rect.bottom - foot : (sheet?.querySelector<HTMLElement>(".conversation-flow__entry-area")?.offsetHeight ?? 112) + 26;
-  const whole = Math.max(0, rect.height - strip);
-  return { width: rect.width, height: Math.max(0, whole - handleRoom() - 8), whole };
+  const rest = Math.max(0, rect.height - strip);
+  return { width: rect.width, height: Math.max(0, rest - handleRoom() - 8), whole };
 }

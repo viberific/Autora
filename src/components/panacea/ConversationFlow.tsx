@@ -228,6 +228,8 @@ export function ConversationFlow({
     nav?.style.setProperty("--flow-sheet-h", `${Math.round(Math.max(0, h + foot))}px`);
     // The messages stay on the newest at every height: the sheet grows and shrinks above them, it never scrolls them.
     toNewest(root);
+    // The card above the sheet follows it as it is pulled, not only once it has settled.
+    window.dispatchEvent(new Event(SHEET_MOVED));
     /* The top fade is measured from the list's own top edge, so it has to be redrawn as the sheet moves: left at the
        height it was computed at, its transparent band covered the words the drag had just brought into view, and they
        only appeared once the finger let go. */

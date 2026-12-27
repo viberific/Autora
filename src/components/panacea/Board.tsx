@@ -27,6 +27,9 @@ import { sure } from "../../lib/sure";
 import { onPieceAction, pieceStatusOf, setPieceStatus, useUnsavedModes } from "../../lib/pieceBus";
 import type { DockPiece } from "./DockPieces";
 import { WorkDock } from "./WorkDock";
+import { PhoneWorkMenu } from "./PhoneWorkMenu";
+import { useHeaderSlot } from "./headerSlot";
+import { PHONE_MENU_SLOT } from "../../lib/workspace";
 import { usePieceBar } from "./headerSlot";
 import { PieceHandle, SurfaceHandle } from "./PieceHandle";
 import { useHoldToSelect } from "../../lib/touchSelect";
@@ -44,7 +47,7 @@ import { followPointer } from "../../lib/panacea/followPointer";
 import { shortcut } from "../../lib/panacea/keys";
 import { workMiddle, workViewport } from "../../lib/frameCoordinates";
 import { useFilled } from "./useFilled";
-import { EngineFrame, setFullscreen, useFullscreen } from "../../lib/fullscreen";
+import { EngineFrame, setFullscreen } from "../../lib/fullscreen";
 import { USUAL, openingSize } from "../../lib/panacea/openingSize";
 import { readJson } from "../../lib/poll";
 
@@ -208,9 +211,10 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     root.current?.classList.toggle("is-gesturing", on);
     hold(on);
   }, [hold]);
-  /* A window full screen on a phone has the screen: the jump dock steps aside for it (its own bar has the way back), so it
-     takes the phone's whole width instead of the room left of the dock. */
-  const [windowFull] = useFullscreen();
+  /* An app maximised on a phone is the Focus card: it fills the room above the conversation's sheet (useFilled,
+     lib/frameCoordinates.ts). */
+  /** A phone's work menu lives in the header's top right (App.tsx), over a card as well as over the board. */
+  const phoneMenuHost = useHeaderSlot(PHONE_MENU_SLOT);
   /** Where the canvas is looked at. A piece that fills the room (`full`, below) has a view of its own, and this one waits for it. */
   const [canvasView, setCanvasView] = useState<View>({ x: -80, y: -60, zoom: 1 });
   const canvasViewRef = useRef(canvasView);
@@ -371,14 +375,13 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   /* The piece that fills the room for work (Maximise: S-W4, S-W7), kept with the canvas; its own place and size are not touched. On a
      phone the piece being worked on always does (S-F1a), which is this page's alone, and an app maximised takes the whole screen (`takeover`). */
   const [filledHere, setFilledHere] = useState<string | null>(null);
-  const [takeover, setTakeover] = useState<string | null>(null);
   const asked = phone ? filledHere : canvas.full ?? null;
   const filler = canvas.surfaces.find((s) => s.id === asked) ?? null;
   const full = asked && (filler || hosted.some((w) => w.id === asked)) ? asked : null;
   const filled = useFilled(root, full, full ? filler ?? engineBoxes[full] ?? null : null, filler, phone ? phoneSize : null);
   const filledRef = useRef(filled);
   /** Where its handle stands meanwhile: in the app's header, over its corner. */
-  const bar = usePieceBar(root, !!(full ?? takeover));
+  const bar = usePieceBar(root, !!full);
   const view = filled?.view ?? canvasView;
   useLayoutEffect(() => { filling.current = full; filledRef.current = filled; viewRef.current = filled?.view ?? canvasViewRef.current; });
   /** A pan or a zoom by hand: of the canvas, or, while a piece fills the room, a closer look at that piece. */
@@ -636,7 +639,11 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     filling.current = id;
     thenShow.current = then ?? null;
     const own = id ? engineBoxesRef.current[id] : undefined;
-    if (phone) setFilledHere(id);
+    if (phone) {
+      setFilledHere(id);
+      // On a phone, a piece with the room is what the conversation's sheet gives way to (App.tsx): a full sheet drops to half.
+      setFullscreen(id !== null);
+    }
     else quiet?.((d) => {
       if (own && !d.windows?.some((w) => w.id === id)) placeWindow(d.windows ?? (d.windows = []), id!, own);
       fillRoom(d, id);
@@ -895,8 +902,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     };
     const down = (e: PointerEvent) => {
       if (e.pointerType === "mouse") return;
-      // A piece that fills the screen (a phone's takeover, a browser enlarged) is not on the canvas to zoom: its pinch is its own.
-      if (e.target instanceof Element && e.target.closest(".pw-engine.is-takeover, .cell.shot.is-max")) return;
+      // A piece that fills the screen (a browser enlarged) is not on the canvas to zoom: its pinch is its own.
+      if (e.target instanceof Element && e.target.closest(".cell.shot.is-max")) return;
       fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
       const two = fingers.current.size === 2 ? pair() : null;
       if (!two) return;
@@ -1400,19 +1407,17 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     }, 400);
     return () => window.clearInterval(look);
   }, []);
-  /* On a phone, a window made full screen leaves the board altogether: it takes the phone's whole screen (no header, no
-     board, no conversation sheet) and Autora waits in a tab at its edge (components/AutoraTab.tsx). The board itself is
-     not changed, so leaving puts the window back exactly where it was. */
-  const fills = (id: string) => takeover === id || full === id;
-  /** Maximised: on a phone an app that fills the room can still have the whole screen. */
-  const isMaxed = (id: string) => (phone && hosted.some((w) => w.id === id) ? takeover === id : fills(id));
-  /* A window's own Full screen: the board's Maximise for it on a desktop; on a phone, the takeover above, with the shared flag set so the
-     header and the conversation wait behind Autora's tab, and given back it fills the room. Through a ref, so the frames' value stays put. */
+  /* A phone has no full-screen takeover: a maximised app is the Focus card, filling the room above the conversation's
+     sheet and following it as the sheet is dragged (useFilled, phoneRoom). The board itself is not changed, so leaving
+     puts the window back exactly where it was. */
+  const fills = (id: string) => full === id;
+  const isMaxed = fills;
+  /* A window's own Full screen: the board's Maximise, on a phone too. The shared flag says a tool has the room, so the
+     conversation's sheet gives way (App.tsx). Through a ref, so the frames' value stays put. */
   const fullRef = useRef<(id: string, next: boolean) => void>(() => undefined);
   fullRef.current = (id, next) => {
-    if (!phone) { if (next !== isMaxed(id)) fill(next ? id : null); return; }
-    if (next || !alone()) fill(next ? id : null);
-    setTakeover(next ? id : null);
+    if (next !== isMaxed(id)) fill(next ? id : null);
+    // The shared flag: a tool has the room, so the conversation's sheet gives way (App.tsx).
     setFullscreen(next);
   };
   const onWindowFull = useCallback((id: string, next: boolean) => fullRef.current(id, next), []);
@@ -1424,22 +1429,13 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     onJumpWork?.(work.mode);
   };
   /** The piece the dock's Maximise is about: the one that has the room, else the one worked on last. */
-  const topPiece = () => full ?? takeover ?? [worked, canvas.focus, canvas.surfaces.at(-1)?.id, hosted.at(-1)?.id]
+  const topPiece = () => full ?? [worked, canvas.focus, canvas.surfaces.at(-1)?.id, hosted.at(-1)?.id]
     .find((id) => !!id && [...canvas.surfaces, ...hosted].some((x) => x.id === id)) ?? null;
   /* Each piece's menu says Restore while it is maximised (read when the menu opens, lib/pieceBus.ts). Every render:
      setPieceStatus does nothing when nothing changed. */
   useEffect(() => {
     for (const work of hostedRef.current) setPieceStatus(work.key, { maxed: isMaxed(work.id) });
   });
-  /* The takeover ends with the shared flag, with the window (closed), and with the phone (the screen turned wide enough to be a
-     desktop). */
-  useEffect(() => {
-    if (!takeover) return;
-    if (!phone || !windowFull || !hostedKey.split("|").includes(takeover)) {
-      setTakeover(null);
-      if (windowFull) setFullscreen(false);
-    }
-  }, [takeover, phone, windowFull, hostedKey]);
 
   const z = view.zoom;
 
@@ -1854,7 +1850,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           const at = drawnBox(work.id) ?? box;
           const z = canvas.windows?.find((w) => w.id === work.id)?.z ?? 0;
           const windowless = isWindowless(work.mode);
-          return <section key={work.id} className={`pw-engine${windowless ? " is-windowless" : ""}${fills(work.id) ? " is-max" : ""}${takeover === work.id ? " is-takeover" : ""}${activeWin === work.id ? " is-active" : ""}${picked.includes(work.id) ? " is-picked" : ""}`} data-engine={work.mode} data-name={work.title}
+          return <section key={work.id} className={`pw-engine${windowless ? " is-windowless" : ""}${fills(work.id) ? " is-max" : ""}${activeWin === work.id ? " is-active" : ""}${picked.includes(work.id) ? " is-picked" : ""}`} data-engine={work.mode} data-name={work.title}
             data-link={linking ? (linking === work.id ? undefined : linkingTakes?.has(work.mode) || linkingJoins?.has(work.id) ? "takes" : "no")
               : !link || link.from === work.id ? undefined : link.over === work.id ? "over" : linkTakes?.has(work.mode) || linkJoins?.has(work.id) ? "takes" : "no"}
             data-join={!joinDrag ? undefined : joinDrag.from === work.id ? (joinDrag.over ? "dragging" : undefined)
@@ -2096,9 +2092,6 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
         />
       )}
       {(() => {
-        /* The dock is always there (S-C1, CV-1): Zoom out, Show all work and Follow, and a button for each piece once there
-           are pieces. Tidy is in the canvas menu's View (S-C1a). A phone's full-screen window has the screen. */
-        if (phone && windowFull) return null;
         /* One entry per piece (S-C1a, CV-3): up to four are buttons of their own, more fold into the Pieces list, grouped by kind. */
         const unsavedSet = new Set(unsavedModes.split("|"));
         const dockPieces: DockPiece[] = [
@@ -2110,6 +2103,13 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           ...hosted.map((work) => ({ id: work.id, label: hosted.filter((w) => w.mode === work.mode).length > 1 ? workName(work) : work.title, hint: workName(work), group: WORKSPACE_MODES[work.mode].name, icon: workIcon(work.mode),
             unsaved: unsavedSet.has(work.key), jump: () => { handle.current?.jump(work.id); onJumpWork?.(work.mode); } })),
         ];
+        /* On a phone the header's ... menu is the way to the board and to every app, over a card as well as over the board. */
+        if (phone) {
+          return <PhoneWorkMenu host={phoneMenuHost} pieces={dockPieces} focused={full}
+            follow={{ on: following, waiting: followWaiting, act: () => { theirs.current = following; onFollow?.(); } }}
+            onBoard={() => { fill(null); onJumpWork?.("panacea"); }}
+            onGo={(p) => { p.jump(); }} />;
+        }
         const back = () => onJumpWork?.(followTarget ?? "panacea");
         const top = topPiece();
         return <WorkDock phone={phone} tucked={!!full} host={navigationHost} pieces={dockPieces}
