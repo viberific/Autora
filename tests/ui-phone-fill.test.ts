@@ -55,7 +55,7 @@ async function main() {
     const fills = (piece: string) => until(`${piece} has the room`, async () => {
       if (!(await page.locator(piece).first().isVisible())) return "it is not there";
       const t = await box(piece), header = await box("header.top"), say = await box(".conversation-flow");
-      return t.left === 0 && t.right === W && t.top === header.bottom && Math.abs(t.bottom - say.top) <= 1 ? "" : JSON.stringify({ t, header, say });
+      return t.left === 8 && t.right === W - 8 && t.top === header.bottom + 8 && Math.abs(t.bottom - (say.top - 8)) <= 1 ? "" : JSON.stringify({ t, header, say });
     });
     const keyboard = (cover: number) => page.evaluate((c) => {
       const vv = window.visualViewport!;
@@ -142,7 +142,7 @@ async function main() {
     await test("the card is in the room, not the whole screen: Restore gives the board, and going to it again slots it back", async () => {
       await dock("Music");
       await fills(MUSIC);
-      await until("the card in the room", async () => { const t = await box(`${MUSIC}.is-max`), h = await box("header.top"), s = await box(".conversation-flow"); return t.top === h.bottom && Math.abs(t.bottom - s.top) <= 1 ? "" : JSON.stringify({ t, h, s }); });
+      await until("the card in the room", async () => { const t = await box(`${MUSIC}.is-max`), h = await box("header.top"), s = await box(".conversation-flow"); return t.left === 8 && t.right === W - 8 && t.top === h.bottom + 8 && Math.abs(t.bottom - (s.top - 8)) <= 1 ? "" : JSON.stringify({ t, h, s }); });
       await page.locator(`${BAR} button[aria-label^="Restore"]`).tap();
       await until("not maximised", async () => ((await page.locator(".is-max").count()) ? "still" : ""));
       await dock("Music");
@@ -155,7 +155,7 @@ async function main() {
       await keyboard(KEYS);
       await until("it ends above the message box", async () => {
         const t = await box(MUSIC), say = await box(".conversation-flow");
-        return t.bottom < H - KEYS && Math.abs(t.bottom - say.top) <= 1 ? "" : JSON.stringify({ t, say });
+        return t.bottom < H - KEYS && Math.abs(t.bottom - (say.top - 8)) <= 1 ? "" : JSON.stringify({ t, say });
       });
       await shot(page, "4-keyboard");
       await page.evaluate(() => (document.activeElement as HTMLElement).blur());

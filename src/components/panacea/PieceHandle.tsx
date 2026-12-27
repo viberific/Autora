@@ -82,7 +82,7 @@ function Handle(p: HandleProps) {
   const root = useRef<HTMLDivElement | null>(null);
   const nameClick = useNameClicks(() => setDraft(p.name), p.onMaximize);
   const saving = useLasting(!!p.saving, SAID_AFTER);
-  const { renaming, onRenameShown, name } = p, grows = p.maxed === false;
+  const { renaming, onRenameShown, name } = p, grows = p.maxed !== true;
   useEffect(() => {
     if (!renaming) return;
     setDraft(name);
@@ -106,7 +106,7 @@ function Handle(p: HandleProps) {
       className={`pw-handle${p.bar ? " is-bar" : ""}${p.className ? ` ${p.className}` : ""}${p.working ? " is-working" : ""}${draft !== null ? " is-renaming" : ""}${p.unsaved ? " is-unsaved" : ""}`}
       role="toolbar"
       aria-label={`${p.name}: drag to move, right-click for its menu`}
-      style={p.bar ? undefined : { transform: `scale(${1 / p.zoom})`, ...(draft === null && !p.working ? { maxWidth: Math.max(HANDLE_MIN, p.room) } : {}) }}
+      style={p.bar ? undefined : { transform: `scale(${1 / p.zoom})`, ...(draft === null && !p.working ? { maxWidth: Math.max(HANDLE_MIN, p.room), minWidth: "min-content" } : {}), ["--tap" as string]: "44px" }}
       onPointerDown={(e) => {
         press.current = null;
         if (p.stop) e.stopPropagation();
@@ -164,7 +164,7 @@ function Handle(p: HandleProps) {
           <button type="button" className={`pw-handle-btn${p.unsaved ? " is-due" : ""}`} data-gives-way={p.bar && !p.unsaved ? "3" : undefined} aria-label="Save" title={`Save (${shortcut("save")})`} onClick={p.file.save}><IconSave size={14} /></button>
         </>
       )}
-      {p.bar && <button type="button" className="pw-handle-btn" aria-label={`${grows ? "Maximise" : "Restore"} ${p.name}`} title={grows ? "Maximise" : "Restore"} onClick={p.onMaximize}>
+      {(p.bar || p.onMaximize) && <button type="button" className="pw-handle-btn" aria-label={`${grows ? "Maximise" : "Restore"} ${p.name}`} title={grows ? "Maximise" : "Restore"} onClick={p.onMaximize}>
         {grows ? <IconMaximize size={14} /> : <IconMinimize size={14} />}</button>}
       <button type="button" className="pw-handle-btn is-close" aria-label={`Close ${p.name}`} title="Close" onClick={p.onClose}><IconX size={14} /></button>
     </div>
@@ -204,13 +204,14 @@ export function PieceHandle({ mode, title, icon, zoom, room, bar, maxed, onGrab,
 }
 
 /** The handle of a piece the board draws itself (a photo, a table, a board): kept with the canvas, so no Open or Save. */
-export function SurfaceHandle({ name, meta, icon, zoom, room, bar, renaming, onRenamed, onGrab, onMenu, onMaximize, onClose }: {
+export function SurfaceHandle({ name, meta, icon, zoom, room, bar, maxed, renaming, onRenamed, onGrab, onMenu, onMaximize, onClose }: {
   name: string;
   meta: string;
   icon: ReactNode;
   zoom: number;
   room: number;
   bar?: HTMLElement | null;
+  maxed?: boolean;
   renaming: boolean;
   onRenamed: (name: string | null) => void;
   onGrab: (e: ReactPointerEvent<HTMLElement>) => void;
@@ -221,7 +222,7 @@ export function SurfaceHandle({ name, meta, icon, zoom, room, bar, renaming, onR
 }) {
   const noop = useCallback(() => {}, []);
   return (
-    <Handle name={name} meta={meta} icon={icon} zoom={zoom} room={room} bar={bar} renaming={renaming} onRenameShown={noop} onRenamed={onRenamed}
+    <Handle name={name} meta={meta} icon={icon} zoom={zoom} room={room} bar={bar} maxed={maxed} renaming={renaming} onRenameShown={noop} onRenamed={onRenamed}
       onGrab={onGrab} onMaximize={onMaximize} onClose={onClose} stop className="pa-surface-handle" onMenu={onMenu} />
   );
 }
