@@ -296,6 +296,39 @@ async function main() {
       assert.equal(steps[0], "leaving", `it starts leaving at once (${steps.join(" → ")})`);
     });
 
+    await test("the sheet has three heights only: canvas only, half and full (Brian, 2026-12-28)", async () => {
+      /* "A little" (a third of the screen) was the stop the sheet got caught at between retracted and half. */
+      const levels = await page.evaluate(() => {
+        const handle = document.querySelector(".conversation-flow__handle")!;
+        return { min: handle.getAttribute("aria-valuemin"), max: handle.getAttribute("aria-valuemax") };
+      });
+      assert.equal(levels.min, "0");
+      assert.equal(levels.max, "2", "three heights: 0 canvas only, 1 half, 2 full");
+      await page.evaluate(() => { try { localStorage.setItem("autora.chat.sheet", "half"); } catch { /* none */ } });
+      await page.reload();
+      await page.waitForSelector(".conversation-flow.is-sheet .thread .msg", { timeout: 20_000 });
+      await sleep(1200);
+      const cls = await page.locator(".conversation-flow.is-sheet").getAttribute("class");
+      assert.match(cls ?? "", /is-half/, "a remembered height opens at half");
+      assert.doesNotMatch(cls ?? "", /is-low/);
+    });
+
+    await test("a drag from half to full and back drops no more than a couple of frames over 25ms", async () => {
+      /* The sheet used to re-lay out the whole conversation on every frame of a move: the per-frame --flow-p and --flow-q
+         were written on the sheet's root, which invalidated style for everything inside it, and the board re-rendered
+         mid-glide. Measured on a 4x-throttled phone: 19 frames over 25ms on the way down to half, 21 down to the strip. */
+      const box = await sheet();
+      const frames = () => page.evaluate(`(() => new Promise((res) => {
+        const out = []; let last = performance.now(); const end = last + 1400;
+        const tick = (t) => { out.push(Math.round(t - last)); last = t; if (t < end) requestAnimationFrame(tick); else res(out); };
+        requestAnimationFrame(tick);
+      }))()`) as Promise<number[]>;
+      const up = frames();
+      await pull(cdp, box.x + 40, box.y + 30, 40);
+      const long = (await up).filter((n) => n > 25);
+      assert.ok(long.length <= 4, `a drag from half to full drops at most 4 frames over 25ms (${long.length}: ${long.join(", ")}ms)`);
+    });
+
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

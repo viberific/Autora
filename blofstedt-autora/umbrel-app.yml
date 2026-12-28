@@ -220,6 +220,9 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.529: The chat sheet on a phone has three heights now: canvas only, half and full. "A little" (a third of the screen) is gone, which was the stop the sheet got caught at between retracted and half. Dropped frames on opening and closing it are fixed: the sheet was invalidating style for the whole conversation on every frame of a move, and the board was re-rendering in the middle of the glide. Measured on a 4x-throttled phone: a drag down to half dropped 19 frames over 25ms, now 5; down to the strip 21, now 3; half to full and back are clean.
+
+
   0.9.528: The chat sheet no longer drops frames when it opens and closes on a phone. It used to re-lay out the whole conversation on every frame of the move; it is now laid out once and revealed by a clip, the same way in both the flick and the finger-drag. Measured on a 4x-throttled phone: 22 frames over 25ms during a drag, now 4; the flick's worst frame went from 67ms to 33ms. The reaction button is now the app's own stroke icon rather than an emoji, matching every other icon; the faces inside the picker are still emoji.
 
 

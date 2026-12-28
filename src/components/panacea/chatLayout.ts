@@ -4,9 +4,8 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 
     does not change size when it moves: this is how it learns the room above the sheet has. */
 export const SHEET_MOVED = "autora:conversation-sheet";
 
-/** The open heights of the phone's bottom sheet: a little (about a third of the screen: the message box and the last few
-    messages), half and full. Closed (peek) is the retracted conversation. */
-export type Sheet = "low" | "half" | "full";
+/** The open heights of the phone's bottom sheet: half and full. Closed (peek) is the retracted conversation. */
+export type Sheet = "half" | "full";
 
 /** One line of the retracted sheet's preview: who said it and a flat, markdown-free run of what they said. */
 export type PreviewLine = { who: "You" | "Autora"; text: string };
@@ -31,8 +30,9 @@ const SHEET_KEY = "autora.chat.sheet";
 function readSheet(): Sheet {
   try {
     const stored = localStorage.getItem(SHEET_KEY);
-    return stored === "full" || stored === "half" ? stored : "low";
-  } catch { return "low"; }
+    // "low" was the old in-between stop; it is gone, and a remembered one opens at half.
+    return stored === "full" ? "full" : "half";
+  } catch { return "half"; }
 }
 
 /* The sheet's height is a small store of its own, not app state: a level change used to re-render the whole app in the
@@ -68,6 +68,68 @@ export function useSheetHeight(): [Sheet, (next: Sheet) => void] {
   return [sheet, setSheetHeight];
 }
 
+/* Whether the sheet is folded, answered at once for the sheet itself. App keeps the remembered answer (useSheetFolded
+   below), but App's copy only arrives after a re-render of the whole app, and that re-render (measured: an 81ms React
+   commit and 64ms of layout under a 4x throttle) landed on the first frames of every open and close from the strip. The
+   sheet reads this instead, and App catches up once the sheet has come to rest. */
+let foldedAtOnce: boolean | null = null;
+const foldedWaiting = new Set<() => void>();
+
+/** Whether the sheet was just folded or opened, before App has been told. Null when App's own answer stands. */
+function foldedNow(): boolean | null {
+  return foldedAtOnce;
+}
+
+/** Tells the sheet at once that it has been folded or opened, and nothing else. */
+function setFoldedNow(next: boolean | null): void {
+  if (next === foldedAtOnce) return;
+  foldedAtOnce = next;
+  for (const tell of foldedWaiting) tell();
+}
+
+/** The sheet's own answer to whether it is folded: immediate, and not App's. */
+export function useFoldedNow(): boolean | null {
+  const [now, setNow] = useState<boolean | null>(foldedNow);
+  useEffect(() => {
+    const tell = () => setNow(foldedNow());
+    foldedWaiting.add(tell);
+    tell();
+    return () => { foldedWaiting.delete(tell); };
+  }, []);
+  return now;
+}
+
+/* A phone with a window open and nothing said yet keeps the sheet as a strip until the person asks for it (App's
+   quietPhone). That ask used to be App state set on the tap, so the whole app re-rendered on the first frame of the
+   opening (measured: a 71ms React commit and an 83ms frame at normal speed). The sheet is told at once here; App's own
+   copy follows once the sheet has come to rest. */
+let askedAtOnce = false;
+const askedWaiting = new Set<() => void>();
+
+/** Whether the sheet has been asked for, at once. */
+export function sheetAskedNow(): boolean {
+  return askedAtOnce;
+}
+
+/** Tells the sheet at once that it has been asked for. */
+export function setSheetAskedNow(next: boolean): void {
+  if (next === askedAtOnce) return;
+  askedAtOnce = next;
+  for (const tell of askedWaiting) tell();
+}
+
+/** The sheet's own answer to whether it has been asked for: immediate, and not App's. */
+export function useSheetAskedNow(): boolean {
+  const [now, setNow] = useState(askedAtOnce);
+  useEffect(() => {
+    const tell = () => setNow(sheetAskedNow());
+    askedWaiting.add(tell);
+    tell();
+    return () => { askedWaiting.delete(tell); };
+  }, []);
+  return now;
+}
+
 const FOLDED_KEY = "autora.chat.folded";
 
 function foldedIn(chat: string | null): boolean {
@@ -77,7 +139,30 @@ function foldedIn(chat: string | null): boolean {
 /** Whether the phone's sheet is folded to its strip. The chat it was last folded in opens folded again: a page loaded anew does not
     spread the conversation over the work the person was in the middle of (docs/PANACEA-SPEC.md, S-F1a). */
 export function useSheetFolded(chat: string | null): [boolean, Dispatch<SetStateAction<boolean>>] {
-  const [folded, setFolded] = useState(() => foldedIn(chat));
+  const [folded, setFoldedState] = useState(() => foldedIn(chat));
+  const latest = useRef(folded);
+  latest.current = folded;
+  const owed = useRef<boolean | null>(null);
+  /* The sheet is told at once (setFoldedNow) and App's own copy follows once the sheet has come to rest: App's re-render
+     of the whole app is what landed on the first frames of every open and close from the strip (measured: an 81ms React
+     commit and 64ms of layout under a 4x throttle). The sheet is right at once; App catches up a moment later. */
+  const setFolded: Dispatch<SetStateAction<boolean>> = (next) => {
+    const value = typeof next === "function" ? (next as (prev: boolean) => boolean)(latest.current) : next;
+    owed.current = value;
+    setFoldedNow(value);
+  };
+  useEffect(() => {
+    /* SHEET_MOVED is sent on every frame of a move, so App's copy is only taken once the sheet is at rest: taking it
+       mid-glide re-rendered the whole app in the middle of the animation. */
+    const settle = () => {
+      const sheet = document.querySelector(".conversation-flow.is-sheet");
+      if (sheet && "gliding" in (sheet as HTMLElement).dataset) return;
+      setFoldedNow(null);
+      if (owed.current !== null) { const value = owed.current; owed.current = null; setFoldedState(value); }
+    };
+    window.addEventListener(SHEET_MOVED, settle);
+    return () => window.removeEventListener(SHEET_MOVED, settle);
+  }, []);
   const opened = useRef(false);
   useEffect(() => {
     if (!chat) return;

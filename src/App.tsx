@@ -41,7 +41,7 @@ import { tabsOf, type OpenWindow } from "./lib/sideWindow";
 import { useSideWindow, useWidgetWindow } from "./lib/useSideWindow";
 import { Thread, type Outgoing } from "./components/Thread";
 import { ConversationFlow } from "./components/panacea/ConversationFlow";
-import { previewOf, setSheetHeight, sheetHeight, useSheetFolded } from "./components/panacea/chatLayout";
+import { previewOf, SHEET_MOVED, setSheetAskedNow, sheetAskedNow, setSheetHeight, sheetHeight, useSheetFolded } from "./components/panacea/chatLayout";
 import { hiddenStepCount, lastProblem } from "./lib/workspaceThread";
 import { Rail, pageFromAddress, pageLabel, type PageId } from "./components/Rail";
 import { isSystemTab, type SystemTab } from "./lib/systemTabs";
@@ -1691,7 +1691,23 @@ export function App() {
   /* A phone with a window open and nothing said yet: the conversation has nothing to show, so its sheet is only the entry strip and
      the work gets the screen. A tap on the strip, or the first message, opens it. Not for the bare canvas while no model is
      connected: then it has to say so (SetupCard). */
+  /* Told at once through the sheet's own store (chatLayout.ts) and kept here a moment later: setting it here on the tap
+     re-rendered the whole app on the first frame of the opening (measured: a 71ms React commit, an 83ms frame). */
   const [sheetAsked, setSheetAsked] = useState(false);
+  const askSheet = useCallback(() => {
+    setSheetAskedNow(true);
+  }, []);
+  /* App's own copy follows once the sheet has come to rest, never on the frame of the tap or in the middle of the glide. */
+  useEffect(() => {
+    const settle = () => {
+      if (!sheetAskedNow()) return;
+      const sheet = document.querySelector(".conversation-flow.is-sheet");
+      if (sheet && "gliding" in (sheet as HTMLElement).dataset) return;
+      setSheetAsked(true);
+    };
+    window.addEventListener(SHEET_MOVED, settle);
+    return () => window.removeEventListener(SHEET_MOVED, settle);
+  }, []);
   const quietPhone = phoneLayout && openWindows.some((w) => w.pane !== "panacea" || modelReady !== false) && !sheetAsked && !chatCollapsed
     && !view.buckets.some((bucket) => bucket.prompt || bucket.attachments.length > 0);
   /* A window made full screen on a phone (its Full screen button, or its title bar's Maximise) is the Focus card: it fills
@@ -1758,7 +1774,7 @@ export function App() {
   }, [setChatCollapsed]);
   /* A phone's conversation is folded, and what a press on it does. */
   const chatShut = phoneLayout && (chatCollapsed || quietPhone);
-  const toggleChat = !phoneLayout ? undefined : quietPhone ? () => setSheetAsked(true) : retractChat;
+  const toggleChat = !phoneLayout ? undefined : quietPhone ? askSheet : retractChat;
   /* An app focused on a phone takes the room above the sheet: a full sheet gives half of it back, and the card slots in
      above the conversation. Only when a piece takes the room (not every time the sheet is pulled): afterwards the person
      can spread the conversation over the work again whenever they want to read. */
@@ -2217,7 +2233,7 @@ export function App() {
             it and coming back keeps your place in the thread. */}
         <div className="chat-view pw-full-workspace" role="main" hidden={page !== "chat"}>
           <ConversationFlow collapsed={chatShut} onToggle={toggleChat}
-            phone={phoneLayout} empty={chatEmpty && !needsSetup} minSheet={needsSetup ? "half" : undefined} preview={chatPreview} hiddenSteps={hiddenSteps}
+            phone={phoneLayout} empty={chatEmpty && !needsSetup} preview={chatPreview} hiddenSteps={hiddenSteps}
           conversation={<>
           <Thread
             workspaceHosted

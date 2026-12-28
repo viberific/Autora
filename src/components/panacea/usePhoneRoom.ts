@@ -23,10 +23,22 @@ export function usePhoneRoom(root: RefObject<HTMLElement | null>, phone: boolean
       });
       };
     measure();
+    /* The sheet says it has settled on the frame the glide ends. Measuring the room and re-rendering the board on that
+       frame stalled the last frames of every move (measured: a 134ms frame under a 4x throttle, 564ms into a 645ms
+       glide). Wait until the sheet has been still for a moment instead. */
+    let still = 0;
+    /* Not while the sheet is still moving: re-rendering the board mid-glide is the stall this is here to avoid. It is
+       measured once the sheet has stopped moving and then been still for a moment. */
+    const later = () => {
+      const sheet = document.querySelector(".conversation-flow.is-sheet");
+      if (sheet && "gliding" in (sheet as HTMLElement).dataset) { still = window.setTimeout(later, 80); return; }
+      measure();
+    };
+    const measureWhenStill = () => { window.clearTimeout(still); still = window.setTimeout(later, 140); };
     const observer = new ResizeObserver(measure);
     observer.observe(el);
-    window.addEventListener(SHEET_MOVED, measure);
-    return () => { observer.disconnect(); window.removeEventListener(SHEET_MOVED, measure); };
+    window.addEventListener(SHEET_MOVED, measureWhenStill);
+    return () => { window.clearTimeout(still); observer.disconnect(); window.removeEventListener(SHEET_MOVED, measureWhenStill); };
   }, [root, phone]);
   return size;
 }

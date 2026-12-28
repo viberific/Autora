@@ -594,7 +594,13 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
        sheet is being pulled or glided it says so on every frame, and framing the whole board again on each of those (a
        React render of every piece) was most of the cost of the drag; it is framed once the sheet comes to rest. */
     let settle = 0;
-    const refitWhenStill = () => { window.clearTimeout(settle); settle = window.setTimeout(refit, 140); };
+    /* Not while the sheet is still moving: re-framing mid-glide re-rendered every piece on it (82ms under a 4x throttle). */
+    const refitWhenStill = () => {
+      window.clearTimeout(settle);
+      const sheet = document.querySelector<HTMLElement>(".conversation-flow.is-sheet");
+      const moving = !!sheet && "gliding" in sheet.dataset;
+      settle = window.setTimeout(moving ? refitWhenStill : refit, moving ? 80 : 140);
+    };
     window.addEventListener(SHEET_MOVED, refitWhenStill);
     return () => { window.clearTimeout(owed); window.clearTimeout(settle); observer.disconnect(); window.removeEventListener(SHEET_MOVED, refitWhenStill); };
   }, [autoFit, handsBusy, ready]);

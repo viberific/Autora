@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
-import { SHEET_MOVED, useAtFoot, useSheetHeight, type PreviewLine, type Sheet } from "./chatLayout";
+import { SHEET_MOVED, useAtFoot, useFoldedNow, useSheetAskedNow, useSheetHeight, type PreviewLine, type Sheet } from "./chatLayout";
 import { CHAT, CHAT_FOOT, setChatHeight, setChatWidth, usePane } from "../../lib/panes";
 import { AutoraMark } from "../AutoraMark";
 import { IconUser } from "../Icons";
@@ -26,8 +26,6 @@ interface ConversationFlowProps {
   onPutAway?: () => void;
   /** A phone: the conversation is a glass sheet over the foot of the canvas instead of a column beside it. */
   phone?: boolean;
-  /** The lowest the sheet may be opened to (a chat with no model says so at half). */
-  minSheet?: Sheet;
   /** A question or permission is waiting: the sheet may not be lowered below half. */
   locked?: boolean;
   /** The last thing or two said, shown on a phone while the sheet is retracted; a tap opens the sheet. */
@@ -41,19 +39,19 @@ const NO_SHEET_DRAG = "textarea, input, select, [contenteditable], .conversation
 
 /** What paint() needs of the sheet's surroundings, measured once when it starts to move rather than every frame. */
 /** `foot` is the gap under the sheet, `nav` the canvas's buttons, which stand on it. */
-interface SheetGeometry { parentH: number; low: number; half: number; min: number; foot: number; nav: HTMLElement | null }
+interface SheetGeometry { parentH: number; half: number; peek: number; min: number; foot: number; nav: HTMLElement | null }
 
-const LEVELS = ["Canvas only", "A little", "Half", "Full"] as const;
+const LEVELS = ["Canvas only", "Half", "Full"] as const;
 const FULL = LEVELS.length - 1;
 const workButtons = (parent: HTMLElement | null) => parent?.querySelector<HTMLElement>(":scope > .conversation-flow__work-navigation") ?? null;
 /** What a move needs to know, read once for every frame of it. `rest` is the folded sheet's height, where it is known. */
 function measureSheet(root: HTMLElement, rest: number | null): SheetGeometry {
   const room = root.parentElement?.getBoundingClientRect();
   const parentH = room?.height ?? 0;
-  const { low, half } = sheetHeights(parentH);
+  const { half, peek } = sheetHeights(parentH);
   const entry = root.querySelector<HTMLElement>(".conversation-flow__entry-area")?.offsetHeight ?? 90;
   return {
-    parentH, low, half, min: Math.min(rest ?? (HANDLE_H + entry + SHEET_PAD), low),
+    parentH, half, peek, min: Math.min(rest ?? (HANDLE_H + entry + SHEET_PAD), half),
     foot: (room?.bottom ?? 0) - root.getBoundingClientRect().bottom, nav: workButtons(root.parentElement),
   };
 }
@@ -78,7 +76,6 @@ export function ConversationFlow({
   onPutAway,
   phone = false,
   empty = false,
-  minSheet,
   locked = false,
   preview,
   hiddenSteps = 0,
@@ -88,24 +85,30 @@ export function ConversationFlow({
   const historyRef = useRef<HTMLElement>(null);
   const handleRef = useRef<HTMLDivElement>(null);
   const atFoot = useAtFoot(), pulled = usePane(atFoot ? "foot" : "column");
-  // Only a phone's sheet retracts: on a desktop the conversation is always there.
-  const shut = phone && collapsed;
+  /* Only a phone's sheet retracts: on a desktop the conversation is always there. A fold or an opening is answered at
+     once, before App's own copy of it arrives: App's re-render of the whole app landed on the first frames of the move
+     (measured: 81ms of React and 64ms of layout under a 4x throttle). */
+  const justFolded = useFoldedNow();
+  /* An ask that has just been made (a tap on the strip) opens the sheet at once, before App's own copy of it arrives. */
+  const justAsked = useSheetAskedNow();
+  const shut = phone && (justFolded ?? collapsed) && !justAsked;
   // A retracted sheet hides the history: focus inside it moves to the sheet's handle rather than being lost.
   useEffect(() => {
     const history = historyRef.current;
     if (shut && history?.contains(document.activeElement)) handleRef.current?.focus({ preventScroll: true });
   }, [shut]);
 
-  // Phone sheet: Canvas only (the retracted conversation), a little, half, full. A tap steps up and wraps to the canvas;
+  // Phone sheet: Canvas only (the retracted conversation), half, full. A tap steps up and wraps to the canvas;
   // a drag or the arrow keys move one level. Lowering to the canvas goes through the same refusal as Retract.
   // A question or permission waiting holds it at half at least, whatever height it was left at.
   /* The height is the sheet's own store (chatLayout.ts), not app state: a level change used to re-render the whole app
      in the middle of the glide (measured: 137ms of one frame under a 4x throttle), which is what dropped frames on the
      flick from half to full. Only this component subscribes, so a move re-renders nothing else. */
   const [stored, setStored] = useSheetHeight();
-  const own: Sheet = minSheet === "half" && stored === "low" ? "half" : stored;
-  const level = shut ? 0 : Math.max(locked ? 2 : 1, own === "full" ? 3 : own === "half" ? 2 : 1);
-  const shownSheet: Sheet = level === FULL ? "full" : level === 2 ? "half" : "low";
+  /* The sheet has three heights now: canvas only (retracted), half and full. "A little" (a third of the screen) is gone:
+     it was the stop the sheet got caught at between retracted and half. */
+  const level = shut ? 0 : Math.max(locked ? 1 : 0, stored === "full" ? FULL : 1);
+  const shownSheet: Sheet = level === FULL ? "full" : "half";
   /** On a phone on its side the open conversation is a column at the left, whatever height its sheet was pulled to, and its right edge
       puts it away; folded, or with nothing said yet, it is the message box along the foot (S-F1a). */
   const beside = useSideways() && phone && !shut && !empty;
@@ -182,13 +185,16 @@ export function ConversationFlow({
   const paint = (root: HTMLElement) => {
     const at = geometry.current;
     if (!at) return;
-    const { parentH, low, half, min, foot, nav } = at;
+    const { parentH, half, peek, min, foot, nav } = at;
     // Every read comes before every write, so a frame lays the sheet out once, not once per measurement.
     const h = sheetDrag.current?.active ? sheetDrag.current.h : root.getBoundingClientRect().height;
-    const p = low > min ? Math.max(0, Math.min(1, (h - min) / (low - min))) : 1;
+    const p = peek > min ? Math.max(0, Math.min(1, (h - min) / (peek - min))) : 1;
     const q = parentH > half ? Math.max(0, Math.min(1, (h - half) / (parentH - half))) : 0;
-    root.style.setProperty("--flow-p", p.toFixed(3));
-    root.style.setProperty("--flow-q", q.toFixed(3));
+    /* Written on the few elements that read them, not on the sheet's root: a custom property on the root invalidates style
+       for everything inside it, which is the whole conversation on every frame of a move. */
+    const preview = root.querySelector<HTMLElement>(".conversation-flow__preview");
+    if (preview) preview.style.setProperty("--flow-p", p.toFixed(3));
+    for (const detail of root.querySelectorAll<HTMLElement>(".flow-detail")) detail.style.setProperty("--flow-q", q.toFixed(3));
     // The canvas's buttons ride on the sheet: told on themselves, so nothing else is styled again each frame.
     nav?.style.setProperty("--flow-sheet-h", `${Math.round(Math.max(0, h + foot))}px`);
     // The messages stay on the newest at every height: the sheet grows and shrinks above them, it never scrolls them.
@@ -259,13 +265,13 @@ export function ConversationFlow({
 
   const setLevel = (target: number) => {
     // A question or permission waiting keeps the sheet at half or above: it needs the room.
-    const next = Math.max(locked ? 2 : 0, Math.min(FULL, target));
+    const next = Math.max(locked ? 1 : 0, Math.min(FULL, target));
     if (next === level) return;
     if (next === 0) { onToggle?.(); return; }
     if (shut) onToggle?.();
-    setStored(next === FULL ? "full" : next === 2 ? "half" : "low");
+    setStored(next === FULL ? "full" : "half");
   };
-  const cycle = () => setLevel(level === FULL ? (locked ? 2 : 0) : level + 1);
+  const cycle = () => setLevel(level === FULL ? (locked ? 1 : 0) : level + 1);
   /** What the finger's part of the sheet needs from here (sheetDrag.ts). */
   const dragDeps: DragDeps = { rootRef, sheetDrag, restBox, locked, level, lastBox, startMoving, stopMoving, follow, glide, setLevel };
   const beginSheetDrag = (y: number) => beginDrag(dragDeps, y);

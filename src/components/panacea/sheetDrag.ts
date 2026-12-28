@@ -34,14 +34,13 @@ export interface DragDeps {
   setLevel: (target: number) => void;
 }
 
-/** The heights a finger can settle the sheet at: canvas only, a little, half, full (the first two are out of reach while
-    locked). */
+/** The heights a finger can settle the sheet at: canvas only, half, full (the first is out of reach while locked). */
 function restHeights(deps: Pick<DragDeps, "rootRef" | "restBox" | "locked">, parentH: number): number[] {
-  const { low, half } = sheetHeights(parentH);
+  const { half } = sheetHeights(parentH);
   // Retracted, the sheet is its handle and the entry strip. Before it has been seen retracted, that is measured.
   const entry = deps.rootRef.current?.querySelector<HTMLElement>(".conversation-flow__entry-area")?.offsetHeight ?? 90;
   const retracted = deps.restBox.current ?? (HANDLE_H + entry + SHEET_PAD);
-  return deps.locked ? [half, half, half, parentH] : [Math.min(retracted, low), low, half, parentH];
+  return deps.locked ? [half, half, parentH] : [Math.min(retracted, half), half, parentH];
 }
 
 /** A finger went down on the sheet: remember where, and the heights it can settle at. */
@@ -112,7 +111,7 @@ export function endSheetGesture(deps: DragDeps): void {
   const reach = state.h - state.speed * 180;
   let target = 0;
   heights.forEach((h, i) => { if (Math.abs(h - reach) < Math.abs(heights[target] - reach)) target = i; });
-  if (deps.locked) target = Math.max(target, 2);
+  if (deps.locked) target = Math.max(target, 1);
   if (target === deps.level) {
     deps.glide(root, box, root.getBoundingClientRect());
   } else {
