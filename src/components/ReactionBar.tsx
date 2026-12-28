@@ -55,11 +55,12 @@ export const ReactionBar = memo(function ReactionBar({
   }, [open]);
   const mine = reactions.find((r) => r.by === by);
   const theirs = reactions.filter((r) => r.by !== by);
-  if (!onReact && reactions.length === 0) return null;
+  /* The hook runs before the early return below: a conditional hook breaks the order between renders. */
   const pick = useCallback((face: ReactionFace) => {
     onReact?.(mine?.face === face ? null : face);
     setOpen(false);
   }, [mine?.face, onReact]);
+  if (!onReact && reactions.length === 0) return null;
   /* A chip says who put it there: the agent's is `is-agent`, the person's is `is-user` (and `is-mine` when it is the
      one this bar can take back). */
   const chip = (r: Standing, clickable: boolean) => {

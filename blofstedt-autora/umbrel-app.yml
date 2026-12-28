@@ -4,7 +4,7 @@ name: Autora
 tagline: An agentic AI harness you can watch in real time
 icon: https://raw.githubusercontent.com/viberific/Autora/main/blofstedt-autora/icon.svg
 category: ai
-version: "0.9.526"
+version: "0.9.527"
 port: 8817
 description: >-
   Autora is a local AI agent that you can watch while it works. Point it at
@@ -220,7 +220,10 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
-  0.9.526: Chat polish. Bubbles float as cards with the same surface, hairline and lift as the message box; a new bubble rises and settles with a soft overshoot instead of blinking in; the gap between your line and Autora's reply is now the same as every other gap; the stroke round the message box runs all the way round the to-do card too; and a tile's toolbar never grows wider than the tile when you zoom out.
+  0.9.527: Chat polish. You can now react to Autora's messages, and Autora can react to yours: thumbs up or down, happy, sad or angry. A reaction steers the next turn, and a thumb either way feeds the model scores under the area of work the turn was about, shown in Settings. When a model is out of use its message is forwarded to the next Automatic choice instead of being held back, and the cost is said in the thread. Every bubble has a shadow: speech keeps its deep lift, the bubbles in between cast the same opacity at less distance so they sit closer to the backdrop. On a phone the chat sheet's half-to-full flick now glides like little-to-half. The Planning chip carries a one-liner and sits at bubble spacing.
+
+
+0.9.526: Chat polish. Bubbles float as cards with the same surface, hairline and lift as the message box; a new bubble rises and settles with a soft overshoot instead of blinking in; the gap between your line and Autora's reply is now the same as every other gap; the stroke round the message box runs all the way round the to-do card too; and a tile's toolbar never grows wider than the tile when you zoom out.
 
 
   0.9.525: Dragging the chat card on a phone is much smoother. Every frame of the drag was forcing the browser to lay the sheet out again (measuring the message list and the message box, and re-rendering the whole board to refit the focused card). Those measurements are now taken once when the drag starts, the focused card follows the sheet without re-rendering the board, and the board refits once the sheet comes to rest. JS work per drag frame dropped from ~2.6s to under 0.2s on a 6x-throttled phone.
