@@ -780,6 +780,8 @@ export interface ToolContext {
   /** Agent mode's switch between planning and building. Absent where there is
       no session to switch. */
   setPhase?: (to: Phase, reason: string) => { ok: boolean; summary: string };
+  /** Put a reaction on the person's message (or take one back with face null). The turn is the one being answered. */
+  react?: (face: string | null) => { ok: boolean; summary: string };
 }
 
 export interface ToolOutcome {
@@ -2562,6 +2564,12 @@ const TOOL_HANDLERS = new Map<string, ToolHandler>(([
     }
     const result = ctx.setPhase(to, String(args.reason ?? "").trim().slice(0, 160));
     return { ok: result.ok, summary: result.summary, preview: result.ok ? to : undefined };
+  }],
+  [["react"], async (_spec, args, ctx) => {
+    if (!ctx.react) return { ok: false, summary: "There is no chat to react in here." };
+    const face = args.face === null || args.face === undefined ? null : String(args.face).trim().toLowerCase();
+    const result = ctx.react(face);
+    return { ok: result.ok, summary: result.summary, preview: result.ok ? (face ?? "no reaction") : undefined };
   }],
   [["todo"], async (_spec, args, ctx) => {
     if (!ctx.todos) {

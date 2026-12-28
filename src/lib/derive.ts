@@ -1,7 +1,11 @@
 import { faultOf, type Fault } from "./fault";
 import type { Attachment } from "./attachments";
 import { readLook, type AgentLook } from "./agentlook";
-import { Kind, type AutoraEvent, type EventPayloads, type TypedEvent } from "./types";
+import { Kind, type AutoraEvent, type EventPayloads, type ReactionFace, type TypedEvent } from "./types";
+
+/** A reaction standing on a message: one face, and who put it there (the person on a reply, the agent on what the
+    person said). */
+export type Reaction = { by: "user" | "agent"; face: ReactionFace };
 import { todoItems, type TodoItem } from "./todo";
 
 export type SpanState = {
@@ -352,6 +356,9 @@ export type Derived = {
   /** What the person said about each rated reply, by the reply's own seq. A thumb from before replies had their
       own (filed under the whole turn) is on the turn's last reply. Absent means unrated. */
   ratings: Map<number, { up: boolean; reason?: string }>;
+  /** Reactions on messages, keyed `turn:reply` (reply 0 for the person's own message): the person's on a reply, the
+      agent's on what the person said (server/reactions.ts). */
+  reactions: Map<string, Reaction[]>;
   /** How full the model's context is, from the newest reading; null before
       the first model call. */
   context: ContextGauge | null;
@@ -457,6 +464,8 @@ export function derive(events: AutoraEvent[]): Derived {
   const memoryById = new Map<string, MemoryMark>();
   /** turn seq -> what the person said about it. */
   const ratings = new Map<number, { up: boolean; reason?: string }>();
+  /* Reactions on messages, keyed `turn:reply` (reply 0 for the person's own message): one per side, last word wins. */
+  const reactions = new Map<string, Map<"user" | "agent", { by: "user" | "agent"; face: ReactionFace }>>();
   /** Thumbs on a whole turn (written before a thumb named its reply), by the turn's seq: placed on its last reply at the end. */
   const turnRatings = new Map<number, { up: boolean; reason?: string }>();
   let openAgentTurn: TranscriptTurn | null = null;
@@ -612,6 +621,35 @@ export function derive(events: AutoraEvent[]): Derived {
         const reply = Number(e.payload.reply);
         if (Number.isInteger(reply) && reply > 0) ratings.delete(reply);
         else if (Number.isInteger(turn)) turnRatings.delete(turn);
+        break;
+      }
+
+      /* A reaction on a message: the person's on a reply, or the agent's on what the person said. One per side per
+         message, last word wins; a clear takes that side's off. */
+      case Kind.Reaction: {
+        const turn = Number(e.payload.turn);
+        const reply = Number(e.payload.reply);
+        const by = e.payload.by === "agent" ? "agent" : "user";
+        const face = e.payload.face;
+        if (Number.isInteger(turn) && turn > 0 && face) {
+          const key = `${turn}:${Number.isInteger(reply) && reply > 0 ? reply : 0}`;
+          const standing = reactions.get(key) ?? new Map();
+          standing.set(by, { by, face });
+          reactions.set(key, standing);
+        }
+        break;
+      }
+
+      case Kind.ReactionCleared: {
+        const turn = Number(e.payload.turn);
+        const reply = Number(e.payload.reply);
+        const key = `${turn}:${Number.isInteger(reply) && reply > 0 ? reply : 0}`;
+        const standing = reactions.get(key);
+        if (standing) {
+          if (e.payload.by === "agent" || e.payload.by === "user") standing.delete(e.payload.by);
+          else standing.clear();
+          if (standing.size === 0) reactions.delete(key);
+        }
         break;
       }
 
@@ -1418,6 +1456,7 @@ export function derive(events: AutoraEvent[]): Derived {
   return {
     transcript,
     ratings,
+    reactions: new Map([...reactions].map(([key, who]) => [key, [...who.values()]])),
     // The leading bucket exists only to catch events that precede any prompt;
     // drop it when nothing landed there, which is the usual case.
     buckets: buckets.filter((b, index) => index > 0 || b.cells.length > 0),

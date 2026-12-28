@@ -18,6 +18,7 @@
   background: var(--s1);
   border: 1px solid var(--border);
   border-radius: var(--r);
+  box-shadow: var(--bubble-shadow-soft);
   overflow: hidden;
 }
 .todo-head {

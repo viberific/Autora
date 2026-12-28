@@ -174,7 +174,7 @@ export function ratingRoutes(app: Express, deps: {
     if (call.clear) forgetModelSignal(ref);
     else {
       const by = turnModel(session.events, call.turn);
-      if (by) recordModelSignal(by.provider, by.model, call.up ? "thumbs_up" : "thumbs_down", { gear: by.gear, ref });
+      if (by) recordModelSignal(by.provider, by.model, call.up ? "thumbs_up" : "thumbs_down", { gear: by.gear, area: by.area, ref });
     }
     const rating = call.clear ? null : call.reason ? { up: call.up, reason: call.reason } : { up: call.up };
     res.json({ ok: true, turn: call.turn, ...(call.reply === undefined ? {} : { reply: call.reply }), rating });

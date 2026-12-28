@@ -179,15 +179,25 @@ export function ConversationFlow({
     settled(root, true);
   };
   /** Animates the root from a box it was in to the one it is in now. Returns a way to stop it. */
-  const glide = (root: HTMLElement, from: { height: number; width: number }, to: { height: number; width: number }) => {
-    // Not between the foot and the side: that is another shape, not another height.
-    if (Math.abs(from.height - to.height) < 2 || Math.abs(from.width - to.width) > 2 || typeof root.animate !== "function") return undefined;
+  const glide = (root: HTMLElement, from: DOMRect, to: DOMRect) => {
+    /* A half sheet is inset 8px and a full one 6px (ConversationFlow.css), so opening to full changes the width as well
+       as the height. The glide used to bail on any width change, which is why a flick from half to full snapped while
+       a little to half slid. Animate the insets too, as long as it is the same shape (not the foot turning into the
+       side, which is a different box entirely). */
+    const parent = root.parentElement?.getBoundingClientRect();
+    if (!parent || Math.abs(from.height - to.height) < 2 || Math.abs(from.width - to.width) > 24 || typeof root.animate !== "function") return undefined;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
     const style = getComputedStyle(root);
     const duration = (parseFloat(style.getPropertyValue("--dur-3")) || 0.4) * 1000;
     const easing = style.getPropertyValue("--ease").trim() || "ease";
     startMoving(root);
-    const run = root.animate([{ height: `${from.height}px` }, { height: `${to.height}px` }], { duration, easing });
+    const box = (r: DOMRect) => ({
+      height: `${r.height}px`,
+      left: `${r.left - parent.left}px`,
+      right: `${parent.right - r.right}px`,
+      bottom: `${parent.bottom - r.bottom}px`,
+    });
+    const run = root.animate([box(from), box(to)], { duration, easing });
     follow();
     /* A glide that never reports finishing (its run replaced mid-flight, or the finish handler bailing on a finger that
        has since gone) used to leave the sheet stuck at an in-between height with data-gliding still on. Whatever

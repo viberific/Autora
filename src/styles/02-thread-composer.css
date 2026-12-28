@@ -34,6 +34,11 @@
 /* A card (a question, a note, a tool) straight after your message gets the same
    room a reply does, not the 2px the turn keeps between you and the reply's name. */
 .turn > .msg + .work > :first-child:not(.msg) { margin-top: 12px; }
+/* The mode chip is a bubble of its own, so it keeps the room a bubble keeps above it (14px, as .turn .msg + .msg gives
+   them). Mid-turn the column's 10px gap is already there, so the margin is the 4px left over; first in the turn there is
+   no gap, so it is the whole 14px. */
+.work > .flow-detail:has(> .mode-chip) { margin-top: 4px; }
+.turn > .msg + .work > .flow-detail:has(> .mode-chip):first-child { margin-top: 14px; }
 
 /* Turns scrolled out of view are not styled, laid out or painted.
    Without this, every frame of any animation -- the presence mark breathing
@@ -182,7 +187,7 @@
   border-radius: var(--r-lg);
   background: linear-gradient(180deg, rgba(var(--line-rgb), 0.035), rgba(var(--line-rgb), 0.015)), var(--s2);
   border: 1px solid var(--border);
-  box-shadow: 0 10px 32px -14px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(var(--line-rgb), 0.04);
+  box-shadow: var(--bubble-shadow), inset 0 1px 0 rgba(var(--line-rgb), 0.04);
 }
 @media (--phone) {
   .turn .msg-body {
@@ -317,7 +322,7 @@
   border: 1px solid rgba(var(--warn-rgb), 0.34); border-radius: var(--r);
   background: linear-gradient(180deg, rgba(var(--warn-rgb), 0.1), rgba(var(--warn-rgb), 0.03));
   padding: 13px; animation: rise var(--dur-2) var(--ease) both;
-  box-shadow: 0 6px 22px -10px rgba(var(--warn-rgb), 0.4);
+  box-shadow: var(--bubble-shadow-soft), 0 6px 22px -10px rgba(var(--warn-rgb), 0.4);
 }
 .approval-top { display: flex; align-items: center; gap: 8px; color: var(--warn); margin-bottom: 3px; }
 .approval-top b { font-size: var(--fs-sm); font-weight: 650; }

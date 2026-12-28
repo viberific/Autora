@@ -600,6 +600,17 @@ span.learned-open { cursor: default; }
 .health-count { font-variant-numeric: tabular-nums; }
 .health-row em { flex: 1 1 200px; min-width: 0; font-style: normal; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .custom-desc { flex: 1 1 200px; min-width: 0; color: var(--text-3); }
+/* What a model is good at: one chip per area of work it has been given, with its score and the thumbs either way. */
+.model-areas { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 4px 6px; padding: 2px 0 4px; }
+.model-area {
+  display: inline-flex; align-items: baseline; gap: 6px; padding: 1px 8px; border-radius: var(--r-pill);
+  border: 1px solid var(--border); background: var(--s2); font-size: var(--fs-2xs); color: var(--text-2);
+}
+.model-area b { font-weight: 600; color: var(--text); }
+.model-area span { font-variant-numeric: tabular-nums; }
+.model-area em { font-style: normal; color: var(--text-3); }
+.model-area.is-warn { border-color: rgba(var(--warn-rgb), 0.4); }
+.model-area.is-bad { border-color: rgba(var(--danger-rgb), 0.4); }
 /* A phone has no pointer to rest on a cut-off line: what went wrong goes on to a second and third one. */
 @media (--phone) {
   .health-row em { flex-basis: 100%; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }

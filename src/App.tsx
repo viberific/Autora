@@ -9,7 +9,7 @@ import { share } from "./lib/share";
 import { every, readJson } from "./lib/poll";
 import { useThreadsUnread } from "./lib/threadsUnread";
 import { paintChrome, type Chrome } from "./lib/chrome";
-import { Kind, type AutoraEvent, type BrowserState } from "./lib/types";
+import { Kind, type AutoraEvent, type BrowserState, type ReactionFace } from "./lib/types";
 import { setLiveFields, setLiveFrame, setLivePaneOwns, setLiveTabs } from "./lib/liveFrame";
 import { resetPreview, setPreviewFrame, setPreviewState, usePreviewState, type PreviewState } from "./lib/preview";
 import { WidgetCell } from "./components/WidgetCell";
@@ -1196,6 +1196,23 @@ export function App() {
     (reply: number) => view.ratings.get(reply),
     [view.ratings],
   );
+  /* A reaction on a message: the person's on a reply. The server writes it into the chat's own log and sends it back
+     down the socket, so what is drawn is the record rather than a guess. */
+  const reactTo = useCallback(
+    async (turn: number, reply: number | undefined, face: ReactionFace | null) => {
+      if (!sessionId) return;
+      await fetch(`/api/sessions/${sessionId}/reaction`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ turn, ...(reply === undefined ? {} : { reply }), by: "user", face }),
+      }).catch(() => undefined);
+    },
+    [sessionId],
+  );
+  const reactionsOf = useCallback(
+    (turn: number, reply?: number) => view.reactions.get(`${turn}:${reply ?? 0}`) ?? [],
+    [view.reactions],
+  );
 
   // What the agent says with its speak tool plays as it arrives, live mode or
   // not: it was asked to say something, so it is heard, not handed over as a
@@ -2223,6 +2240,8 @@ export function App() {
             speakingReply={readingReply}
             onRateReply={rateReply}
             ratingOf={ratingOf}
+            onReact={reactTo}
+            reactionsOf={reactionsOf}
             driving={driving}
             browserHandedOver={browserHandedOver}
             onStop={stopFromThread}

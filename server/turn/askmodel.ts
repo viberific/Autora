@@ -347,8 +347,11 @@ async function moveOn(
       : sameVendor
         ? `${said} on ${answering.model}, so this chat moved to its ${next.model} instead.`
         : `${said}, so this chat moved to ${where}. Chats use it until ${vendorLabel(answering.provider)} answers again.`;
+    /* The one it moved to costs much more than the one that went out: said here, not only in the model's own note, so
+       the person is not surprised by the bill. The message still goes -- it is never held back for the cost. */
+    const messageWithCost = next.dearer ? `${message} ${next.dearer}` : message;
     run.emit("system.log", "system", {
-      message, activity: `Moved to ${vendorLabel(next.provider)}`,
+      message: messageWithCost, activity: `Moved to ${vendorLabel(next.provider)}`,
       ...(news ? {} : { quiet: true }),
       ...(signin && news ? { signin } : {}),
     });

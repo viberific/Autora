@@ -1,5 +1,18 @@
 import type { AgentLook } from "./agentlook";
 
+/** The faces a reaction can be: a thumb either way, or a mood. */
+export type ReactionFace = "thumbs_up" | "thumbs_down" | "happy" | "sad" | "angry";
+/** Every face, in the order a picker shows them. */
+export const REACTION_FACES: readonly ReactionFace[] = ["thumbs_up", "thumbs_down", "happy", "sad", "angry"];
+/** What each face means, in a word: what the agent is told a reaction says. */
+export const REACTION_MEANING: Record<ReactionFace, string> = {
+  thumbs_up: "it worked, or was good",
+  thumbs_down: "it did not work, or was bad",
+  happy: "pleased",
+  sad: "disappointed",
+  angry: "frustrated",
+};
+
 /**
  * A live video frame, straight off the browser.
  *
@@ -236,6 +249,11 @@ export interface EventPayloads {
   /** A thumb on a turn (`turn`, the seq of its turn.user) or on one reply in it (`reply`). */
   "turn.rating": { turn: number; reply?: number; up: boolean; reason?: string };
   "turn.rating.cleared": { turn: number; reply?: number };
+  /** A reaction on a message. `by` is who put it there: the person on a reply, or the agent on what the person said.
+      `face` is thumbs_up, thumbs_down, happy, sad or angry. `turn` is the turn's own turn.user seq; `reply` the seq
+      of the reply when it is on one (otherwise it is on the person's message). */
+  "msg.reaction": { turn: number; reply?: number; by: "user" | "agent"; face: ReactionFace };
+  "msg.reaction.cleared": { turn: number; reply?: number; by?: "user" | "agent"; face?: ReactionFace };
 }
 
 export type PermissionRequestPayload = {
@@ -384,5 +402,11 @@ export const Kind = {
   TurnRating: "turn.rating",
   /** A thumb taken back -- not a down-vote, and counted as nothing. */
   TurnRatingCleared: "turn.rating.cleared",
+  /** A reaction on a message: the person's on a reply, or the agent's on what the person said.
+      `turn` is the seq of the turn's own turn.user, `reply` the seq of the reply when it is on one.
+      `by` says who put it there; `face` is one of thumbs_up, thumbs_down, happy, sad, angry. */
+  Reaction: "msg.reaction",
+  /** A reaction taken back. */
+  ReactionCleared: "msg.reaction.cleared",
   Error: "system.error",
 } as const;

@@ -56,6 +56,8 @@ interface Entry {
   s: Signal;
   /** The gear the turn ran in (server/router.ts), when known. */
   g?: string;
+  /** The area of work the turn was about (server/modelscore.ts areaOf): a chat, 3D, code, a document, the web... */
+  a?: string;
   /** Replaces an earlier entry with the same ref (a rating changed or taken back). */
   ref?: string;
 }
@@ -75,14 +77,14 @@ export function recordModelSignal(
   provider: string | null | undefined,
   model: string | null | undefined,
   signal: Signal,
-  opts: { gear?: string; at?: number; ref?: string } = {},
+  opts: { gear?: string; area?: string; at?: number; ref?: string } = {},
 ): void {
   if (!provider || !isSignal(signal)) return;
   const key = keyOf(provider, String(model ?? ""));
   const at = opts.at ?? now();
   let list = bookOf()[key] ?? [];
   if (opts.ref) list = list.filter((e) => e.ref !== opts.ref);
-  list.push({ ts: at, s: signal, ...(opts.gear ? { g: opts.gear } : {}), ...(opts.ref ? { ref: opts.ref } : {}) });
+  list.push({ ts: at, s: signal, ...(opts.gear ? { g: opts.gear } : {}), ...(opts.area ? { a: opts.area } : {}), ...(opts.ref ? { ref: opts.ref } : {}) });
   bookOf()[key] = list.filter((e) => at - e.ts <= MAX_AGE_S).slice(-KEEP);
   save();
 }
@@ -108,7 +110,20 @@ interface ModelScore {
   confident: boolean;
   /** How many of each signal, undecayed, over the kept window. */
   counts: Partial<Record<Signal, number>>;
+  /** How it has done in each area of work (a chat, 3D, code, a document, the web...), for the Settings efficacy view. */
+  areas: ModelArea[];
   lastTs: number;
+}
+
+/** One model's standing in one area of work. */
+export interface ModelArea {
+  area: string;
+  score: number;
+  evidence: number;
+  confident: boolean;
+  /** The thumbs in this area: up, and down. The clearest word a person can give. */
+  thumbsUp: number;
+  thumbsDown: number;
 }
 
 function scoreOf(entries: readonly Entry[], at: number): { score: number; evidence: number } {
@@ -137,9 +152,24 @@ export function modelScore(provider: string, model: string, opts: { gear?: strin
   const { score, evidence } = scoreOf(use, at);
   const counts: Partial<Record<Signal, number>> = {};
   for (const e of use) counts[e.s] = (counts[e.s] ?? 0) + 1;
+  /* Each area of work the model has been given, scored the same way as the whole: enough evidence to act on, and the
+     thumbs either way counted plainly. Sorted best first, then by how much stands behind it. */
+  const byArea = new Map<string, Entry[]>();
+  for (const e of all) if (e.a) byArea.set(e.a, [...(byArea.get(e.a) ?? []), e]);
+  const areas: ModelArea[] = [...byArea.entries()]
+    .map(([area, list]) => {
+      const s = scoreOf(list, at);
+      return {
+        area, score: Math.round(s.score * 1000) / 1000, evidence: Math.round(s.evidence * 10) / 10,
+        confident: s.evidence >= CONFIDENT_AT,
+        thumbsUp: list.filter((e) => e.s === "thumbs_up").length,
+        thumbsDown: list.filter((e) => e.s === "thumbs_down").length,
+      };
+    })
+    .sort((a, b) => Number(b.confident) - Number(a.confident) || b.score - a.score);
   return {
     provider, model, score: Math.round(score * 1000) / 1000, evidence: Math.round(evidence * 10) / 10,
-    confident: evidence >= CONFIDENT_AT, counts, lastTs: use.at(-1)?.ts ?? 0,
+    confident: evidence >= CONFIDENT_AT, counts, areas, lastTs: use.at(-1)?.ts ?? 0,
   };
 }
 
@@ -166,18 +196,47 @@ export const signalIsGood = (s: Signal): boolean => Boolean(WEIGHT[s]?.good);
 export function turnModel(
   events: ReadonlyArray<{ seq: number; kind: string; payload?: any }>,
   turnSeq: number,
-): { provider: string; model: string; gear?: string } | null {
+): { provider: string; model: string; gear?: string; area?: string } | null {
   let found: { provider: string; model: string } | null = null;
   let gear: string | undefined;
+  const used: string[] = [];
   for (const e of events) {
     if (e.seq <= turnSeq) continue;
     if (e.kind === "turn.user") break;
     if (e.kind === "turn.route" && typeof e.payload?.gear === "string") gear = e.payload.gear;
+    if (e.kind === "tool.call" && typeof e.payload?.name === "string") used.push(e.payload.name);
     if (e.kind === "usage.turn" && typeof e.payload?.provider === "string" && e.payload.provider) {
       found = { provider: e.payload.provider, model: String(e.payload.model ?? "") };
     }
   }
-  return found ? { ...found, ...(gear ? { gear } : {}) } : null;
+  if (!found) return null;
+  const area = areaOf(events, turnSeq, used);
+  return { ...found, ...(gear ? { gear } : {}), ...(area ? { area } : {}) };
+}
+
+/**
+ * The area of work a turn was about, from the tools it used and what the person asked: a chat, 3D, code, a document,
+ * a picture, the web, a game, music. Used to file a thumb under an area, so the Settings page can say which model is
+ * good at what. Null when nothing in the turn says: an area is only named when the work plainly was one.
+ */
+export function areaOf(
+  events: ReadonlyArray<{ seq: number; kind: string; payload?: any }>,
+  turnSeq: number,
+  used: readonly string[] = [],
+): string | null {
+  const tools = used.length > 0 ? used : events.filter((e) => e.seq > turnSeq && e.kind === "tool.call" && typeof e.payload?.name === "string").map((e) => String(e.payload.name));
+  const has = (prefix: string) => tools.some((t) => t.startsWith(prefix));
+  if (has("cad_")) return "3D";
+  if (has("photo_") || has("image_generate")) return "pictures";
+  if (has("game_") || has("gdevelop")) return "games";
+  if (has("studio_")) return "music";
+  if (has("video_")) return "video";
+  if (has("office_")) return "documents";
+  if (has("pdf_")) return "PDFs";
+  if (has("browser_") || has("web_search") || has("my_fetch_page")) return "the web";
+  if (has("terminal") || has("edit_file") || has("read_file") || has("code_search")) return "code";
+  if (has("memory_") || has("skill") || has("todo") || has("requirements")) return "chat";
+  return null;
 }
 
 /**

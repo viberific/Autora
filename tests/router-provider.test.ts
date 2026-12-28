@@ -77,7 +77,7 @@ await test("a provider named in Settings that is out of credit or not answering 
   assert.equal(resolveProvider().provider, "deepseek", "back once it has answered");
 });
 
-await test("a stand-in that costs severely more is not taken alone: the chat says so and waits", () => {
+await test("a stand-in that costs severely more is still taken, with the cost said", () => {
   state.provider = "openai";
   state.models.openai = "gpt-5-nano";
   state.models.deepseek = "deepseek-flash";
@@ -86,9 +86,10 @@ await test("a stand-in that costs severely more is not taken alone: the chat say
   assert.ok(Math.max(to.input / from.input, to.output / from.output) >= 3, "DeepSeek Flash is several times nano's price");
   coolDown("openai", "quota");
   const r = resolveProvider();
-  assert.equal(r.provider, "openai");
-  assert.equal(r.held, true);
-  assert.match(r.problem ?? "", /out of quota or credit.*costs much more.*\/model/);
+  assert.equal(r.provider, "deepseek", "the message goes to the next choice rather than waiting");
+  assert.equal(r.standIn, "openai");
+  assert.equal(r.held, undefined, "not held back any more");
+  assert.match(r.why ?? "", /out of quota or credit.*costs much more/);
   clearCooling();
   state.provider = "auto";
 });

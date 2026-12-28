@@ -398,6 +398,25 @@ export const scheduleSPECS: ToolSpec[] = [
     },
   },
 
+  // ------------------------------------------------------------ react --
+  {
+    name: "react",
+    group: "schedule",
+    description:
+      "Put a reaction on the person's message in this chat, or take one back. The person can react to your replies too; " +
+      "both steer how the conversation goes. Use it when a feeling is worth showing and a sentence would be too much: " +
+      "thumbs_up (a good instruction or a good point), thumbs_down (not what they meant), happy (pleased), sad " +
+      "(disappointed, or bad news), angry (frustrated). One reaction per message: a new call replaces it, and face null " +
+      "takes it back. It is not a rating of your own reply -- that is the person's to give.",
+    parameters: {
+      type: "object",
+      properties: {
+        face: { type: ["string", "null"], enum: ["thumbs_up", "thumbs_down", "happy", "sad", "angry", null], description: "The face, or null to take it back." },
+      },
+      required: ["face"],
+    },
+  },
+
   // ------------------------------------------------------------ set_mode --
   {
     name: "set_mode",

@@ -1,7 +1,8 @@
 /**
- * Automatic never moves a chat on its own to a model that costs much more (server.ts priceHold, server/router.ts
- * switchCost). A cheap provider has been answering; it runs out of quota; the next provider Automatic would use costs
- * about eight times as much per token. The turn does not go there: it says why and how to choose it anyway (/model).
+ * A model that is out of use does not stop the message: Automatic forwards it to the next choice, even one that costs
+ * much more, and says the cost (server.ts priceHold, server/router.ts switchCost). A cheap provider has been answering;
+ * it runs out of quota; the next provider Automatic would use costs about eight times as much per token. The message
+ * still goes there, and the thread says so.
  *
  *   npx tsx tests/e2e-pricehold.test.ts
  */
@@ -33,20 +34,20 @@ async function main() {
     out = true;
     asked.length = 0;
     const events = await app.turn(s, "and another about dogs");
-    assert.ok(!asked.includes("gpt-4o"), `the dearer model is never asked on its own: ${asked.join(", ")}`);
-    const said = events.find((e) => e.kind === "system.error" && /did not move this chat there on its own/.test(String(e.payload.error)));
-    assert.ok(said, "the hold is said in the thread");
-    assert.match(String(said.payload.error), /costs 8.3× as much per token/);
-    assert.match(String(said.payload.error), /\/model/);
-    console.log("  ok  Automatic holds a chat back from a model that costs much more, and says how to choose it");
+    assert.ok(asked.includes("gpt-4o"), `the message is forwarded to the next choice: ${asked.join(", ")}`);
+    assert.ok(events.some((e) => e.kind === "turn.agent.text" && /Answered/.test(String(e.payload.text))),
+      "and it is answered, not left waiting");
+    const said = events.find((e) => e.kind === "system.log" && /costs .* as much per token/.test(String(e.payload.message)));
+    assert.ok(said, "the cost is said in the thread");
+    assert.match(String(said.payload.message), /\/model/);
+    console.log("  ok  a model that is out of use forwards the message to the next choice, and says the cost");
 
-    // The next turn is held too, with the reason as its reply, until the person chooses.
+    // The next turn goes straight there too: the chat has moved.
     asked.length = 0;
     const next = await app.turn(s, "one about birds");
-    assert.ok(!asked.includes("gpt-4o"), asked.join(", "));
-    assert.ok(next.some((e) => e.kind === "turn.agent.text" && /did not move this chat there on its own/.test(String(e.payload.text))),
-      "the held turn's reply says why");
-    console.log("  ok  the next turn stays held and says why");
+    assert.ok(asked.includes("gpt-4o"), asked.join(", "));
+    assert.ok(next.some((e) => e.kind === "turn.agent.text" && /Answered/.test(String(e.payload.text))), "answered again");
+    console.log("  ok  the next turn goes straight there");
 
     // Choosing it with /model (confirmed) moves the chat there.
     const pick = await app.api("PATCH", `/api/sessions/${s}`, { model: { provider: "openai", model: "gpt-4o" }, confirm: true });

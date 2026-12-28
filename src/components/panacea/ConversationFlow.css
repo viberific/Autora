@@ -516,7 +516,7 @@
     border-radius: var(--r-lg);
     background: linear-gradient(180deg, rgba(var(--line-rgb), 0.035), rgba(var(--line-rgb), 0.015)), var(--s2);
     border: 1px solid var(--border);
-    box-shadow: 0 10px 32px -14px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(var(--line-rgb), 0.04);
+    box-shadow: var(--bubble-shadow), inset 0 1px 0 rgba(var(--line-rgb), 0.04);
   }
 
   /* The mark stands beside the name and the words have the bubble's whole width under both: beside every line of a
@@ -762,6 +762,15 @@
 
   .conversation-flow.is-sheet.is-full:not([data-gliding]) .flow-detail {
     max-height: none;
+  }
+
+  /* The mode chip is a bubble like any other, so it keeps the same room above it as the bubbles do (14px), and never
+     the cancelled gap the hidden steps use while the sheet is closed. Mid-turn the 10px column gap is already there. */
+  .conversation-flow.is-sheet .flow-detail:has(> .mode-chip) {
+    margin-top: calc(var(--flow-q, 0) * 4px) !important;
+  }
+  .conversation-flow.is-sheet .turn > .msg + .work > .flow-detail:has(> .mode-chip):first-child {
+    margin-top: calc(var(--flow-q, 0) * 14px) !important;
   }
 
   /* Short conversations sit at the bottom of the sheet at every height, beside the message box. */
