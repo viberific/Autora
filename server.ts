@@ -10,7 +10,7 @@ import express, { type Request, type Response } from "express";
 import { captureConsole, log, setLogRedactor, type LogLevel } from "./server/logs";
 import { WebSocketServer, WebSocket } from "ws";
 import {
-  PROVIDERS, cheaperSibling, contextWindow, isPriced, modelsFor, perTokenPrice, priceCall, providerSpec, vendorLabel, } from "./server/providers";
+  PROVIDERS, cheaperSibling, contextWindow, isPriced, modelsFor, priceCall, providerSpec, vendorLabel, } from "./server/providers";
 import {
   flushState, recordUsage, reachFor, resolveProvider, save, state, stateDir, stateFilePath, type Resolved, endpointPinFor, allSecrets, secretFor, redactSecrets as redactStored, saneMcp, DEFAULT_PROMPT, standingRules,
 } from "./server/state";
@@ -127,14 +127,13 @@ import { editFile, type EditArgs } from "./server/editfile";
 import type { AutoraEvent, HeldSpoken, Notice, PendingApproval, PendingAsk, PreviewRun, RunningTurn, Session, SessionOrigin, TurnOptions, TurnResult } from "./server/session-types";
 import type { TurnHost, TurnScope } from "./server/turn/host";
 import { playTurn } from "./server/turn/play";
-import type { PayloadFor, ReactionFace } from "./src/lib/types";
-import { REACTION_FACES } from "./src/lib/types";
+import type { PayloadFor } from "./src/lib/types";
 import { Workspace } from "./server/codediff";
 import { projectMap } from "./server/projectmap";
 import { failuresBriefing } from "./server/failedcalls";
 import { pastToolCalls } from "./server/history";
 import { learnedProfiles, restoreLearned } from "./server/modelprofile";
-import { answeredBy, coolingFor, coolingSnapshot, coolWordsFor, onCoolingChange, restoreCooling, restoreSaid, saidSnapshot, switchCost, isEffortSetting, isModelPin, lastTurnOf, modelBriefing, routeTurn, GEAR_NAMES, type Route, type RouteInput } from "./server/router";
+import { answeredBy, coolingSnapshot, onCoolingChange, restoreCooling, restoreSaid, saidSnapshot, isEffortSetting, isModelPin, lastTurnOf, modelBriefing, routeTurn, GEAR_NAMES, type Route, type RouteInput } from "./server/router";
 
 import { interruptedWork, resumeNote, type InterruptedWork, type ResumeEvent } from "./server/resume";
 import { healthBriefing } from "./server/toolhealth";
