@@ -27,7 +27,10 @@
 /* A conversation being opened, until it sits still at its end (Thread's landing): then it fades in, already there. */
 .thread.is-landing .thread-content { opacity: 0; transition: none; }
 .turn { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.turn .msg + .msg { margin-top: 14px; }
+/* The agent's reply sits inside the turn's .work wrapper, so it never matched `.turn .msg + .msg` above and took the
+   turn's 2px gap instead of the 14px every other pair of bubbles gets. */
+.turn .msg + .msg,
+.turn > .msg + .work > .msg:first-child { margin-top: 14px; }
 /* A card (a question, a note, a tool) straight after your message gets the same
    room a reply does, not the 2px the turn keeps between you and the reply's name. */
 .turn > .msg + .work > :first-child:not(.msg) { margin-top: 12px; }
@@ -66,7 +69,7 @@
 }
 .jump-pill.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 
-.msg { display: flex; gap: 11px; animation: rise var(--dur-2) var(--ease) both; }
+.msg { display: flex; gap: 11px; animation: bubbleIn var(--dur-3) var(--ease-spring) both; }
 /* --tile is how big the avatar's square is: 27 here, 30 on a phone and 22 in
    the shot log. The agent's mark is sized from the icon inside it, not from
    the tile -- see the .msg.agent .avatar .amark rules below. */
@@ -171,6 +174,25 @@
   .mem-pulse-dot::after { animation: none; }
 }
 .msg-body { min-width: 0; flex: 1; }
+/* Every bubble floats: the same surface, hairline and soft lift the message box has, so your line and Autora's read as
+   cards over the thread rather than text lying on the page. On a phone the bubble is .msg itself (its mark stands inside
+   it, absolutely placed), so there the card is that box and not the body inside it. */
+.turn .msg-body {
+  padding: 10px 14px 11px;
+  border-radius: var(--r-lg);
+  background: linear-gradient(180deg, rgba(var(--line-rgb), 0.035), rgba(var(--line-rgb), 0.015)), var(--s2);
+  border: 1px solid var(--border);
+  box-shadow: 0 10px 32px -14px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(var(--line-rgb), 0.04);
+}
+@media (--phone) {
+  .turn .msg-body {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+}
 .msg-who { font-size: var(--fs-2xs); font-weight: 650; letter-spacing: 0.07em; text-transform: uppercase; color: var(--text-2); margin-bottom: 3px; }
 .msg.agent .msg-who { display: flex; align-items: center; }
 /* Which model wrote the reply, beside the name: quieter than it, in the model's own spelling. */

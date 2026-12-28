@@ -590,9 +590,13 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     };
     const observer = new ResizeObserver(refit);
     observer.observe(el);
-    // A phone's sheet lies over the board and so never resizes it: it says when the room above it has changed.
-    window.addEventListener(SHEET_MOVED, refit);
-    return () => { window.clearTimeout(owed); observer.disconnect(); window.removeEventListener(SHEET_MOVED, refit); };
+    /* A phone's sheet lies over the board and so never resizes it: it says when the room above it has changed. While the
+       sheet is being pulled or glided it says so on every frame, and framing the whole board again on each of those (a
+       React render of every piece) was most of the cost of the drag; it is framed once the sheet comes to rest. */
+    let settle = 0;
+    const refitWhenStill = () => { window.clearTimeout(settle); settle = window.setTimeout(refit, 140); };
+    window.addEventListener(SHEET_MOVED, refitWhenStill);
+    return () => { window.clearTimeout(owed); window.clearTimeout(settle); observer.disconnect(); window.removeEventListener(SHEET_MOVED, refitWhenStill); };
   }, [autoFit, handsBusy, ready]);
 
   /* Nothing is left lying on something else. A panel is placed by a guess at its height and a table or a picture grows

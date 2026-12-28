@@ -45,6 +45,8 @@ const SHEET_PAD = 17;
 interface SheetDrag {
   y: number; lastY: number; lastT: number; speed: number; active: boolean;
   startH: number; h: number; parentH: number;
+  /** The heights it can settle at, measured once when the drag begins (restHeights). */
+  heights: number[];
 }
 
 /** What paint() needs of the sheet's surroundings, measured once when it starts to move rather than every frame. */
@@ -234,9 +236,18 @@ export function ConversationFlow({
     // The canvas's buttons ride on the sheet: told on themselves, so nothing else is styled again each frame.
     nav?.style.setProperty("--flow-sheet-h", `${Math.round(Math.max(0, h + foot))}px`);
     // The messages stay on the newest at every height: the sheet grows and shrinks above them, it never scrolls them.
-    toNewest(root);
+    // Only when the list is not pinned for the move: while it moves the list keeps its height (data-gliding), so its
+    // scroll position is already at the newest and reading scrollHeight every frame forced a layout of the whole
+    // thread (measured: 1184ms of a 40-frame drag on a 6x-throttled phone, the single largest cost of the drag).
+    if (!gliding.current) toNewest(root);
     // The card above the sheet follows it as it is pulled, not only once it has settled.
     window.dispatchEvent(new Event(SHEET_MOVED));
+    /* The focused card's height, written straight to the card so it follows the sheet without React re-rendering the whole
+       board on every frame of the drag (measured: 1018ms of a 40-frame drag on a 6x-throttled phone). The card's own
+       place is the same 8px inset the sheet stands in (useFilled.ts, INSET). It is set again by React when the sheet rests. */
+    const board = root.parentElement;
+    const card = board?.querySelector<HTMLElement>(".pw-engine.is-max, .pa-surface.is-max");
+    if (card) card.style.height = `${Math.max(120, Math.round(parentH - foot - h - 16))}px`;
     /* The top fade is measured from the list's own top edge, so it has to be redrawn as the sheet moves: left at the
        height it was computed at, its transparent band covered the words the drag had just brought into view, and they
        only appeared once the finger let go. */
@@ -309,18 +320,22 @@ export function ConversationFlow({
     const root = rootRef.current;
     if (!root) return;
     const box = root.getBoundingClientRect();
+    const parentH = root.parentElement?.getBoundingClientRect().height ?? box.height;
     sheetDrag.current = {
       y, lastY: y, lastT: performance.now(), speed: 0, active: false,
       startH: box.height, h: box.height,
-      parentH: root.parentElement?.getBoundingClientRect().height ?? box.height,
+      parentH,
+      /* Measured once for the whole drag: reading the entry area's offsetHeight on every touch move forced a layout of
+         the sheet per frame (measured: 887ms of a 40-frame drag on a 6x-throttled phone). */
+      heights: restHeights(parentH),
+      };
     };
-  };
-  const dragSheet = (y: number) => {
-    const root = rootRef.current;
-    const state = sheetDrag.current;
-    if (!root || !state) return;
-    const heights = restHeights(state.parentH);
-    if (!state.active) {
+    const dragSheet = (y: number) => {
+      const root = rootRef.current;
+      const state = sheetDrag.current;
+      if (!root || !state) return;
+      const heights = state.heights;
+      if (!state.active) {
       if (Math.abs(y - state.y) < SHEET_SLOP) return;
       state.active = true;
       // Measured from here, so the sheet does not jump by the slop the finger travelled before it took hold.

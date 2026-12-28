@@ -220,6 +220,12 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.526: Chat polish. Bubbles float as cards with the same surface, hairline and lift as the message box; a new bubble rises and settles with a soft overshoot instead of blinking in; the gap between your line and Autora's reply is now the same as every other gap; the stroke round the message box runs all the way round the to-do card too; and a tile's toolbar never grows wider than the tile when you zoom out.
+
+
+  0.9.525: Dragging the chat card on a phone is much smoother. Every frame of the drag was forcing the browser to lay the sheet out again (measuring the message list and the message box, and re-rendering the whole board to refit the focused card). Those measurements are now taken once when the drag starts, the focused card follows the sheet without re-rendering the board, and the board refits once the sheet comes to rest. JS work per drag frame dropped from ~2.6s to under 0.2s on a 6x-throttled phone.
+
+
   0.9.524: Dragging the chat card open or closed on a phone keeps the messages on screen again. The 0.9.523 change that stopped the list being re-laid out every frame measured its height after it had already been collapsed, so the messages were pinned away until you let go and only the message box stayed visible. The message box also no longer gets squeezed as the card closes.
 
 
