@@ -185,6 +185,42 @@ async function main() {
       for (const g of gaps) assert.ok(Math.abs(g) <= 3, `the fade tracks the list while the finger is down (off by ${gaps.join(", ")}px)`);
     });
 
+    await test("held mid-drag, the messages stay on screen and the message box does not move (Brian, 2026-12-27)", async () => {
+      /* The pin that stops the list being laid out every frame was measured after data-gliding was set, when the rule
+         that pins it had already collapsed it: the list was pinned at 0px and every message vanished until the finger
+         let go, leaving only the message box. The entry box was squeezed out the same way as the sheet closed. */
+      const state = () => page.evaluate(`(() => {
+        const q = (s) => document.querySelector(s);
+        const list = q(".conversation-flow__conversation").getBoundingClientRect();
+        const entry = q(".conversation-flow__entry").getBoundingClientRect();
+        const sheet = q(".conversation-flow.is-sheet").getBoundingClientRect();
+        const msgs = [...document.querySelectorAll(".conversation-flow .msg")];
+        const shown = msgs.filter((m) => { const b = m.getBoundingClientRect(); return b.height > 4 && b.bottom > sheet.top + 2 && b.top < sheet.bottom - 2 && b.bottom > list.top + 2 && b.top < list.bottom - 2; }).length;
+        return { listH: Math.round(list.height), entryTop: Math.round(entry.top), entryH: Math.round(entry.height), shown, gliding: q(".conversation-flow.is-sheet").hasAttribute("data-gliding") };
+      })()`) as Promise<{ listH: number; entryTop: number; entryH: number; shown: number; gliding: boolean }>;
+      const atRest = await state();
+      assert.ok(atRest.shown > 0, "a message is on screen at rest");
+      const box = await sheet();
+      const x = box.x + 40, from = box.y + 30;
+      const at = (y: number) => [{ x, y, radiusX: 4, radiusY: 4, force: 1, id: 1 }];
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(from) });
+      const held: Array<{ listH: number; entryTop: number; entryH: number; shown: number; gliding: boolean }> = [];
+      for (const dy of [-40, -120, 40, 120]) {
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(from + dy) });
+        await sleep(140);
+        held.push(await state());
+      }
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await sleep(900);
+      for (const h of held) {
+        assert.ok(h.gliding, "the sheet is being dragged");
+        assert.ok(h.listH > 100, `the message list keeps its height mid-drag (${h.listH}px, was ${atRest.listH}px)`);
+        assert.ok(h.shown > 0, `messages stay on screen mid-drag (${h.shown} shown)`);
+        assert.ok(Math.abs(h.entryTop - atRest.entryTop) <= 2, `the message box stays put mid-drag (${h.entryTop}px, was ${atRest.entryTop}px)`);
+        assert.ok(h.entryH >= atRest.entryH - 2, `the message box keeps its height mid-drag (${h.entryH}px, was ${atRest.entryH}px)`);
+      }
+    });
+
     await test("a descendant animation (the working mark breathing) does not stop the sheet settling after a drag", async () => {
       await page.evaluate(`(() => {
         const st = document.createElement("style");

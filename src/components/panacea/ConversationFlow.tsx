@@ -137,13 +137,15 @@ export function ConversationFlow({
   };
   /** The sheet starts to move: measure its surroundings once, for every frame of the move. */
   const startMoving = (root: HTMLElement) => {
+    /* Measured BEFORE data-gliding goes on: the rule that pins the list (ConversationFlow.css) would otherwise be in
+       force for the measurement, report the collapsed height (0px) and pin the messages away for the whole move — only
+       the message box stayed on screen until the finger let go. */
+    const list = root.querySelector<HTMLElement>(".conversation-flow__conversation");
+    const listHeight = list ? Math.round(list.getBoundingClientRect().height) : 0;
     geometry.current = measureSheet(root, restBox.current);
     gliding.current = true;
+    if (listHeight > 0) root.style.setProperty("--flow-glide-h", `${listHeight}px`);
     root.dataset.gliding = "";
-    /* The message list keeps the height it has now for the whole move (ConversationFlow.css): the sheet's changing height
-       is taken by the box around it, so the list is laid out once here rather than on every frame of the glide. */
-    const list = root.querySelector<HTMLElement>(".conversation-flow__conversation");
-    if (list) root.style.setProperty("--flow-glide-h", `${Math.round(list.getBoundingClientRect().height)}px`);
   };
   /** The sheet lies over the canvas, so the board never changes size with it: once the sheet is at rest the board is
       told how much of its foot is covered (--flow-sheet-h keeps its bottom row above the sheet) and that the room

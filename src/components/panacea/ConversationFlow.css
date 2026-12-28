@@ -560,7 +560,12 @@
      around it: the list is laid out once when the sheet starts to move, not again on every frame. Re-laying out every
      message per frame was most of the cost of opening and closing the sheet on a long conversation (measured: 541ms of
      style work over one 400ms glide, 12 dropped frames, against 312ms and 6 with the list held still). Its foot is
-     anchored to the foot of the sheet, so the newest message stays on screen as the sheet shrinks. */
+     anchored to the foot of the sheet (the column packs its children to the end, so a pinned list that no longer fits
+     is clipped at the top), so the newest message stays on screen as the sheet shrinks and the message box stays put. */
+  .conversation-flow.is-sheet[data-gliding] > .conversation-flow__column {
+    justify-content: flex-end;
+  }
+
   .conversation-flow.is-sheet[data-gliding] .conversation-flow__conversation {
     flex: 0 0 var(--flow-glide-h, auto);
     height: var(--flow-glide-h, auto);
@@ -570,6 +575,12 @@
   .conversation-flow.is-sheet[data-gliding] .conversation-flow__conversation > * {
     flex: 1 1 0;
     min-height: 0;
+  }
+
+  /* The message box never gives way during a move: the pinned list is what the shrinking sheet clips, so the box stays
+     where the thumb is instead of being squeezed out of the sheet as it closes. */
+  .conversation-flow.is-sheet[data-gliding] .conversation-flow__entry-area {
+    flex: 0 0 auto;
   }
 
   .conversation-flow.is-sheet.is-collapsed[data-gliding] .conversation-flow__conversation {
