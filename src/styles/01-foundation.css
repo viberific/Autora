@@ -160,6 +160,10 @@
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5), 0 2px 6px -2px rgba(0, 0, 0, 0.4);
   --shadow: 0 8px 22px -8px rgba(0, 0, 0, 0.75), 0 2px 5px rgba(0, 0, 0, 0.4);
   --shadow-lg: 0 24px 56px -14px rgba(0, 0, 0, 0.85), 0 4px 14px rgba(0, 0, 0, 0.5);
+  /* Bubbles in the thread. Speech (yours and Autora's) floats furthest; the bubbles in between -- a note, a tool, a
+     mode chip -- cast the same opacity at less distance, so they read as closer to the backdrop. */
+  --bubble-shadow: 0 10px 32px -14px rgba(0, 0, 0, 0.7);
+  --bubble-shadow-soft: 0 4px 14px -8px rgba(0, 0, 0, 0.7);
   --shine: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   --chrome: rgba(var(--s2-rgb), 0.86);
   --chrome-shadow-rgb: 0, 0, 0;
@@ -737,6 +741,38 @@ input[type="checkbox"]:disabled { opacity: 0.5; cursor: default; }
    it -- it is worth having and not worth looking at, and it sits under every
    reply in the thread. */
 .msg-tools { display: inline-flex; gap: 2px; margin-left: auto; text-transform: none; letter-spacing: normal; }
+/* Reactions on a message: the faces standing on it, and the picker that adds one. A thumb is the app's own glyph; a
+   mood is its emoji. The picker floats above the bar so it never pushes the bubble's words around. */
+.react-bar { display: inline-flex; align-items: center; gap: 3px; position: relative; }
+.react-emoji { font-size: 13px; line-height: 1; }
+.react-chip {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 22px; height: 22px; padding: 0 5px; border-radius: var(--r-pill);
+  border: 1px solid var(--border); background: var(--s2); color: var(--text-2);
+  font: inherit; line-height: 1;
+}
+button.react-chip { cursor: pointer; transition: background var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease); }
+button.react-chip:hover { background: var(--s3); }
+.react-chip.is-mine { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-light); }
+.react-chip.is-agent { border-color: var(--border-strong); background: var(--s3); }
+.react-add { position: relative; display: inline-flex; }
+.react-plus { width: 22px; height: 22px; padding: 0; border-radius: var(--r-pill); display: inline-flex; align-items: center; justify-content: center; }
+.react-plus.is-open { color: var(--accent); border-color: var(--accent-line); background: var(--accent-soft); }
+.react-picker {
+  position: absolute; top: calc(100% + 4px); right: 0; z-index: var(--z-pop, 40);
+  display: inline-flex; gap: 2px; padding: 4px; border-radius: var(--r-pill);
+  background: var(--s4); border: 1px solid var(--border-strong); box-shadow: var(--shadow);
+  animation: rise var(--dur-1) var(--ease) both;
+}
+.react-pick {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--r-pill);
+  background: none; cursor: pointer; color: var(--text-2);
+  transition: background var(--dur-1) var(--ease), transform var(--dur-1) var(--ease);
+}
+.react-pick:hover { background: var(--s2); transform: scale(1.12); }
+.react-pick.is-on { background: var(--accent-soft); color: var(--accent-light); }
+.react-pick .react-emoji { font-size: 15px; }
 /* Deleting a message the agent has not read yet: at the end of the "You" line, quiet until pointed at. */
 .msg.user .msg-who { display: flex; align-items: center; }
 .msg-delete { margin-left: auto; color: var(--text-3); }

@@ -1337,6 +1337,9 @@ export interface Resolved {
   problem: string | null;
   /** Automatic held the chat back from a model that costs much more (server.ts priceHold); `problem` says so. */
   held?: true;
+  /** The next model costs much more than the one that answered before it, and Automatic moved anyway: what it costs,
+      in a sentence, said in the thread so the person is not surprised by the bill. */
+  dearer?: string;
   /** The models for quick and hard tasks (server/roles.ts taskModelChoice), each null for the main model: Automatic's, or
       a named provider's own tiers. Absent for a chat's own model (/model): that one model does everything. */
   tasks?: { quick: Target | null; hard: Target | null };
@@ -1414,13 +1417,14 @@ function standInFor(named: Resolved): Resolved {
     { label: label(alt), price: perTokenPrice(alt.provider, alt.model) },
     0,
   );
-  if (cost.severe) {
-    return {
-      ...named, held: true,
-      problem: `${providerSpec(named.provider)?.label ?? named.provider} ${coolWordsFor(named.provider, why, Boolean(providerSpec(named.provider)?.cli))}, and the next model that could answer costs much more: ${cost.text} It was not chosen on its own. Type /model to choose it (or another), or wait until ${providerSpec(named.provider)?.label ?? named.provider} is back.`,
-    };
-  }
-  return { ...alt, standIn: named.provider, why: `${providerSpec(named.provider)?.label ?? named.provider} ${coolWordsFor(named.provider, why, Boolean(providerSpec(named.provider)?.cli))}, so this answers in its place until it is back.` };
+  /* It still stands in when the next model costs much more: the message goes, and the cost is said. Holding it back
+     left the person with a message that went nowhere until they typed /model (Brian, 2026-12-28). */
+  const dearer = cost.severe ? ` It costs much more: ${cost.text}` : "";
+  return {
+    ...alt, standIn: named.provider,
+    why: `${providerSpec(named.provider)?.label ?? named.provider} ${coolWordsFor(named.provider, why, Boolean(providerSpec(named.provider)?.cli))}, so this answers in its place until it is back.${dearer}`,
+    ...(cost.severe ? { dearer: `${providerSpec(named.provider)?.label ?? named.provider} ${coolWordsFor(named.provider, why, Boolean(providerSpec(named.provider)?.cli))}, so this chat moved on to ${providerSpec(alt.provider)?.label ?? alt.provider} by itself rather than holding the message. It costs much more: ${cost.text} Type /model to pick another, or wait until ${providerSpec(named.provider)?.label ?? named.provider} is back.` } : {}),
+  };
 }
 
 function resolveOnce(opts: { prefer?: string; pin?: { provider: string; model: string } | null; auto?: boolean; exclude?: string[] }): Resolved {

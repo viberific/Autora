@@ -18,6 +18,7 @@
 .cell {
   border: 1px solid var(--border); border-radius: var(--r);
   background: var(--s1); overflow: hidden;
+  box-shadow: var(--bubble-shadow-soft);
   animation: rise var(--dur-2) var(--ease) both;
 }
 .cell.is-bad { border-color: rgba(var(--danger-rgb), 0.3); }
@@ -231,6 +232,7 @@
   display: flex; align-items: flex-start; gap: 8px;
   padding: 9px 11px; border-radius: var(--r-sm);
   background: var(--s2); border: 1px solid var(--border);
+  box-shadow: var(--bubble-shadow-soft);
   font-size: var(--fs-sm); color: var(--text-2); white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

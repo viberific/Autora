@@ -220,6 +220,9 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.527: Chat polish. You can now react to Autora's messages, and Autora can react to yours: thumbs up or down, happy, sad or angry. A reaction steers the next turn, and a thumb either way feeds the model scores under the area of work the turn was about, shown in Settings. When a model is out of use its message is forwarded to the next Automatic choice instead of being held back, and the cost is said in the thread. Every bubble has a shadow: speech keeps its deep lift, the bubbles in between cast the same opacity at less distance so they sit closer to the backdrop. On a phone the chat sheet's half-to-full flick now glides like little-to-half. The Planning chip carries a one-liner and sits at bubble spacing.
+
+
   0.9.526: Chat polish. Bubbles float as cards with the same surface, hairline and lift as the message box; a new bubble rises and settles with a soft overshoot instead of blinking in; the gap between your line and Autora's reply is now the same as every other gap; the stroke round the message box runs all the way round the to-do card too; and a tile's toolbar never grows wider than the tile when you zoom out.
 
 

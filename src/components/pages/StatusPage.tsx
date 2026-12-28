@@ -40,7 +40,7 @@ type Snapshot = {
 };
 
 type HarnessIssue = { id: string; tool: string; kind: string; error: string; count: number; firstSeen: number; lastSeen: number; fixedAt?: number };
-type ModelScore = { provider: string; model: string; score: number; evidence: number; confident: boolean; counts: Record<string, number>; lastTs: number };
+type ModelScore = { provider: string; model: string; score: number; evidence: number; confident: boolean; counts: Record<string, number>; areas?: { area: string; score: number; evidence: number; confident: boolean; thumbsUp: number; thumbsDown: number }[]; lastTs: number };
 
 type Storage = {
   sessions: { count: number; bytes: number };
@@ -260,6 +260,7 @@ export function StatusPage({
           <div className="health-rows">
             {snap.scores.map((m) => {
               const top = Object.entries(m.counts).sort((a, b) => b[1] - a[1]).slice(0, 3);
+              const areas = m.areas ?? [];
               return (
                 <div key={`${m.provider}/${m.model}`} className={`health-row ${m.confident && m.score < 0.5 ? "is-bad" : m.confident && m.score < 0.65 ? "is-warn" : ""}`}>
                   <code>{m.model || m.provider}</code>
@@ -268,6 +269,22 @@ export function StatusPage({
                   <em title={top.map(([k, n]) => `${n} ${signalLabel(k)}`).join(", ")}>
                     {top.map(([k, n]) => `${goodSignal(k) ? "+" : "-"}${n} ${signalLabel(k)}`).join(" · ")}
                   </em>
+                  {/* What this model is good at: the areas of work it has been given, each scored the same way, with
+                      the thumbs either way. A thumb on a reply (or a reaction) is filed under the area the turn was
+                      about, so this is where "good at 3D, weaker at code" shows up. */}
+                  {areas.length > 0 && (
+                    <div className="model-areas">
+                      {areas.map((a) => (
+                        <span key={a.area} className={`model-area ${a.confident && a.score < 0.5 ? "is-bad" : a.confident && a.score < 0.65 ? "is-warn" : ""}`} title={`${a.area}: ${Math.round(a.score * 100)}${a.confident ? "" : " (early)"}, ${a.thumbsUp} thumbs up, ${a.thumbsDown} down`}>
+                          <b>{a.area}</b>
+                          <span>{Math.round(a.score * 100)}{a.confident ? "" : "?"}</span>
+                          {(a.thumbsUp > 0 || a.thumbsDown > 0) && (
+                            <em>{a.thumbsUp > 0 ? `👍 ${a.thumbsUp}` : ""}{a.thumbsUp > 0 && a.thumbsDown > 0 ? " " : ""}{a.thumbsDown > 0 ? `👎 ${a.thumbsDown}` : ""}</em>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               );
             })}

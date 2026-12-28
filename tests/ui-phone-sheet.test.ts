@@ -106,6 +106,39 @@ async function main() {
       assert.ok((await gapNow()) <= 2, "on the newest at rest");
     });
 
+    await test("a flick from half to full glides, it does not snap (Brian, 2026-12-28)", async () => {
+      /* A half sheet is inset 8px and a full one 6px (ConversationFlow.css), so opening to full changes the width as well
+         as the height. The glide used to bail on any width change, so half to full snapped while a little to half slid. */
+      assert.ok(await page.locator(".conversation-flow.is-full").count() === 1, "starting at full");
+      /* Back down to half first, so the move under test is half to full. */
+      const down = await sheet();
+      await pull(cdp, down.x + 40, down.y + 30, H * 0.5);
+      await sleep(900);
+      assert.equal(await page.locator(".conversation-flow.is-full").count(), 0, "back at half");
+      /* Sample the sheet's height every frame while it goes to full: a glide shows in-between heights, a snap does not. */
+      await page.evaluate(`(() => {
+        window.heights = []; window.sampleStop = false;
+        const tick = () => {
+          const el = document.querySelector(".conversation-flow.is-sheet");
+          if (el) window.heights.push(Math.round(el.getBoundingClientRect().height));
+          if (!window.sampleStop) requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      })()`);
+      const up = await sheet();
+      await pull(cdp, up.x + 40, up.y + 30, 40);
+      await sleep(900);
+      const heights = await page.evaluate(() => {
+        const w = window as unknown as { heights: number[]; sampleStop: boolean };
+        w.sampleStop = true;
+        return w.heights;
+      });
+      const lo = Math.min(...heights), hi = Math.max(...heights);
+      const between = heights.filter((h) => h > lo + 8 && h < hi - 8).length;
+      assert.ok(between >= 3, `in-between heights seen on the way (${between} of ${heights.length} frames; ${lo}..${hi})`);
+      assert.ok(await page.locator(".conversation-flow.is-full").count() === 1, "settled at full");
+    });
+
     await test("pushed back down to half, the same", async () => {
       const box = await sheet();
       const stop = await watchGap(page);

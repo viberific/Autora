@@ -127,7 +127,8 @@ import { editFile, type EditArgs } from "./server/editfile";
 import type { AutoraEvent, HeldSpoken, Notice, PendingApproval, PendingAsk, PreviewRun, RunningTurn, Session, SessionOrigin, TurnOptions, TurnResult } from "./server/session-types";
 import type { TurnHost, TurnScope } from "./server/turn/host";
 import { playTurn } from "./server/turn/play";
-import type { PayloadFor } from "./src/lib/types";
+import type { PayloadFor, ReactionFace } from "./src/lib/types";
+import { REACTION_FACES } from "./src/lib/types";
 import { Workspace } from "./server/codediff";
 import { projectMap } from "./server/projectmap";
 import { failuresBriefing } from "./server/failedcalls";
@@ -166,6 +167,7 @@ import { settingsRoutes } from "./server/routes/settings";
 import { proactiveRoutes } from "./server/routes/proactive";
 import { triggerRoutes } from "./server/routes/triggers";
 import { ratingRoutes } from "./server/rating";
+import { reactionRoutes, reactionBriefing } from "./server/reactions";
 import { jobRoutes } from "./server/routes/jobs";
 import { flowRoutes } from "./server/routes/flows";
 import { codeRoutes } from "./server/routes/code";
@@ -2284,6 +2286,12 @@ async function systemInstructionFor(
      (server/docask.ts). */
   const docAsk = said ? parseDocAsk(said) : null;
   if (docAsk) notes.push(docAskNote(docAsk));
+  /* How the person (and the agent itself) reacted to recent messages: a smile, a sad face or a thumb steers the next
+     turn the way a word would (server/reactions.ts). */
+  if (here) {
+    const reactions = reactionBriefing(here.events);
+    if (reactions) notes.push(reactions);
+  }
   /* Read from Settings here, every turn, so an edit applies from the next
      one. They used to open the prompt as its first line, ahead of the whole
      capability briefing and under the console's own style rules at the end
@@ -3538,17 +3546,20 @@ function pricedModel(r: { provider: string; model: string }): { label: string; p
 }
 
 /**
- * Automatic never moves a chat on its own to a model that costs severely more: when the provider that has been answering
- * is set aside (its limit, its quota) and the next one Automatic would pick costs several times as much per token, or
- * starts a bill where a subscription was, the chat waits with that said, and /model is how the person chooses it anyway.
+ * When the provider that has been answering is set aside (its limit, its quota) and the next one Automatic would pick
+ * costs several times as much per token, or starts a bill where a subscription was, the message still goes: it is
+ * forwarded to that next choice and the cost is said, rather than held back with the person left to type /model.
+ * (Brian, 2026-12-28: "if the user types a message and a model is out of use ... forward the message to the next
+ * automatic choice ... automatically".)
  */
 function priceHold(r: Resolved, last: { provider: string; model: string } | null, session: Session): Resolved {
   if (!last || !r.provider || r.problem || r.provider === last.provider || !coolingFor(last.provider)) return r;
   const price = switchCost(pricedModel(last), pricedModel(r), lastTurnOf(session.events).chatTokens ?? 0);
   if (!price.severe) return r;
   return {
-    ...r, held: true,
-    problem: `${vendorLabel(last.provider)} ${coolWordsFor(last.provider, coolingFor(last.provider)!, Boolean(providerSpec(last.provider)?.cli))}, and the next model Automatic would use costs much more: ${price.text} Automatic did not move this chat there on its own. Type /model to choose it (or another), or wait until ${vendorLabel(last.provider)} is back.`,
+    ...r,
+    why: `${vendorLabel(last.provider)} ${coolWordsFor(last.provider, coolingFor(last.provider)!, Boolean(providerSpec(last.provider)?.cli))}, so this chat moved on to ${vendorLabel(r.provider)} by itself rather than holding the message. It costs much more: ${price.text} Type /model to pick another, or wait until ${vendorLabel(last.provider)} is back.`,
+    dearer: `${vendorLabel(last.provider)} ${coolWordsFor(last.provider, coolingFor(last.provider)!, Boolean(providerSpec(last.provider)?.cli))}, so this chat moved on to ${vendorLabel(r.provider)} by itself rather than holding the message. It costs much more: ${price.text} Type /model to pick another, or wait until ${vendorLabel(last.provider)} is back.`,
   };
 }
 
@@ -4054,7 +4065,7 @@ function noteTurnOutcome(session: Session, startSeq: number, result: TurnResult,
   }
   if (!by) return;
   const signal: Signal | null = result.looped ? "loop" : result.stopped ? (automated ? null : "stopped") : result.ok ? "turn_ok" : null;
-  if (signal) recordModelSignal(by.provider, by.model, signal, { gear: by.gear });
+  if (signal) recordModelSignal(by.provider, by.model, signal, { gear: by.gear, area: by.area });
 }
 
 function beginTurn(session: Session, text: string, attachments: AttachmentRef[] = [], opts: TurnOptions = {}): Promise<TurnResult> {
@@ -4158,7 +4169,7 @@ function runTurnFor(
       emitEvent(session, "mode.switch", "system", { from: null, to: "build", reason: "It names the place and the change, so there is nothing to plan." });
     } else {
       session.phase = "plan";
-      emitEvent(session, "mode.switch", "system", { from: null, to: "plan", reason: "" });
+      emitEvent(session, "mode.switch", "system", { from: null, to: "plan", reason: "Reading it first, before anything changes." });
     }
   }
   session.busy = true;
@@ -4171,6 +4182,9 @@ function runTurnFor(
   /* The task this turn is on the books as (server/taskledger.ts): every model call it makes, the look back
      below included, is billed to it. Not opened when there is no model to call. */
   const chosen = providerFor(session).active;
+  /* The next model costs much more than the one that answered before it: the message still goes, and the cost is said
+     in the thread so the person is not surprised by the bill (server/state.ts standInFor, server.ts priceHold). */
+  if (chosen.dearer) emitEvent(session, "system.log", "system", { message: chosen.dearer, event: "model.dearer" });
   const taskId = chosen.provider && !chosen.problem
     ? openTask({ session: session.id, provider: chosen.provider, model: chosen.model, version: VERSION, automated: Boolean(opts.automated) })
     : null;
@@ -4399,6 +4413,21 @@ function toolContextFor(turn: TurnScope, span: string): ToolContext {
     },
     teach: (lesson) => {
       emitEvent(session, "learn.lesson", "agent", { lesson: `l${Date.now().toString(36)}${session.seqCounter}`, ...lesson }, span);
+    },
+    react: (face) => {
+      /* The turn being answered: the newest turn.user in the log. A reaction is on that message, never on the agent's own
+         reply (the person's to give). */
+      const turn = [...session.events].reverse().find((e) => e.kind === "turn.user");
+      if (!turn) return { ok: false, summary: "There is no message of the person's to react to yet." };
+      if (face === null) {
+        emitEvent(session, "msg.reaction.cleared", "agent", { turn: turn.seq, by: "agent" });
+        return { ok: true, summary: "Took your reaction back." };
+      }
+      if (!(REACTION_FACES as readonly string[]).includes(face)) {
+        return { ok: false, summary: `A face is one of ${REACTION_FACES.join(", ")}, or null to take it back.` };
+      }
+      emitEvent(session, "msg.reaction", "agent", { turn: turn.seq, by: "agent", face: face as ReactionFace });
+      return { ok: true, summary: `Reacted ${face} to the person's message.` };
     },
     setPhase: (to, reason) => {
       const work = workMode(session.mode);
@@ -5072,6 +5101,7 @@ async function startServer() {
   });
 
   ratingRoutes(app, { sessions, emitEvent });
+  reactionRoutes(app, { sessions, emitEvent });
 
   healthRoutes(app, { sweep });
   harnessRoutes(app);

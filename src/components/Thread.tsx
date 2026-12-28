@@ -34,6 +34,10 @@ import { usePanaceaState } from "../lib/panacea";
 import { lastWorkedPane } from "../lib/followPane";
 import { workspaceSurface } from "../lib/workspace";
 import { conversationCells, isDetailCell } from "../lib/workspaceThread";
+import { ReactionBar, type Standing } from "./ReactionBar";
+import type { ReactionFace } from "../lib/types";
+
+const NO_REACTIONS: readonly Standing[] = [];
 import { useWorkspaceFocus, workspaceToolKey } from "../lib/workspaceFocus";
 import { useStudioState } from "../lib/studio";
 import { PermissionCell } from "./PermissionCell";
@@ -641,6 +645,12 @@ type WorkState = {
   /** What a reply (by its seq) is already rated, so a reload shows the thumb
       that is lit rather than a fresh pair of grey ones. */
   ratingOf?: (reply: number) => { up: boolean; reason?: string } | undefined;
+  /** The reactions standing on a message: the person's on a reply (give `reply`), the agent's on the person's own
+      message (leave it out). Keyed `turn:reply` in the derived state. */
+  reactionsOf?: (turn: number, reply?: number) => readonly Standing[];
+  /** Put a reaction on a message, or take one back with null. The person's goes on a reply; the agent's comes from
+      the react tool, never from here. */
+  onReact?: (turn: number, reply: number | undefined, face: ReactionFace | null) => void;
   /** Which reply the voice is on, and whether it has been silenced -- so the
       speaker under it can be one button rather than a play button with a
       separate way to stop it. */
@@ -821,6 +831,8 @@ const TurnBucket = memo(function TurnBucket({
       {(bucket.prompt || bucket.attachments.length > 0 || (bucket.notebooks?.length ?? 0) > 0) && (
         <UserMessage text={bucket.prompt} receipt={bucket.cells.length > 0 || bucket.replies.length > 0 ? "read" : "received"}>
           <MessageFiles files={bucket.attachments} notebooks={bucket.notebooks} />
+          {/* What the agent reacted with to this message, if anything (the react tool). */}
+          <ReactionBar reactions={work.reactionsOf?.(bucket.seq) ?? []} by="agent" compact />
         </UserMessage>
       )}
 
@@ -1184,6 +1196,8 @@ const CellView = memo(function CellView({
   speakingReply,
   ratingOf,
   onRateReply,
+  reactionsOf,
+  onReact,
   showing,
   turnSeq,
 }: {
@@ -1229,6 +1243,8 @@ const CellView = memo(function CellView({
           reply={cell.turn.seq}
           rating={ratingOf?.(cell.turn.seq)}
           onRate={onRateReply}
+          reactions={reactionsOf?.(turnSeq, cell.turn.seq) ?? []}
+          onReact={onReact}
         />
       );
     case "terminal":
@@ -1391,7 +1407,7 @@ const CellView = memo(function CellView({
           <i aria-hidden="true" />
           <b>{cell.to === "plan" ? "Planning" : "Building"}</b>
           {cell.model && <span>· {cell.model}</span>}
-          {cell.reason && <span>· {cell.reason}</span>}
+          <span>· {cell.reason || (cell.to === "plan" ? "Reading it first, before anything changes." : "Changes run from here.")}</span>
         </div>
       );
     case "said":
@@ -1473,6 +1489,8 @@ const Reply = memo(function Reply({
   reply,
   rating,
   onRate,
+  reactions = NO_REACTIONS,
+  onReact,
   model,
   via,
   as,
@@ -1504,6 +1522,10 @@ const Reply = memo(function Reply({
   rating?: { up: boolean; reason?: string };
   /** Give a thumb, replace the one there, or take it back with null. */
   onRate?: (turn: number, reply: number, up: boolean | null, reason?: string) => void;
+  /** The reactions standing on this reply: the person's, and the agent's if it ever put one on its own reply. */
+  reactions?: readonly Standing[];
+  /** Put a reaction on this reply, or take it back with null. */
+  onReact?: (turn: number, reply: number, face: ReactionFace | null) => void;
   /** Still being written. The mark animates while this holds and plays its
       own ending when it drops, so the reply visibly lands rather than just
       stopping. */
@@ -1616,6 +1638,11 @@ const Reply = memo(function Reply({
             >
               <IconThumbDown size={13} />
             </button>}
+            {/* The person's reactions on this reply: a face from the picker, or one already given. The thumbs above stay
+                the verdict on whether the turn worked; a reaction is the feeling about it, and both steer the chat. */}
+            {!working && (onReact || reactions.length > 0) && (
+              <ReactionBar reactions={reactions} by="user" onReact={onReact && turn !== undefined && reply !== undefined ? (face) => onReact(turn, reply, face) : undefined} />
+            )}
           </span>
         )}
         </div>

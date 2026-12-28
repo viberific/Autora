@@ -224,6 +224,7 @@
 .mode-chip {
   display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: 7px; row-gap: 2px; align-self: flex-start; max-width: 100%;
   padding: 4px 11px; border-radius: var(--r-md); border: 1px solid var(--border); background: var(--s1);
+  box-shadow: var(--bubble-shadow-soft);
   font-size: var(--fs-sm); color: var(--text-2); min-width: 0;
 }
 .mode-chip b { flex: none; font-weight: 600; color: var(--text); white-space: nowrap; }
