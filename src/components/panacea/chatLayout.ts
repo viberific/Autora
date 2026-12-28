@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
 /** Sent to the window when a phone's sheet has settled at a new height. The sheet lies over the canvas, so the board
     does not change size when it moves: this is how it learns the room above the sheet has. */
@@ -35,15 +35,37 @@ function readSheet(): Sheet {
   } catch { return "low"; }
 }
 
+/* The sheet's height is a small store of its own, not app state: a level change used to re-render the whole app in the
+   middle of the glide (measured: 137ms of one frame under a 4x throttle), which is what dropped frames on the flick from
+   half to full. Only the sheet subscribes, so a move re-renders nothing else. */
+let sheetNow: Sheet | null = null;
+const sheetWatchers = new Set<() => void>();
+
+/** The height the sheet is at, read without subscribing (a render that only needs it once). */
+export function sheetHeight(): Sheet {
+  if (sheetNow === null) sheetNow = readSheet();
+  return sheetNow;
+}
+
+/** Sets the sheet's height: remembered, and told to the sheet alone. */
+export function setSheetHeight(next: Sheet): void {
+  if (next === sheetHeight()) return;
+  sheetNow = next;
+  try { localStorage.setItem(SHEET_KEY, next); } catch { /* not remembered */ }
+  for (const tell of sheetWatchers) tell();
+}
+
 /** The person's chosen sheet height on a phone, remembered between visits. (How wide the conversation is on a desktop is one of the
     window's panes: lib/panes.ts.) */
 export function useSheetHeight(): [Sheet, (next: Sheet) => void] {
-  const [sheet, setSheetState] = useState<Sheet>(readSheet);
-  const setSheet = useCallback((next: Sheet) => {
-    setSheetState(next);
-    try { localStorage.setItem(SHEET_KEY, next); } catch { /* not remembered */ }
+  const [sheet, setSheetState] = useState<Sheet>(sheetHeight);
+  useEffect(() => {
+    const tell = () => setSheetState(sheetHeight());
+    sheetWatchers.add(tell);
+    tell();
+    return () => { sheetWatchers.delete(tell); };
   }, []);
-  return [sheet, setSheet];
+  return [sheet, setSheetHeight];
 }
 
 const FOLDED_KEY = "autora.chat.folded";

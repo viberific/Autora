@@ -14,6 +14,8 @@ export const SHEET_PAD = 17;
 export interface SheetDrag {
   y: number; lastY: number; lastT: number; speed: number; active: boolean;
   startH: number; h: number; parentH: number;
+  /** The height the sheet is held at while the finger drags it, which the clip cuts down to the finger's place. */
+  tall: number;
   /** The heights it can settle at, measured once when the drag begins (restHeights). */
   heights: number[];
 }
@@ -51,6 +53,7 @@ export function beginSheetDrag(deps: DragDeps, y: number): void {
   deps.sheetDrag.current = {
     y, lastY: y, lastT: performance.now(), speed: 0, active: false,
     startH: box.height, h: box.height,
+    tall: box.height,
     parentH,
     /* Measured once for the whole drag: reading the entry area's offsetHeight on every touch move forced a layout of
        the sheet per frame (measured: 887ms of a 40-frame drag on a 6x-throttled phone). */
@@ -74,10 +77,16 @@ export function dragSheet(deps: DragDeps, y: number): void {
     for (const run of root.getAnimations()) run.cancel();
     state.startH = box.height;
     deps.startMoving(root);
+    /* The sheet is put at the tallest height it can be pulled to at once and clipped to where the finger is, rather than
+       having its height written every frame: animating or setting height re-laid out the whole conversation on every
+       frame of the drag (measured: 9fps; 22 frames over 25ms against 2 with a clip). */
+    const tall = Math.max(state.parentH, ...heights);
+    state.tall = tall;
+    root.style.height = `${tall}px`;
     deps.follow();
   }
   const h = Math.max(heights[0], Math.min(state.parentH, state.startH - (y - state.y)));
-  root.style.height = `${h}px`;
+  root.style.clipPath = `inset(${Math.max(0, Math.round(state.tall - h))}px 0px 0px 0px round var(--r-xl))`;
   const now = performance.now();
   state.speed = (y - state.lastY) / Math.max(1, now - state.lastT);
   state.lastY = y;
@@ -92,6 +101,10 @@ export function endSheetGesture(deps: DragDeps): void {
   deps.sheetDrag.current = null;
   if (!root || !state) return;
   if (!state.active) return;
+  /* The clip and the tall height were the drag's own: cleared before the sheet settles, so the height it is left at is
+     the one the level gives it. */
+  root.style.removeProperty("clip-path");
+  root.style.removeProperty("height");
   const box = root.getBoundingClientRect();
   deps.stopMoving(root);
   deps.follow();

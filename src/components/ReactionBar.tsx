@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { REACTION_FACES, type ReactionFace } from "../lib/types";
-import { IconThumbDown, IconThumbUp } from "./Icons";
+import { IconSmile, IconThumbDown, IconThumbUp } from "./Icons";
 
 /** What each face is called, for a screen reader and a hover. */
 const FACE_LABEL: Record<ReactionFace, string> = {
@@ -98,7 +98,7 @@ export const ReactionBar = memo(function ReactionBar({
             aria-label={mine ? "Change your reaction" : "React to this message"}
             aria-expanded={open}
           >
-            <span aria-hidden="true">{"\u{1F642}"}</span>
+            <IconSmile size={15} />
           </button>
           {open && (
             <span className="react-picker" role="group" aria-label="Pick a reaction">

@@ -15,7 +15,7 @@ const hooks = registerHooks({
 });
 const { ConversationFlow } = await import("../src/components/panacea/ConversationFlow");
 hooks.deregister();
-const { previewOf } = await import("../src/components/panacea/chatLayout");
+const { previewOf, setSheetHeight } = await import("../src/components/panacea/chatLayout");
 const { CHAT } = await import("../src/lib/panes");
 
 let passed = 0;
@@ -106,15 +106,17 @@ test("a desktop's column has one seam to pull, along its right edge, and nothing
   // The canvas's buttons stand on the canvas, not in the column.
   assert.ok(desktop.lastIndexOf("</div>", desktop.indexOf('data-slot="navigation"')) > desktop.indexOf("conversation-flow__entry"));
   assert.match(desktop, /role="separator"[^>]*><\/div><div class="conversation-flow__work-navigation"/);
-  const phone = renderToStaticMarkup(h(ConversationFlow, { ...slots, phone: true, sheet: "full" }));
+  setSheetHeight("full");
+  const phone = renderToStaticMarkup(h(ConversationFlow, { ...slots, phone: true }));
   assert.match(phone, /conversation-flow is-sheet is-full/);
   assert.match(phone, /role="slider"[^>]*aria-label="Conversation size"[^>]*aria-valuemax="3"[^>]*aria-valuenow="3"[^>]*aria-valuetext="Full"/);
   // Between the strip and half there is a little: the message box and the last few messages. It is where the sheet opens
   // first, and a question waiting holds the sheet at half at least.
+  setSheetHeight("low");
   const low = renderToStaticMarkup(h(ConversationFlow, { ...slots, phone: true }));
   assert.match(low, /conversation-flow is-sheet is-low/);
   assert.match(low, /aria-valuenow="1"[^>]*aria-valuetext="A little"/);
-  const asking = renderToStaticMarkup(h(ConversationFlow, { ...slots, phone: true, sheet: "low", locked: true }));
+  const asking = renderToStaticMarkup(h(ConversationFlow, { ...slots, phone: true, locked: true }));
   assert.match(asking, /conversation-flow is-sheet is-half/);
   assert.match(asking, /aria-valuenow="2"[^>]*aria-valuetext="Half"/);
   assert.doesNotMatch(phone, /role="separator"|conversation-flow__move|conversation-flow__size/);

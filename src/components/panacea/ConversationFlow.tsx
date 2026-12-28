@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
-import { SHEET_MOVED, useAtFoot, type PreviewLine, type Sheet } from "./chatLayout";
+import { SHEET_MOVED, useAtFoot, useSheetHeight, type PreviewLine, type Sheet } from "./chatLayout";
 import { CHAT, CHAT_FOOT, setChatHeight, setChatWidth, usePane } from "../../lib/panes";
 import { AutoraMark } from "../AutoraMark";
 import { IconUser } from "../Icons";
@@ -26,9 +26,8 @@ interface ConversationFlowProps {
   onPutAway?: () => void;
   /** A phone: the conversation is a glass sheet over the foot of the canvas instead of a column beside it. */
   phone?: boolean;
-  /** Phone sheet height when open, and the way to change it. */
-  sheet?: Sheet;
-  onSheet?: (sheet: Sheet) => void;
+  /** The lowest the sheet may be opened to (a chat with no model says so at half). */
+  minSheet?: Sheet;
   /** A question or permission is waiting: the sheet may not be lowered below half. */
   locked?: boolean;
   /** The last thing or two said, shown on a phone while the sheet is retracted; a tap opens the sheet. */
@@ -79,8 +78,7 @@ export function ConversationFlow({
   onPutAway,
   phone = false,
   empty = false,
-  sheet = "low",
-  onSheet,
+  minSheet,
   locked = false,
   preview,
   hiddenSteps = 0,
@@ -101,7 +99,12 @@ export function ConversationFlow({
   // Phone sheet: Canvas only (the retracted conversation), a little, half, full. A tap steps up and wraps to the canvas;
   // a drag or the arrow keys move one level. Lowering to the canvas goes through the same refusal as Retract.
   // A question or permission waiting holds it at half at least, whatever height it was left at.
-  const level = shut ? 0 : Math.max(locked ? 2 : 1, sheet === "full" ? 3 : sheet === "half" ? 2 : 1);
+  /* The height is the sheet's own store (chatLayout.ts), not app state: a level change used to re-render the whole app
+     in the middle of the glide (measured: 137ms of one frame under a 4x throttle), which is what dropped frames on the
+     flick from half to full. Only this component subscribes, so a move re-renders nothing else. */
+  const [stored, setStored] = useSheetHeight();
+  const own: Sheet = minSheet === "half" && stored === "low" ? "half" : stored;
+  const level = shut ? 0 : Math.max(locked ? 2 : 1, own === "full" ? 3 : own === "half" ? 2 : 1);
   const shownSheet: Sheet = level === FULL ? "full" : level === 2 ? "half" : "low";
   /** On a phone on its side the open conversation is a column at the left, whatever height its sheet was pulled to, and its right edge
       puts it away; folded, or with nothing said yet, it is the message box along the foot (S-F1a). */
@@ -260,7 +263,7 @@ export function ConversationFlow({
     if (next === level) return;
     if (next === 0) { onToggle?.(); return; }
     if (shut) onToggle?.();
-    onSheet?.(next === FULL ? "full" : next === 2 ? "half" : "low");
+    setStored(next === FULL ? "full" : next === 2 ? "half" : "low");
   };
   const cycle = () => setLevel(level === FULL ? (locked ? 2 : 0) : level + 1);
   /** What the finger's part of the sheet needs from here (sheetDrag.ts). */

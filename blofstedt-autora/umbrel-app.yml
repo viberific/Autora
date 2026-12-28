@@ -220,6 +220,9 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.528: The chat sheet no longer drops frames when it opens and closes on a phone. It used to re-lay out the whole conversation on every frame of the move; it is now laid out once and revealed by a clip, the same way in both the flick and the finger-drag. Measured on a 4x-throttled phone: 22 frames over 25ms during a drag, now 4; the flick's worst frame went from 67ms to 33ms. The reaction button is now the app's own stroke icon rather than an emoji, matching every other icon; the faces inside the picker are still emoji.
+
+
   0.9.527: Chat polish. You can now react to Autora's messages, and Autora can react to yours: thumbs up or down, happy, sad or angry. A reaction steers the next turn, and a thumb either way feeds the model scores under the area of work the turn was about, shown in Settings. When a model is out of use its message is forwarded to the next Automatic choice instead of being held back, and the cost is said in the thread. Every bubble has a shadow: speech keeps its deep lift, the bubbles in between cast the same opacity at less distance so they sit closer to the backdrop. On a phone the chat sheet's half-to-full flick now glides like little-to-half. The Planning chip carries a one-liner and sits at bubble spacing.
 
 

@@ -318,6 +318,16 @@ export const IconThumbDown = ({ size = 16, className }: Props) => (
   </svg>
 );
 
+/** A face for the reaction button: a circle, two eyes and a smile, on the same 24px grid as the rest (Lucide's smile). */
+export const IconSmile = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)} aria-hidden="true">
+    <circle cx="12" cy="12" r="9.25" />
+    <path d="M8.4 14.2a4.2 4.2 0 0 0 7.2 0" />
+    <path d="M9 9.6h.01" />
+    <path d="M15 9.6h.01" />
+  </svg>
+);
+
 /** The same speaker with its sound taken out: what the button turns into
     while it is reading, so a press that means "stop" says so. */
 export const IconSpeakerOff = ({ size = 16, className }: Props) => (

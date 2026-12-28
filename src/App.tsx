@@ -41,7 +41,7 @@ import { tabsOf, type OpenWindow } from "./lib/sideWindow";
 import { useSideWindow, useWidgetWindow } from "./lib/useSideWindow";
 import { Thread, type Outgoing } from "./components/Thread";
 import { ConversationFlow } from "./components/panacea/ConversationFlow";
-import { previewOf, useSheetFolded, useSheetHeight } from "./components/panacea/chatLayout";
+import { previewOf, setSheetHeight, sheetHeight, useSheetFolded } from "./components/panacea/chatLayout";
 import { hiddenStepCount, lastProblem } from "./lib/workspaceThread";
 import { Rail, pageFromAddress, pageLabel, type PageId } from "./components/Rail";
 import { isSystemTab, type SystemTab } from "./lib/systemTabs";
@@ -260,7 +260,6 @@ export function App() {
   const [workNavigationHost, setWorkNavigationHost] = useState<HTMLDivElement | null>(null);
   // Whether a phone's conversation sheet is folded, and how tall it opens; both remembered. (A desktop's column: lib/panes.ts.)
   const [chatCollapsed, setChatCollapsed] = useSheetFolded(sessionId);
-  const [sheet, setSheet] = useSheetHeight();
   const nativeWorkspaceActions = useRef<NativeWorkspaceActions | null>(null);
   /** The notebook open on the Notebooks page. */
   const [notebookOpen, setNotebookOpen] = useState<string | null>(
@@ -1766,9 +1765,9 @@ export function App() {
   const hadRoom = useRef(false);
   useEffect(() => {
     const has = phoneLayout && windowFull;
-    if (has && !hadRoom.current && sheet === "full") setSheet("half");
+    if (has && !hadRoom.current && sheetHeight() === "full") setSheetHeight("half");
     hadRoom.current = has;
-  }, [phoneLayout, windowFull, sheet, setSheet]);
+  }, [phoneLayout, windowFull]);
   /* On a phone, reaching for the work gives it the screen: a touch on the board folds the conversation to its strip (a tap
      on the strip brings it back). The sheet covered half of a small screen while the person was trying to use what was
      under it, and only its handle put it away. */
@@ -2218,7 +2217,7 @@ export function App() {
             it and coming back keeps your place in the thread. */}
         <div className="chat-view pw-full-workspace" role="main" hidden={page !== "chat"}>
           <ConversationFlow collapsed={chatShut} onToggle={toggleChat}
-            phone={phoneLayout} empty={chatEmpty && !needsSetup} sheet={needsSetup && sheet === "low" ? "half" : sheet} onSheet={setSheet} preview={chatPreview} hiddenSteps={hiddenSteps}
+            phone={phoneLayout} empty={chatEmpty && !needsSetup} minSheet={needsSetup ? "half" : undefined} preview={chatPreview} hiddenSteps={hiddenSteps}
           conversation={<>
           <Thread
             workspaceHosted
