@@ -220,6 +220,9 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.531: Housekeeping after 0.9.530: six imports left unused when the failover and reaction code moved out of server.ts, which failed the static check. No behaviour change.
+
+
   0.9.530: The phone chat sheet's last rough edges. Opening it now shows the messages in the new room as it grows instead of empty glass until it settles, and dragging it down to the strip collapses cleanly with no flash at an in-between height (a press on the handle was starting the same drag twice, and the second start measured the tall box the first had just set). When the keyboard closes on Android the card follows it down instead of waiting until it is gone. A subscription that has hit its weekly limit is now recognised as out of quota and the chat moves to the next provider by itself, resending your message, until the reset time the vendor named.
 
 
