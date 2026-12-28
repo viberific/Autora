@@ -167,7 +167,8 @@ import { settingsRoutes } from "./server/routes/settings";
 import { proactiveRoutes } from "./server/routes/proactive";
 import { triggerRoutes } from "./server/routes/triggers";
 import { ratingRoutes } from "./server/rating";
-import { reactionRoutes, reactionBriefing } from "./server/reactions";
+import { reactionRoutes, reactionBriefing, agentReact } from "./server/reactions";
+import { priceHold, pricedModel } from "./server/turn/pricehold";
 import { jobRoutes } from "./server/routes/jobs";
 import { flowRoutes } from "./server/routes/flows";
 import { codeRoutes } from "./server/routes/code";
@@ -3539,30 +3540,6 @@ function providerFor(session: Session): { active: Resolved; note: string | null 
   return out;
 }
 
-/** A model's name and its price per token, for weighing a switch (server/router.ts switchCost). */
-function pricedModel(r: { provider: string; model: string }): { label: string; price: { input: number; output: number } | null } {
-  const label = modelsFor(r.provider).find((m) => m.id === r.model)?.label ?? (r.model || vendorLabel(r.provider));
-  return { label: `${label} on ${vendorLabel(r.provider)}`, price: perTokenPrice(r.provider, r.model) };
-}
-
-/**
- * When the provider that has been answering is set aside (its limit, its quota) and the next one Automatic would pick
- * costs several times as much per token, or starts a bill where a subscription was, the message still goes: it is
- * forwarded to that next choice and the cost is said, rather than held back with the person left to type /model.
- * (Brian, 2026-12-28: "if the user types a message and a model is out of use ... forward the message to the next
- * automatic choice ... automatically".)
- */
-function priceHold(r: Resolved, last: { provider: string; model: string } | null, session: Session): Resolved {
-  if (!last || !r.provider || r.problem || r.provider === last.provider || !coolingFor(last.provider)) return r;
-  const price = switchCost(pricedModel(last), pricedModel(r), lastTurnOf(session.events).chatTokens ?? 0);
-  if (!price.severe) return r;
-  return {
-    ...r,
-    why: `${vendorLabel(last.provider)} ${coolWordsFor(last.provider, coolingFor(last.provider)!, Boolean(providerSpec(last.provider)?.cli))}, so this chat moved on to ${vendorLabel(r.provider)} by itself rather than holding the message. It costs much more: ${price.text} Type /model to pick another, or wait until ${vendorLabel(last.provider)} is back.`,
-    dearer: `${vendorLabel(last.provider)} ${coolWordsFor(last.provider, coolingFor(last.provider)!, Boolean(providerSpec(last.provider)?.cli))}, so this chat moved on to ${vendorLabel(r.provider)} by itself rather than holding the message. It costs much more: ${price.text} Type /model to pick another, or wait until ${vendorLabel(last.provider)} is back.`,
-  };
-}
-
 async function backgroundCall(sessionId: string, system: string, prompt: string, maxTokens: number, temperature = 0.2, retryEmpty = false, signal?: AbortSignal): Promise<string> {
   const active = resolveProvider();
   if (!active.provider || active.problem) throw new Error(active.problem ?? "No model is connected.");
@@ -4414,21 +4391,7 @@ function toolContextFor(turn: TurnScope, span: string): ToolContext {
     teach: (lesson) => {
       emitEvent(session, "learn.lesson", "agent", { lesson: `l${Date.now().toString(36)}${session.seqCounter}`, ...lesson }, span);
     },
-    react: (face) => {
-      /* The turn being answered: the newest turn.user in the log. A reaction is on that message, never on the agent's own
-         reply (the person's to give). */
-      const turn = [...session.events].reverse().find((e) => e.kind === "turn.user");
-      if (!turn) return { ok: false, summary: "There is no message of the person's to react to yet." };
-      if (face === null) {
-        emitEvent(session, "msg.reaction.cleared", "agent", { turn: turn.seq, by: "agent" });
-        return { ok: true, summary: "Took your reaction back." };
-      }
-      if (!(REACTION_FACES as readonly string[]).includes(face)) {
-        return { ok: false, summary: `A face is one of ${REACTION_FACES.join(", ")}, or null to take it back.` };
-      }
-      emitEvent(session, "msg.reaction", "agent", { turn: turn.seq, by: "agent", face: face as ReactionFace });
-      return { ok: true, summary: `Reacted ${face} to the person's message.` };
-    },
+    react: (face) => agentReact(session, emitEvent, span, face),
     setPhase: (to, reason) => {
       const work = workMode(session.mode);
       if (work !== "agent") {
@@ -5100,8 +5063,7 @@ async function startServer() {
     latestNotice: () => noticeSeq,
   });
 
-  ratingRoutes(app, { sessions, emitEvent });
-  reactionRoutes(app, { sessions, emitEvent });
+  ratingRoutes(app, { sessions, emitEvent }); reactionRoutes(app, { sessions, emitEvent });
 
   healthRoutes(app, { sweep });
   harnessRoutes(app);

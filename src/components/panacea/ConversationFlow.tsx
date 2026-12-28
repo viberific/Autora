@@ -5,6 +5,9 @@ import { AutoraMark } from "../AutoraMark";
 import { IconUser } from "../Icons";
 import { ResizeHandle } from "../ResizeHandle";
 import { useSideways } from "../../lib/screen";
+import { glideSheet } from "./sheetGlide";
+import { sheetHeights } from "./sheetHeights";
+import { beginSheetDrag as beginDrag, dragSheet as dragFinger, endSheetGesture as endGesture, HANDLE_H, SHEET_PAD, type SheetDrag, type DragDeps } from "./sheetDrag";
 import "./ConversationFlow.css";
 
 interface ConversationFlowProps {
@@ -34,20 +37,8 @@ interface ConversationFlowProps {
   hiddenSteps?: number;
 }
 
-/** A finger must move this far before a press on the handle is a drag rather than a tap. */
-const SHEET_SLOP = 8;
 /** Where a touch never moves the sheet: the entry box, where you type. */
 const NO_SHEET_DRAG = "textarea, input, select, [contenteditable], .conversation-flow__entry";
-/** The handle row, and the column's padding and gap under the entry strip (ConversationFlow.css). */
-const HANDLE_H = 0;
-const SHEET_PAD = 17;
-
-interface SheetDrag {
-  y: number; lastY: number; lastT: number; speed: number; active: boolean;
-  startH: number; h: number; parentH: number;
-  /** The heights it can settle at, measured once when the drag begins (restHeights). */
-  heights: number[];
-}
 
 /** What paint() needs of the sheet's surroundings, measured once when it starts to move rather than every frame. */
 /** `foot` is the gap under the sheet, `nav` the canvas's buttons, which stand on it. */
@@ -55,12 +46,6 @@ interface SheetGeometry { parentH: number; low: number; half: number; min: numbe
 
 const LEVELS = ["Canvas only", "A little", "Half", "Full"] as const;
 const FULL = LEVELS.length - 1;
-/** The sheet's open heights in pixels, for a room this tall: a little (the message box and the last few messages), and half.
-    They match the stylesheet's (ConversationFlow.css). */
-function sheetHeights(parentH: number): { low: number; half: number } {
-  const half = Math.max(parentH * 0.55, Math.min(parentH, 320));
-  return { low: Math.min(half, Math.max(parentH * 0.36, Math.min(parentH, 260))), half };
-}
 const workButtons = (parent: HTMLElement | null) => parent?.querySelector<HTMLElement>(":scope > .conversation-flow__work-navigation") ?? null;
 /** What a move needs to know, read once for every frame of it. `rest` is the folded sheet's height, where it is known. */
 function measureSheet(root: HTMLElement, rest: number | null): SheetGeometry {
@@ -178,48 +163,6 @@ export function ConversationFlow({
     refreshEdge.current();
     settled(root, true);
   };
-  /** Animates the root from a box it was in to the one it is in now. Returns a way to stop it. */
-  const glide = (root: HTMLElement, from: DOMRect, to: DOMRect) => {
-    /* A half sheet is inset 8px and a full one 6px (ConversationFlow.css), so opening to full changes the width as well
-       as the height. The glide used to bail on any width change, which is why a flick from half to full snapped while
-       a little to half slid. Animate the insets too, as long as it is the same shape (not the foot turning into the
-       side, which is a different box entirely). */
-    const parent = root.parentElement?.getBoundingClientRect();
-    if (!parent || Math.abs(from.height - to.height) < 2 || Math.abs(from.width - to.width) > 24 || typeof root.animate !== "function") return undefined;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
-    const style = getComputedStyle(root);
-    const duration = (parseFloat(style.getPropertyValue("--dur-3")) || 0.4) * 1000;
-    const easing = style.getPropertyValue("--ease").trim() || "ease";
-    startMoving(root);
-    const box = (r: DOMRect) => ({
-      height: `${r.height}px`,
-      left: `${r.left - parent.left}px`,
-      right: `${parent.right - r.right}px`,
-      bottom: `${parent.bottom - r.bottom}px`,
-    });
-    const run = root.animate([box(from), box(to)], { duration, easing });
-    follow();
-    /* A glide that never reports finishing (its run replaced mid-flight, or the finish handler bailing on a finger that
-       has since gone) used to leave the sheet stuck at an in-between height with data-gliding still on. Whatever
-       happens, once the animation's time is up and no finger owns the sheet, it settles. */
-    const guard = window.setTimeout(() => {
-      if (gliding.current && !sheetDrag.current?.active) { stopMoving(root); lastBox.current = root.getBoundingClientRect(); }
-    }, duration + 250);
-    const done = () => {
-      // A cancelled run reports late; by then a newer one (or a finger) may own the sheet.
-      if (sheetDrag.current?.active) return;
-      /* Only another glide of the sheet holds this one back: getAnimations() with subtree (the default) would count the
-         working mark breathing or a streaming word landing under the sheet, and the sheet would never settle while
-         Autora was working. */
-      if (root.getAnimations({ subtree: false }).some((a) => a !== run && a.playState === "running")) return;
-      window.clearTimeout(guard);
-      stopMoving(root);
-      lastBox.current = root.getBoundingClientRect();
-    };
-    run.onfinish = done;
-    run.oncancel = done;
-    return () => { window.clearTimeout(guard); run.cancel(); };
-  };
   // How far open the sheet is, as two numbers on the root for the stylesheet: p runs 0 to 1 from canvas only to a little
   // (the preview gives way to the messages), q from half to full (the steps fade in and the list sets off from the
   // top). At rest they follow the level; while the sheet moves they follow its height, frame by frame.
@@ -272,6 +215,9 @@ export function ConversationFlow({
     };
     frame.current = requestAnimationFrame(tick);
   };
+  /** The sheet glides from where it was to where it is now (sheetGlide.ts keeps the animation itself). */
+  const glide = (root: HTMLElement, from: DOMRect, to: DOMRect) =>
+    glideSheet(root, from, to, { startMoving, follow, gliding, sheetDrag, stopMoving, lastBox });
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root || !phone) return;
@@ -317,76 +263,11 @@ export function ConversationFlow({
     onSheet?.(next === FULL ? "full" : next === 2 ? "half" : "low");
   };
   const cycle = () => setLevel(level === FULL ? (locked ? 2 : 0) : level + 1);
-  /** The heights a finger can settle the sheet at: canvas only, a little, half, full (the first two are out of reach while
-      locked). */
-  const restHeights = (parentH: number) => {
-    const { low, half } = sheetHeights(parentH);
-    // Retracted, the sheet is its handle and the entry strip. Before it has been seen retracted, that is measured.
-    const entry = rootRef.current?.querySelector<HTMLElement>(".conversation-flow__entry-area")?.offsetHeight ?? 90;
-    const retracted = restBox.current ?? (HANDLE_H + entry + SHEET_PAD);
-    return locked ? [half, half, half, parentH] : [Math.min(retracted, low), low, half, parentH];
-  };
-  const beginSheetDrag = (y: number) => {
-    const root = rootRef.current;
-    if (!root) return;
-    const box = root.getBoundingClientRect();
-    const parentH = root.parentElement?.getBoundingClientRect().height ?? box.height;
-    sheetDrag.current = {
-      y, lastY: y, lastT: performance.now(), speed: 0, active: false,
-      startH: box.height, h: box.height,
-      parentH,
-      /* Measured once for the whole drag: reading the entry area's offsetHeight on every touch move forced a layout of
-         the sheet per frame (measured: 887ms of a 40-frame drag on a 6x-throttled phone). */
-      heights: restHeights(parentH),
-      };
-    };
-    const dragSheet = (y: number) => {
-      const root = rootRef.current;
-      const state = sheetDrag.current;
-      if (!root || !state) return;
-      const heights = state.heights;
-      if (!state.active) {
-      if (Math.abs(y - state.y) < SHEET_SLOP) return;
-      state.active = true;
-      // Measured from here, so the sheet does not jump by the slop the finger travelled before it took hold.
-      state.y = y;
-      // The finger owns the height now: stop any glide and let the conversation draw while it is pulled open.
-      const box = root.getBoundingClientRect();
-      for (const run of root.getAnimations()) run.cancel();
-      state.startH = box.height;
-      startMoving(root);
-      follow();
-    }
-    const h = Math.max(heights[0], Math.min(state.parentH, state.startH - (y - state.y)));
-    root.style.height = `${h}px`;
-    const now = performance.now();
-    state.speed = (y - state.lastY) / Math.max(1, now - state.lastT);
-    state.lastY = y;
-    state.lastT = now;
-    state.h = h;
-  };
-  const endSheetGesture = () => {
-    const root = rootRef.current;
-    const state = sheetDrag.current;
-    sheetDrag.current = null;
-    if (!root || !state) return;
-    if (!state.active) return;
-    // Let go: settle on the nearest height, carried a little further by a flick, gliding from where the finger left it.
-    const box = root.getBoundingClientRect();
-    stopMoving(root);
-    follow();
-    const heights = restHeights(state.parentH);
-    const reach = state.h - state.speed * 180;
-    let target = 0;
-    heights.forEach((h, i) => { if (Math.abs(h - reach) < Math.abs(heights[target] - reach)) target = i; });
-    if (locked) target = Math.max(target, 2);
-    if (target === level) {
-      glide(root, box, root.getBoundingClientRect());
-    } else {
-      lastBox.current = box;
-      setLevel(target);
-    }
-  };
+  /** What the finger's part of the sheet needs from here (sheetDrag.ts). */
+  const dragDeps: DragDeps = { rootRef, sheetDrag, restBox, locked, level, lastBox, startMoving, stopMoving, follow, glide, setLevel };
+  const beginSheetDrag = (y: number) => beginDrag(dragDeps, y);
+  const dragSheet = (y: number) => dragFinger(dragDeps, y);
+  const endSheetGesture = () => endGesture(dragDeps);
   // The sheet is split down the middle. A swipe on its left half only ever moves the sheet (anywhere but where you
   // type): it never scrolls, not even when the sheet cannot follow (up once it is full, down once it is retracted),
   // so every move there is claimed from the first one, before the browser can start a pan of its own. On its right

@@ -4,15 +4,6 @@ import type { AgentLook } from "./agentlook";
 export type ReactionFace = "thumbs_up" | "thumbs_down" | "happy" | "sad" | "angry";
 /** Every face, in the order a picker shows them. */
 export const REACTION_FACES: readonly ReactionFace[] = ["thumbs_up", "thumbs_down", "happy", "sad", "angry"];
-/** What each face means, in a word: what the agent is told a reaction says. */
-export const REACTION_MEANING: Record<ReactionFace, string> = {
-  thumbs_up: "it worked, or was good",
-  thumbs_down: "it did not work, or was bad",
-  happy: "pleased",
-  sad: "disappointed",
-  angry: "frustrated",
-};
-
 /**
  * A live video frame, straight off the browser.
  *

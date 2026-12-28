@@ -35,6 +35,7 @@ import { lastWorkedPane } from "../lib/followPane";
 import { workspaceSurface } from "../lib/workspace";
 import { conversationCells, isDetailCell } from "../lib/workspaceThread";
 import { ReactionBar, type Standing } from "./ReactionBar";
+import { ModeChip } from "./ModeChip";
 import type { ReactionFace } from "../lib/types";
 
 const NO_REACTIONS: readonly Standing[] = [];
@@ -1402,14 +1403,7 @@ const CellView = memo(function CellView({
       );
     }
     case "mode":
-      return (
-        <div className={`mode-chip is-${cell.to}`}>
-          <i aria-hidden="true" />
-          <b>{cell.to === "plan" ? "Planning" : "Building"}</b>
-          {cell.model && <span>· {cell.model}</span>}
-          <span>· {cell.reason || (cell.to === "plan" ? "Reading it first, before anything changes." : "Changes run from here.")}</span>
-        </div>
-      );
+      return <ModeChip to={cell.to} model={cell.model} reason={cell.reason} />;
     case "said":
       return <SaidMessage sessionId={sessionId} id={cell.id} text={cell.text} read={cell.read} />;
     case "fresh":

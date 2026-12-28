@@ -116,7 +116,7 @@ interface ModelScore {
 }
 
 /** One model's standing in one area of work. */
-export interface ModelArea {
+interface ModelArea {
   area: string;
   score: number;
   evidence: number;

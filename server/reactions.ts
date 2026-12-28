@@ -29,7 +29,7 @@ const isFace = (v: unknown): v is ReactionFace => typeof v === "string" && (REAC
 const isWho = (v: unknown): v is Who => v === "user" || v === "agent";
 
 /** A reaction as the thread reads it: one face, and who put it there. */
-export interface Reaction { by: Who; face: ReactionFace }
+interface Reaction { by: Who; face: ReactionFace }
 
 /** The seqs of every turn in a log: one per `turn.user`. */
 function turnSeqs(events: readonly { kind: string; seq: number }[]): Set<number> {
@@ -78,10 +78,6 @@ export function reactionsFrom(
   for (const [key, who] of standing) if (who.size > 0) out.set(key, [...who.values()]);
   return out;
 }
-
-/** The reactions on one message, from a folded map: the key is `turn:reply`. */
-export const reactionsOn = (all: Map<string, Reaction[]>, turn: number, reply?: number): Reaction[] =>
-  all.get(keyOf(turn, reply)) ?? [];
 
 type ReactionCall =
   | { ok: true; clear: true; turn: number; reply?: number; by?: Who }
@@ -160,6 +156,22 @@ export function reactionRoutes(app: Express, deps: {
     for (const [key, list] of reactionsFrom(session.events)) out[key] = list;
     res.json({ reactions: out });
   });
+}
+
+/**
+ * The agent's own reaction to what the person said (the `react` tool). The turn being answered is the newest turn.user
+ * in the log: a reaction is on that message, never on the agent's own reply (the person's to give).
+ */
+export function agentReact(session: Session, emitEvent: EmitEvent, span: string, face: string | null): { ok: boolean; summary: string } {
+  const turn = [...session.events].reverse().find((e) => e.kind === "turn.user");
+  if (!turn) return { ok: false, summary: "There is no message of the person's to react to yet." };
+  if (face === null) {
+    emitEvent(session, "msg.reaction.cleared", "agent", { turn: turn.seq, by: "agent" }, span);
+    return { ok: true, summary: "Took your reaction back." };
+  }
+  if (!isFace(face)) return { ok: false, summary: `A face is one of ${REACTION_FACES.join(", ")}, or null to take it back.` };
+  emitEvent(session, "msg.reaction", "agent", { turn: turn.seq, by: "agent", face }, span);
+  return { ok: true, summary: `Reacted ${face} to the person's message.` };
 }
 
 /** What each face says, as the model reads it. */

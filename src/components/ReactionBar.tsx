@@ -3,7 +3,7 @@ import { REACTION_FACES, type ReactionFace } from "../lib/types";
 import { IconThumbDown, IconThumbUp } from "./Icons";
 
 /** What each face is called, for a screen reader and a hover. */
-export const FACE_LABEL: Record<ReactionFace, string> = {
+const FACE_LABEL: Record<ReactionFace, string> = {
   thumbs_up: "Thumbs up: it worked",
   thumbs_down: "Thumbs down: it did not work",
   happy: "Happy",
@@ -12,7 +12,7 @@ export const FACE_LABEL: Record<ReactionFace, string> = {
 };
 
 /** The face itself. A thumb is the app's own glyph; a mood is its emoji, which every phone and desktop draws. */
-export function Face({ face, size = 13 }: { face: ReactionFace; size?: number }) {
+function Face({ face, size = 13 }: { face: ReactionFace; size?: number }) {
   if (face === "thumbs_up") return <IconThumbUp size={size} />;
   if (face === "thumbs_down") return <IconThumbDown size={size} />;
   const glyph = face === "happy" ? "\u{1F642}" : face === "sad" ? "\u{1F614}" : "\u{1F621}";

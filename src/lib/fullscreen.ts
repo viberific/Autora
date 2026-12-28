@@ -52,10 +52,3 @@ export function setWritingFull(next: boolean) {
   writing = next;
   for (const l of writingListeners) l();
 }
-const subscribeWriting = (l: () => void) => {
-  writingListeners.add(l);
-  return () => { writingListeners.delete(l); };
-};
-export function useWritingFull(): boolean {
-  return useSyncExternalStore(subscribeWriting, () => writing, () => false);
-}
