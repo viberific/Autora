@@ -251,10 +251,13 @@ html, body, #root { height: 100%; margin: 0; }
 @supports (height: 100dvh) {
   html, body, #root { height: 100dvh; }
 }
-/* An iPhone lays its keyboard over the page: while it is up the app is as tall as what is left above it (lib/keyboard.ts sets
-   --kb), so the work, the conversation and the message box are never under it (docs/PANACEA-SPEC.md, S-F7). Android makes the
-   page shorter itself (index.html), and --kb is then 0. */
-html[data-keyboard], html[data-keyboard] body, html[data-keyboard] #root { height: calc(100dvh - var(--kb, 0px)); overflow: hidden; }
+/* The keyboard: the app is as tall as what is actually visible above it (lib/keyboard.ts sets --app-h from the visual
+   viewport, which follows the keyboard frame by frame as it slides in and out). This replaced calc(100dvh - --kb),
+   which double-counted the keyboard on Android: there the browser has already shortened dvh itself
+   (interactive-widget=resizes-content), so subtracting --kb again left the card short and it sat still until the
+   keyboard had finished leaving, then jumped (R13, 2026-12-29). */
+html, body, #root { height: var(--app-h, 100dvh); }
+html[data-keyboard], html[data-keyboard] body, html[data-keyboard] #root { overflow: hidden; }
 /* Nothing here is meant to scroll sideways; if a panel ever overshoots, clip it
    rather than letting the whole page pan. */
 html, body { max-width: 100%; overflow-x: hidden; overscroll-behavior: none; }

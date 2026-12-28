@@ -4,8 +4,8 @@
  * under its function-size ceiling.
  */
 interface GlideDeps {
-  /** Records the surroundings once for the whole move. */
-  startMoving: (root: HTMLElement) => void;
+  /** Records the surroundings once for the whole move; `tall` is the height the sheet is laid out at for it. */
+  startMoving: (root: HTMLElement, tall?: number) => void;
   /** Keeps painting the sheet's position while it moves. */
   follow: () => void;
   /** Whether a glide owns the sheet right now. */
@@ -31,12 +31,12 @@ export function glideSheet(root: HTMLElement, from: DOMRect, to: DOMRect, deps: 
   const style = getComputedStyle(root);
   const duration = (parseFloat(style.getPropertyValue("--dur-3")) || 0.4) * 1000;
   const easing = style.getPropertyValue("--ease").trim() || "ease";
-  startMoving(root);
+  const big = Math.max(from.height, to.height);
+  startMoving(root, big);
   /* The sheet is put at the taller of the two heights at once and revealed by a clip, rather than having its height
      animated. Animating height re-laid out everything inside the sheet on every frame (measured: 5 frames over 25ms on
      a 4x-throttled phone against 2 for the clip, and 9fps while a finger dragged it). The bottom edge is the anchor, so
      a clip from the top looks the same: the sheet grows upward and the message box stays where the thumb is. */
-  const big = Math.max(from.height, to.height);
   root.style.height = `${big}px`;
   root.style.left = `${to.left - parent.left}px`;
   root.style.right = `${parent.right - to.right}px`;

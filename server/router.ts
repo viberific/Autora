@@ -300,6 +300,46 @@ export function resetAfterMs(message: string, now = Date.now()): number | null {
     const at = Date.parse(iso[1]!.replace(" ", "T"));
     if (Number.isFinite(at) && at > now) return at - now;
   }
+  /* "resets Dec 29, 9pm", "resets on Dec 29 at 9pm", "resets January 2, 14:30" -- a date then a clock time, which the
+     clock branch below cannot see (it wants the time within 16 characters of "resets"). Claude's subscription says
+     "You've hit your weekly limit · resets Dec 29, 9pm (America/Edmonton)" (R17, 2026-12-29). */
+  const dated = /\b(?:resets?|reset|back)\b[^0-9]{0,24}(?:on\s+)?([A-Z][a-z]{2,8})\.?\s+(\d{1,2})\b[^0-9]{0,8}(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b(?:\s*\(([A-Za-z_]+\/[A-Za-z_+-]+)\))?/i.exec(m);
+  if (dated) {
+    const month = new Date(`${dated[1]} 1, 2000`).getMonth();
+    if (Number.isFinite(month)) {
+      let hour = Number(dated[3]);
+      const minute = Number(dated[4] ?? 0);
+      const ampm = dated[5]?.toLowerCase();
+      if (ampm === "pm" && hour < 12) hour += 12;
+      if (ampm === "am" && hour === 12) hour = 0;
+      if (hour < 24 && minute < 60) {
+        /* The vendor names its own zone ("(America/Edmonton)"): the clock time is in that zone, not the server's. Take
+           the wall clock as if it were UTC, see what that instant reads in the zone, and shift by the difference; twice,
+           so a DST boundary lands right too. */
+        const zone = dated[6];
+        const year = new Date(now).getFullYear();
+        const wall = (y: number) => Date.UTC(y, month, Number(dated[2]), hour, minute, 0);
+        const inZone = (y: number) => {
+          let at = wall(y);
+          if (!zone) return at;
+          try {
+            const fmt = new Intl.DateTimeFormat("en-US", { timeZone: zone, hour12: false, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+            for (let pass = 0; pass < 2; pass += 1) {
+              const parts = fmt.formatToParts(new Date(at));
+              const num = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
+              const seen = Date.UTC(num("year"), num("month") - 1, num("day"), num("hour") % 24, num("minute"), num("second"));
+              at += wall(y) - seen;
+            }
+          } catch { /* an unknown zone: UTC stands */ }
+          return at;
+        };
+        /* A date already past this year means next year (a weekly limit resetting on Jan 2). */
+        let at = inZone(year);
+        if (at <= now) at = inZone(year + 1);
+        return at - now;
+      }
+    }
+  }
   const clock = /\b(?:resets?|reset)\b[^0-9]{0,16}(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/i.exec(m);
   if (clock) {
     let hour = Number(clock[1]);
@@ -324,7 +364,7 @@ export type CoolReason = "rate_limit" | "busy" | "quota" | "auth" | "model" | "s
 /** What a provider's failure means for routing, or null when it is not the provider's to answer for (a bad request). */
 export function coolReasonFor(status: number | null, message: string): CoolReason | null {
   const m = message.toLowerCase();
-  if (/usage limit|quota|insufficient (?:credit|balance|funds)|credit balance|billing|payment required|out of credits|limit reached|plan limit/.test(m) || status === 402) return "quota";
+  if (/usage limit|quota|insufficient (?:credit|balance|funds)|credit balance|billing|payment required|out of credits|limit reached|(?:hit|reached) (?:your |the )?(?:\w+ )?limit|weekly limit|monthly limit|daily limit|session limit|5-hour limit|out of (?:usage|credits?|quota)/.test(m) || status === 402) return "quota";
   /* No room at the vendor right now: a concurrency cap, an overloaded gateway, a service briefly unavailable. It is
      not a rate limit on the account (the credit is untouched) and the provider is not down -- step aside briefly. */
   if (/concurren|simultaneous requests|at capacity|capacity limit|overloaded|service unavailable|temporarily unavailable|server is busy/.test(m)) return "busy";

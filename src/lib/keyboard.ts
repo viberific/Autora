@@ -26,13 +26,29 @@ export function followKeyboard(doc: Document = document, win: Window = window): 
   if (!vv) return () => undefined;
   const root = doc.documentElement;
   let last = -1;
+  /* The tallest the layout has been: with the keyboard down that is the whole screen. Android resizes the layout itself
+     (index.html, interactive-widget=resizes-content), so innerHeight is ALREADY short while its keyboard is up and
+     keyboardCover(innerHeight, vv) is 0 there -- which is why the card sat still until the keyboard had finished
+     leaving and then jumped. Remembering the tall height gives the keyboard's own height on both platforms, and
+     --app-h follows the visible area frame by frame as the keyboard slides away (R13, 2026-12-29). */
+  let full = win.innerHeight;
+  let width = win.innerWidth;
   const update = () => {
-    const cover = keyboardCover(win.innerHeight, vv);
+    /* A rotation changes what "the whole screen" is; the page is not a keyboard then. */
+    if (win.innerWidth !== width) { width = win.innerWidth; full = win.innerHeight; }
+    if (win.innerHeight > full) full = win.innerHeight;
+    const cover = keyboardCover(full, vv);
+    const visible = Math.round(vv.height * (vv.scale && vv.scale > 0 ? vv.scale : 1));
     if (cover === last) return;
     last = cover;
     root.style.setProperty("--kb", `${cover}px`);
-    if (cover > 0) root.setAttribute("data-keyboard", "");
-    else root.removeAttribute("data-keyboard");
+    if (cover > 0) {
+      root.setAttribute("data-keyboard", "");
+      root.style.setProperty("--app-h", `${visible}px`);
+    } else {
+      root.removeAttribute("data-keyboard");
+      root.style.removeProperty("--app-h");
+    }
     /* An iPhone scrolls the page up to show the field being typed in. The page now fits above the keyboard, so that scroll
        would only push the top of the app off the screen: it is put back. */
     if (cover > 0 && (win.scrollY || doc.scrollingElement?.scrollTop)) win.scrollTo(0, 0);
@@ -44,6 +60,7 @@ export function followKeyboard(doc: Document = document, win: Window = window): 
     vv.removeEventListener("resize", update);
     vv.removeEventListener("scroll", update);
     root.style.removeProperty("--kb");
+    root.style.removeProperty("--app-h");
     root.removeAttribute("data-keyboard");
   };
 }

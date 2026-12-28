@@ -27,7 +27,7 @@ export interface DragDeps {
   locked: boolean;
   level: number;
   lastBox: MutableRefObject<DOMRect | null>;
-  startMoving: (root: HTMLElement) => void;
+  startMoving: (root: HTMLElement, tall?: number) => void;
   stopMoving: (root: HTMLElement) => void;
   follow: () => void;
   glide: (root: HTMLElement, from: DOMRect, to: DOMRect) => (() => void) | undefined;
@@ -47,6 +47,11 @@ function restHeights(deps: Pick<DragDeps, "rootRef" | "restBox" | "locked">, par
 export function beginSheetDrag(deps: DragDeps, y: number): void {
   const root = deps.rootRef.current;
   if (!root) return;
+  /* A finger on the handle arrives as BOTH a touchstart (the root's own listener) and a pointerdown (the handle's), so
+     this runs twice for one press. The first call has already made the sheet tall and clipped it; measuring again here
+     read that tall box as the height the drag started from, so the sheet flashed to full and every later frame was
+     offset by the difference (R16, 2026-12-29). A press that is already pending is the same press. */
+  if (deps.sheetDrag.current) { deps.sheetDrag.current.y = y; return; }
   const box = root.getBoundingClientRect();
   const parentH = root.parentElement?.getBoundingClientRect().height ?? box.height;
   deps.sheetDrag.current = {
@@ -72,15 +77,16 @@ export function dragSheet(deps: DragDeps, y: number): void {
     // Measured from here, so the sheet does not jump by the slop the finger travelled before it took hold.
     state.y = y;
     // The finger owns the height now: stop any glide and let the conversation draw while it is pulled open.
-    const box = root.getBoundingClientRect();
     for (const run of root.getAnimations()) run.cancel();
-    state.startH = box.height;
-    deps.startMoving(root);
     /* The sheet is put at the tallest height it can be pulled to at once and clipped to where the finger is, rather than
        having its height written every frame: animating or setting height re-laid out the whole conversation on every
-       frame of the drag (measured: 9fps; 22 frames over 25ms against 2 with a clip). */
+       frame of the drag (measured: 9fps; 22 frames over 25ms against 2 with a clip). The list is pinned to that same
+       tall height so the messages are already drawn in the strip the clip opens (R15). */
     const tall = Math.max(state.parentH, ...heights);
     state.tall = tall;
+    /* startH was measured at the press (beginSheetDrag). Re-measuring it here read the TALL box this function had just
+       set, so the drag started from full height and the sheet flashed open before collapsing (R16, 2026-12-29). */
+    deps.startMoving(root, tall);
     root.style.height = `${tall}px`;
     deps.follow();
   }
@@ -104,7 +110,11 @@ export function endSheetGesture(deps: DragDeps): void {
      the one the level gives it. */
   root.style.removeProperty("clip-path");
   root.style.removeProperty("height");
-  const box = root.getBoundingClientRect();
+  /* A clip does not change the element's box, so getBoundingClientRect() here reports the TALL height the drag held the
+     sheet at, not the height the finger left it at. Gliding from that made the sheet flash open to full and then
+     collapse — the hitch at an in-between height (R16, 2026-12-29). The box it was really at is built from state.h. */
+  const rect = root.getBoundingClientRect();
+  const box = new DOMRect(rect.left, rect.bottom - state.h, rect.width, state.h);
   deps.stopMoving(root);
   deps.follow();
   const heights = restHeights(deps, state.parentH);

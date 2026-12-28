@@ -128,16 +128,24 @@ export function ConversationFlow({
     const list = root.querySelector<HTMLElement>(".thread");
     if (list) list.scrollTop = list.scrollHeight;
   };
-  /** The sheet starts to move: measure its surroundings once, for every frame of the move. */
-  const startMoving = (root: HTMLElement) => {
+  /** The sheet starts to move: measure its surroundings once, for every frame of the move.
+   *
+   *  `tall` is the height the sheet is laid out at for the whole move (the taller of where it was and where it is
+   *  going): the message list is pinned to that rather than to the height it had when the move began, so the messages
+   *  fill the sheet as it is revealed instead of leaving empty glass above them until it settles (R15, 2026-12-29). */
+  const startMoving = (root: HTMLElement, tall?: number) => {
     /* Measured BEFORE data-gliding goes on: the rule that pins the list (ConversationFlow.css) would otherwise be in
        force for the measurement, report the collapsed height (0px) and pin the messages away for the whole move — only
        the message box stayed on screen until the finger let go. */
     const list = root.querySelector<HTMLElement>(".conversation-flow__conversation");
     const listHeight = list ? Math.round(list.getBoundingClientRect().height) : 0;
+    const entry = root.querySelector<HTMLElement>(".conversation-flow__entry-area")?.offsetHeight ?? 0;
     geometry.current = measureSheet(root, restBox.current);
     gliding.current = true;
-    if (listHeight > 0) root.style.setProperty("--flow-glide-h", `${listHeight}px`);
+    /* The tallest sheet less the message box: the list fills everything the sheet can show, so the older messages are
+       already drawn in the strip the clip is about to open. */
+    const pinned = tall ? Math.max(0, Math.round(tall - entry)) : listHeight;
+    if (pinned > 0) root.style.setProperty("--flow-glide-h", `${pinned}px`);
     root.dataset.gliding = "";
   };
   /** The sheet lies over the canvas, so the board never changes size with it: once the sheet is at rest the board is
@@ -303,6 +311,9 @@ export function ConversationFlow({
       const target = event.target as HTMLElement | null;
       mode = "idle";
       if (event.touches.length !== 1 || !target || target.closest(NO_SHEET_DRAG)) return;
+      /* The handle has its own pointer handlers (onPointerDown/Move/Up below), so a press on it is theirs: running both
+         began the same drag twice, and the second begin read the tall box the first had just set (R16, 2026-12-29). */
+      if (target.closest(".conversation-flow__handle")) return;
       if (!onSheetSide(root, event.touches[0].clientX)) return;
       from = event.touches[0].clientY;
       mode = "pending";

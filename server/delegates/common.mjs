@@ -107,7 +107,7 @@ export function reasonOf(text) {
   /* The same words as server/vendor.ts SIGNED_OUT: an "auth" here signs the subscription out until the person signs in
      again, so a word that only mentions sign-ins ("credentials", "oauth") is not one. */
   if (/not (?:logged|signed) in|signed out|please (?:run |use )?\/?log ?in\b|\/login\b|\bunauthori[sz]ed\b|\b401\b|invalid[ _-](?:api[ _-]?key|x-api-key|grant)|authentication (?:failed|required|error)|auth(?:entication)? method|manual authorization|(?:token|credentials?|sign[- ]?in|login) (?:has |have |is |was )?(?:expired|revoked|invalid)|(?:api key|credentials?) (?:is |are )?(?:missing|required|not found)|please sign in/i.test(text)) return "auth";
-  if (/rate.?limit|usage limit|quota|too many requests|\b429\b|overloaded|resource.?exhausted|limit reached/i.test(text)) return "rate_limit";
+  if (/rate.?limit|usage limit|quota|too many requests|\b429\b|overloaded|resource.?exhausted|limit reached|(?:hit|reached) (?:your |the )?(?:\w+ )?limit|weekly limit|monthly limit|daily limit|session limit|5-hour limit|out of (?:usage|credits?|quota)/i.test(text)) return "rate_limit";
   return "other";
 }
 

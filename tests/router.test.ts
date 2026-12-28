@@ -266,6 +266,25 @@ test("which failures set a provider aside, and which are only retried", () => {
   assert.equal(coolReasonFor(500, "Internal server error"), null);
   assert.equal(coolReasonFor(400, "messages: field required"), null);
   assert.equal(coolReasonFor(null, "socket hang up"), null);
+  /* A subscription's own weekly limit (Claude, 2026-12-29): the wording is "You've hit your weekly limit", which no
+     earlier pattern matched, so the chat sat on a dead provider instead of moving to the next one (R17). */
+  assert.equal(coolReasonFor(422, "You've hit your weekly limit · resets Dec 29, 9pm (America/Edmonton)"), "quota");
+  assert.equal(coolReasonFor(null, "You've hit your 5-hour limit"), "quota");
+  assert.equal(coolReasonFor(null, "You are out of usage for now"), "quota");
+});
+
+test("a weekly limit's reset time is read, in the zone the vendor named", () => {
+  /* "resets Dec 29, 9pm (America/Edmonton)": a date then a clock time, which the clock branch could not see, and the
+     zone is the vendor's, not this server's. 9pm in America/Edmonton on 29 Dec 2026 is 03:00 UTC on the 30th (the zone
+     is UTC-6 on that date). */
+  const now = Date.parse("2026-12-29T12:00:00Z");
+  const ms = resetAfterMs("You've hit your weekly limit · resets Dec 29, 9pm (America/Edmonton)", now);
+  assert.equal(ms, Date.parse("2026-12-30T03:00:00Z") - now);
+  /* With no zone named, the server's own clock stands. */
+  assert.ok((resetAfterMs("resets Dec 29, 9pm", now) ?? 0) > 0);
+  /* A date already past this year is next year's. */
+  const later = Date.parse("2026-12-30T12:00:00Z");
+  assert.equal(resetAfterMs("resets Dec 29, 9pm (America/Edmonton)", later), Date.parse("2027-12-30T03:00:00Z") - later);
 });
 
 test("a switch that costs much more is asked about; Automatic never makes a severe one alone", () => {

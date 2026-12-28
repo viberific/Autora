@@ -304,7 +304,7 @@ async function main() {
       });
       assert.equal(levels.min, "0");
       assert.equal(levels.max, "2", "three heights: 0 canvas only, 1 half, 2 full");
-      await page.evaluate(() => { try { localStorage.setItem("autora.chat.sheet", "half"); } catch { /* none */ } });
+      await page.evaluate(() => { try { localStorage.setItem("autora.chat.sheet", "half"); localStorage.removeItem("autora.chat.folded"); } catch { /* none */ } });
       await page.reload();
       await page.waitForSelector(".conversation-flow.is-sheet .thread .msg", { timeout: 20_000 });
       await sleep(1200);
@@ -327,6 +327,79 @@ async function main() {
       await pull(cdp, box.x + 40, box.y + 30, 40);
       const long = (await up).filter((n) => n > 25);
       assert.ok(long.length <= 4, `a drag from half to full drops at most 4 frames over 25ms (${long.length}: ${long.join(", ")}ms)`);
+    });
+
+    await test("expanding, the messages fill the new room as it opens, not only once it has settled (R15, 2026-12-29)", async () => {
+      /* The message list used to be pinned to the height it had when the move began, so the sheet opened into empty
+         glass and the bubbles only appeared when the glide ended. It is pinned to the tallest height now. */
+      const box = await sheet();
+      const up = pull(cdp, box.x + 40, box.y + 30, 40);
+      const seen = page.evaluate(`(() => new Promise((res) => {
+        const out = []; let n = 0;
+        const tick = () => {
+          const list = document.querySelector(".conversation-flow.is-sheet .conversation-flow__conversation");
+          const flow = document.querySelector(".conversation-flow.is-sheet");
+          if (list && flow && flow.dataset.gliding !== undefined) {
+            const lr = list.getBoundingClientRect();
+            const fr = flow.getBoundingClientRect();
+            const entry = flow.querySelector(".conversation-flow__entry-area").getBoundingClientRect().height;
+            /* How much of the sheet's visible height the message list actually covers, mid-move: the sheet less the
+               message box it never gives way to. */
+            out.push({ sheet: Math.round(fr.height), list: Math.round(lr.height), room: Math.round(fr.height - entry) });
+          }
+          if (n++ < 90) requestAnimationFrame(tick); else res(out);
+        };
+        requestAnimationFrame(tick);
+      }))()`) as Promise<{ sheet: number; list: number; room: number }[]>;
+      await up;
+      const frames = await seen;
+      const sliding = frames.filter((s) => s.sheet > 0);
+      assert.ok(sliding.length >= 3, `sampled while it moved (${sliding.length} frames)`);
+      /* The list must fill the room the sheet has above its message box at every frame: no empty glass above the bubbles. */
+      const short = sliding.filter((s) => s.list < s.room - 8);
+      assert.equal(short.length, 0, `the list fills the sheet while it opens (${short.length} frames short: ${JSON.stringify(short.slice(0, 3))})`);
+    });
+
+    await test("dragged down to the strip, it collapses cleanly with no flash at an in-between height (R16, 2026-12-29)", async () => {
+      /* endSheetGesture() measured the box while the drag's clip was still on -- a clip does not change the box, so it
+         read the TALL height the drag held the sheet at, and the sheet flashed open to full before collapsing. */
+      /* Start from half, so the baseline is the height it is collapsing from, then pull it all the way down: the drag
+         clamps at the strip, so it must be long enough to reach it from half. */
+      await page.evaluate(() => { try { localStorage.setItem("autora.chat.sheet", "half"); } catch { /* none */ } });
+      await page.reload();
+      await page.waitForSelector(".conversation-flow.is-sheet .thread .msg", { timeout: 20_000 });
+      await sleep(1200);
+      const box = await sheet();
+      const seen = page.evaluate(`(() => new Promise((res) => {
+        const out = []; let n = 0;
+        const tick = () => {
+          const flow = document.querySelector(".conversation-flow.is-sheet");
+          if (flow) {
+            const rect = flow.getBoundingClientRect();
+            /* While it moves the box is deliberately tall and clipped, so the height the person actually sees is the box
+               less the clip's top inset. */
+            const clip = getComputedStyle(flow).clipPath || "";
+            const inset = parseFloat(clip.replace("inset(", "")) || 0;
+            out.push({ h: Math.round(rect.height - inset), cls: flow.className, gliding: flow.dataset.gliding !== undefined });
+          }
+          if (n++ < 200) requestAnimationFrame(tick); else res(out);
+        };
+        requestAnimationFrame(tick);
+      }))()`) as Promise<{ h: number; cls: string; gliding: boolean }[]>;
+      await pull(cdp, box.x + 40, box.y + 30, box.y + 900);
+      await sleep(700);
+      const frames = await seen;
+      const strip = frames[frames.length - 1];
+      assert.match(strip.cls, /is-collapsed/, "it ends collapsed to the strip");
+      /* On the way down the sheet must never be taller than where it started: no flash back up to full. */
+      const startH = box.height;
+      const taller = frames.filter((f) => f.h > startH + 8);
+      /* Put it back open for the tests after this one: the fold is remembered per chat id, so the key must be cleared
+         AFTER the sheet has settled (it writes the key on settle). Done before asserting so a failure here cannot leave
+         the sheet folded for the rest of the file. */
+      await sleep(400);
+      await page.evaluate(() => { try { localStorage.removeItem("autora.chat.folded"); } catch { /* none */ } });
+      assert.equal(taller.length, 0, `never taller than it started while collapsing (${taller.length} frames: ${JSON.stringify(taller.slice(0, 3))})`);
     });
 
     assert.deepEqual(errors, []);
