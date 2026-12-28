@@ -402,6 +402,28 @@ async function main() {
       assert.equal(taller.length, 0, `never taller than it started while collapsing (${taller.length} frames: ${JSON.stringify(taller.slice(0, 3))})`);
     });
 
+    await test("collapsed to the strip, the preview is really there: never faded to nothing (Brian, 2026-12-29)", async () => {
+      /* paint() wrote --flow-p on the preview element itself while paintDone() wrote it on the root, so a value left on
+         the preview from the last frame of a move outranked the root's. The collapsed strip's opacity is
+         1 - --flow-p * 1.8, so a stale 1 faded the whole preview to nothing and the strip showed empty glass. */
+      const box = await sheet();
+      await pull(cdp, box.x + 40, box.y + 30, box.y + 900);
+      await sleep(900);
+      assert.match(await page.locator(".conversation-flow.is-sheet").getAttribute("class") ?? "", /is-collapsed/);
+      const strip = await page.evaluate(`(() => {
+        const p = document.querySelector(".conversation-flow__preview");
+        if (!p) return { present: false };
+        const cs = getComputedStyle(p);
+        return { present: true, opacity: Number(cs.opacity), h: Math.round(p.getBoundingClientRect().height), text: (p.textContent || "").trim().length };
+      })()`) as { present: boolean; opacity?: number; h?: number; text?: number };
+      assert.ok(strip.present, "the strip has a preview");
+      assert.ok((strip.opacity ?? 0) > 0.9, `the preview is fully visible, not faded away (opacity ${strip.opacity})`);
+      assert.ok((strip.h ?? 0) > 20, `the preview has height (${strip.h}px)`);
+      assert.ok((strip.text ?? 0) > 0, "the preview says something");
+      await sleep(400);
+      await page.evaluate(() => { try { localStorage.removeItem("autora.chat.folded"); } catch { /* none */ } });
+    });
+
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

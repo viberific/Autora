@@ -746,6 +746,23 @@
     padding-block: calc((1 - var(--flow-p, 0)) * 2px);
   }
 
+  /* While the sheet moves, the steps fade by opacity alone: their height and the gap above them are fixed for the move.
+     Driving max-height and margin-top from --flow-q laid the whole column out again on every frame (measured: 16
+     frames over 25ms on a 4x-throttled phone, against 5 with them fixed). At rest the rules above still take them to
+     nothing when the sheet is closed. */
+  .conversation-flow.is-sheet[data-gliding] .flow-detail {
+    max-height: 90px;
+    margin-top: 0 !important;
+  }
+
+  .conversation-flow.is-sheet[data-gliding] .flow-detail:has(> .mode-chip) {
+    margin-top: 0 !important;
+  }
+
+  .conversation-flow.is-sheet[data-gliding] .turn > .msg + .work > .flow-detail:has(> .mode-chip):first-child {
+    margin-top: 0 !important;
+  }
+
   .conversation-flow.is-sheet .flow-detail {
     overflow: hidden;
     max-height: calc(var(--flow-q, 0) * 90px);

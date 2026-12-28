@@ -157,8 +157,13 @@ export function useSheetFolded(chat: string | null): [boolean, Dispatch<SetState
     const settle = () => {
       const sheet = document.querySelector(".conversation-flow.is-sheet");
       if (sheet && "gliding" in (sheet as HTMLElement).dataset) return;
-      setFoldedNow(null);
-      if (owed.current !== null) { const value = owed.current; owed.current = null; setFoldedState(value); }
+      if (owed.current === null) { setFoldedNow(null); return; }
+      const value = owed.current;
+      owed.current = null;
+      /* Both updates in one deferred pass, so App's re-render of the whole app lands on the frame after the move rather
+         than on the animation's last one (measured: 133ms under a 4x throttle), and the sheet never sees a frame where
+         its own answer has gone but App's has not arrived. */
+      window.setTimeout(() => { setFoldedState(value); setFoldedNow(null); }, 0);
     };
     window.addEventListener(SHEET_MOVED, settle);
     return () => window.removeEventListener(SHEET_MOVED, settle);

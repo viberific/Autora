@@ -16,11 +16,14 @@ interface GlideDeps {
   stopMoving: (root: HTMLElement) => void;
   /** Where the sheet was last seen, for the next glide to start from. */
   lastBox: { current: DOMRect | null };
+  /** The heights this glide runs between and how far through it is, so paint() reads the height being shown rather
+      than the tall box the clip cuts down. */
+  glideSpan: { current: { from: number; to: number; progress: () => number } | null };
 }
 
 /** Animates the root from a box it was in to the one it is in now. Returns a way to stop it. */
 export function glideSheet(root: HTMLElement, from: DOMRect, to: DOMRect, deps: GlideDeps): (() => void) | undefined {
-  const { startMoving, follow, gliding, sheetDrag, stopMoving, lastBox } = deps;
+  const { startMoving, follow, gliding, sheetDrag, stopMoving, lastBox, glideSpan } = deps;
   /* A half sheet is inset 8px and a full one 6px (ConversationFlow.css), so opening to full changes the width as well
      as the height. The glide used to bail on any width change, which is why a flick from half to full snapped while
      a little to half slid. Animate the insets too, as long as it is the same shape (not the foot turning into the
@@ -43,6 +46,7 @@ export function glideSheet(root: HTMLElement, from: DOMRect, to: DOMRect, deps: 
   root.style.bottom = `${parent.bottom - to.bottom}px`;
   const clip = (px: number) => `inset(${Math.max(0, Math.round(px))}px 0px 0px 0px round var(--r-xl))`;
   const run = root.animate([{ clipPath: clip(big - from.height) }, { clipPath: clip(big - to.height) }], { duration, easing });
+  glideSpan.current = { from: from.height, to: to.height, progress: () => (run.effect?.getComputedTiming().progress ?? 1) };
   follow();
   /* A glide that never reports finishing (its run replaced mid-flight, or the finish handler bailing on a finger that
      has since gone) used to leave the sheet stuck at an in-between height with data-gliding still on. Whatever
@@ -58,11 +62,12 @@ export function glideSheet(root: HTMLElement, from: DOMRect, to: DOMRect, deps: 
        Autora was working. */
     if (root.getAnimations({ subtree: false }).some((a) => a !== run && a.playState === "running")) return;
     window.clearTimeout(guard);
+    glideSpan.current = null;
     stopMoving(root);
     lastBox.current = root.getBoundingClientRect();
   };
   run.onfinish = done;
   run.oncancel = done;
   const clear = () => { root.style.removeProperty("clip-path"); };
-  return () => { window.clearTimeout(guard); clear(); run.cancel(); };
+  return () => { window.clearTimeout(guard); glideSpan.current = null; clear(); run.cancel(); };
 }

@@ -172,9 +172,12 @@ export function ConversationFlow({
     root.style.removeProperty("height");
     root.style.removeProperty("--flow-glide-h");
     geometry.current = null;
-    // At rest the steps behind a full sheet open or close; the list lands on the newest in this frame, not a beat later.
-    toNewest(root);
-    refreshEdge.current();
+    /* The pin comes off here, which lays the whole conversation out again; reading scrollHeight for toNewest in this same
+       frame forced that layout inside the animation's last frame (measured: 92ms under a 4x throttle). */
+    requestAnimationFrame(() => {
+      toNewest(root);
+      refreshEdge.current();
+    });
     settled(root, true);
   };
   // How far open the sheet is, as two numbers on the root for the stylesheet: p runs 0 to 1 from canvas only to a little
@@ -185,17 +188,30 @@ export function ConversationFlow({
   const lockedRef = useRef(locked);
   lockedRef.current = locked;
   const frame = useRef(0);
+  /* Where a glide is in its own animation, so paint() reads the height being shown: during a glide the box is the tall
+     one the clip cuts down, which held --flow-p and --flow-q at 1 for the whole move. */
+  const glideSpan = useRef<{ from: number; to: number; progress: () => number } | null>(null);
   const paintDone = (root: HTMLElement) => {
     const at = levelRef.current;
-    root.style.setProperty("--flow-p", at === 0 ? "0" : "1");
-    root.style.setProperty("--flow-q", at === FULL ? "1" : "0");
+    const p = at === 0 ? "0" : "1";
+    const q = at === FULL ? "1" : "0";
+    root.style.setProperty("--flow-p", p);
+    root.style.setProperty("--flow-q", q);
+    /* Written on the same elements paint() writes: a value left on the preview from a move outranks the root's, and the
+       collapsed strip's opacity is 1 - --flow-p * 1.8, so a stale 1 faded it to nothing (2026-12-29). */
+    const preview = root.querySelector<HTMLElement>(".conversation-flow__preview");
+    if (preview) preview.style.setProperty("--flow-p", p);
+    for (const detail of root.querySelectorAll<HTMLElement>(".flow-detail")) detail.style.setProperty("--flow-q", q);
   };
   const paint = (root: HTMLElement) => {
     const at = geometry.current;
     if (!at) return;
     const { parentH, half, peek, min, foot, nav } = at;
     // Every read comes before every write, so a frame lays the sheet out once, not once per measurement.
-    const h = sheetDrag.current?.active ? sheetDrag.current.h : root.getBoundingClientRect().height;
+    const span = glideSpan.current;
+    const h = sheetDrag.current?.active
+      ? sheetDrag.current.h
+      : span ? span.from + (span.to - span.from) * span.progress() : root.getBoundingClientRect().height;
     const p = peek > min ? Math.max(0, Math.min(1, (h - min) / (peek - min))) : 1;
     const q = parentH > half ? Math.max(0, Math.min(1, (h - half) / (parentH - half))) : 0;
     /* Written on the few elements that read them, not on the sheet's root: a custom property on the root invalidates style
@@ -234,7 +250,7 @@ export function ConversationFlow({
   };
   /** The sheet glides from where it was to where it is now (sheetGlide.ts keeps the animation itself). */
   const glide = (root: HTMLElement, from: DOMRect, to: DOMRect) =>
-    glideSheet(root, from, to, { startMoving, follow, gliding, sheetDrag, stopMoving, lastBox });
+    glideSheet(root, from, to, { startMoving, follow, gliding, sheetDrag, stopMoving, lastBox, glideSpan });
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root || !phone) return;
@@ -370,6 +386,7 @@ export function ConversationFlow({
        DOM once per message and kept until the thread changes, not per frame: walking every child of every visible message
        with getComputedStyle was 95 calls a frame while the sheet was dragged, and that is what made the drag stutter. */
     let fixedIn = new WeakMap<HTMLElement, boolean>();
+    let lastHistoryHeight = -1;
     const hasFixed = (message: HTMLElement) => {
       let held = fixedIn.get(message);
       if (held === undefined) {
@@ -411,7 +428,12 @@ export function ConversationFlow({
         starts.set(message, edge - rect.top);
         next.add(message);
       }
-      if (historyHeight !== null) history.style.setProperty("--flow-history-height", `${historyHeight}px`);
+      /* Only when it has changed: this property sets the conversation's own height (ConversationFlow.css), so rewriting
+         it every frame of a move invalidated style for the whole thread (measured: 70-96ms per frame at 4x). */
+      if (historyHeight !== null && historyHeight !== lastHistoryHeight) {
+        lastHistoryHeight = historyHeight;
+        history.style.setProperty("--flow-history-height", `${historyHeight}px`);
+      }
       for (const [message, start] of starts) {
         message.style.setProperty("--flow-edge-mask", `linear-gradient(to bottom, transparent ${start}px, var(--text) ${start + 36}px)`);
       }

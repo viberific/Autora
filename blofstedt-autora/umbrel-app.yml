@@ -220,6 +220,9 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.532: Phone sheet fixes. The collapsed strip no longer shows empty glass: a stale --flow-p left on the preview by a move faded it to nothing. Dropped frames on expanding and contracting: the steps' height and gap no longer animate through --flow-q (that re-laid out the column every frame), the conversation's height is only rewritten when it changes, and the list lands on the newest on the frame after the move instead of inside the animation's last one.
+
+
   0.9.531: Housekeeping after 0.9.530: six imports left unused when the failover and reaction code moved out of server.ts, which failed the static check. No behaviour change.
 
 
