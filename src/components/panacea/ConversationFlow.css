@@ -332,6 +332,9 @@
   width: 100%;
   margin: 0;
   border-radius: var(--r-xl) var(--r-xl) 0 0;
+  /* The to-do card is the message box's top, so its stroke is the box's own hairline: the theme gives every floating pane
+     the stronger one, which left the box's stroke stopping at the to-do area. */
+  border-color: var(--border);
 }
 
 .conversation-flow__todos + .conversation-flow__entry .composer-box {
@@ -509,6 +512,11 @@
   .conversation-flow .msg {
     position: relative;
     padding: 8px 12px 10px;
+    /* The bubble itself floats, as the message box does: the same surface, hairline and soft lift. */
+    border-radius: var(--r-lg);
+    background: linear-gradient(180deg, rgba(var(--line-rgb), 0.035), rgba(var(--line-rgb), 0.015)), var(--s2);
+    border: 1px solid var(--border);
+    box-shadow: 0 10px 32px -14px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(var(--line-rgb), 0.04);
   }
 
   /* The mark stands beside the name and the words have the bubble's whole width under both: beside every line of a

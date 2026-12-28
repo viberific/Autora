@@ -106,7 +106,7 @@ function Handle(p: HandleProps) {
       className={`pw-handle${p.bar ? " is-bar" : ""}${p.className ? ` ${p.className}` : ""}${p.working ? " is-working" : ""}${draft !== null ? " is-renaming" : ""}${p.unsaved ? " is-unsaved" : ""}`}
       role="toolbar"
       aria-label={`${p.name}: drag to move, right-click for its menu`}
-      style={p.bar ? undefined : { transform: `scale(${1 / p.zoom})`, ...(draft === null && !p.working ? { maxWidth: Math.max(HANDLE_MIN, p.room), minWidth: "min-content" } : {}), ["--tap" as string]: "44px" }}
+      style={p.bar ? undefined : { transform: `scale(${1 / p.zoom})`, ...(draft === null && !p.working ? { maxWidth: Math.max(HANDLE_MIN, p.room * p.zoom), minWidth: "min-content" } : {}), ["--tap" as string]: "44px" }}
       onPointerDown={(e) => {
         press.current = null;
         if (p.stop) e.stopPropagation();
