@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import express from "express";
 import type { AddressInfo } from "node:net";
-import { afterFailure, effortFromEnv, thinkingFor, FALLBACK_OUTPUT_TOKENS, MODEL_RETRIES } from "../server/modelcall";
+import { afterFailure, effortFromEnv, saidEchoOf, thinkingFor, FALLBACK_OUTPUT_TOKENS, MODEL_RETRIES } from "../server/modelcall";
 import { bridgeForTurn, bridgeRoutes } from "../server/clibridge";
 
 let passed = 0;
@@ -71,6 +71,17 @@ await test("where the chat may move, a provider that cannot answer is set aside,
 });
 
 const route = (over: { thinking?: "on" | "off"; effort?: "low" | "medium" | "high"; pinned?: boolean } = {}) => ({ thinking: "on" as const, ...over });
+
+await test("a vendor's own failure line, streamed as the answer, is recognised and taken back", () => {
+  const limit = "You've hit your weekly limit · resets Dec 29, 9pm (America/Edmonton)";
+  // Claude Code streams the limit as its reply, cut short, then reports it in full.
+  assert.equal(saidEchoOf("You've hit your weekly limit · resets Dec 29, 9pm (America", `It hit its rate limit or quota. It said: ${limit}`), true);
+  assert.equal(saidEchoOf(limit, `It hit its rate limit or quota. It said: ${limit}`), true);
+  // A real answer is not mistaken for the error, and neither is nothing at all.
+  assert.equal(saidEchoOf("Here is what I found in the file.", `It hit its rate limit or quota. It said: ${limit}`), false);
+  assert.equal(saidEchoOf("", `It said: ${limit}`), false);
+  assert.equal(saidEchoOf("hi", ""), false);
+});
 
 await test("thinking: Fast turns off thinking, at the least effort for a model that takes one", () => {
   const auto = () => { throw new Error("not asked for"); };

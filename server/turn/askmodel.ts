@@ -9,7 +9,7 @@ import { noteSignInWorked } from "../clibin";
 import { signInCliOf } from "../cli-signin";
 import { ProviderError, StallError, retryDelay, streamChat, type ChatTurn, type ToolReply } from "../llm";
 import { log } from "../logs";
-import { afterFailure, thinkingFor, FALLBACK_OUTPUT_TOKENS, MODEL_RETRIES } from "../modelcall";
+import { afterFailure, saidEchoOf, thinkingFor, FALLBACK_OUTPUT_TOKENS, MODEL_RETRIES } from "../modelcall";
 import { autoEffort, takesEffort } from "../modelprofile";
 import { permissionsOf, workMode } from "../modes";
 import { modelsFor, providerSpec, vendorLabel } from "../providers";
@@ -39,6 +39,9 @@ export async function askModel(run: TurnRun): Promise<ChatTurn | null> {
        the phase calls for. */
     const answering: Target = run.talkFast && !run.handedOver ? { ...mainTarget(run.active), model: run.voice } : run.worker();
     run.speaking = { provider: answering.provider, model: answering.model };
+    /* What this attempt said into the thread, so it can be taken back if it turns out to be the vendor's own failure
+       line streamed as the answer (saidEchoOf). */
+    let saidHere = "";
     try {
       const { context } = run;
       /* Frame 0 (the pinned instructions) with Frame 1 (anchored
@@ -87,6 +90,7 @@ export async function askModel(run: TurnRun): Promise<ChatTurn | null> {
           } else {
             host.sayText(session, "turn.agent.text", { text: clean });
             result.reply += clean;
+            saidHere += clean;
           }
           delivered += clean.length;
           run.streamed += clean.length;
@@ -103,6 +107,7 @@ export async function askModel(run: TurnRun): Promise<ChatTurn | null> {
           } else {
             run.emit("turn.agent.text", "agent", { text: tail.text });
             result.reply += tail.text;
+            saidHere += tail.text;
           }
           delivered += tail.text.length;
           run.streamed += tail.text.length;
@@ -221,6 +226,16 @@ export async function askModel(run: TurnRun): Promise<ChatTurn | null> {
 
       const stalled = err instanceof StallError;
       if (stalled) stalls += 1;
+      /* A subscription CLI streams its own limit line as the answer and then reports the failure. Taken back, so the
+         provider can be set aside and the message goes on to the next model instead of ending on that line. */
+      const echoed = saidHere.trim() !== "" && saidEchoOf(saidHere, detail);
+      if (echoed) {
+        run.emit("turn.agent.text", "agent", { text: saidHere, retract: true });
+        result.reply = result.reply.slice(0, result.reply.length - saidHere.length);
+        run.streamed = Math.max(0, run.streamed - saidHere.length);
+        delivered = 0;
+        saidHere = "";
+      }
       /* What the failure leads to (server/modelcall.ts afterFailure): a lower output limit, the next provider, the
          same one again, or the error said. */
       const verdict = afterFailure({ status, detail, stalled, stalls, delivered, attempt, limitRetried, outputTokens: run.outputTokens, mayMove: run.mayMove, talkFast: Boolean(run.talkFast) });
@@ -231,6 +246,8 @@ export async function askModel(run: TurnRun): Promise<ChatTurn | null> {
         continue;
       }
       const { retryable, cool } = verdict;
+      /* Its failure line was the only thing it said: asking the same one again would only say it again. */
+      const again = echoed ? false : retryable;
       /* A subscription whose sign-in the vendor refused: it counts as signed out until the person signs in again
          (Automatic passes over it), they are told once wherever they are, and what this turn says carries the
          sign-in itself (`signin`: the thread draws it under the line). */
@@ -246,7 +263,7 @@ export async function askModel(run: TurnRun): Promise<ChatTurn | null> {
         }
       }
 
-      if (retryable) {
+      if (again) {
         /* A quiet model is the one retry the person would otherwise sit through blind: the line under the thread
            says so, and the Logs page keeps it. */
         if (stalled) {

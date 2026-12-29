@@ -33,6 +33,26 @@ export function effortFromEnv(raw = process.env.AUTORA_EFFORT): Effort | undefin
   return v === "low" || v === "medium" || v === "high" ? v : undefined;
 }
 
+/**
+ * Whether what a model "said" is only the vendor's own failure line, streamed as if it were the answer.
+ *
+ * A subscription CLI prints its limit as its reply and then reports the failure: Claude Code streams
+ * "You've hit your weekly limit · resets Dec 29, 9pm (America/Edmonton)" as answer text. Kept, that text counts as
+ * delivered -- so the provider is never set aside and the message never goes to the next model. Recognised here, it is
+ * taken back and the attempt counts as having said nothing (R17, 2026-12-29).
+ */
+export function saidEchoOf(said: string, detail: string): boolean {
+  const flat = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
+  const a = flat(said);
+  if (!a) return false;
+  const b = flat(detail);
+  if (!b) return false;
+  /* The failure quotes what the vendor said, and that is what was streamed (usually cut short). */
+  if (b.includes(a)) return true;
+  /* Or the whole of the failure was streamed as the answer. */
+  return b.length >= 12 && a.includes(b);
+}
+
 interface Failure {
   /** The vendor's HTTP status, or null when there was none (a network failure, a model that went quiet). */
   status: number | null;

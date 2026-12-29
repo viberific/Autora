@@ -438,6 +438,11 @@ function notebooksOf(event: AutoraEvent): { id: string; title: string }[] {
     .map((b: any) => ({ id: b.id as string, title: b.title as string }));
 }
 
+/** Take back the words a vendor streamed as its answer when they turn out to be its own failure line (saidEchoOf). */
+function retractSaid(reply: TranscriptTurn | null, gone: string): void {
+  if (reply && gone && reply.text.endsWith(gone)) reply.text = reply.text.slice(0, -gone.length);
+}
+
 /**
  * Fold the log into the conversation it records.
  *
@@ -730,8 +735,9 @@ export function derive(events: AutoraEvent[]): Derived {
 
       case Kind.AgentText: {
         const p = e.payload;
-        // Deltas coalesce into the current reply rather than creating a cell
-        // each -- otherwise a streamed sentence becomes 40 cards.
+        /* A vendor that streamed its own failure line as the answer: taken back, so the reply is the next model's alone. */
+        if (p.retract) { retractSaid(openAgentTurn, p.text ?? ""); break; }
+        // Deltas coalesce into the current reply rather than creating a cell each -- otherwise a streamed sentence becomes 40 cards.
         if (openAgentTurn && current()?.kind === "reply") {
           if (stepEnded && openAgentTurn.text.trim()) openAgentTurn.text = `${openAgentTurn.text.trimEnd()}\n\n`;
           openAgentTurn.text += p.text ?? "";

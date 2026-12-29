@@ -69,6 +69,8 @@ export interface EventPayloads {
     /** Said by Autora itself (a setup step, a notice), not by the model: not part of the reply the model is told about. */
     local?: boolean;
     setup?: boolean;
+    /** Take back this much of the reply: a vendor that streamed its own failure line as the answer (saidEchoOf). */
+    retract?: boolean;
   };
   /** In a spoken turn, the written answer behind the line that was said: shown folded under that reply, never spoken. */
   "turn.agent.detail": { text: string };

@@ -220,6 +220,9 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.533: Failover past a subscription that prints its limit as an answer. Claude Code streams "You've hit your weekly limit" as reply text before reporting the failure, and that text counted as an answer already given, so the provider was never set aside and the message never moved on. The line is now taken back, the provider is logged as out with its reset time, and the message is resent to the next model.
+
+
   0.9.532: Phone sheet fixes. The collapsed strip no longer shows empty glass: a stale --flow-p left on the preview by a move faded it to nothing. Dropped frames on expanding and contracting: the steps' height and gap no longer animate through --flow-q (that re-laid out the column every frame), the conversation's height is only rewritten when it changes, and the list lands on the newest on the frame after the move instead of inside the animation's last one.
 
 

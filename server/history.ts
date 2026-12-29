@@ -60,6 +60,18 @@ export function historyFor(session: Session, sinceSeq = 0): { message: ChatMessa
          in the history, takes it for its own earlier words, and stays
          consistent with it. */
       if (event.payload?.local) continue;
+      /* A vendor's own failure line, streamed as the answer and taken back: not something it said. Trim it off the
+         assistant turn it landed in, so the next model is not shown it as its own earlier words. */
+      if (event.payload?.retract) {
+        const gone = String(event.payload.text ?? "");
+        const last = turns[turns.length - 1];
+        const had = last?.message.text ?? "";
+        if (last && last.message.role === "assistant" && gone && had.endsWith(gone)) {
+          const kept = had.slice(0, -gone.length);
+          if (kept) last.message.text = kept; else turns.pop();
+        }
+        continue;
+      }
       role = "assistant";
     }
     /* A spoken turn's written answer, folded under the line that was said for it: the person can read it, so the model
