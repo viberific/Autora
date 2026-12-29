@@ -56,6 +56,19 @@ function measureSheet(root: HTMLElement, rest: number | null): SheetGeometry {
   };
 }
 
+/** Writes how far open the sheet is on the two things that read it: the retracted strip's preview, which fades in as
+    the sheet closes, and the conversation itself, which fades out over the last stretch of the way down (2026-12-29).
+    Written on those elements rather than as a custom property on the sheet's root, which would invalidate style for
+    everything inside it on every frame of a move. */
+function paintOpenness(root: HTMLElement, p: number) {
+  const preview = root.querySelector<HTMLElement>(".conversation-flow__preview");
+  if (preview) preview.style.setProperty("--flow-p", p.toFixed(3));
+  /* The preview is fully in at p = 0.556 (its opacity is 1 - p * 1.8), so the messages fade out over exactly that last
+     stretch: the two cross-fade, rather than the bubbles being cut off by the sheet's top edge. */
+  const list = root.querySelector<HTMLElement>(".conversation-flow__conversation");
+  if (list) list.style.opacity = p >= 0.556 ? "" : Math.max(0, p * 1.8).toFixed(3);
+}
+
 /** Whether a finger at this x is on the sheet's left half, the only side whose swipes open and close it. */
 function onSheetSide(root: HTMLElement, x: number) {
   const box = root.getBoundingClientRect();
@@ -199,8 +212,7 @@ export function ConversationFlow({
     root.style.setProperty("--flow-q", q);
     /* Written on the same elements paint() writes: a value left on the preview from a move outranks the root's, and the
        collapsed strip's opacity is 1 - --flow-p * 1.8, so a stale 1 faded it to nothing (2026-12-29). */
-    const preview = root.querySelector<HTMLElement>(".conversation-flow__preview");
-    if (preview) preview.style.setProperty("--flow-p", p);
+    paintOpenness(root, at === 0 ? 0 : 1);
     for (const detail of root.querySelectorAll<HTMLElement>(".flow-detail")) detail.style.setProperty("--flow-q", q);
   };
   const paint = (root: HTMLElement) => {
@@ -216,8 +228,7 @@ export function ConversationFlow({
     const q = parentH > half ? Math.max(0, Math.min(1, (h - half) / (parentH - half))) : 0;
     /* Written on the few elements that read them, not on the sheet's root: a custom property on the root invalidates style
        for everything inside it, which is the whole conversation on every frame of a move. */
-    const preview = root.querySelector<HTMLElement>(".conversation-flow__preview");
-    if (preview) preview.style.setProperty("--flow-p", p.toFixed(3));
+    paintOpenness(root, p);
     for (const detail of root.querySelectorAll<HTMLElement>(".flow-detail")) detail.style.setProperty("--flow-q", q.toFixed(3));
     // The canvas's buttons ride on the sheet: told on themselves, so nothing else is styled again each frame.
     nav?.style.setProperty("--flow-sheet-h", `${Math.round(Math.max(0, h + foot))}px`);

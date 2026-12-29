@@ -402,6 +402,38 @@ async function main() {
       assert.equal(taller.length, 0, `never taller than it started while collapsing (${taller.length} frames: ${JSON.stringify(taller.slice(0, 3))})`);
     });
 
+    await test("closing to the strip, the messages fade out as the preview fades in (Brian, 2026-12-29)", async () => {
+      /* The bubbles used to be cut off by the sheet's top edge as it closed: nothing faded them, so the conversation
+         vanished in one frame at the end. They now fade over the last stretch, on the same --flow-p the preview uses. */
+      await page.evaluate(() => { try { localStorage.setItem("autora.chat.sheet", "half"); localStorage.removeItem("autora.chat.folded"); } catch { /* none */ } });
+      await page.reload();
+      await page.waitForSelector(".conversation-flow.is-sheet .thread .msg", { timeout: 20_000 });
+      await sleep(1200);
+      const box = await sheet();
+      const seen = page.evaluate(`(() => new Promise((res) => {
+        const out = []; let n = 0;
+        const tick = () => {
+          const flow = document.querySelector(".conversation-flow.is-sheet");
+          const list = flow && flow.querySelector(".conversation-flow__conversation");
+          const prev = flow && flow.querySelector(".conversation-flow__preview");
+          if (flow && list && flow.dataset.gliding !== undefined) {
+            out.push({ list: Number(getComputedStyle(list).opacity), prev: prev ? Number(getComputedStyle(prev).opacity) : -1 });
+          }
+          if (n++ < 200) requestAnimationFrame(tick); else res(out);
+        };
+        requestAnimationFrame(tick);
+      }))()`) as Promise<{ list: number; prev: number }[]>;
+      await pull(cdp, box.x + 40, box.y + 30, box.y + 900);
+      await sleep(700);
+      const frames = await seen;
+      const partial = frames.filter((f) => f.list > 0.05 && f.list < 0.95);
+      assert.ok(partial.length >= 2, `the messages fade through partial opacity while closing (${partial.length} frames: ${JSON.stringify(frames.slice(0, 12))})`);
+      const last = frames[frames.length - 1];
+      assert.ok(last.list < 0.05, `the messages are gone by the time it is the strip (opacity ${last.list})`);
+      await sleep(400);
+      await page.evaluate(() => { try { localStorage.removeItem("autora.chat.folded"); } catch { /* none */ } });
+    });
+
     await test("collapsed to the strip, the preview is really there: never faded to nothing (Brian, 2026-12-29)", async () => {
       /* paint() wrote --flow-p on the preview element itself while paintDone() wrote it on the root, so a value left on
          the preview from the last frame of a move outranked the root's. The collapsed strip's opacity is
