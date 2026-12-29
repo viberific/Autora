@@ -9,7 +9,7 @@ import { Doc, IdGen } from './doc';
 import { fail } from './errors';
 import { AgentError } from './errors';
 import { thumbnailSvg } from '../utils/thumbnail';
-import { lookAt, VIEW_NAMES, type ViewName } from '../utils/look';
+import { lookAt, VIEW_NAMES, type RegionBox, type ViewName } from '../utils/look';
 import { PLANS, STYLES } from '../utils/figures';
 import { describeEdgesOf, describeFaces, libraryItems, meshReport, sceneSummary, summarize } from './inspect';
 import * as ops from './ops';
@@ -73,15 +73,29 @@ export const TOOL_SPECS: ToolSpec[] = [
   {
     name: 'scene_view',
     description:
-      'Look at the model: it is drawn as text from the front, the side and above (or the views you name), at one scale so the views compare, each cell shaded by how near it is (@ near, # + - farther) or lettered by shape, with heights down the left. It also says what a glance would catch: a shape that came apart into pieces, a part that floats with nothing touching it, a model that does not reach the ground, and how alike the left and right are. Look after every few changes to a form and fix what is wrong before going on: proportions (is the head the right size for the body?), silhouette, what is missing. from and to show only a slice of heights (the legs from above: top view, from 0 to the knees).',
-    inputSchema: obj({
-      views: { type: 'array', items: { type: 'string', enum: VIEW_NAMES }, description: 'Default front, right, top.' },
-      ids: { ...ids, description: 'Only these shapes (default: every visible shape).' },
-      width: { type: 'number', description: 'Columns for the longest side, 24 to 100 (default 60). More shows finer detail and costs more to read.' },
-      byShape: { type: 'boolean', description: 'Letter each cell by the shape nearest there instead of shading by depth.' },
-      from: { type: 'number', description: 'Only what lies above this height, mm.' },
-      to: { type: 'number', description: 'Only what lies below this height, mm.' },
-    }),
+      'Look at the model: it is drawn as text from the front, the side and above (or the views you name), at one scale so the views compare, each cell shaded by how near it is (@ near, # + - farther) or lettered by shape, with heights down the left. Cells are square (a column and a row cover the same millimetres). It also says what a glance would catch: a shape that came apart into pieces, a part that floats with nothing touching it, a model that does not reach the ground, and how alike the left and right are. Islands lists the separate pieces of the visible surface (welded where triangles share a corner) with each one\'s size and bounds, and how many separate outlines each view shows, so you can tell whether two nearby parts merged or came off as a lump. Look after every few changes to a form and fix what is wrong before going on: proportions (is the head the right size for the body?), silhouette, what is missing. from and to show only a slice of heights (the legs from above: top view, from 0 to the knees). For a close look at a small part (a wingtip, an eye), pass region: a box {min:{x,y,z}, max:{x,y,z}} or {center:{x,y,z}, size:{x,y,z}} or per-axis x/y/z [min,max]; only what lies in it is drawn, clipped to it, at full resolution. mmPerCell is the simple zoom (millimetres per cell); it is capped so the view stays within width columns, and the reply says when it was.',
+      inputSchema: obj({
+        views: { type: 'array', items: { type: 'string', enum: VIEW_NAMES }, description: 'Default front, right, top.' },
+        ids: { ...ids, description: 'Only these shapes (default: every visible shape).' },
+        width: { type: 'number', description: 'Columns for the longest side, 24 to 160 (default 60). More shows finer detail and costs more to read.' },
+        byShape: { type: 'boolean', description: 'Letter each cell by the shape nearest there instead of shading by depth.' },
+        from: { type: 'number', description: 'Only what lies above this height, mm.' },
+        to: { type: 'number', description: 'Only what lies below this height, mm.' },
+        region: {
+          type: 'object',
+          description: 'Look at just this box of the model (mm), at full resolution: a wingtip, an eye, the gap between two parts. Anything outside it is cut away and the views frame the box. Give min and max corners, or center and size, or per-axis x/y/z [min, max]; an axis left out keeps the model\'s own extent.',
+          properties: {
+            min: { ...point3, description: 'One corner of the box, mm.' },
+            max: { ...point3, description: 'The opposite corner, mm.' },
+            center: { ...point3, description: 'The middle of the box, mm (with size).' },
+            size: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' } }, description: 'How big the box is, mm (with center).' },
+            x: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: '[min, max] along x, mm.' },
+            y: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: '[min, max] along y, mm.' },
+            z: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: '[min, max] along z, mm.' },
+          },
+        },
+        mmPerCell: { type: 'number', description: 'Millimetres per cell: the simple zoom. Capped so the view stays within width columns; the reply says if it was, and a region gives a finer look.' },
+      }),
     readOnly: true,
   },
   { name: 'shape_get', description: 'Everything about one shape: its summary, raw outline, faces and edges.', inputSchema: obj({ id: { type: 'string' } }, ['id']), readOnly: true },
@@ -675,7 +689,8 @@ export function runDocTool(ctx: ToolContext, name: string, rawArgs: unknown): To
       const wanted = Array.isArray(a.ids) ? a.ids.map((id: string) => ops.need(doc, id)) : doc.bodies.filter((b) => b.visible);
       const views = Array.isArray(a.views) ? (a.views.filter((v: unknown) => VIEW_NAMES.includes(v as ViewName)) as ViewName[]) : undefined;
       const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
-      return { doc, result: lookAt(wanted, { views, width: num(a.width), from: num(a.from), to: num(a.to), byShape: !!a.byShape }) };
+      const region = a.region && typeof a.region === 'object' ? (a.region as RegionBox) : undefined;
+      return { doc, result: lookAt(wanted, { views, width: num(a.width), from: num(a.from), to: num(a.to), byShape: !!a.byShape, region, mmPerCell: num(a.mmPerCell) }) };
     }
     case 'shape_get': {
       const b = ops.need(doc, a.id);

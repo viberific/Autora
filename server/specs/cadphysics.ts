@@ -83,7 +83,7 @@ export const cadPhysicsSPECS: ToolSpec[] = [
   {
     "name": "cad_joint_set",
     "group": "files",
-    "description": "Hold one shape to another so it can only move one way: hinge (turns: a door, a wheel, a lever), slider (runs along a line: a drawer, a piston), ball (turns every way about a point) or fixed (does not move). a is the shape that moves, b what holds it (null: the ground). Left out, the place and axis are worked out: on a round shape's own axis, else where the two meet. Give id to change a joint; null clears a setting. min and max are how far it goes from where it is drawn (degrees or mm; min is 0 or less, max 0 or more). A joint goes along when its shape is moved, turned or resized.",
+    "description": "Hold one shape to another so it can only move one way: hinge (also \"revolute\": turns: a door, a wheel, a lever), slider (runs along a line: a drawer, a piston), ball (turns every way about a point) or fixed (does not move). a is the shape that moves, b what holds it (null: the ground). Left out, the place and axis are worked out: on a round shape's own axis, else where the two meet; at may also name a frame (cad_frame_set), whose origin and z are then the point and axis. Give id to change a joint; null clears a setting. min and max are how far it goes from where it is drawn (degrees or mm; min is 0 or less, max 0 or more); with start (what it reads as drawn: \"the crank is drawn at 50 degrees\") min, max and rest are in its own reading instead. A loop of joints (a crank, a rod and a lever back to the frame) works: mark the joint that closes it with close, and drive or limit another joint of the loop. A joint goes along when its shape is moved, turned or resized.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -98,6 +98,7 @@ export const cadPhysicsSPECS: ToolSpec[] = [
           "type": "string",
           "enum": [
             "hinge",
+            "revolute",
             "slider",
             "ball",
             "fixed"
@@ -115,21 +116,29 @@ export const cadPhysicsSPECS: ToolSpec[] = [
           "description": "The shape (or group) it is held by; null is the ground."
         },
         "at": {
-          "type": "object",
-          "properties": {
-            "x": {
-              "type": "number"
+          "description": "A point on the joint, mm: x, y on the ground and z up; or the name of a frame (cad_frame_set).",
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "z": {
+                  "type": "number",
+                  "description": "Height above the ground (default 0)."
+                }
+              },
+              "required": [],
+              "description": "A point in the model, mm: x, y on the ground and z up."
             },
-            "y": {
-              "type": "number"
-            },
-            "z": {
-              "type": "number",
-              "description": "Height above the ground (default 0)."
+            {
+              "type": "string"
             }
-          },
-          "required": [],
-          "description": "A point on the joint, mm: x, y on the ground and z up."
+          ]
         },
         "axis": {
           "description": "What it turns about or runs along: \"x\" (left to right), \"y\" (front to back), \"z\" (up), or a direction {x, y, z}. A hinge turns counter-clockwise seen from the tip of its axis.",
@@ -222,6 +231,27 @@ export const cadPhysicsSPECS: ToolSpec[] = [
               "type": "null"
             }
           ]
+        },
+        "close": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "This joint closes a loop of joints: it is held by a constraint, so its motor and stops are not used."
+        },
+        "start": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "What the joint reads as it is drawn (degrees or mm). min, max and rest are then in the same reading."
+        },
+        "rest": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Where the spring pulls it back to, in its reading (default: as drawn)."
         }
       },
       "required": []

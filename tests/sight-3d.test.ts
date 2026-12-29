@@ -40,13 +40,33 @@ await test("scene_view draws the views as text, at one scale, with heights to re
   assert.match(look.text, /FRONT, seen from the front/);
   assert.match(look.text, /RIGHT, seen from the \+x side/);
   assert.match(look.text, /TOP, seen from above/);
-  assert.match(look.text, /One column 2 mm, one row 4 mm/, "the longest side (80 mm) fills 40 columns, and a row is two columns tall");
+  assert.match(look.text, /One column 2 mm, one row 2 mm \(square cells\)/, "the longest side (80 mm) fills 40 columns, and cells are square");
   const front = look.text.split("FRONT")[1].split("RIGHT")[0];
   const rows = front.split("\n").filter((l: string) => /\|[@#+-]/.test(l));
-  assert.equal(rows.length, 20, "80 mm tall at 4 mm a row");
+  assert.equal(rows.length, 40, "80 mm tall at 2 mm a row, square cells");
   assert.ok(rows.every((l: string) => l.split("|")[1].trim().length === 20), "40 mm wide at 2 mm a column");
   assert.deepEqual(look.findings, []);
   assert.match(look.text, /100% mirror images/);
+});
+
+await test("scene_view frames a region at full resolution, zooms by mmPerCell, and reads out islands", async () => {
+  const e = new Engine();
+  await run(e, "sculpt_blend", { detail: 40, parts: [{ kind: "sphere", at: { x: 0, y: 0, z: 20 }, radius: 20 }, { kind: "sphere", at: { x: 40, y: 0, z: 20 }, radius: 6 }] });
+  const whole = await run(e, "scene_view", { views: ["front"], width: 60 });
+  assert.match(whole.text, /Islands \(separate pieces of the visible surface[^)]*\): 2\./, "the lump is its own island");
+  assert.equal(whole.islands.length, 2);
+  assert.match(whole.text, /Silhouette islands per view[^\n]*front 2 \(/);
+  // A region around the small lump only: it alone is drawn, finer than the whole model.
+  const zoomed = await run(e, "scene_view", { views: ["front"], region: { x: [34, 50], z: [10, 30] } });
+  assert.match(zoomed.text, /Region: x 34 to 50, y -20 to 20, z 10 to 30 mm, drawn at full resolution/);
+  assert.match(zoomed.text, /Islands[^\n]*: 1\./);
+  const cellOf = (t: string) => Number(/One column ([\d.]+) mm/.exec(t)?.[1]);
+  assert.ok(cellOf(zoomed.text) < cellOf(whole.text), "the region is finer than the whole model");
+  // mmPerCell is the simple zoom, capped at `width` columns and said so.
+  const fine = await run(e, "scene_view", { views: ["front"], width: 120, mmPerCell: 0.5 });
+  assert.match(fine.text, /Asked for 0.5 mm a cell; the view is kept to 120 columns/);
+  const capped = await run(e, "scene_view", { views: ["front"], width: 160 });
+  assert.ok(capped.text.split("\n")[2].length <= 161, "width goes to 160");
 });
 
 await test("scene_view says what a glance would catch: a form in pieces, a shape that floats, nothing on the ground", async () => {

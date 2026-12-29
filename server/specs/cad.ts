@@ -27,7 +27,7 @@ export const cadSPECS: ToolSpec[] = [
   {
     "name": "cad_scene_view",
     "group": "files",
-    "description": "Look at the model: it is drawn as text from the front, the side and above (or the views you name), at one scale so the views compare, each cell shaded by how near it is (@ near, # + - farther) or lettered by shape, with heights down the left. It also says what a glance would catch: a shape that came apart into pieces, a part that floats with nothing touching it, a model that does not reach the ground, and how alike the left and right are. Look after every few changes to a form and fix what is wrong before going on: proportions (is the head the right size for the body?), silhouette, what is missing. from and to show only a slice of heights (the legs from above: top view, from 0 to the knees).",
+    "description": "Look at the model: it is drawn as text from the front, the side and above (or the views you name), at one scale so the views compare, each cell shaded by how near it is (@ near, # + - farther) or lettered by shape, with heights down the left. Cells are square (a column and a row cover the same millimetres). It also says what a glance would catch: a shape that came apart into pieces, a part that floats with nothing touching it, a model that does not reach the ground, and how alike the left and right are. Islands lists the separate pieces of the visible surface (welded where triangles share a corner) with each one's size and bounds, and how many separate outlines each view shows, so you can tell whether two nearby parts merged or came off as a lump. Look after every few changes to a form and fix what is wrong before going on: proportions (is the head the right size for the body?), silhouette, what is missing. from and to show only a slice of heights (the legs from above: top view, from 0 to the knees). For a close look at a small part (a wingtip, an eye), pass region: a box {min:{x,y,z}, max:{x,y,z}} or {center:{x,y,z}, size:{x,y,z}} or per-axis x/y/z [min,max]; only what lies in it is drawn, clipped to it, at full resolution. mmPerCell is the simple zoom (millimetres per cell); it is capped so the view stays within width columns, and the reply says when it was.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -55,7 +55,7 @@ export const cadSPECS: ToolSpec[] = [
         },
         "width": {
           "type": "number",
-          "description": "Columns for the longest side, 24 to 100 (default 60). More shows finer detail and costs more to read."
+          "description": "Columns for the longest side, 24 to 160 (default 60). More shows finer detail and costs more to read."
         },
         "byShape": {
           "type": "boolean",
@@ -68,6 +68,118 @@ export const cadSPECS: ToolSpec[] = [
         "to": {
           "type": "number",
           "description": "Only what lies below this height, mm."
+        },
+        "region": {
+          "type": "object",
+          "description": "Look at just this box of the model (mm), at full resolution: a wingtip, an eye, the gap between two parts. Anything outside it is cut away and the views frame the box. Give min and max corners, or center and size, or per-axis x/y/z [min, max]; an axis left out keeps the model's own extent.",
+          "properties": {
+            "min": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "z": {
+                  "type": "number",
+                  "description": "Height above the ground (default 0)."
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ],
+              "description": "One corner of the box, mm."
+            },
+            "max": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "z": {
+                  "type": "number",
+                  "description": "Height above the ground (default 0)."
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ],
+              "description": "The opposite corner, mm."
+            },
+            "center": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "z": {
+                  "type": "number",
+                  "description": "Height above the ground (default 0)."
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ],
+              "description": "The middle of the box, mm (with size)."
+            },
+            "size": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "z": {
+                  "type": "number"
+                }
+              },
+              "description": "How big the box is, mm (with center)."
+            },
+            "x": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "[min, max] along x, mm."
+            },
+            "y": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "[min, max] along y, mm."
+            },
+            "z": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "[min, max] along z, mm."
+            }
+          }
+        },
+        "mmPerCell": {
+          "type": "number",
+          "description": "Millimetres per cell: the simple zoom. Capped so the view stays within width columns; the reply says if it was, and a region gives a finer look."
         }
       },
       "required": []
@@ -2430,6 +2542,118 @@ export const cadSPECS: ToolSpec[] = [
       },
       "required": [
         "id"
+      ]
+    }
+  },
+  {
+    "name": "cad_frame_set",
+    "group": "files",
+    "description": "Name a place and a direction on a shape, as place(origin, z, x): \"frame.steer\" where the fork turns, \"crank.pin\" where the rod goes on. A joint can then be put there (cad_joint_set at: the frame's name, its z the axis), and a design file can name it. It goes along when its shape is moved, turned or resized. Setting a name again changes that frame.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Usually the part's name and its own: \"frame.steer\"."
+        },
+        "on": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The shape or group it is on (null: the world)."
+        },
+        "origin": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "z": {
+              "type": "number",
+              "description": "Height above the ground (default 0)."
+            }
+          },
+          "required": [],
+          "description": "Where it is, mm."
+        },
+        "z": {
+          "description": "Its z: the axis a joint there turns about or runs along. Default up.",
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "x",
+                "y",
+                "z"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "z": {
+                  "type": "number"
+                }
+              }
+            }
+          ]
+        },
+        "x": {
+          "description": "Its x, square to z (it is made square).",
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "x",
+                "y",
+                "z"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "z": {
+                  "type": "number"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "origin"
+      ]
+    }
+  },
+  {
+    "name": "cad_frame_remove",
+    "group": "files",
+    "description": "Take a named frame away. Joints already put there stay where they are.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
       ]
     }
   },
