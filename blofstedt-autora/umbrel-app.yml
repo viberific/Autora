@@ -220,6 +220,13 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.542: The 3D window's render now comes back as a picture the agent can actually look at.
+
+  cad_render returns the rendered PNG to the agent, one image per named view (front, right, top, corner),
+  scaled to 1024 px, so it sees the model it is building instead of guessing from ASCII views.
+
+  Also in scene_view: square cells, a framed region, zoom by mmPerCell, and an island readout.
+
   0.9.540: Two phone-sheet fixes, both measured on the real app this time.
 
   The shadow no longer pops on a retract: the glide's animation held only its START height, so the moment the
