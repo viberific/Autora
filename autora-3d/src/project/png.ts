@@ -22,6 +22,16 @@ export interface PictureOptions {
   background?: number;
 }
 
+/** The named camera angles, as a direction from the model to the eye (x right, y away from the front, z up). */
+export const PICTURE_VIEWS: Record<string, [number, number, number]> = {
+  front: [0, -1, 0],
+  back: [0, 1, 0],
+  left: [-1, 0, 0],
+  right: [1, 0, 0],
+  top: [0, 0, 1],
+  corner: [1, -1.4, 0.9],
+};
+
 const hex = (c: string): [number, number, number] => {
   const m = /^#?([0-9a-f]{6})$/i.exec(c.trim());
   if (!m) return [150, 160, 175];

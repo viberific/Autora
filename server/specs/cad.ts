@@ -2911,7 +2911,7 @@ export const cadSPECS: ToolSpec[] = [
   {
     "name": "cad_render",
     "group": "files",
-    "description": "A shaded PNG picture of the model for the person to look at (the agent itself reads the text view from cad_scene_view). It is saved as an artifact and the reply names it; the person can open it from the thread. width and height in pixels (default 720 x 540); from is the direction the camera looks from ([x, y, z] from the model to the eye; default front-right-above).",
+    "description": "A shaded PNG picture of the model that comes back to you as a picture: LOOK at it to judge the form -- shape, silhouette, proportions, what is missing -- rather than reading only the text view. width and height in pixels (default 720 x 540). views renders several angles in one call, one picture each in the same reply: front, back, left, right, top, corner (three-quarter, the default). from is a single camera direction instead ([x, y, z] from the model to the eye). It is also saved as an artifact for the person to open from the thread.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -2933,6 +2933,21 @@ export const cadSPECS: ToolSpec[] = [
           "minItems": 3,
           "maxItems": 3,
           "description": "Direction from the model to the eye, e.g. [1, -1, 0.6]."
+        },
+        "views": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "front",
+              "back",
+              "left",
+              "right",
+              "top",
+              "corner"
+            ]
+          },
+          "description": "The angles to render, one picture each (default corner, once)."
         }
       },
       "required": []

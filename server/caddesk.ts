@@ -21,6 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { keptRev, moveOn, nextRev, pageOf, refused, revToKeep, sign, signedBy, stale, type KeptRev, type Signed } from "./frompage";
+import { pictureForAgent } from "./cadpicture";
 import { saveArtifact, type Artifact } from "./artifacts";
 import { keepBefore, pieceName, savePiece, startOver } from "./piecefile";
 import { FileRefError, readFileRef } from "./fileref";
@@ -33,6 +34,7 @@ import { editorMissing, staticDir } from "./staticfiles";
 import { cadSPECS } from "./specs/cad";
 import { MODEL_PART, isModelBind, modelCommands, type ModelDoc } from "../src/lib/panacea/apps/model";
 import type { Value } from "../src/lib/panacea/atoms";
+import type { ChatImage } from "./llm";
 import { isSessionId } from "./session-types";
 import { stepDone } from "./text";
 import { keepsHistory, plainly } from "./piecehistory";
@@ -403,7 +405,7 @@ export async function runCadTool(
   toolName: string,
   args: Record<string, any>,
   hooks: CadToolHooks = {},
-): Promise<{ ok: boolean; summary: string; preview?: string }> {
+): Promise<{ ok: boolean; summary: string; preview?: string; images?: ChatImage[] }> {
   if (!CAD_NAMES.has(toolName)) return { ok: false, summary: `Unknown tool "${toolName}".` };
   if (!isSessionId(session)) return { ok: false, summary: "Autora 3D needs a chat to work in." };
   try {
@@ -472,11 +474,30 @@ export async function runCadTool(
     }
     if (name === "scene_view") return { ok: true, summary: asAgentSees(lookText(res.result as { text?: string; findings?: string[] })), preview: stepDone(name) };
     if (name === "render") {
-      const r = res.result as { data?: string; width?: number; height?: number };
-      const data = Buffer.from(r.data ?? "", "base64");
-      const art = saveArtifact({ origin: "agent", app: "cad", name: exportName(given.name, "png", "model"), data, mime: "image/png", session, note: "A shaded picture of the 3D model, for the person to look at" });
-      hooks.showFile?.({ id: art.id, name: art.name, mime: art.mime, size: art.size });
-      return { ok: true, summary: `Rendered the model as ${art.name} (${r.width ?? "?"} x ${r.height ?? "?"} px, ${data.length} bytes), saved as artifact ${art.id}. It is a picture for the person: you read the model with cad_scene_view.`, preview: art.name };
+      const r = res.result as { width?: number; height?: number; pictures?: Array<{ view?: string; data?: string }> };
+      const shots = r.pictures ?? [];
+      const images: ChatImage[] = [];
+      const saved: string[] = [];
+      for (const shot of shots) {
+        const raw = Buffer.from(shot.data ?? "", "base64");
+        const pic = pictureForAgent(raw);
+        const base = typeof given.name === "string" && given.name.trim() ? given.name : "model";
+        const label = shot.view && shot.view !== "corner" && shot.view !== "custom" ? `${base}-${shot.view}` : base;
+        const art = saveArtifact({ origin: "agent", app: "cad", name: exportName(label, "png", "model"), data: pic.data, mime: "image/png", session, note: `A shaded picture of the 3D model${shot.view ? `, seen from the ${shot.view}` : ""}` });
+        hooks.showFile?.({ id: art.id, name: art.name, mime: art.mime, size: art.size });
+        saved.push(`${art.name} (${pic.width} x ${pic.height} px, ${pic.data.length} bytes, artifact ${art.id})`);
+        images.push({ mime: "image/png", data: pic.data.toString("base64") });
+      }
+      const what = shots.length > 1 ? `Rendered the model from ${shots.length} views` : "Rendered the model";
+      const back = shots.length > 1
+        ? `All ${shots.length} pictures come back to you with this reply: look at them to judge the form, silhouette and proportions, and use cad_scene_view for exact measurements.`
+        : "The picture comes back to you with this reply: look at it to judge the form, silhouette and proportions, and use cad_scene_view for exact measurements.";
+      return {
+        ok: true,
+        summary: `${what}, saved for the person as ${saved.join(", ")}. ${back}`,
+        preview: saved.length === 1 ? saved[0].split(" (")[0] : `${saved.length} pictures`,
+        ...(images.length ? { images } : {}),
+      };
     }
     let summary = asAgentSees(JSON.stringify({ result: res.result, shapes: res.shapes, changed: res.changed, revision: res.revision }));
     if (summary.length > MOST) {

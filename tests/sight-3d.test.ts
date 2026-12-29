@@ -67,10 +67,16 @@ await test("scene_view frames a region at full resolution, zooms by mmPerCell, a
   assert.match(fine.text, /Asked for 0.5 mm a cell; the view is kept to 120 columns/);
   const capped = await run(e, "scene_view", { views: ["front"], width: 160 });
   assert.ok(capped.text.split("\n")[2].length <= 161, "width goes to 160");
-  // A picture for the person: a real PNG, not for the agent's own reading.
+  // A picture for the agent: a real PNG, one per named view, and the default is one corner view.
   const shot = await run(e, "render", { width: 160, height: 120 });
   assert.equal(shot.format, "png");
-  assert.equal(Buffer.from(shot.data, "base64").subarray(1, 4).toString(), "PNG");
+  assert.equal(shot.pictures.length, 1);
+  assert.equal(Buffer.from(shot.pictures[0].data, "base64").subarray(1, 4).toString(), "PNG");
+  const three = await run(e, "render", { width: 160, height: 120, views: ["front", "right", "top"] });
+  assert.deepEqual(three.pictures.map((p: { view: string }) => p.view), ["front", "right", "top"]);
+  assert.ok(three.pictures.every((p: { data: string }) => Buffer.from(p.data, "base64").subarray(1, 4).toString() === "PNG"));
+  const fronts = three.pictures.map((p: { data: string }) => p.data);
+  assert.notEqual(fronts[0], fronts[1], "the views are different pictures");
 });
 
 await test("scene_view says what a glance would catch: a form in pieces, a shape that floats, nothing on the ground", async () => {
@@ -194,6 +200,24 @@ if (cad.cadAvailable()) {
     assert.ok(look.ok);
     assert.ok(look.summary.includes("\nFRONT, seen from the front") && !look.summary.includes("\\n"), "real line breaks, not escaped ones");
     assert.match(look.summary, /Nothing floats or came apart/);
+    // The picture comes back to the agent as a picture, one per view, and is saved for the person too.
+    const shown: Array<{ name: string }> = [];
+    const shot = await cad.runCadTool(s, "cad_render", { views: ["front", "right", "top"] }, { showFile: (f) => shown.push(f) });
+    assert.ok(shot.ok, shot.summary);
+    assert.equal(shot.images?.length, 3, "one picture per view in the same reply");
+    for (const img of shot.images ?? []) {
+      assert.equal(img.mime, "image/png");
+      const bytes = Buffer.from(img.data, "base64");
+      assert.equal(bytes.subarray(1, 4).toString(), "PNG");
+      assert.ok(bytes.length > 500, "a real picture, not an empty one");
+      assert.ok(bytes.length < 400_000, "small enough to ride in every later request");
+    }
+    assert.deepEqual(shown.map((f) => f.name), ["model-front.png", "model-right.png", "model-top.png"]);
+    assert.match(shot.summary, /come back to you with this reply/);
+    // A picture bigger than the cap is scaled down, not sent at full size.
+    const big = await cad.runCadTool(s, "cad_render", { width: 1600, height: 1200 }, {});
+    const bigBytes = Buffer.from(big.images?.[0]?.data ?? "", "base64");
+    assert.equal(bigBytes.readUInt32BE(16), 1024, "the long side is capped at 1024 px");
     cad.dropCad(s);
   });
 } else {

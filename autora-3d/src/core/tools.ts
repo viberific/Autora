@@ -9,7 +9,7 @@ import { Doc, IdGen } from './doc';
 import { fail } from './errors';
 import { AgentError } from './errors';
 import { thumbnailSvg } from '../utils/thumbnail';
-import { makePNG } from '../project/png';
+import { makePNG, PICTURE_VIEWS } from '../project/png';
 import { toBase64 } from '../utils/serialize';
 import { lookAt, VIEW_NAMES, type RegionBox, type ViewName } from '../utils/look';
 import { PLANS, STYLES } from '../utils/figures';
@@ -625,8 +625,8 @@ export const TOOL_SPECS: ToolSpec[] = [
   },
   {
     name: 'render',
-    description: 'A shaded PNG picture of the model for the person to look at (the agent itself reads the text view from scene_view). It is saved as an artifact and the reply names it; the person can open it from the thread. width and height in pixels (default 720 x 540); from is the direction the camera looks from ([x, y, z] from the model to the eye; default front-right-above).',
-    inputSchema: obj({ width: { type: 'number' }, height: { type: 'number' }, name: { type: 'string', description: 'File name, without or with the extension.' }, from: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'Direction from the model to the eye, e.g. [1, -1, 0.6].' } }),
+    description: 'A shaded PNG picture of the model that comes back to you as a picture: LOOK at it to judge the form -- shape, silhouette, proportions, what is missing -- rather than reading only the text view. width and height in pixels (default 720 x 540). views renders several angles in one call, one picture each in the same reply: front, back, left, right, top, corner (three-quarter, the default). from is a single camera direction instead ([x, y, z] from the model to the eye). It is also saved as an artifact for the person to open from the thread.',
+    inputSchema: obj({ width: { type: 'number' }, height: { type: 'number' }, name: { type: 'string', description: 'File name, without or with the extension.' }, from: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'Direction from the model to the eye, e.g. [1, -1, 0.6].' }, views: { type: 'array', items: { type: 'string', enum: ['front', 'back', 'left', 'right', 'top', 'corner'] }, description: 'The angles to render, one picture each (default corner, once).' } }),
     readOnly: true,
   },
   {
@@ -697,8 +697,16 @@ export function runDocTool(ctx: ToolContext, name: string, rawArgs: unknown): To
       const w = Math.max(64, Math.min(1600, Math.round(Number(a.width) || 720)));
       const h = Math.max(64, Math.min(1600, Math.round(Number(a.height) || 540)));
       const from = Array.isArray(a.from) && a.from.length === 3 && a.from.every((v: unknown) => typeof v === 'number' && Number.isFinite(v)) ? (a.from as [number, number, number]) : undefined;
-      const png = makePNG(doc, { width: w, height: h, ...(from ? { from } : {}) });
-      return { doc, result: { format: 'png', filename: 'model.png', encoding: 'base64', bytes: png.length, width: w, height: h, data: toBase64(png) } };
+      // Named angles, one picture each; a bare `from` is one picture of its own.
+      const named = (Array.isArray(a.views) ? a.views : []).filter((v: unknown): v is string => typeof v === 'string' && v in PICTURE_VIEWS).slice(0, 6);
+      const shots: Array<{ view: string; from?: [number, number, number] }> = named.length
+        ? named.map((view) => ({ view, from: PICTURE_VIEWS[view] }))
+        : [{ view: from ? 'custom' : 'corner', ...(from ? { from } : {}) }];
+      const pictures = shots.map((s) => {
+        const png = makePNG(doc, { width: w, height: h, ...(s.from ? { from: s.from } : {}) });
+        return { view: s.view, bytes: png.length, data: toBase64(png) };
+      });
+      return { doc, result: { format: 'png', filename: 'model.png', encoding: 'base64', width: w, height: h, pictures } };
     }
     case 'scene_view': {
       const wanted = Array.isArray(a.ids) ? a.ids.map((id: string) => ops.need(doc, id)) : doc.bodies.filter((b) => b.visible);
