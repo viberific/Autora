@@ -220,6 +220,9 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.535: Three phone-sheet fixes. The sheet's shadow no longer vanishes while it opens or closes: the glide clipped the sheet with a clip-path, which cuts its own box-shadow away, so the height itself is animated now. The dotted grid behind no longer shifts a few pixels when the sheet goes to full: a full sheet keeps the room a half sheet leaves, and that room was computed two different ways, 7px apart. And the steps between bubbles no longer leave a 90px empty band while the sheet expands: they slide out from behind the bubbles again, following the sheet's height.
+
+
   0.9.534: The compact conversation card on a phone shows again after the sheet is shrunk. A move that settled without changing level (a drag back, or a glide the guard settled) left the last frame's --flow-p on the preview, and the collapsed strip's opacity is 1 - --flow-p * 1.8, so the preview faded to nothing. The rest state is now written whenever a move ends.
 
 

@@ -91,7 +91,7 @@ export function dragSheet(deps: DragDeps, y: number): void {
     deps.follow();
   }
   const h = Math.max(heights[0], Math.min(state.parentH, state.startH - (y - state.y)));
-  root.style.clipPath = `inset(${Math.max(0, Math.round(state.tall - h))}px 0px 0px 0px round var(--r-xl))`;
+  root.style.height = `${Math.round(h)}px`;
   const now = performance.now();
   state.speed = (y - state.lastY) / Math.max(1, now - state.lastT);
   state.lastY = y;

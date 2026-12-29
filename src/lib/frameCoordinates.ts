@@ -30,8 +30,17 @@ function aboveSheet(board: DOMRect): number {
   const sheet = document.querySelector(".conversation-flow.is-sheet")?.getBoundingClientRect();
   // On a phone on its side the open conversation is beside the board, not over its foot.
   if (!sheet || sheet.height === 0 || sheet.top >= board.bottom || sheet.bottom <= board.top || sheet.right <= board.left + 1) return board.bottom;
-  const top = sheet.top - 8 > board.top + board.height * 0.2 ? sheet.top - 8 : board.top + board.height * 0.45;
+  /* A full sheet keeps the room a half sheet leaves. That room is the half sheet's own top edge (its 8px foot inset
+     and its height, sheetHeights.ts), not a fraction of the board: the two differed by 7px, so opening to full
+     re-framed the board and the dotted grid behind it shifted (2026-12-28). */
+  const top = sheet.top - 8 > board.top + board.height * 0.2 ? sheet.top - 8 : halfSheetTop(board) - 8;
   return Math.min(board.bottom, top);
+}
+
+/** Where a half sheet's top edge sits on a board: its height (ConversationFlow.css, sheetHeights.ts) up from its foot. */
+function halfSheetTop(board: DOMRect): number {
+  const half = Math.max(board.height * 0.55, Math.min(board.height, 320));
+  return board.bottom - 8 - half;
 }
 
 /** The strip above the room for work that a piece's handle stands in, just outside its top-left corner (docs/PANACEA-SPEC.md,
@@ -75,8 +84,7 @@ export function phoneRoom(board: Element, was: PhoneRoom | null): PhoneRoom {
   const at = sheet?.getBoundingClientRect();
   // A sheet opened to full covers the board: the card keeps the room a half sheet leaves, so it never collapses to nothing
   // while the person reads (the same floor as aboveSheet for the work on the board).
-  const half = Math.max(rect.height * 0.55, Math.min(rect.height, 320));
-  const floor = rect.top + rect.height - half;
+  const floor = halfSheetTop(rect);
   // Only a sheet opened to full (its top at the top of the board) leaves the card the room a half sheet leaves; a sheet at
   // half or a little is followed exactly, so the card ends where the sheet starts.
   const foot = at && at.height > 0 ? (at.top <= rect.top + rect.height * 0.2 ? Math.max(at.top, floor) : at.top) : rect.bottom;

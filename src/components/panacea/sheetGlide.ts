@@ -44,8 +44,10 @@ export function glideSheet(root: HTMLElement, from: DOMRect, to: DOMRect, deps: 
   root.style.left = `${to.left - parent.left}px`;
   root.style.right = `${parent.right - to.right}px`;
   root.style.bottom = `${parent.bottom - to.bottom}px`;
-  const clip = (px: number) => `inset(${Math.max(0, Math.round(px))}px 0px 0px 0px round var(--r-xl))`;
-  const run = root.animate([{ clipPath: clip(big - from.height) }, { clipPath: clip(big - to.height) }], { duration, easing });
+  /* The height itself is animated, not a clip over a tall box: a clip-path cuts the sheet's own box-shadow away, so
+     the shadow vanished for the whole move (2026-12-28). The list is still pinned to the tall height, so the messages
+     are already drawn in the part the sheet opens. */
+  const run = root.animate([{ height: `${from.height}px` }, { height: `${to.height}px` }], { duration, easing });
   glideSpan.current = { from: from.height, to: to.height, progress: () => (run.effect?.getComputedTiming().progress ?? 1) };
   follow();
   /* A glide that never reports finishing (its run replaced mid-flight, or the finish handler bailing on a finger that
