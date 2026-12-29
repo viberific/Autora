@@ -434,6 +434,34 @@ async function main() {
       await page.evaluate(() => { try { localStorage.removeItem("autora.chat.folded"); } catch { /* none */ } });
     });
 
+    await test("while the sheet moves, nothing clips its shadow (Brian, 2026-12-29)", async () => {
+      /* `overflow: hidden` on the sheet during a glide clipped its own box-shadow, so the shadow vanished for the whole
+         move and came back at the end. The messages are clipped by the column instead, which is inside the sheet's
+         shadow. */
+      const box = await sheet();
+      await page.evaluate(`(() => {
+        window.shadowFrames = [];
+        const tick = () => {
+          const el = document.querySelector(".conversation-flow.is-sheet");
+          if (el && el.hasAttribute("data-gliding")) {
+            const cs = getComputedStyle(el);
+            window.shadowFrames.push({ overflow: cs.overflow, clip: cs.clipPath, shadow: cs.boxShadow.slice(0, 12) });
+          }
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      })()`);
+      await pull(cdp, box.x + 40, box.y + 30, 40);
+      await sleep(900);
+      const frames = await page.evaluate(`window.shadowFrames`) as { overflow: string; clip: string; shadow: string }[];
+      assert.ok(frames.length >= 2, `the sheet glided (${frames.length} frames)`);
+      for (const f of frames) {
+        assert.equal(f.overflow, "visible", "the sheet does not clip its own shadow while it moves");
+        assert.equal(f.clip, "none", "and nothing clips it either");
+        assert.ok(f.shadow.includes("rgba"), `the shadow is still drawn (${f.shadow})`);
+      }
+    });
+
     await test("collapsed to the strip, the preview is really there: never faded to nothing (Brian, 2026-12-29)", async () => {
       /* paint() wrote --flow-p on the preview element itself while paintDone() wrote it on the root, so a value left on
          the preview from the last frame of a move outranked the root's. The collapsed strip's opacity is

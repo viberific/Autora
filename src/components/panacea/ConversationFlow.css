@@ -548,7 +548,6 @@
   /* While the sheet glides to its new height (see ConversationFlow.tsx) it clips what does not fit yet, may be
      shorter than its resting minimum, and keeps the conversation drawn so it slides away rather than vanishing. */
   .conversation-flow[data-gliding] {
-    overflow: hidden;
     min-height: 0;
   }
 
@@ -566,6 +565,10 @@
      is clipped at the top), so the newest message stays on screen as the sheet shrinks and the message box stays put. */
   .conversation-flow.is-sheet[data-gliding] > .conversation-flow__column {
     justify-content: flex-end;
+    /* The messages are clipped by the column, not by the sheet: `overflow: hidden` on the sheet also clipped its own
+       box-shadow, so the shadow vanished for the whole move and came back at the end (2026-12-29). The column is the
+       sheet's own inner box, so what it cuts is the same. */
+    overflow: hidden;
   }
 
   .conversation-flow.is-sheet[data-gliding] .conversation-flow__conversation {
