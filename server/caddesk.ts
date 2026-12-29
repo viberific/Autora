@@ -566,7 +566,7 @@ export function cadBriefing(on: boolean): string {
   }
   return (
     "- Autora 3D (the 3D modelling window): available. Tools: the cad_* family -- start with cad_scene_get; cad_export gives " +
-    "STL to print or GLB for games. cad_mesh_import brings in a GLB, OBJ or STL file as a real surface (an animal, a face, a scan: " +
+    "STL to print or GLB for games. cad_render draws the model as a shaded PNG that comes back to you as a picture (views: front, right, top, corner -- one picture each in the same reply): look at it to judge the form and proportions. cad_mesh_import brings in a GLB, OBJ or STL file as a real surface (an animal, a face, a scan: " +
     "the extruded shapes cannot make those, so for organic forms build them or import a free CC0 mesh). " +
     "cad_sculpt_blend makes ONE smooth organic shape by melting spheres, tapered capsules and ellipsoids together (an animal's body, neck, head and legs; mirror reflects half of it), " +
     "cad_sculpt_loft a smooth tube through changing cross-sections (a leg, tail, horn), and cad_sculpt_smooth evens out any mesh shape. " +

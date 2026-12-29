@@ -1,0 +1,69 @@
+diff --git a/autora-3d/src/core/tools.ts b/autora-3d/src/core/tools.ts
+index 122333de..f8df8a37 100644
+--- a/autora-3d/src/core/tools.ts
++++ b/autora-3d/src/core/tools.ts
+@@ -9,6 +9,8 @@ import { Doc, IdGen } from './doc';
+ import { fail } from './errors';
+ import { AgentError } from './errors';
+ import { thumbnailSvg } from '../utils/thumbnail';
++import { makePNG, PICTURE_VIEWS } from '../project/png';
++import { toBase64 } from '../utils/serialize';
+ import { lookAt, VIEW_NAMES, type RegionBox, type ViewName } from '../utils/look';
+ import { PLANS, STYLES } from '../utils/figures';
+ import { describeEdgesOf, describeFaces, libraryItems, meshReport, sceneSummary, summarize } from './inspect';
+@@ -621,6 +623,12 @@ export const TOOL_SPECS: ToolSpec[] = [
+     inputSchema: obj({ format: { type: 'string', enum: ['stl', 'glb', 'obj', 'json'] }, scale: { type: 'number' }, pivot: { type: 'string', enum: ['scene', 'asset', 'shape'] }, hair: { type: 'boolean' }, rig: { type: 'boolean' } }, ['format']),
+     readOnly: true,
+   },
++  {
++    name: 'render',
++    description: 'A shaded PNG picture of the model that comes back to you as a picture: LOOK at it to judge the form -- shape, silhouette, proportions, what is missing -- rather than reading only the text view. width and height in pixels (default 720 x 540). views renders several angles in one call, one picture each in the same reply: front, back, left, right, top, corner (three-quarter, the default). from is a single camera direction instead ([x, y, z] from the model to the eye). It is also saved as an artifact for the person to open from the thread.',
++    inputSchema: obj({ width: { type: 'number' }, height: { type: 'number' }, name: { type: 'string', description: 'File name, without or with the extension.' }, from: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'Direction from the model to the eye, e.g. [1, -1, 0.6].' }, views: { type: 'array', items: { type: 'string', enum: ['front', 'back', 'left', 'right', 'top', 'corner'] }, description: 'The angles to render, one picture each (default corner, once).' } }),
++    readOnly: true,
++  },
+   {
+     name: 'batch',
+     description: 'Run several commands in order. By default all-or-nothing: if one fails nothing is changed and you are told which. Later commands can use ids returned earlier only by calling again, so give shapes explicit names and look them up with scene_get, or use ids from the response.',
+@@ -685,6 +693,21 @@ export function runDocTool(ctx: ToolContext, name: string, rawArgs: unknown): To
+   switch (name) {
+     case 'scene_get':
+       return { doc, result: sceneSummary(doc, { includeCopies: !!a.includeCopies }) };
++    case 'render': {
++      const w = Math.max(64, Math.min(1600, Math.round(Number(a.width) || 720)));
++      const h = Math.max(64, Math.min(1600, Math.round(Number(a.height) || 540)));
++      const from = Array.isArray(a.from) && a.from.length === 3 && a.from.every((v: unknown) => typeof v === 'number' && Number.isFinite(v)) ? (a.from as [number, number, number]) : undefined;
++      // Named angles, one picture each; a bare `from` is one picture of its own.
++      const named = (Array.isArray(a.views) ? a.views : []).filter((v: unknown): v is string => typeof v === 'string' && v in PICTURE_VIEWS).slice(0, 6);
++      const shots: Array<{ view: string; from?: [number, number, number] }> = named.length
++        ? named.map((view) => ({ view, from: PICTURE_VIEWS[view] }))
++        : [{ view: from ? 'custom' : 'corner', ...(from ? { from } : {}) }];
++      const pictures = shots.map((s) => {
++        const png = makePNG(doc, { width: w, height: h, ...(s.from ? { from: s.from } : {}) });
++        return { view: s.view, bytes: png.length, data: toBase64(png) };
++      });
++      return { doc, result: { format: 'png', filename: 'model.png', encoding: 'base64', width: w, height: h, pictures } };
++    }
+     case 'scene_view': {
+       const wanted = Array.isArray(a.ids) ? a.ids.map((id: string) => ops.need(doc, id)) : doc.bodies.filter((b) => b.visible);
+       const views = Array.isArray(a.views) ? (a.views.filter((v: unknown) => VIEW_NAMES.includes(v as ViewName)) as ViewName[]) : undefined;
+diff --git a/autora-3d/src/project/png.ts b/autora-3d/src/project/png.ts
+index 1e185763..79c6dd82 100644
+--- a/autora-3d/src/project/png.ts
++++ b/autora-3d/src/project/png.ts
+@@ -22,6 +22,16 @@ export interface PictureOptions {
+   background?: number;
+ }
+ 
++/** The named camera angles, as a direction from the model to the eye (x right, y away from the front, z up). */
++export const PICTURE_VIEWS: Record<string, [number, number, number]> = {
++  front: [0, -1, 0],
++  back: [0, 1, 0],
++  left: [-1, 0, 0],
++  right: [1, 0, 0],
++  top: [0, 0, 1],
++  corner: [1, -1.4, 0.9],
++};
++
+ const hex = (c: string): [number, number, number] => {
+   const m = /^#?([0-9a-f]{6})$/i.exec(c.trim());
+   if (!m) return [150, 160, 175];
