@@ -220,6 +220,9 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.539: The phone sheet settles without rewriting every step's height on its last frame, and the
+  thread is laid out once at the end of a move instead of twice.
+
   0.9.538: The phone sheet's shadow no longer vanishes while it moves. The sheet was clipping itself
   during a glide, which cut its own box-shadow; the messages are clipped by the column inside it now.
 

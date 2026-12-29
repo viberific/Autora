@@ -197,11 +197,12 @@ export function ConversationFlow({
     root.style.removeProperty("--flow-glide-h");
     geometry.current = null;
     paintDone(root);
-    /* The pin comes off here, which lays the whole conversation out again; toNewest in this frame forced that layout inside the animation's last frame (measured: 92ms under a 4x throttle). */
-    requestAnimationFrame(() => {
-      toNewest(root);
-      refreshEdge.current();
-    });
+    /* The pin comes off here, which lays the whole conversation out again, and toNewest and the edge mask then read
+       that layout. Both are done in the same frame as the unpin, so the browser lays the thread out once rather than
+       once for the unpin and again for the read: that second pass was the 58-63ms settle frame (measured on a 42-message
+       thread with 15 steps). */
+    toNewest(root);
+    refreshEdge.current();
     settled(root, true);
   };
   // How far open the sheet is, as two numbers on the root for the stylesheet: p runs 0 to 1 from canvas only to a little
@@ -225,8 +226,10 @@ export function ConversationFlow({
     /* Written on the same elements paint() writes: a value left on the preview from a move outranks the root's, and the
        collapsed strip's opacity is 1 - --flow-p * 1.8, so a stale 1 faded it to nothing (2026-12-29). */
     paintOpenness(root, at === 0 ? 0 : 1);
-    lastQ.current = -1;
-    for (const detail of root.querySelectorAll<HTMLElement>(".flow-detail")) detail.style.setProperty("--flow-q", q);
+    /* Through paintSteps, not a write of its own: the last glide frame has already put the resting value on the steps,
+       so this writes nothing at all when the sheet settles where the move ended (15 style writes over the whole thread
+       were the settle frame's cost, measured 57-63ms on a 42-message thread). */
+    paintSteps(root, at === FULL ? 1 : 0, lastQ);
   };
   const paint = (root: HTMLElement) => {
     const at = geometry.current;
