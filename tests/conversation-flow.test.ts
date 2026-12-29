@@ -158,6 +158,16 @@ test("a retracted phone sheet previews the last two things said and opens on a t
   assert.match(css, /\.conversation-flow__entry \.composer textarea\s*\{[^}]*flex: 1 1 auto;[^}]*max-height: min\(18dvh, 160px\);/);
 });
 
+test("a move that settles without changing level still puts the strip back at rest", () => {
+  /* --flow-p is written per frame while the sheet moves; the collapsed strip's opacity is 1 - --flow-p * 1.8. A move
+     that ended at the same level (a drag back, or a glide the guard settled) left the last frame's value in place and
+     the strip showed empty glass (Brian, 2026-12-29). stopMoving must write the rest state, not only a level change. */
+  const src = fs.readFileSync(new URL("../src/components/panacea/ConversationFlow.tsx", import.meta.url), "utf8");
+  const stop = src.slice(src.indexOf("const stopMoving = (root: HTMLElement) => {"));
+  const body = stop.slice(0, stop.indexOf("\n  };"));
+  assert.match(body, /paintDone\(root\)/, "stopMoving writes the rest state");
+});
+
 test("on a desktop it is a column of the page beside the canvas, keeps the history mounted, and speaks the tokens", () => {
   const css = fs.readFileSync(new URL("../src/components/panacea/ConversationFlow.css", import.meta.url), "utf8");
   // Set into the left of the page (docs/PANACEA-SPEC.md, S-C3d): the canvas is what is beside it, not what is under it.

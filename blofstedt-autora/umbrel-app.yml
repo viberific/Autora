@@ -220,6 +220,9 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.534: The compact conversation card on a phone shows again after the sheet is shrunk. A move that settled without changing level (a drag back, or a glide the guard settled) left the last frame's --flow-p on the preview, and the collapsed strip's opacity is 1 - --flow-p * 1.8, so the preview faded to nothing. The rest state is now written whenever a move ends.
+
+
   0.9.533: Failover past a subscription that prints its limit as an answer. Claude Code streams "You've hit your weekly limit" as reply text before reporting the failure, and that text counted as an answer already given, so the provider was never set aside and the message never moved on. The line is now taken back, the provider is logged as out with its reset time, and the message is resent to the next model.
 
 

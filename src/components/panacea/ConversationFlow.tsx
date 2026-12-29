@@ -172,8 +172,8 @@ export function ConversationFlow({
     root.style.removeProperty("height");
     root.style.removeProperty("--flow-glide-h");
     geometry.current = null;
-    /* The pin comes off here, which lays the whole conversation out again; reading scrollHeight for toNewest in this same
-       frame forced that layout inside the animation's last frame (measured: 92ms under a 4x throttle). */
+    paintDone(root);
+    /* The pin comes off here, which lays the whole conversation out again; toNewest in this frame forced that layout inside the animation's last frame (measured: 92ms under a 4x throttle). */
     requestAnimationFrame(() => {
       toNewest(root);
       refreshEdge.current();
