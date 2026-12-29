@@ -2909,6 +2909,36 @@ export const cadSPECS: ToolSpec[] = [
     }
   },
   {
+    "name": "cad_render",
+    "group": "files",
+    "description": "A shaded PNG picture of the model for the person to look at (the agent itself reads the text view from cad_scene_view). It is saved as an artifact and the reply names it; the person can open it from the thread. width and height in pixels (default 720 x 540); from is the direction the camera looks from ([x, y, z] from the model to the eye; default front-right-above).",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        },
+        "name": {
+          "type": "string",
+          "description": "File name, without or with the extension."
+        },
+        "from": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "Direction from the model to the eye, e.g. [1, -1, 0.6]."
+        }
+      },
+      "required": []
+    }
+  },
+  {
     "name": "cad_batch",
     "group": "files",
     "description": "Run several commands in order. By default all-or-nothing: if one fails nothing is changed and you are told which. Later commands can use ids returned earlier only by calling again, so give shapes explicit names and look them up with cad_scene_get, or use ids from the response. Inside commands, name a tool as shape_add or cad_shape_add; both work.",

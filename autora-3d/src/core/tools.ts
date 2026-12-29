@@ -9,6 +9,8 @@ import { Doc, IdGen } from './doc';
 import { fail } from './errors';
 import { AgentError } from './errors';
 import { thumbnailSvg } from '../utils/thumbnail';
+import { makePNG } from '../project/png';
+import { toBase64 } from '../utils/serialize';
 import { lookAt, VIEW_NAMES, type RegionBox, type ViewName } from '../utils/look';
 import { PLANS, STYLES } from '../utils/figures';
 import { describeEdgesOf, describeFaces, libraryItems, meshReport, sceneSummary, summarize } from './inspect';
@@ -622,6 +624,12 @@ export const TOOL_SPECS: ToolSpec[] = [
     readOnly: true,
   },
   {
+    name: 'render',
+    description: 'A shaded PNG picture of the model for the person to look at (the agent itself reads the text view from scene_view). It is saved as an artifact and the reply names it; the person can open it from the thread. width and height in pixels (default 720 x 540); from is the direction the camera looks from ([x, y, z] from the model to the eye; default front-right-above).',
+    inputSchema: obj({ width: { type: 'number' }, height: { type: 'number' }, name: { type: 'string', description: 'File name, without or with the extension.' }, from: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'Direction from the model to the eye, e.g. [1, -1, 0.6].' } }),
+    readOnly: true,
+  },
+  {
     name: 'batch',
     description: 'Run several commands in order. By default all-or-nothing: if one fails nothing is changed and you are told which. Later commands can use ids returned earlier only by calling again, so give shapes explicit names and look them up with scene_get, or use ids from the response.',
     inputSchema: obj({ commands: { type: 'array', items: obj({ tool: { type: 'string' }, args: { type: 'object' } }, ['tool']) }, atomic: { type: 'boolean' } }, ['commands']),
@@ -685,6 +693,13 @@ export function runDocTool(ctx: ToolContext, name: string, rawArgs: unknown): To
   switch (name) {
     case 'scene_get':
       return { doc, result: sceneSummary(doc, { includeCopies: !!a.includeCopies }) };
+    case 'render': {
+      const w = Math.max(64, Math.min(1600, Math.round(Number(a.width) || 720)));
+      const h = Math.max(64, Math.min(1600, Math.round(Number(a.height) || 540)));
+      const from = Array.isArray(a.from) && a.from.length === 3 && a.from.every((v: unknown) => typeof v === 'number' && Number.isFinite(v)) ? (a.from as [number, number, number]) : undefined;
+      const png = makePNG(doc, { width: w, height: h, ...(from ? { from } : {}) });
+      return { doc, result: { format: 'png', filename: 'model.png', encoding: 'base64', bytes: png.length, width: w, height: h, data: toBase64(png) } };
+    }
     case 'scene_view': {
       const wanted = Array.isArray(a.ids) ? a.ids.map((id: string) => ops.need(doc, id)) : doc.bodies.filter((b) => b.visible);
       const views = Array.isArray(a.views) ? (a.views.filter((v: unknown) => VIEW_NAMES.includes(v as ViewName)) as ViewName[]) : undefined;

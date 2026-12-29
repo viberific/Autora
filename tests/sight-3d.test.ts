@@ -67,6 +67,10 @@ await test("scene_view frames a region at full resolution, zooms by mmPerCell, a
   assert.match(fine.text, /Asked for 0.5 mm a cell; the view is kept to 120 columns/);
   const capped = await run(e, "scene_view", { views: ["front"], width: 160 });
   assert.ok(capped.text.split("\n")[2].length <= 161, "width goes to 160");
+  // A picture for the person: a real PNG, not for the agent's own reading.
+  const shot = await run(e, "render", { width: 160, height: 120 });
+  assert.equal(shot.format, "png");
+  assert.equal(Buffer.from(shot.data, "base64").subarray(1, 4).toString(), "PNG");
 });
 
 await test("scene_view says what a glance would catch: a form in pieces, a shape that floats, nothing on the ground", async () => {

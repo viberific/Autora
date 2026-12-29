@@ -324,13 +324,14 @@ const asAgentSees = (text: string) => text.replace(BARE_PATTERN, "cad_$1");
 function exportName(wanted: unknown, format: string, fallback: string): string {
   const base = (typeof wanted === "string" && wanted.trim() ? wanted.trim() : fallback)
     .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "-")
-    .replace(/\.(stl|glb|obj|json)$/i, "")
+    .replace(/\.(stl|glb|obj|json|png)$/i, "")
     .slice(0, 80);
   return `${base || fallback}.${format}`;
 }
 
 const EXPORT_MIME: Record<string, string> = {
   stl: "model/stl",
+  png: "image/png",
   glb: "model/gltf-binary",
   obj: "text/plain",
   json: "application/json",
@@ -470,6 +471,13 @@ export async function runCadTool(
       return { ok: true, summary: `Exported the model as ${art.name} (${data.length} bytes), saved as artifact ${art.id}. The person can download it from the thread.`, preview: art.name };
     }
     if (name === "scene_view") return { ok: true, summary: asAgentSees(lookText(res.result as { text?: string; findings?: string[] })), preview: stepDone(name) };
+    if (name === "render") {
+      const r = res.result as { data?: string; width?: number; height?: number };
+      const data = Buffer.from(r.data ?? "", "base64");
+      const art = saveArtifact({ origin: "agent", app: "cad", name: exportName(given.name, "png", "model"), data, mime: "image/png", session, note: "A shaded picture of the 3D model, for the person to look at" });
+      hooks.showFile?.({ id: art.id, name: art.name, mime: art.mime, size: art.size });
+      return { ok: true, summary: `Rendered the model as ${art.name} (${r.width ?? "?"} x ${r.height ?? "?"} px, ${data.length} bytes), saved as artifact ${art.id}. It is a picture for the person: you read the model with cad_scene_view.`, preview: art.name };
+    }
     let summary = asAgentSees(JSON.stringify({ result: res.result, shapes: res.shapes, changed: res.changed, revision: res.revision }));
     if (summary.length > MOST) {
       summary = `${summary.slice(0, MOST)}\n[cut: the answer was ${summary.length} characters. Ask for less (cad_scene_get lists shapes; cad_shape_get takes one id).]`;
