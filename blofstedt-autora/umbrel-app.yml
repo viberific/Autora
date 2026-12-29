@@ -220,7 +220,13 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
-  0.9.539: The phone sheet settles without rewriting every step's height on its last frame, and the
+  0.9.540: Two phone-sheet fixes, both measured on the real app this time.
+
+  The shadow no longer pops on a retract: the glide's animation held only its START height, so the moment the
+  run ended the card fell back to the height it began at for one frame (full, on a retract) before settling —
+  that one frame was the jump. It now holds the end height too.
+
+  0.9.539:  The phone sheet settles without rewriting every step's height on its last frame, and the
   thread is laid out once at the end of a move instead of twice.
 
   0.9.538: The phone sheet's shadow no longer vanishes while it moves. The sheet was clipping itself

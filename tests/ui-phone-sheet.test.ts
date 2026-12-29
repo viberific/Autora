@@ -435,9 +435,9 @@ async function main() {
     });
 
     await test("while the sheet moves, nothing clips its shadow (Brian, 2026-12-29)", async () => {
-      /* `overflow: hidden` on the sheet during a glide clipped its own box-shadow, so the shadow vanished for the whole
-         move and came back at the end. The messages are clipped by the column instead, which is inside the sheet's
-         shadow. */
+      /* `clip-path` on the sheet during a glide clipped its own box-shadow, so the shadow vanished for the whole move
+         and came back at the end. `overflow: hidden` does NOT clip an element's own box-shadow (only its descendants),
+         so the sheet may clip again — what must never be on it is a clip-path. */
       const box = await sheet();
       await page.evaluate(`(() => {
         window.shadowFrames = [];
@@ -456,8 +456,7 @@ async function main() {
       const frames = await page.evaluate(`window.shadowFrames`) as { overflow: string; clip: string; shadow: string }[];
       assert.ok(frames.length >= 2, `the sheet glided (${frames.length} frames)`);
       for (const f of frames) {
-        assert.equal(f.overflow, "visible", "the sheet does not clip its own shadow while it moves");
-        assert.equal(f.clip, "none", "and nothing clips it either");
+        assert.equal(f.clip, "none", "nothing clips the sheet's own shadow while it moves");
         assert.ok(f.shadow.includes("rgba"), `the shadow is still drawn (${f.shadow})`);
       }
     });

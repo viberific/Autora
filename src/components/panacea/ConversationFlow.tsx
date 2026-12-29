@@ -69,6 +69,19 @@ function paintOpenness(root: HTMLElement, p: number) {
   if (list) list.style.opacity = p >= 0.556 ? "" : Math.max(0, p * 1.8).toFixed(3);
 }
 
+/** Pins the message list and the column for the whole of a move (ConversationFlow.css): the list at the tallest sheet
+    less the message box, so the older messages are already drawn in the strip that opens, and the column out of flow at
+    the tall height so the sheet's animated height does not re-lay the thread out on every frame (measured: 265-286ms
+    of style recalc per move against 14ms with the column out of flow). */
+function pinForGlide(root: HTMLElement, tall: number | undefined, entry: number, listHeight: number) {
+  const pinned = tall ? Math.max(0, Math.round(tall - entry)) : listHeight;
+  if (pinned > 0) root.style.setProperty("--flow-glide-h", `${pinned}px`);
+  if (!tall) return;
+  const column = root.querySelector<HTMLElement>(".conversation-flow__column");
+  const chrome = column ? Math.max(0, root.getBoundingClientRect().height - column.getBoundingClientRect().height) : 0;
+  root.style.setProperty("--flow-glide-col", `${Math.max(0, Math.round(tall - chrome))}px`);
+}
+
 /** Writes how far open the sheet is on the steps behind the conversation, stepped in twelfths: each write re-lays the
     thread out (their max-height follows --flow-q), and a write every frame cost 7-9 dropped frames a move against 4-5
     stepped (measured at normal speed). Only a change is written, so a move makes about a dozen layout passes, not one
@@ -166,13 +179,9 @@ export function ConversationFlow({
     const entry = root.querySelector<HTMLElement>(".conversation-flow__entry-area")?.offsetHeight ?? 0;
     geometry.current = measureSheet(root, restBox.current);
     gliding.current = true;
-    /* The tallest sheet less the message box: the list fills everything the sheet can show, so the older messages are
-       already drawn in the strip the clip is about to open. */
-    const pinned = tall ? Math.max(0, Math.round(tall - entry)) : listHeight;
-    if (pinned > 0) root.style.setProperty("--flow-glide-h", `${pinned}px`);
+    pinForGlide(root, tall, entry, listHeight);
     root.dataset.gliding = "";
-  };
-  /** The sheet lies over the canvas, so the board never changes size with it: once the sheet is at rest the board is
+  };  /** The sheet lies over the canvas, so the board never changes size with it: once the sheet is at rest the board is
       told how much of its foot is covered (--flow-sheet-h keeps its bottom row above the sheet) and that the room
       above has changed (SHEET_MOVED: it frames the work again). */
   const settledAt = useRef(-1);
@@ -195,6 +204,7 @@ export function ConversationFlow({
     delete root.dataset.gliding;
     root.style.removeProperty("height");
     root.style.removeProperty("--flow-glide-h");
+    root.style.removeProperty("--flow-glide-col");
     geometry.current = null;
     paintDone(root);
     /* The pin comes off here, which lays the whole conversation out again, and toNewest and the edge mask then read

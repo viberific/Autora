@@ -36,44 +36,46 @@ export function glideSheet(root: HTMLElement, from: DOMRect, to: DOMRect, deps: 
   const easing = style.getPropertyValue("--ease").trim() || "ease";
   const big = Math.max(from.height, to.height);
   startMoving(root, big);
-  /* The sheet is put at the taller of the two heights at once and revealed by a clip, rather than having its height
-     animated. Animating height re-laid out everything inside the sheet on every frame (measured: 5 frames over 25ms on
-     a 4x-throttled phone against 2 for the clip, and 9fps while a finger dragged it). The bottom edge is the anchor, so
-     a clip from the top looks the same: the sheet grows upward and the message box stays where the thumb is. */
-  /* The base height is the one it is coming FROM, not the taller box: with the base at the tall height the browser
-     paints one frame at full before the animation's first keyframe applies, so the card flashed to full (its top edge
-     jumped to the top of the screen, taking its shadow with it) and that frame was the biggest stall of the move
-     (measured: 150-167ms under a 4x throttle). `fill: "backwards"` holds the from height until the run starts. */
+  /* The height itself is animated, not a clip over a tall box: a clip-path cuts the sheet's own box-shadow away, so
+     the shadow vanished for the whole move. The bottom edge is the anchor, so the sheet grows upward and the message
+     box stays where the thumb is. The column inside is held out of flow at the tall height for the move
+     (ConversationFlow.css), so this height changes the sheet's box without re-laying out the thread per frame.
+     `fill: "both"`: backwards holds only the START value, so the moment the run ended the height fell back to the one
+     it began at for a frame before stopMoving cleared it — on a retract that snapped the card back to full height for
+     one frame, taking its top edge and shadow with it (2026-12-29). */
   root.style.height = `${Math.round(from.height)}px`;
   root.style.left = `${to.left - parent.left}px`;
   root.style.right = `${parent.right - to.right}px`;
   root.style.bottom = `${parent.bottom - to.bottom}px`;
-  /* The height itself is animated, not a clip over a tall box: a clip-path cuts the sheet's own box-shadow away, so
-     the shadow vanished for the whole move (2026-12-28). The list is still pinned to the tall height, so the messages
-     are already drawn in the part the sheet opens. */
-  const run = root.animate([{ height: `${from.height}px` }, { height: `${to.height}px` }], { duration, easing, fill: "backwards" });
+  const run = root.animate([{ height: `${from.height}px` }, { height: `${to.height}px` }], { duration, easing, fill: "both" });
   glideSpan.current = { from: from.height, to: to.height, progress: () => (run.effect?.getComputedTiming().progress ?? 1) };
   follow();
+  let settled = false;
+  const clear = () => {
+    root.style.height = `${Math.round(to.height)}px`;
+    run.cancel();
+  };
   /* A glide that never reports finishing (its run replaced mid-flight, or the finish handler bailing on a finger that
      has since gone) used to leave the sheet stuck at an in-between height with data-gliding still on. Whatever
      happens, once the animation's time is up and no finger owns the sheet, it settles. */
   const guard = window.setTimeout(() => {
-    if (gliding.current && !sheetDrag.current?.active) { stopMoving(root); lastBox.current = root.getBoundingClientRect(); }
+    if (gliding.current && !sheetDrag.current?.active) { clear(); stopMoving(root); lastBox.current = root.getBoundingClientRect(); }
   }, duration + 250);
   const done = () => {
     // A cancelled run reports late; by then a newer one (or a finger) may own the sheet.
-    if (sheetDrag.current?.active) return;
+    if (settled || sheetDrag.current?.active) return;
     /* Only another glide of the sheet holds this one back: getAnimations() with subtree (the default) would count the
        working mark breathing or a streaming word landing under the sheet, and the sheet would never settle while
        Autora was working. */
     if (root.getAnimations({ subtree: false }).some((a) => a !== run && a.playState === "running")) return;
+    settled = true;
     window.clearTimeout(guard);
     glideSpan.current = null;
+    clear();
     stopMoving(root);
     lastBox.current = root.getBoundingClientRect();
   };
   run.onfinish = done;
   run.oncancel = done;
-  const clear = () => { root.style.removeProperty("clip-path"); };
-  return () => { window.clearTimeout(guard); glideSpan.current = null; clear(); run.cancel(); };
+  return () => { window.clearTimeout(guard); glideSpan.current = null; if (!settled) clear(); };
 }
