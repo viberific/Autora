@@ -40,14 +40,18 @@ export function glideSheet(root: HTMLElement, from: DOMRect, to: DOMRect, deps: 
      animated. Animating height re-laid out everything inside the sheet on every frame (measured: 5 frames over 25ms on
      a 4x-throttled phone against 2 for the clip, and 9fps while a finger dragged it). The bottom edge is the anchor, so
      a clip from the top looks the same: the sheet grows upward and the message box stays where the thumb is. */
-  root.style.height = `${big}px`;
+  /* The base height is the one it is coming FROM, not the taller box: with the base at the tall height the browser
+     paints one frame at full before the animation's first keyframe applies, so the card flashed to full (its top edge
+     jumped to the top of the screen, taking its shadow with it) and that frame was the biggest stall of the move
+     (measured: 150-167ms under a 4x throttle). `fill: "backwards"` holds the from height until the run starts. */
+  root.style.height = `${Math.round(from.height)}px`;
   root.style.left = `${to.left - parent.left}px`;
   root.style.right = `${parent.right - to.right}px`;
   root.style.bottom = `${parent.bottom - to.bottom}px`;
   /* The height itself is animated, not a clip over a tall box: a clip-path cuts the sheet's own box-shadow away, so
      the shadow vanished for the whole move (2026-12-28). The list is still pinned to the tall height, so the messages
      are already drawn in the part the sheet opens. */
-  const run = root.animate([{ height: `${from.height}px` }, { height: `${to.height}px` }], { duration, easing });
+  const run = root.animate([{ height: `${from.height}px` }, { height: `${to.height}px` }], { duration, easing, fill: "backwards" });
   glideSpan.current = { from: from.height, to: to.height, progress: () => (run.effect?.getComputedTiming().progress ?? 1) };
   follow();
   /* A glide that never reports finishing (its run replaced mid-flight, or the finish handler bailing on a finger that

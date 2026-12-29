@@ -69,6 +69,17 @@ function paintOpenness(root: HTMLElement, p: number) {
   if (list) list.style.opacity = p >= 0.556 ? "" : Math.max(0, p * 1.8).toFixed(3);
 }
 
+/** Writes how far open the sheet is on the steps behind the conversation, stepped in twelfths: each write re-lays the
+    thread out (their max-height follows --flow-q), and a write every frame cost 7-9 dropped frames a move against 4-5
+    stepped (measured at normal speed). Only a change is written, so a move makes about a dozen layout passes, not one
+    per frame. */
+function paintSteps(root: HTMLElement, q: number, last: { current: number }) {
+  const step = Math.round(q * 12) / 12;
+  if (step === last.current) return;
+  last.current = step;
+  for (const detail of root.querySelectorAll<HTMLElement>(".flow-detail")) detail.style.setProperty("--flow-q", step.toFixed(3));
+}
+
 /** Whether a finger at this x is on the sheet's left half, the only side whose swipes open and close it. */
 function onSheetSide(root: HTMLElement, x: number) {
   const box = root.getBoundingClientRect();
@@ -204,6 +215,7 @@ export function ConversationFlow({
   /* Where a glide is in its own animation, so paint() reads the height being shown: during a glide the box is the tall
      one the clip cuts down, which held --flow-p and --flow-q at 1 for the whole move. */
   const glideSpan = useRef<{ from: number; to: number; progress: () => number } | null>(null);
+  const lastQ = useRef(-1);
   const paintDone = (root: HTMLElement) => {
     const at = levelRef.current;
     const p = at === 0 ? "0" : "1";
@@ -213,6 +225,7 @@ export function ConversationFlow({
     /* Written on the same elements paint() writes: a value left on the preview from a move outranks the root's, and the
        collapsed strip's opacity is 1 - --flow-p * 1.8, so a stale 1 faded it to nothing (2026-12-29). */
     paintOpenness(root, at === 0 ? 0 : 1);
+    lastQ.current = -1;
     for (const detail of root.querySelectorAll<HTMLElement>(".flow-detail")) detail.style.setProperty("--flow-q", q);
   };
   const paint = (root: HTMLElement) => {
@@ -229,7 +242,7 @@ export function ConversationFlow({
     /* Written on the few elements that read them, not on the sheet's root: a custom property on the root invalidates style
        for everything inside it, which is the whole conversation on every frame of a move. */
     paintOpenness(root, p);
-    for (const detail of root.querySelectorAll<HTMLElement>(".flow-detail")) detail.style.setProperty("--flow-q", q.toFixed(3));
+    paintSteps(root, q, lastQ);
     // The canvas's buttons ride on the sheet: told on themselves, so nothing else is styled again each frame.
     nav?.style.setProperty("--flow-sheet-h", `${Math.round(Math.max(0, h + foot))}px`);
     // The messages stay on the newest at every height: the sheet grows and shrinks above them, it never scrolls them.
@@ -245,10 +258,10 @@ export function ConversationFlow({
     const board = root.parentElement;
     const card = board?.querySelector<HTMLElement>(".pw-engine.is-max, .pa-surface.is-max");
     if (card) card.style.height = `${Math.max(120, Math.round(parentH - foot - h - 16))}px`;
-    /* The top fade is measured from the list's own top edge, so it has to be redrawn as the sheet moves: left at the
-       height it was computed at, its transparent band covered the words the drag had just brought into view, and they
-       only appeared once the finger let go. */
-    refreshEdge.current();
+    /* The top fade is measured from the list's own top edge, so it is redrawn as the sheet moves. During a glide the
+       list is pinned and its top edge holds still, so the fade is already right: recomputing it every frame was most of
+       the style work of a glide (145ms over one move). */
+    if (sheetDrag.current?.active) refreshEdge.current();
   };
   const follow = () => {
     cancelAnimationFrame(frame.current);

@@ -220,6 +220,9 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.537: Two phone-sheet fixes. The shadow at the top of the card no longer disappears and reappears when the sheet retracts from full to half: the glide set the sheet's height to the taller box before its animation's first frame, so the browser painted one frame at full height and the top edge (and its shadow) jumped. And expanding or contracting the sheet drops far fewer frames: the steps behind the bubbles were re-laid out on every frame of the move, and they are now stepped and written only when they change.
+
+
   0.9.536: Closing the conversation to the strip, the messages now fade out as the preview fades in, instead of being cut off by the sheet's top edge.
 
 
