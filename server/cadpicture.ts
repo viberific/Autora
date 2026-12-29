@@ -8,10 +8,10 @@
 import { decodePng, encodePng, type Bitmap } from "./captcha-images";
 
 /** The longest side a picture handed to the model may have: enough to judge a silhouette, small enough to send. */
-export const PICTURE_MAX_SIDE = 1024;
+const PICTURE_MAX_SIDE = 1024;
 
 /** Box-averaged down to `maxSide` on its longest side; the same picture when it already fits. */
-export function shrink(bm: Bitmap, maxSide = PICTURE_MAX_SIDE): Bitmap {
+function shrink(bm: Bitmap, maxSide = PICTURE_MAX_SIDE): Bitmap {
   const side = Math.max(bm.w, bm.h);
   if (side <= maxSide) return bm;
   const k = side / maxSide;
