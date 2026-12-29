@@ -548,9 +548,12 @@
   /* While it moves the sheet clips what does not fit yet, may be shorter than its resting minimum, and keeps the
      conversation drawn so it slides away rather than vanishing. `overflow: hidden` on the sheet does NOT clip its own
      box-shadow (only `clip-path` does), so the shadow survives the move. */
+  /* While it moves the sheet clips nothing: `overflow: hidden` on an animating box clips its own box-shadow on a
+     composited layer (a phone's GPU), which is the shadow that vanished mid-move. The column inside clips the
+     conversation instead (below), and the sheet keeps its shadow the whole way. */
   .conversation-flow[data-gliding] {
     min-height: 0;
-    overflow: hidden;
+    overflow: visible;
   }
 
   /* While it moves it is as tall as ConversationFlow says, measured up from its foot (a full sheet is otherwise
@@ -565,13 +568,10 @@
      sheet clips it, so the newest message stays on screen and the message box stays put. */
   .conversation-flow.is-sheet[data-gliding] > .conversation-flow__column {
     position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: var(--flow-glide-col, auto);
+    inset: 0;
     justify-content: flex-end;
-    /* The messages are clipped by the sheet, not by the column: the column is now taller than the sheet. */
-    overflow: visible;
+    /* The column clips the pinned conversation, not the sheet: a clip on the sheet cuts its shadow. */
+    overflow: hidden;
   }
 
   .conversation-flow.is-sheet[data-gliding] .conversation-flow__conversation {

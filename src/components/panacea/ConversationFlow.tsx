@@ -56,6 +56,16 @@ function measureSheet(root: HTMLElement, rest: number | null): SheetGeometry {
   };
 }
 
+/** Tells the canvas how much of its foot the sheet covers: `--flow-sheet-h` keeps the board's bottom row above it,
+    and SHEET_MOVED frames the work again. */
+function settleBoard(root: HTMLElement, cover: number, width: number, column: boolean) {
+  const parent = root.parentElement;
+  if (!parent) return;
+  parent.style.setProperty("--flow-side-w", column ? `${Math.round(width)}px` : "0px");
+  parent.style.setProperty("--flow-sheet-h", `${cover}px`);
+  workButtons(parent)?.style.removeProperty("--flow-sheet-h");
+  window.dispatchEvent(new Event(SHEET_MOVED));
+}
 /** Writes how far open the sheet is on the two things that read it: the retracted strip's preview, which fades in as
     the sheet closes, and the conversation itself, which fades out over the last stretch of the way down (2026-12-29).
     Written on those elements rather than as a custom property on the sheet's root, which would invalidate style for
@@ -76,10 +86,6 @@ function paintOpenness(root: HTMLElement, p: number) {
 function pinForGlide(root: HTMLElement, tall: number | undefined, entry: number, listHeight: number) {
   const pinned = tall ? Math.max(0, Math.round(tall - entry)) : listHeight;
   if (pinned > 0) root.style.setProperty("--flow-glide-h", `${pinned}px`);
-  if (!tall) return;
-  const column = root.querySelector<HTMLElement>(".conversation-flow__column");
-  const chrome = column ? Math.max(0, root.getBoundingClientRect().height - column.getBoundingClientRect().height) : 0;
-  root.style.setProperty("--flow-glide-col", `${Math.max(0, Math.round(tall - chrome))}px`);
 }
 
 /** Writes how far open the sheet is on the steps behind the conversation, stepped in twelfths: each write re-lays the
@@ -190,30 +196,27 @@ export function ConversationFlow({
     if (!parent) return;
     const at = root.getBoundingClientRect(), column = root.classList.contains("is-beside");
     const cover = column || !at.height ? 0 : Math.round(Math.max(0, parent.getBoundingClientRect().bottom - at.top));
-    parent.style.setProperty("--flow-side-w", column ? `${Math.round(at.width)}px` : "0px");
-    // After a move the board is always told, even back at the height it last heard of: it framed work in the room
-    // there was while the sheet was on its way.
+    // After a move the board is always told, even back at the height it last heard of.
     if (!moved && cover === settledAt.current) return;
     settledAt.current = cover;
-    parent.style.setProperty("--flow-sheet-h", `${cover}px`);
-    workButtons(parent)?.style.removeProperty("--flow-sheet-h");
-    window.dispatchEvent(new Event(SHEET_MOVED));
+    settleBoard(root, cover, at.width, column);
   };
   const stopMoving = (root: HTMLElement) => {
     gliding.current = false;
     delete root.dataset.gliding;
     root.style.removeProperty("height");
     root.style.removeProperty("--flow-glide-h");
-    root.style.removeProperty("--flow-glide-col");
     geometry.current = null;
     paintDone(root);
-    /* The pin comes off here, which lays the whole conversation out again, and toNewest and the edge mask then read
-       that layout. Both are done in the same frame as the unpin, so the browser lays the thread out once rather than
-       once for the unpin and again for the read: that second pass was the 58-63ms settle frame (measured on a 42-message
-       thread with 15 steps). */
+    const parent = root.parentElement;
+    const at = root.getBoundingClientRect();
+    const bottom = parent?.getBoundingClientRect().bottom ?? 0;
     toNewest(root);
     refreshEdge.current();
-    settled(root, true);
+    const column = root.classList.contains("is-beside");
+    const cover = column || !at.height ? 0 : Math.round(Math.max(0, bottom - at.top));
+    settledAt.current = cover;
+    settleBoard(root, cover, at.width, column);
   };
   // How far open the sheet is, as two numbers on the root for the stylesheet: p runs 0 to 1 from canvas only to a little
   // (the preview gives way to the messages), q from half to full (the steps fade in and the list sets off from the
@@ -434,6 +437,9 @@ export function ConversationFlow({
     };
     const update = () => {
       frame = 0;
+      /* While the sheet glides the list is pinned, so its top edge does not move and the fade is already right: measuring
+         every message each frame was 160 forced style+layout passes (92ms) over one glide. A finger drag still tracks. */
+      if (gliding.current && !sheetDrag.current?.active) return;
       const thread = history.querySelector<HTMLElement>(".thread");
       if (!thread) return;
       if (dirty) {
