@@ -220,6 +220,8 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.546: On a phone, the chat card now opens, closes and follows your finger smoothly. Its shadows and the message box hold still instead of popping in and out, messages fade under the top edge the whole way, the steps slide out from behind the bubbles, and folding it lands on the strip without overshooting and springing back.
+
   0.9.545: Temperature is now really in: every material carries its softening point and how much it grows per degree, room temperature (20 C) is the standard environment, and Try it and Load take an ambient temperature and report a part as soft at or past its material's softening point.
 
   0.9.544: The 3D window's Try it now reads a wing's span across the airflow (so a dart's glide ratio is honest); on a phone, a long hold on the chat opens the menu without raising the keyboard and the menu card sits over the chat card; and temperature is a material property with a 20 C ambient default.

@@ -3,11 +3,11 @@ import { createPortal } from "react-dom";
 import { useRaised } from "../lib/topLayer";
 
 /** How long a finger must rest on a message before its menu opens. */
-export const HOLD_MS = 500;
+const HOLD_MS = 500;
 /** How far it may travel and still be a hold rather than a scroll. */
 const HOLD_SLOP = 10;
 
-export interface ChatMenuEntry {
+interface ChatMenuEntry {
   label: string;
   icon: React.ReactNode;
   act: () => void;
@@ -20,7 +20,7 @@ export interface ChatMenuEntry {
  * raised into the browser's top layer (lib/topLayer.ts) so no stacking order of the sheet can put it behind the messages,
  * and it never takes focus: the keyboard stays down until the person taps the blank.
  */
-export function ChatMenu({ x, y, label, entries, onClose }: { x: number; y: number; label: string; entries: ChatMenuEntry[]; onClose: () => void }) {
+function ChatMenu({ x, y, label, entries, onClose }: { x: number; y: number; label: string; entries: ChatMenuEntry[]; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const { from } = useRaised(box);
   const [at, setAt] = useState({ x, y });

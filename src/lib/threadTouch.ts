@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, type RefObject } from "react";
 
 /** How long a touch counts as still on the thread after the finger has gone. */
-export const TOUCH_TAIL_MS = 260;
+const TOUCH_TAIL_MS = 260;
 
 /**
  * A finger on the thread outranks the live edge.
