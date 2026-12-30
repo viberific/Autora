@@ -2011,11 +2011,12 @@ export default function ModelViewer3D({
       if (live.current.draw) return;
       // Leaving a comment: the press reports the point on the model, and does not pick or drag.
       if (live.current.commentMode && e.button === 0) {
-        const hit = resolveHit(e.clientX, e.clientY, false);
-        if (hit?.type === 'body') {
-          const world = entriesRef.current.get(hit.bodyId)?.root.localToWorld(hit.point.clone()) ?? hit.point.clone();
-          live.current.onCommentAt?.([world.x, -world.z, world.y], hit.bodyId);
-        }
+        // Straight to the surface: the handles and edges in front of it would swallow a press meant for the spot they are on.
+        setRay(e.clientX, e.clientY);
+        const hit = chooseBodyHit(raycaster.intersectObjects(bodyGroup.children, true), false);
+        let obj: THREE.Object3D | null = hit?.object ?? null;
+        while (obj && !obj.userData.bodyId) obj = obj.parent;
+        if (hit && obj) live.current.onCommentAt?.([hit.point.x, -hit.point.z, hit.point.y], obj.userData.bodyId);
         return;
       }
       if (tryRef.current) {

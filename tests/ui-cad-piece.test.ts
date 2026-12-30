@@ -427,7 +427,7 @@ async function main() {
       await menu.waitFor({ timeout: 5_000 });
       await under("View");
       await menu.locator(`${OPEN_PANEL} [role=menuitem]`).filter({ hasText: "Leave a comment" }).click();
-      await sleep(300);
+      await waitFor("the word to press a spot", async () => (await f.getByRole("status").innerText()).includes("Press the spot"));
       await page.mouse.click(c.x, c.y);
       const box = f.locator("textarea");
       await box.waitFor({ timeout: 5_000 });
