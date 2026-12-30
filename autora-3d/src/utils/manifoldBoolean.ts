@@ -128,6 +128,22 @@ export function overlapVolume(a: Float64Array, b: Float64Array, moved?: THREE.Ma
   return (moved ? one.transform(moved.elements as Parameters<typeof one.transform>[0]) : one).intersect(two).volume();
 }
 
+/**
+ * Where two solids run into each other, the first one moved by `moved` when given: how much space both fill, about how thick that
+ * is (round things drawn with flat sides graze by hundredths of a mm without meaning it), and its middle. Null when either is
+ * not a closed solid, so nothing can be said.
+ */
+export function meeting(a: Float64Array, b: Float64Array, moved?: THREE.Matrix4): { volume: number; thick: number; at: [number, number, number] } | null {
+  const one = soupSolid(a);
+  const two = one && soupSolid(b);
+  if (!one || !two) return null;
+  const both = (moved ? one.transform(moved.elements as Parameters<typeof one.transform>[0]) : one).intersect(two);
+  const volume = both.volume();
+  if (!(volume > 0)) return { volume: 0, thick: 0, at: [0, 0, 0] };
+  const { min, max } = both.boundingBox();
+  return { volume, thick: (2 * volume) / both.surfaceArea(), at: [0, 1, 2].map((k) => (min[k] + max[k]) / 2) as [number, number, number] };
+}
+
 /** How far apart two solids are, up to `most`; 0 when they touch or either is not closed. */
 export function gapBetween(a: Float64Array, b: Float64Array, most: number): number {
   const one = soupSolid(a);

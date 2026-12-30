@@ -6,7 +6,8 @@
 import type { MainModule, MjData, MjModel } from '@mujoco/mujoco';
 import * as THREE from 'three';
 import type { Joint } from '../types';
-import type { Plan, PlannedJoint } from './plan';
+import type { Matter } from './matter';
+import { list, type Plan, type PlannedJoint } from './plan';
 import { AIR, aeroOf, airOn, type Aero, type AeroOverride, type Flying } from './aero';
 import type { V3 } from './solid';
 
@@ -87,6 +88,18 @@ interface Hold {
 /** A joint in the model's own numbers: degrees, or mm. */
 const shown = (j: Joint, v: number) => (j.kind === 'slider' ? v / MM : v / RAD);
 
+/** What a try takes as stiffer or tougher than it is: everything here is rigid and nothing breaks. */
+function stiffly(plan: Plan): string[] {
+  const loose = plan.parts.filter((p) => !p.fixed);
+  const named = (test: (m: Matter) => boolean) => [...new Set(loose.filter((p) => p.pieces.some((x) => test(x.matter))).map((p) => p.name))];
+  const say = (names: string[]) => (names.length > 4 ? `${names.slice(0, 4).join(', ')} and ${names.length - 4} more` : list(names));
+  const [soft, brittle] = [named((m) => m.stiff < 250), named((m) => m.crush !== undefined)];
+  return [
+    ...(soft.length ? [`${say(soft)} ${soft.length > 1 ? 'are' : 'is'} soft, but a try takes everything as stiff: nothing here bends, squashes or drapes.`] : []),
+    ...(brittle.length ? [`${say(brittle)} ${brittle.length > 1 ? 'are' : 'is'} brittle, and whether a fall or a knock breaks ${brittle.length > 1 ? 'them' : 'it'} is not worked out.`] : []),
+  ];
+}
+
 export class World {
   readonly plan: Plan;
   readonly notes: string[];
@@ -129,7 +142,7 @@ export class World {
     if (!plan.parts.length) throw new PhysicsError('There is nothing visible to try.');
     this.plan = plan;
     const built = write(plan, options);
-    this.notes = [...plan.notes, ...built.notes];
+    this.notes = [...plan.notes, ...built.notes, ...stiffly(plan)];
     this.root = built.root;
     this.size = built.size;
     try {

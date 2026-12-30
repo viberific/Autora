@@ -220,6 +220,8 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.547: Autora 3D gives honest answers and opens what was hidden. The strength test now catches long thin parts that would bow sideways and fold. Checks measure real wall thickness and move joints through their whole range, and anything that cannot be worked out fails and says why. Right-click, Model now has Checks, Versions, Comments and Drawing (DXF and SVG), notes can be left on the model again, and models export as 3MF. Autora can use all of it too.
+
   0.9.546: On a phone, the chat card now opens, closes and follows your finger smoothly. Its shadows and the message box hold still instead of popping in and out, messages fade under the top edge the whole way, the steps slide out from behind the bubbles, and folding it lands on the strip without overshooting and springing back.
 
   0.9.545: Temperature is now really in: every material carries its softening point and how much it grows per degree, room temperature (20 C) is the standard environment, and Try it and Load take an ambient temperature and report a part as soft at or past its material's softening point.

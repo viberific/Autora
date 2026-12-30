@@ -24,15 +24,14 @@ import ModelViewer3D, { ViewerApi } from './components/ModelViewer3D';
 import { installBridge } from './core/bridge';
 import { embedded, sendToGame, useAutoraEmbed, usePieceBridge } from './embed';
 import { describePiece, isPiece } from './autora/piece';
-import { exportGLB, exportJSON, exportOBJ, exportSTL } from './utils/exporters';
+import { export3MF, exportGLB, exportJSON, exportOBJ, exportSTL } from './utils/exporters';
 import type { AgentHost } from './core/agent';
 import Sidebar from './components/Sidebar';
 import Rail, { type RailProps, usePhone } from './components/Rail';
 import LeftPane, { type PaneTab } from './components/LeftPane';
 import DesignPane from './components/DesignPane';
-import { compile, decompile } from './project/design';
-import { saveVersion, restoreVersion } from './project/versions';
-import { addComment } from './project/comments';
+import { decompile } from './project/design';
+import { useDesk } from './autora/useDesk';
 import TopBar, { sculptable } from './components/TopBar';
 import { DEFAULT_BRUSH, type Brush } from './utils/sculpt';
 import { DEFAULT_GROOM, type GroomBrush } from './utils/hair';
@@ -50,7 +49,7 @@ import { defaultSession } from './utils/repeat';
 import { thumbnailUrl } from './utils/thumbnail';
 import { loadShared, mergeShared, saveShared, SHARED_KEY } from './utils/sharedLibrary';
 import { groupOfSelection, pickInGroups, withGroupMates } from './utils/groups';
-import { Doc, IdGen, emptyDoc, parseDoc, settle, starterDoc } from './core/doc';
+import { Doc, IdGen, emptyDoc, parseDoc, savedDoc, settle, starterDoc } from './core/doc';
 import { AgentError } from './core/errors';
 import * as ops from './core/ops';
 import { DrawnOutline, drawnBody, shapeOutline } from './utils/draw';
@@ -367,7 +366,7 @@ export default function App() {
     setDoc: (d) => {
       const next = settle(d);
       // The same model again: not a step of its own.
-      const same = (x: Doc) => JSON.stringify([x.bodies, x.groups, x.repeats, x.library, x.rig, x.joints]);
+      const same = (x: Doc) => JSON.stringify(savedDoc(x));
       if (same(next) === same(docRef.current)) return;
       history.commit();
       setDocRaw(next);
@@ -1264,6 +1263,15 @@ export default function App() {
     onDelete: () => handleDeleteSelected(),
   };
 
+  // ---- The model as a design: checks, saved tests, versions, comments, drawings (autora/useDesk.ts) -----------------------
+  const desk = useDesk(doc, hostRef.current.getDoc, hostRef.current.setDoc, notify);
+  const dropComment = () => { setCommentDraft(null); setCommentText(''); };
+  const leaveComment = () => {
+    if (!commentDraft || !commentText.trim()) return;
+    desk.leave(commentText, commentDraft.at, commentDraft.bodyId ?? undefined);
+    dropComment();
+  };
+
   // ---- Autora's piece: the menu the window draws (autora/piece.ts) --------------------------------------------------------
   const pieceModel = describePiece({
     ...railProps,
@@ -1277,7 +1285,8 @@ export default function App() {
     section,
     onSection: setSection,
     commentMode,
-    onCommentMode: setCommentMode,
+    onCommentMode: (on) => { setCommentMode(on); if (on) notify('Press the spot on the model the comment is about.'); },
+    desk,
     onView: (face) => viewerApi.current?.view(face),
     onPickParts: pickParts,
     onRename: handlePaneRename,
@@ -1285,7 +1294,7 @@ export default function App() {
     onEnterGroupId: (id) => (enteredGroup === id ? exitGroup() : enterGroup(id)),
     onClone: handleCloneBody,
     onExport: (as) => {
-      const ok = as === 'stl' ? exportSTL(bodies) : as === 'obj' ? exportOBJ(bodies) : as === 'glb' ? exportGLB(bodies, { groups, rig: doc.rig }) : (exportJSON(bodies), true);
+      const ok = as === 'stl' ? exportSTL(bodies) : as === '3mf' ? export3MF(doc) : as === 'obj' ? exportOBJ(bodies) : as === 'glb' ? exportGLB(bodies, { groups, rig: doc.rig }) : (exportJSON(bodies), true);
       if (ok === false) notify('Nothing visible to export.');
     },
     onSendToGame: sidebarProps.onSendToGame,
@@ -1367,23 +1376,8 @@ export default function App() {
               doc.design ? (
                 <DesignPane
                   doc={doc}
-                  onSaveVersion={(name) => {
-                    const files = doc.design?.files ?? {};
-                    const out = saveVersion(files, name);
-                    setDoc((d) => (d.design ? { design: { ...d.design, files: { ...d.design.files, ...out } } } : {}));
-                    notify(`Saved version “${name}”.`);
-                  }}
-                  onRestoreVersion={(name) => {
-                    const files = doc.design?.files ?? {};
-                    try {
-                      const out = restoreVersion(files, name);
-                      const c = compile(out);
-                      setDocRaw(settle(c.doc));
-                      notify(`Restored “${name}”.`);
-                    } catch (e) {
-                      notify(e instanceof Error ? e.message : String(e));
-                    }
-                  }}
+                  onSaveVersion={desk.save}
+                  onRestoreVersion={desk.restore}
                 />
               ) : undefined
             }
@@ -1497,7 +1491,7 @@ export default function App() {
           </div>
 
           {/* Leaving a comment: the note for the point just picked. */}
-          {!piece && commentDraft && (
+          {commentDraft && (
             <div className="absolute z-30 left-1/2 -translate-x-1/2 bottom-24 w-[min(24rem,calc(100%-1.5rem))] rounded-2xl bg-slate-900/95 border border-white/12 backdrop-blur shadow-xl p-2.5 flex flex-col gap-2">
               <p className="text-[11px] text-slate-400">
                 Comment at [{commentDraft.at.map((n) => Math.round(n)).join(', ')}] mm
@@ -1506,6 +1500,11 @@ export default function App() {
                 autoFocus
                 value={commentText}
                 onChange={(e) => setCommentText(e.target.value)}
+                onKeyDown={(e) => {
+                  e.stopPropagation();
+                  if (e.key === 'Escape') dropComment();
+                  else if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); leaveComment(); }
+                }}
                 placeholder="What should change here?"
                 aria-label="Comment text"
                 rows={2}
@@ -1514,10 +1513,7 @@ export default function App() {
               <div className="flex justify-end gap-1.5">
                 <button
                   type="button"
-                  onClick={() => {
-                    setCommentDraft(null);
-                    setCommentText('');
-                  }}
+                  onClick={dropComment}
                   className="h-7 px-3 rounded-full bg-white/6 hover:bg-white/12 text-[11px] text-slate-300"
                 >
                   Cancel
@@ -1525,18 +1521,7 @@ export default function App() {
                 <button
                   type="button"
                   disabled={!commentText.trim()}
-                  onClick={() => {
-                    const files = doc.design?.files ?? {};
-                    try {
-                      const out = addComment(files, commentText, commentDraft.at, { bodyId: commentDraft.bodyId ?? undefined });
-                      setDoc((d) => (d.design ? { design: { ...d.design, files: { ...d.design.files, ...out.files } } } : {}));
-                      notify(`Comment ${out.comment.id} left.`);
-                    } catch (e) {
-                      notify(e instanceof Error ? e.message : String(e));
-                    }
-                    setCommentDraft(null);
-                    setCommentText('');
-                  }}
+                  onClick={leaveComment}
                   className="h-7 px-3 rounded-full bg-accent-500 hover:bg-accent-400 disabled:opacity-40 text-[11px] font-medium text-white"
                 >
                   Leave comment

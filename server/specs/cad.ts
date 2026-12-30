@@ -6,6 +6,7 @@
  */
 
 import type { ToolSpec } from "../tools";
+import { cadDesignSPECS } from "./caddesign";
 import { cadPhysicsSPECS } from "./cadphysics";
 
 export const cadSPECS: ToolSpec[] = [
@@ -2868,7 +2869,7 @@ export const cadSPECS: ToolSpec[] = [
   {
     "name": "cad_export",
     "group": "files",
-    "description": "Export the visible shapes. format \"stl\" (binary, Z-up), \"glb\" (binary glTF for game engines: metres, Y-up, keeps colours, materials, textures and hair), \"obj\" (text) or \"json\" (the document). glb options: scale (output metres per scene mm, default 0.001), pivot (\"scene\" as placed, \"asset\" centred on the ground, \"shape\" one pivot per shape at the centre of its base), rig (true writes the skeleton: one skin, bone nodes and weights for the shapes cad_rig_bind tied to it, in the rest pose; shapes with stale weights are refused until bound again) and hair (false leaves hair and fur out; with it each shape's hair is thinned to a size an engine takes). STL and OBJ never carry hair. The file is saved as an artifact the person can download from the thread, and the reply names it; pass name to choose the file name.",
+    "description": "Export the visible shapes. format \"stl\" (binary, Z-up), \"3mf\" (for printing: millimetres, each part an object of its own with its name), \"glb\" (binary glTF for game engines: metres, Y-up, keeps colours, materials, textures and hair), \"obj\" (text) or \"json\" (the document). glb options: scale (output metres per scene mm, default 0.001), pivot (\"scene\" as placed, \"asset\" centred on the ground, \"shape\" one pivot per shape at the centre of its base), rig (true writes the skeleton: one skin, bone nodes and weights for the shapes cad_rig_bind tied to it, in the rest pose; shapes with stale weights are refused until bound again) and hair (false leaves hair and fur out; with it each shape's hair is thinned to a size an engine takes). STL and OBJ never carry hair. The file is saved as an artifact the person can download from the thread, and the reply names it; pass name to choose the file name.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -2876,6 +2877,7 @@ export const cadSPECS: ToolSpec[] = [
           "type": "string",
           "enum": [
             "stl",
+            "3mf",
             "glb",
             "obj",
             "json"
@@ -2986,5 +2988,6 @@ export const cadSPECS: ToolSpec[] = [
       ]
     }
   },
-  ...cadPhysicsSPECS
+  ...cadPhysicsSPECS,
+  ...cadDesignSPECS
 ] as ToolSpec[];

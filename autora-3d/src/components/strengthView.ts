@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { planOf } from '../physics/plan';
 import type { V3 } from '../physics/solid';
-import { StrengthError, StrengthTest, hangs, pinsOf, type HeldBy, type Load, type Outcome } from '../physics/strength';
+import { StrengthError, StrengthTest, hangs, limitOf, pinsOf, type HeldBy, type Load, type Outcome } from '../physics/strength';
 import type { TryHost } from './tryView';
 
 /**
@@ -81,11 +81,12 @@ export const weightText = (newtons: number) => {
 };
 export const bendText = (mm: number) => (mm < 0.01 ? 'does not bend to speak of' : `bends ${mm < 1 ? mm.toFixed(2) : mm < 10 ? mm.toFixed(1) : Math.round(mm)} mm`);
 /** In a few words, whether it takes it. */
-export const verdict = (f: Pick<StrengthFound, 'newtons' | 'holds' | 'tips'>) => {
-  if (f.tips !== null && f.tips < Math.min(f.newtons, f.holds)) return f.tips === 0 ? 'does not stand by itself' : 'tips over';
-  if (f.newtons >= f.holds) return 'gives way';
-  if (f.newtons > f.holds * 0.8) return 'only just holds';
-  const times = f.holds / Math.max(f.newtons, 1e-9);
+export const verdict = (f: Pick<StrengthFound, 'newtons' | 'holds' | 'buckles' | 'tips'>) => {
+  const first = Math.min(f.holds, f.buckles ?? Infinity);
+  if (f.tips !== null && f.tips < Math.min(f.newtons, first)) return f.tips === 0 ? 'does not stand by itself' : 'tips over';
+  if (f.newtons >= first) return first < f.holds ? 'buckles' : 'gives way';
+  if (f.newtons > first * 0.8) return 'only just holds';
+  const times = first / Math.max(f.newtons, 1e-9);
   return times > 100 ? 'holds easily' : `holds, up to ${times < 10 ? Number(times.toFixed(1)) : Math.round(times)} times this`;
 };
 
@@ -204,7 +205,7 @@ export function createStrengthView(host: StrengthHost, options: StrengthOptions)
     if (!test || !found || busy) return host.onFound(null);
     const now = test.at(newtons());
     const names = test.bodies.map((b) => b.name);
-    host.onFound({ worst: now.worst, bends: now.bends, holds: found.holds, tips: found.tips, notes: found.notes, newtons: newtons(), most, of: names.length === 1 ? names[0] : `${names.length} shapes as one`, weakest: test.bodies[now.weakestShape].name });
+    host.onFound({ worst: now.worst, bends: now.bends, holds: found.holds, buckles: found.buckles, tips: found.tips, notes: found.notes, newtons: newtons(), most, of: names.length === 1 ? names[0] : `${names.length} shapes as one`, weakest: test.bodies[now.weakestShape].name });
   };
 
   /** Colours and bends the drawn surface for this much of the load. */
@@ -212,7 +213,8 @@ export function createStrengthView(host: StrengthHost, options: StrengthOptions)
     if (!test || !found || !places) return;
     const { strained, moved } = test.field(n);
     // The same enlarging whatever the load, so that more of it bends it more.
-    const limit = Number.isFinite(found.holds) && found.holds > 0 ? Math.min(found.holds, most) : most;
+    const breaks = Math.min(found.holds, found.buckles ?? Infinity);
+    const limit = Number.isFinite(breaks) && breaks > 0 ? Math.min(breaks, most) : most;
     const far = Math.max(1e-9, test.at(limit).bends);
     const much = opts.big ? Math.max(1, (size() * BEND) / far) : 1;
     const at = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -274,7 +276,7 @@ export function createStrengthView(host: StrengthHost, options: StrengthOptions)
       const r = dom.getBoundingClientRect();
       const v = knob.position.clone().project(camera);
       const bends = test && found && !busy ? test.at(newtons()).bends : 0;
-      const text = busy || !found || !test ? `${newtons() ? `${weightText(newtons())} · ` : ''}working it out` : `${weightText(newtons())} · ${verdict({ newtons: newtons(), holds: found.holds, tips: found.tips })}${bends < 0.01 ? '' : ` · ${bendText(bends)}`}`;
+      const text = busy || !found || !test ? `${newtons() ? `${weightText(newtons())} · ` : ''}working it out` : `${weightText(newtons())} · ${verdict({ newtons: newtons(), holds: found.holds, buckles: found.buckles, tips: found.tips })}${bends < 0.01 ? '' : ` · ${bendText(bends)}`}`;
       const wide = text.length * 6.6 + 18;
       next = { text, x: Math.round(Math.max(8, Math.min(Math.max((v.x * 0.5 + 0.5) * r.width + 16, EDGE), r.width - EDGE - wide))), y: Math.round(Math.min(Math.max(EDGE, (-v.y * 0.5 + 0.5) * r.height - 42), r.height - EDGE - 26)) };
     }
@@ -342,8 +344,9 @@ export function createStrengthView(host: StrengthHost, options: StrengthOptions)
       const pause = pauser(mine);
       const load = { at: spot, way: opts.way, newtons: newtons(), over: opts.over };
       let next = await test.solve({ ...load, newtons: load.newtons || KG * 10 }, opts.held, pause);
-      const cap = Math.min(next.holds, next.tips ?? Infinity);
-      if (!most || opts.newtons === null || next.holds > most * 40 || next.holds < most / 40) most = round((Number.isFinite(cap) && cap > 0 ? (cap / KG) * 1.5 : 100)) * KG;
+      const cap = limitOf(next);
+      const breaks = Math.min(next.holds, next.buckles ?? Infinity);
+      if (!most || opts.newtons === null || breaks > most * 40 || breaks < most / 40) most = round((Number.isFinite(cap) && cap > 0 ? (cap / KG) * 1.5 : 100)) * KG;
       if (opts.newtons === null) {
         // A fair start: ten kilos, or less when that would be the end of it.
         opts = { ...opts, newtons: tidy(Math.min(10, cap > 0 ? cap / KG / 3 : 10)) * KG };
@@ -658,7 +661,7 @@ export function createStrengthView(host: StrengthHost, options: StrengthOptions)
     state() {
       if (!test || !found || busy) return null;
       const now = test.at(newtons());
-      return { kg: newtons() / KG, way: opts.way, at: spot, holdsKg: found.holds / KG, tipsKg: found.tips === null ? null : found.tips / KG, bends: now.bends, worst: now.worst, weakest: test.bodies[now.weakestShape].id, tested: [...tested], label, knob: (() => { const r = dom.getBoundingClientRect(); const v = knob.position.clone().project(camera); return { x: r.left + (v.x * 0.5 + 0.5) * r.width, y: r.top + (-v.y * 0.5 + 0.5) * r.height }; })() };
+      return { kg: newtons() / KG, way: opts.way, at: spot, holdsKg: Math.min(found.holds, found.buckles ?? Infinity) / KG, bucklesKg: found.buckles === null ? null : found.buckles / KG, tipsKg: found.tips === null ? null : found.tips / KG, bends: now.bends, worst: now.worst, weakest: test.bodies[now.weakestShape].id, tested: [...tested], label, knob: (() => { const r = dom.getBoundingClientRect(); const v = knob.position.clone().project(camera); return { x: r.left + (v.x * 0.5 + 0.5) * r.width, y: r.top + (-v.y * 0.5 + 0.5) * r.height }; })() };
     },
   };
 }

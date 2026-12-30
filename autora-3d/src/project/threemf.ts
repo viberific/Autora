@@ -163,14 +163,22 @@ export function make3mf(doc: Doc, title = 'Autora 3D model'): Uint8Array {
   const addObject = (name: string, bodies: typeof doc.bodies) => {
     const verts: string[] = [];
     const tris: string[] = [];
-    let base = 0;
     for (const b of bodies) {
       const s = solidOf(b);
       if (!s) continue;
       const soup = s.soup;
-      for (let i = 0; i < soup.length; i += 3) verts.push(`<vertex x="${soup[i].toFixed(4)}" y="${soup[i + 1].toFixed(4)}" z="${soup[i + 2].toFixed(4)}"/>`);
-      for (let i = 0; i < soup.length / 3; i += 3) tris.push(`<triangle v1="${base + i}" v2="${base + i + 1}" v3="${base + i + 2}"/>`);
-      base += soup.length / 3;
+      // Corners that meet are one corner: a slicer takes sides that share none for a shape full of holes.
+      const known = new Map<string, number>();
+      const corner = (i: number) => {
+        const v = `<vertex x="${soup[i].toFixed(4)}" y="${soup[i + 1].toFixed(4)}" z="${soup[i + 2].toFixed(4)}"/>`;
+        let n = known.get(v);
+        if (n === undefined) { known.set(v, (n = verts.length)); verts.push(v); }
+        return n;
+      };
+      for (let i = 0; i + 8 < soup.length; i += 9) {
+        const [p, q, r] = [corner(i), corner(i + 3), corner(i + 6)];
+        if (p !== q && q !== r && r !== p) tris.push(`<triangle v1="${p}" v2="${q}" v3="${r}"/>`);
+      }
     }
     if (!tris.length) return;
     objects.push(`<object id="${id}" type="model" name="${esc(name)}"><mesh><vertices>${verts.join('')}</vertices><triangles>${tris.join('')}</triangles></mesh></object>`);

@@ -600,6 +600,8 @@ export default function ModelViewer3D({
   const live = useRef({} as ModelViewer3DProps);
   live.current = {
     piece,
+    commentMode,
+    onCommentAt,
     onMenu,
     pickSeveral,
     apiRef,
@@ -2008,7 +2010,7 @@ export default function ModelViewer3D({
     const onPointerDown = (e: PointerEvent) => {
       if (live.current.draw) return;
       // Leaving a comment: the press reports the point on the model, and does not pick or drag.
-      if (live.current.commentMode) {
+      if (live.current.commentMode && e.button === 0) {
         const hit = resolveHit(e.clientX, e.clientY, false);
         if (hit?.type === 'body') {
           const world = entriesRef.current.get(hit.bodyId)?.root.localToWorld(hit.point.clone()) ?? hit.point.clone();

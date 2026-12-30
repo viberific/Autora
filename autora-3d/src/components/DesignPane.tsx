@@ -9,13 +9,14 @@
  * Everything here is read from `doc.design.files` (the text the model was compiled from) and run with the same code the
  * headless command line uses, so the window and the CLI cannot disagree.
  */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { Doc } from '../core/doc';
-import { runChecks, checksText } from '../project/checks';
+import { runChecks, checksText, type CheckResult } from '../project/checks';
 import { parseTest, runTest, testText, type TestReport } from '../project/stress';
 import { parseTab, isTryTab, runTab, sceneText } from '../project/scene';
 import { layOut, bedText } from '../project/threemf';
 import { listVersions, readIndex, versionsText } from '../project/versions';
+import { buildLines } from '../project/desk';
 import { readComments, commentsText } from '../project/comments';
 
 type Section = 'checks' | 'tests' | 'try' | 'build' | 'versions' | 'comments';
@@ -53,7 +54,12 @@ export default function DesignPane({ doc, onRestoreVersion, onSaveVersion }: Des
   const [busy, setBusy] = useState<string | null>(null);
   const [versionName, setVersionName] = useState('');
 
-  const checks = useMemo(() => (files ? runChecks(doc) : []), [doc, files]);
+  const [checks, setChecks] = useState<CheckResult[]>([]);
+  useEffect(() => {
+    let mine = true;
+    void (files ? runChecks(doc) : Promise.resolve([])).then((r) => { if (mine) setChecks(r); });
+    return () => { mine = false; };
+  }, [doc, files]);
   const versions = useMemo(() => (files ? listVersions(files) : []), [files]);
   const comments = useMemo(() => (files ? readComments(files) : []), [files]);
   const bed = useMemo(() => (files ? layOut(doc) : null), [doc, files]);
@@ -234,31 +240,4 @@ export default function DesignPane({ doc, onRestoreVersion, onSaveVersion }: Des
       )}
     </div>
   );
-}
-
-/** The Build it package as lines, the same as the CLI prints. */
-function buildLines(raw: string): string[] {
-  try {
-    const b = JSON.parse(raw) as { parts?: { qty?: number; name: string; material?: string; madeBy?: string[] }[]; steps?: { n: number; text?: string; work?: string; parts?: string[] }[]; shopping?: { qty?: number; name: string; designation?: string }[]; templates?: { name: string; parts?: string[] }[] };
-    const out: string[] = [];
-    if (b.parts?.length) {
-      out.push('Parts:');
-      for (const p of b.parts) out.push(`  ${p.qty ?? 1} x ${p.name} — ${p.material ?? 'material not stated'}, ${(p.madeBy ?? []).join('/') || 'make it'}`);
-    }
-    if (b.steps?.length) {
-      out.push('Steps:');
-      for (const s of b.steps) out.push(`  ${s.n}. ${s.text ?? s.work ?? ''}${s.parts?.length ? ` (${s.parts.join(', ')})` : ''}`);
-    }
-    if (b.shopping?.length) {
-      out.push('Shopping:');
-      for (const s of b.shopping) out.push(`  ${s.qty ?? 1} x ${s.name}${s.designation ? ` — ${s.designation}` : ''}`);
-    }
-    if (b.templates?.length) {
-      out.push('Templates:');
-      for (const t of b.templates) out.push(`  ${t.name}${t.parts?.length ? ` (${t.parts.join(', ')})` : ''}`);
-    }
-    return out.length ? out : ['Nothing in build.tab.json.'];
-  } catch {
-    return ['build.tab.json is not valid JSON.'];
-  }
 }

@@ -9,7 +9,7 @@
  * a copy is carried here, in autora-3d/, the way spectra-editor/ is: a sub-project with its own dependencies, built into
  * dist/autora-3d/ (the window's page) and dist/autora-3d-engine/ (the headless model the agent's `cad_*` tools run on).
  * Never edit autora-3d/ by hand: change the app in its repository and run this. It also rewrites server/specs/cad.ts,
- * the agent's tool list (and cadphysics.ts, its physics tools), from the tools the copy declares, so the two cannot drift apart.
+ * the agent's tool list (and cadphysics.ts and caddesign.ts, its physics and design tools), from the tools the copy declares, so the two cannot drift apart.
  */
 import { build } from "esbuild";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -97,6 +97,7 @@ written.find((t) => t.name === "cad_batch").description += " Inside commands, na
 
 /* The physics tools are a file of their own, so neither grows past what a file here may hold (tests/sizes.test.ts). */
 const physics = (t) => /^cad_(physics|joint)_/.test(t.name);
+const design = (t) => /^cad_design_/.test(t.name);
 const file = (about, imports, name, tools, more = "") => `/**
  * ${about}
  *
@@ -109,7 +110,8 @@ export const ${name}: ToolSpec[] = ${JSON.stringify(tools, null, 2).replace(/\n\
 `;
 const specsDir = path.join(root, "server", "specs");
 writeFileSync(path.join(specsDir, "cadphysics.ts"), file("Autora 3D's tools for what a model does: what its parts are made of, how they are joined, and trying it.", "", "cadPhysicsSPECS", written.filter(physics)));
+writeFileSync(path.join(specsDir, "caddesign.ts"), file("Autora 3D's tools for a model as a design: its files, checks, saved tests, versions, comments and drawings.", "", "cadDesignSPECS", written.filter(design)));
 writeFileSync(path.join(specsDir, "cad.ts"), file(
   "Autora 3D's tools, as the agent sees them: one `cad_*` tool for every call the modeller declares.\n * (`export` is not here: it is `cad_export`, in server/caddesk.ts, because only the server can put the file somewhere.)",
-  'import { cadPhysicsSPECS } from "./cadphysics";\n', "cadSPECS", written.filter((t) => !physics(t)), ",\n  ...cadPhysicsSPECS"));
+  'import { cadDesignSPECS } from "./caddesign";\nimport { cadPhysicsSPECS } from "./cadphysics";\n', "cadSPECS", written.filter((t) => !physics(t) && !design(t)), ",\n  ...cadPhysicsSPECS,\n  ...cadDesignSPECS"));
 console.log(specsOnly ? `${specs.length} tools written to server/specs/cad.ts from autora-3d/.` : `autora-3d/ is now ${commit.slice(0, 7)} from ${from}; ${specs.length} tools written to server/specs/cad.ts.`);

@@ -386,6 +386,70 @@ async function main() {
       await waitFor("one shape again", async () => (await doc()).bodies.length === 1);
     });
 
+    await test("Checks, Versions, Comments and Drawing work from the menu: a note is left on the shape, and a kept version is gone back to", async () => {
+      const panel = menu.locator(".pa-board-menu-controls");
+      const c = await canvasCentre(f);
+      const model = async () => {
+        await page.mouse.click(c.x, c.y, { button: "right" });
+        await menu.waitFor({ timeout: 5_000 });
+        await sections("Model");
+      };
+      const files = async () => ((await doc()) as { design?: { files: Record<string, string> } }).design?.files ?? {};
+      const height = async () => (await doc()).bodies.map((b) => (b as unknown as { extrusionHeight: number }).extrusionHeight);
+
+      await model();
+      assert.equal(await panel.locator('[data-menu-section="Comments"]').count(), 0, "no notes, so no list of them");
+      await panel.getByRole("textbox", { name: "Keep it as it is now, called" }).fill("First");
+      await page.keyboard.press("Enter");
+      await waitFor("the version", async () => Object.keys(await files()).some((k) => k.startsWith("versions/")));
+      const first = await height();
+      await panel.getByRole("button", { name: "Lay it out on a print bed" }).click();
+      await waitFor("the layout", async () => /It fits|Not everything fits/i.test(await panel.innerText()));
+      await shot(page, "12-checks");
+      await shut();
+
+      // Changed after it was kept, then back.
+      await f.evaluate(async () => {
+        const app = (window as unknown as { craft3d: { execute: (n: string, a: unknown) => Promise<{ ok: boolean; result: { bodies?: { id: string }[] } }> } }).craft3d;
+        const { result } = await app.execute("scene_get", {});
+        const id = (result as { shapes?: { id: string }[]; bodies?: { id: string }[] }).shapes?.[0]?.id ?? result.bodies![0].id;
+        return app.execute("shape_set", { id, height: 77 });
+      });
+      await waitFor("the change", async () => (await height()).includes(77));
+      await model();
+      await panel.getByRole("button", { name: /Go back to this/ }).first().click();
+      await waitFor("the first version", async () => JSON.stringify(await height()) === JSON.stringify(first));
+      await shut();
+
+      // A note: View, Leave a comment, a press on the shape, the words, Enter.
+      const kept = JSON.stringify((await doc()).bodies);
+      await page.mouse.click(c.x, c.y, { button: "right" });
+      await menu.waitFor({ timeout: 5_000 });
+      await under("View");
+      await menu.locator(`${OPEN_PANEL} [role=menuitem]`).filter({ hasText: "Leave a comment" }).click();
+      await sleep(300);
+      await page.mouse.click(c.x, c.y);
+      const box = f.locator("textarea");
+      await box.waitFor({ timeout: 5_000 });
+      await shot(page, "13-comment");
+      await box.fill("Round this corner");
+      await box.press("Enter");
+      await waitFor("the note", async () => ((await files())["comments.json"] ?? "").includes("Round this corner"));
+      assert.equal(await box.count(), 0, "and its box is gone");
+      assert.equal(JSON.stringify((await doc()).bodies), kept, "the shapes are as they were");
+      await model();
+      assert.ok((await panel.innerText()).includes("Round this corner"));
+      await panel.getByRole("button", { name: /Mark done/ }).click();
+      await waitFor("it to be done", async () => /"resolved":\s*true/.test((await files())["comments.json"] ?? ""));
+
+      const shapes = (await doc()).bodies.length;
+      await panel.locator('[data-menu-section="Drawing"] input[type=file]').setInputFiles({ name: "plate.svg", mimeType: "image/svg+xml", buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="40mm" viewBox="0 0 40 20"><rect width="40" height="20"/></svg>') });
+      await waitFor("the drawing", async () => (await doc()).bodies.length === shapes + 1);
+      await shut();
+      await page.keyboard.press("Control+z");
+      await waitFor("Undo to take it out", async () => (await doc()).bodies.length === shapes);
+    });
+
     await test("Delete and Clear the model do it at once, and one Undo brings it back: no question for what can be undone", async () => {
       const before = (await doc()).bodies.length;
       const c = await canvasCentre(f);

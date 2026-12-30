@@ -4,11 +4,15 @@
  */
 
 import type { Doc } from '../core/doc';
-import { planOf } from '../physics/plan';
+import type { Body3D, DesignPart } from '../types';
+import { planOf, type Plan } from '../physics/plan';
 import { solidOf, type V3 } from '../physics/solid';
-import { gapBetween, overlapVolume } from '../utils/manifoldBoolean';
+import { thinnestWall } from '../physics/wall';
+import { combineSolids, meeting } from '../utils/manifoldBoolean';
 import { DesignError } from './design';
+import { amount } from './quantity';
 import { partNamed } from './scene';
+import { reads, sweepOf, type Stop } from './sweep';
 
 /** One check from a design file, worked out. */
 export interface CheckResult {
@@ -18,91 +22,89 @@ export interface CheckResult {
   got: string;
 }
 
-const num = (text: string, what: string): number => {
-  const m = text.match(/-?\d+(\.\d+)?/);
-  if (!m) throw new DesignError(`${what} needs a number: "${text}".`);
-  return Number(m[0]);
-};
+const spot = (at: V3) => `[${at.map((v) => Number(v.toFixed(1))).join(', ')}]`;
+/** Two solids in each other by less than this are touching: mm³, and mm thick. */
+const TOUCH = { volume: 1, thick: 0.05 };
 
-/** How thin the thinnest place of a part is, about: the least of its box sides that the part fills, mm. */
-function thinnest(doc: Doc, part: number, plan: ReturnType<typeof planOf>): number {
-  const bodies = doc.bodies.filter((b) => plan.partOf.get(b.id) === part);
-  let least = Infinity;
-  for (const b of bodies) {
-    const s = solidOf(b);
-    if (!s) continue;
-    const sides = [0, 1, 2].map((k) => s.box.max[k] - s.box.min[k]);
-    // A flat plate's thickness is its shortest side; a bar's is its shortest side too.
-    least = Math.min(least, Math.min(...sides));
-  }
-  return least;
-}
+/** What is between the brackets: "min_wall(2 mm)" gives ["2 mm"]. */
+const given = (text: string) => (/\(([\s\S]*)\)\s*$/.exec(text)?.[1] ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 
-/** Runs every check a design's parts declare: min_wall, fits, no_collisions. */
-export function runChecks(doc: Doc): CheckResult[] {
+/** Runs every check a design's parts declare: min_wall, fits, no_collisions. A check that cannot be worked out fails, and says why. */
+export async function runChecks(doc: Doc): Promise<CheckResult[]> {
   const plan = planOf(doc);
   const out: CheckResult[] = [];
-  const parts = doc.design?.parts ?? [];
-  for (const p of parts) {
-    for (const line of p.checks ?? []) {
-      const text = line.trim();
-      const index = partNamed(doc, plan, p.name);
-      if (index === null) {
-        out.push({ part: p.name, line: text, pass: false, got: 'the part is not in the model' });
-        continue;
-      }
-      if (text.startsWith('min_wall')) {
-        const need = num(text, `${p.name}: min_wall`);
-        const got = thinnest(doc, index, plan);
-        out.push({ part: p.name, line: text, pass: got >= need - 1e-6, got: `${Number(got.toFixed(2))} mm` });
-      } else if (text.startsWith('fits')) {
-        const dims = (text.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
-        if (dims.length < 3) {
-          out.push({ part: p.name, line: text, pass: false, got: 'fits needs three sizes: fits(x, y, z)' });
-          continue;
-        }
-        const bodies = doc.bodies.filter((b) => plan.partOf.get(b.id) === index);
-        const box = { min: [Infinity, Infinity, Infinity] as V3, max: [-Infinity, -Infinity, -Infinity] as V3 };
-        for (const b of bodies) {
-          const s = solidOf(b);
-          if (!s) continue;
-          for (let k = 0; k < 3; k++) {
-            box.min[k] = Math.min(box.min[k], s.box.min[k]);
-            box.max[k] = Math.max(box.max[k], s.box.max[k]);
-          }
-        }
-        const size = [0, 1, 2].map((k) => box.max[k] - box.min[k]);
-        const ok = size.every((v, k) => v <= dims[k] + 1e-6);
-        out.push({ part: p.name, line: text, pass: ok, got: `${size.map((v) => Number(v.toFixed(1))).join(' x ')} mm` });
-      } else if (text.startsWith('no_collisions')) {
-        const m = text.match(/sweep:\s*\[([^\]]+)\]/);
-        const names = m ? m[1].split(',').map((s) => s.trim()).filter(Boolean) : [];
-        if (!names.length) {
-          out.push({ part: p.name, line: text, pass: true, got: 'nothing named to sweep against' });
-          continue;
-        }
-        let worst = 0;
-        let where = '';
-        for (const other of names) {
-          const oi = partNamed(doc, plan, other);
-          if (oi === null) continue;
-          const mine = doc.bodies.filter((b) => plan.partOf.get(b.id) === index);
-          const theirs = doc.bodies.filter((b) => plan.partOf.get(b.id) === oi);
-          for (const a of mine) for (const b of theirs) {
-            const sa = solidOf(a), sb = solidOf(b);
-            if (!sa || !sb) continue;
-            const v = overlapVolume(sa.soup, sb.soup);
-            if (v > worst) { worst = v; where = other; }
-          }
-        }
-        out.push({ part: p.name, line: text, pass: worst < 1, got: worst > 0 ? `${Number(worst.toFixed(1))} mm3 into ${where}` : 'no overlap' });
-      } else {
-        out.push({ part: p.name, line: text, pass: false, got: 'unknown check' });
-      }
+  for (const p of doc.design?.parts ?? []) for (const line of p.checks ?? []) {
+    const text = line.trim();
+    try {
+      out.push({ part: p.name, line: text, ...(await oneCheck(doc, plan, p, text)) });
+    } catch (e) {
+      out.push({ part: p.name, line: text, pass: false, got: `could not be checked: ${e instanceof Error ? e.message : String(e)}` });
     }
   }
   return out;
 }
+
+async function oneCheck(doc: Doc, plan: Plan, part: DesignPart, text: string): Promise<{ pass: boolean; got: string }> {
+  const place = (name: string) => partNamed(doc, plan, name) ?? fail(`no part "${name}" in the model`, doc);
+  /** The shapes that are this part's own: parts that overlap move as one piece, but are still two parts. */
+  const shapes = (name: string): Body3D[] => {
+    const index = place(name);
+    const others = new Set((doc.design?.parts ?? []).filter((p) => p.name !== name).flatMap((p) => p.shapes));
+    return doc.bodies.filter((b) => plan.partOf.get(b.id) === index && !others.has(b.id));
+  };
+  const mine = shapes(part.name).flatMap((b) => { const solid = solidOf(b); return solid ? [{ name: b.name, solid }] : []; });
+  if (!mine.length) throw new DesignError('the part has nothing solid in it');
+
+  if (text.startsWith('min_wall')) {
+    const need = amount(given(text)[0], 'mm', 'min_wall');
+    const whole = mine.length > 1 ? combineSolids(mine.map((m) => ({ positions: m.solid.soup, name: m.name })), 'union') : { positions: mine[0].solid.soup, indices: undefined };
+    const thin = thinnestWall(whole.positions, whole.indices);
+    if (!thin) throw new DesignError('it has no two sides facing away from each other to measure between');
+    return { pass: thin.mm >= need - 1e-3, got: `thinnest ${Number(thin.mm.toFixed(2))} mm, at ${spot(thin.at)}` };
+  }
+  if (text.startsWith('fits')) {
+    const room = given(text);
+    if (room.length !== 3) throw new DesignError('fits needs three sizes: fits(x, y, z)');
+    const dims = room.map((v) => amount(v, 'mm', 'fits'));
+    const size = [0, 1, 2].map((k) => Math.max(...mine.map((m) => m.solid.box.max[k])) - Math.min(...mine.map((m) => m.solid.box.min[k])));
+    return { pass: size.every((v, k) => v <= dims[k] + 1e-3), got: `${size.map((v) => Number(v.toFixed(1))).join(' x ')} mm` };
+  }
+  if (text.startsWith('no_collisions')) {
+    const names = /sweep:\s*\[([^\]]*)\]/.exec(text)?.[1].split(',').map((s) => s.trim()).filter(Boolean) ?? [];
+    if (!names.length) throw new DesignError('say what moves past it: no_collisions(sweep: [part])');
+    const said: string[] = [];
+    for (const name of names) {
+      if (name === part.name) throw new DesignError('a part cannot be swept past itself');
+      const theirs = shapes(name).flatMap((b) => solidOf(b) ?? []);
+      /** The worst they run into each other there. */
+      const hits = (stop: Stop | null) => {
+        let worst: { volume: number; at: V3 } | null = null;
+        for (const a of theirs) for (const b of mine) {
+          const m = meeting(a.soup, b.solid.soup, stop?.moved);
+          if (!m) throw new DesignError(`${part.name} or ${name} is not a closed solid`);
+          if (m.volume >= TOUCH.volume && m.thick >= TOUCH.thick && m.volume > (worst?.volume ?? 0)) worst = m;
+        }
+        return worst;
+      };
+      const drawn = hits(null);
+      if (drawn) return { pass: false, got: `${name} is ${Number(drawn.volume.toFixed(1))} mm3 into it as drawn, at ${spot(drawn.at)}` };
+      const { stops, said: how } = await sweepOf(plan, place(name), place(part.name));
+      let worst: { stop: Stop; volume: number; at: V3 } | null = null;
+      for (const stop of stops) {
+        const hit = hits(stop);
+        if (hit && hit.volume > (worst?.volume ?? 0)) worst = { stop, ...hit };
+      }
+      if (worst) return { pass: false, got: `${name} runs ${Number(worst.volume.toFixed(1))} mm3 into it with ${worst.stop.joint.name} at ${reads(worst.stop.joint, worst.stop.reading)}, at ${spot(worst.at)}` };
+      said.push(`${name} clears it, ${how}`);
+    }
+    return { pass: true, got: said.join('; ') };
+  }
+  throw new DesignError('there is no such check (min_wall, fits, no_collisions)');
+}
+
+const fail = (what: string, doc: Doc): never => {
+  throw new DesignError(`${what} (parts: ${(doc.design?.parts ?? []).map((p) => p.name).join(', ')})`);
+};
 
 /** A check report as plain lines, for the command line and the agent. */
 export function checksText(results: CheckResult[]): string[] {

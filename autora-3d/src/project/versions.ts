@@ -8,6 +8,7 @@
  * brought back to how it was and two versions compared. Nothing here touches the compiled model: a version is the text it
  * was written as (design.json, parts, assembly), which is what makes it small, readable and diffable.
  */
+import { COMMENTS_FILE } from './comments';
 import { DesignError, type Files } from './design';
 
 export interface VersionEntry {
@@ -29,6 +30,9 @@ export const VERSIONS_FILE = 'versions.json';
 const VDIR = 'versions';
 const FORMAT = 'autora-3d/1';
 
+/** What is kept beside the design and is no part of a version: the versions themselves, saved results, and notes left on the model. */
+const apart = (k: string) => k === VERSIONS_FILE || k === COMMENTS_FILE || k.startsWith(`${VDIR}/`) || k.endsWith('.stress.json');
+
 const slug = (name: string) =>
   name
     .trim()
@@ -36,11 +40,11 @@ const slug = (name: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
 
-/** The design's own files: everything except the version store and saved results. */
+/** The design's own files: everything except the version store, comments and saved results. */
 export function designFiles(files: Files): Files {
   const out: Files = {};
   for (const [k, v] of Object.entries(files)) {
-    if (k === VERSIONS_FILE || k.startsWith(`${VDIR}/`) || k.endsWith('.stress.json')) continue;
+    if (apart(k)) continue;
     out[k] = v;
   }
   return out;
@@ -65,10 +69,18 @@ export function summarize(files: Files): Omit<VersionEntry, 'name' | 'savedAt' |
   } catch {
     design = {};
   }
-  const parts = Array.isArray(design.parts) ? (design.parts as { file?: string }[]) : [];
+  // Which parts there are is the assembly's to say: each `use` is one.
+  const asmPath = typeof design.assembly === 'string' ? design.assembly : 'main.asm.json';
+  let asm: { use?: { part?: string }[]; joints?: unknown[] } = {};
+  try {
+    asm = files[asmPath] ? (JSON.parse(files[asmPath]) as typeof asm) : {};
+  } catch {
+    asm = {};
+  }
+  const parts = Array.isArray(asm.use) ? asm.use : [];
   let shapes = 0;
   for (const p of parts) {
-    const f = p.file ? files[p.file] : undefined;
+    const f = p.part ? files[p.part] : undefined;
     if (!f) continue;
     try {
       const j = JSON.parse(f) as { shapes?: unknown[]; bodies?: unknown[] };
@@ -77,15 +89,7 @@ export function summarize(files: Files): Omit<VersionEntry, 'name' | 'savedAt' |
       /* a part that does not parse is counted as none */
     }
   }
-  const asmPath = typeof design.assembly === 'string' ? design.assembly : 'main.asm.json';
-  let joints = 0;
-  if (files[asmPath]) {
-    try {
-      joints = ((JSON.parse(files[asmPath]) as { joints?: unknown[] }).joints ?? []).length;
-    } catch {
-      joints = 0;
-    }
-  }
+  const joints = asm.joints?.length ?? 0;
   const params: Record<string, number> = {};
   const rawParams = design.params && typeof design.params === 'object' ? (design.params as Record<string, unknown>) : {};
   for (const [k, v] of Object.entries(rawParams)) {
@@ -128,14 +132,14 @@ export function versionFiles(files: Files, name: string): Files {
   return j.files;
 }
 
-/** Puts a saved version's design files back, keeping the version store and any results. */
+/** Puts a saved version's design files back, keeping the version store, comments and any results. */
 export function restoreVersion(files: Files, name: string): Files {
   const snap = versionFiles(files, name);
   const keep: Files = {};
   for (const [k, v] of Object.entries(files)) {
-    if (k === VERSIONS_FILE || k.startsWith(`${VDIR}/`) || k.endsWith('.stress.json')) keep[k] = v;
+    if (apart(k)) keep[k] = v;
   }
-  return { ...keep, ...snap };
+  return { ...snap, ...keep };
 }
 
 /** What changed between two JSON values, as lines. */

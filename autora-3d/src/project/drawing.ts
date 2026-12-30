@@ -124,20 +124,15 @@ function bulgeBend(a: Point2D, b: Point2D, bulge: number): Point2D | null {
   if (!bulge) return null;
   const chord = Math.hypot(b.x - a.x, b.y - a.y);
   if (chord < 1e-9) return null;
-  const theta = 4 * Math.atan(bulge);
-  const radius = chord / (2 * Math.abs(Math.sin(theta / 2)));
-  const sagitta = radius - Math.sqrt(Math.max(0, radius * radius - (chord / 2) * (chord / 2)));
-  const mx = (a.x + b.x) / 2;
-  const my = (a.y + b.y) / 2;
-  const nx = -(b.y - a.y) / chord;
-  const ny = (b.x - a.x) / chord;
-  const side = bulge > 0 ? 1 : -1;
-  return { x: r4(mx + nx * sagitta * side), y: r4(my + ny * sagitta * side) };
+  // The bulge is the arc's height over half its chord; a positive one runs anticlockwise, so it stands out to the right of a to b.
+  const out = bulge / 2;
+  return { x: r4((a.x + b.x) / 2 + (b.y - a.y) * out), y: r4((a.y + b.y) / 2 - (b.x - a.x) * out) };
 }
 
 /** An arc or circle as a polygon, or a circle outline. */
 function arcPoints(center: Point2D, radius: number, a0: number, a1: number, steps = 48): Point2D[] {
-  const sweep = ((a1 - a0) * Math.PI) / 180;
+  // A DXF arc always runs anticlockwise, so one from 270 to 90 goes through 0.
+  const sweep = (((((a1 - a0) % 360) + 360) % 360 || 360) * Math.PI) / 180;
   const n = Math.max(6, Math.ceil((Math.abs(sweep) / (Math.PI * 2)) * steps * 2));
   const pts: Point2D[] = [];
   for (let i = 0; i <= n; i++) {
@@ -147,7 +142,10 @@ function arcPoints(center: Point2D, radius: number, a0: number, a1: number, step
   return pts;
 }
 
-export function parseDXF(text: string, unitScale = 1): Drawing {
+/** What one unit of a DXF is in mm, by its $INSUNITS; a file that does not say is taken as mm. */
+const dxfUnit = (text: string): number => ({ 1: 25.4, 2: 304.8, 4: 1, 5: 10, 6: 1000 })[Number(/\$INSUNITS\s+70\s+(\d+)/.exec(text)?.[1] ?? 4)] ?? 1;
+
+export function parseDXF(text: string, unitScale = dxfUnit(text)): Drawing {
   const entities = dxfEntities(text);
   const outlines: Outline[] = [];
   const skipped: string[] = [];
@@ -164,10 +162,12 @@ export function parseDXF(text: string, unitScale = 1): Drawing {
       for (const [c, v] of e.codes) {
         if (c === 10) pts.push({ x: r4(Number(v) * s), y: 0 });
         else if (c === 20 && pts.length) pts[pts.length - 1].y = r4(Number(v) * s);
-        else if (c === 42) bulges.push(Number(v));
+        else if (c === 42 && pts.length) bulges[pts.length - 1] = Number(v);
         else if (c === 0) break;
       }
-      const closed = dxfNum(e, 70) & 1 || e.type === 'POLYLINE' && (dxfNum(e, 70) & 1);
+      let closed = !!(dxfNum(e, 70) & 1);
+      // One that comes back to where it began is closed, whether it says so or not.
+      if (pts.length > 3 && Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y) < 0.01) { pts.pop(); closed = true; }
       if (pts.length >= 3) {
         const bends: (Point2D | null)[] = [];
         for (let i = 0; i < pts.length; i++) {
@@ -179,7 +179,7 @@ export function parseDXF(text: string, unitScale = 1): Drawing {
         outlines.push({ points: pts, bends, layer: e.layer });
       } else if (pts.length === 2) {
         segments.push({ a: pts[0], b: pts[1], layer: e.layer });
-      }
+      } else skipped.push(`${e.type} on layer ${e.layer} (an old kind of polyline, not read; save it as a newer DXF)`);
     } else if (e.type === 'CIRCLE') {
       const c = { x: r4(dxfNum(e, 10) * s), y: r4(dxfNum(e, 20) * s) };
       const r = r4(dxfNum(e, 40) * s);
@@ -188,7 +188,8 @@ export function parseDXF(text: string, unitScale = 1): Drawing {
       const c = { x: r4(dxfNum(e, 10) * s), y: r4(dxfNum(e, 20) * s) };
       const r = r4(dxfNum(e, 40) * s);
       const pts = arcPoints(c, r, dxfNum(e, 50), dxfNum(e, 51));
-      if (pts.length >= 3) outlines.push({ points: pts.slice(0, -1), bends: pts.slice(0, -1).map(() => null), layer: e.layer });
+      // An arc is a side of something: it meets the lines and arcs next to it.
+      for (let k = 0; k + 1 < pts.length; k++) segments.push({ a: pts[k], b: pts[k + 1], layer: e.layer });
     } else if (e.type === 'SPLINE' || e.type === 'ELLIPSE' || e.type === 'INSERT') {
       skipped.push(`${e.type} on layer ${e.layer} (not read; export it as a polyline or lines)`);
     }
@@ -202,7 +203,10 @@ export function parseDXF(text: string, unitScale = 1): Drawing {
       byLayer.set(s.layer, l);
     }
     for (const [layer, segs] of byLayer) {
-      for (const loop of closeLoops(segs)) outlines.push({ points: loop, bends: loop.map(() => null), layer });
+      const loops = closeLoops(segs);
+      for (const loop of loops) outlines.push({ points: loop, bends: loop.map(() => null), layer });
+      const loose = segs.length - loops.reduce((n, l) => n + l.length, 0);
+      if (loose > 0) skipped.push(`${loose} line${loose > 1 ? 's' : ''} on layer ${layer} that close${loose > 1 ? '' : 's'} nothing in`);
     }
   }
   return { format: 'dxf', outlines, skipped, box: boxOf(outlines) };
@@ -276,7 +280,7 @@ function svgPath(d: string): Point2D[][] {
       }
       lastCtrl = c; cur = p;
     } else if (C === 'T') {
-      const c = lastCtrl ? { x: 2 * cur.x - lastCtrl.x, y: 2 * cur.y - lastCtrl.y } : cur;
+      const c: Point2D = lastCtrl ? { x: 2 * cur.x - lastCtrl.x, y: 2 * cur.y - lastCtrl.y } : cur;
       const p = { x: num() + (rel ? cur.x : 0), y: num() + (rel ? cur.y : 0) };
       for (let k = 1; k <= 10; k++) {
         const t = k / 10, u = 1 - t;
@@ -305,23 +309,18 @@ const attr = (tag: string, name: string): string | null => {
   return m ? m[1] ?? m[2] ?? null : null;
 };
 
-/** SVG user units to mm: a width/height in mm, or the viewBox, decides it. */
+/** SVG user units to mm: its width as written against the width of its viewBox; units with no size said are px, or mm when only a plain number is given. */
 function svgScale(text: string): number {
   const root = text.match(/<svg[^>]*>/i)?.[0] ?? '';
-  const w = attr(root, 'width');
-  const vb = attr(root, 'viewBox');
-  if (w && /mm\s*$/i.test(w.trim())) return 1;
-  if (w && /(cm|in|pt|px)\s*$/i.test(w.trim())) {
-    const n = parseFloat(w);
-    const unit = w.trim().replace(/^[-\d.]+/, '').toLowerCase();
-    return unit === 'cm' ? 10 : unit === 'in' ? 25.4 : unit === 'pt' ? 25.4 / 72 : 25.4 / 96;
-  }
-  if (vb && w) {
-    const parts = vb.split(/[\s,]+/).map(Number);
-    const wmm = parseFloat(w);
-    if (parts.length === 4 && parts[2] > 0 && Number.isFinite(wmm)) return wmm / parts[2];
-  }
-  return 1;
+  const w = attr(root, 'width')?.trim();
+  const across = Number(attr(root, 'viewBox')?.trim().split(/[\s,]+/)[2]);
+  const size = w ? parseFloat(w) : NaN;
+  if (!w || !Number.isFinite(size) || size <= 0 || w.endsWith('%')) return 1;
+  const unit = w.replace(/^[-\d.\s]+/, '').toLowerCase();
+  const mm = ({ mm: 1, cm: 10, in: 25.4, pt: 25.4 / 72, px: 25.4 / 96 } as Record<string, number>)[unit] ?? 1;
+  if (across > 0) return (size * mm) / across;
+  // Without a viewBox a unit of the drawing is a px, whatever its width is said in.
+  return unit ? 25.4 / 96 : 1;
 }
 
 export function parseSVG(text: string): Drawing {
@@ -379,7 +378,12 @@ export function parseSVG(text: string): Drawing {
       skipped.push('a line (not closed; draw it as a polygon)');
     }
   }
-  return { format: 'svg', outlines, skipped, box: boxOf(outlines) };
+  if (/\stransform\s*=/i.test(text)) skipped.push('transforms (moved, turned or scaled parts are where they were before that; flatten the drawing to bring them in right)');
+  // SVG counts down the page and the model counts away from the front: turned over, so that it is not its own mirror picture.
+  const box = boxOf(outlines);
+  const up = <P extends Point2D | null>(p: P): P => (p && box ? { x: p.x, y: r4(box.min.y + box.max.y - p.y) } : p) as P;
+  const right = outlines.map((o) => ({ ...o, points: o.points.map(up), bends: o.bends.map(up), ...(o.circle ? { circle: { ...o.circle, center: up(o.circle.center) } } : {}) }));
+  return { format: 'svg', outlines: right, skipped, box };
 }
 
 export function parseDrawing(name: string, text: string): Drawing {
@@ -389,23 +393,37 @@ export function parseDrawing(name: string, text: string): Drawing {
   throw new Error(`${name}: only .dxf and .svg drawings are read.`);
 }
 
-/** The drawing's outlines as a part file (shapes drawn with `draw`), ready to compile and extrude. */
+/** Whether a point is inside an outline. */
+function inside(o: Outline, p: Point2D): boolean {
+  if (o.circle) return Math.hypot(p.x - o.circle.center.x, p.y - o.circle.center.y) < o.circle.radius;
+  let on = false;
+  for (let i = 0, j = o.points.length - 1; i < o.points.length; j = i++) {
+    const [a, b] = [o.points[i], o.points[j]];
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) on = !on;
+  }
+  return on;
+}
+const areaOf = (o: Outline) => (o.circle ? Math.PI * o.circle.radius ** 2 : Math.abs(o.points.reduce((sum, p, i) => { const q = o.points[(i + 1) % o.points.length]; return sum + p.x * q.y - q.x * p.y; }, 0)) / 2);
+
+/** The drawing's outlines as a part file, ready to compile and extrude: an outline inside another is a hole in it, and one inside a hole is solid again. */
 export function drawingPart(drawing: Drawing, opts: { name?: string; height?: number; material?: string; color?: string } = {}): Record<string, unknown> {
-  const shapes: Record<string, unknown>[] = [];
   const height = opts.height ?? 6;
-  drawing.outlines.forEach((o, i) => {
-    if (o.circle) {
-      shapes.push({ draw: { form: 'circle', center: { x: o.circle.center.x, y: o.circle.center.y }, radius: o.circle.radius, height }, name: `outline_${i + 1}` });
-    } else {
-      shapes.push({ draw: { form: 'polygon', points: o.points.map((p) => ({ x: p.x, y: p.y })), ...(o.bends.some(Boolean) ? { bends: o.bends } : {}), height }, name: `outline_${i + 1}` });
-    }
+  const form = (o: Outline) => (o.circle
+    ? { form: 'circle', center: { x: o.circle.center.x, y: o.circle.center.y }, radius: o.circle.radius }
+    : { form: 'polygon', points: o.points.map((p) => ({ x: p.x, y: p.y })), ...(o.bends.some(Boolean) ? { bends: o.bends } : {}) });
+  const all = drawing.outlines.map((o, i) => {
+    const spot = o.circle ? o.circle.center : o.points[0];
+    const round = drawing.outlines.map((x, k) => ({ k, area: areaOf(x) })).filter(({ k, area }) => k !== i && area > areaOf(o) && inside(drawing.outlines[k], spot)).sort((a, b) => a.area - b.area);
+    return { o, name: `outline_${i + 1}`, hole: round.length % 2 === 1, of: round[0]?.k };
   });
+  const holes = all.filter((x) => x.hole);
   return {
     part: opts.name ?? 'Drawing',
     ...(opts.material ? { material: opts.material } : {}),
     ...(opts.color ? { color: opts.color } : {}),
     madeBy: ['print'],
-    shapes,
+    shapes: all.filter((x) => !x.hole).map((x) => ({ draw: { ...form(x.o), height }, name: x.name })),
+    ...(holes.length ? { features: holes.map((x) => ({ tool: 'shape_cut', args: { target: `@outline_${x.of! + 1}`, ...form(x.o) } })) } : {}),
   };
 }
 

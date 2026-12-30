@@ -141,7 +141,7 @@ const exportFmt = value('--export');
 
 // 2. Checks.
 if (wantCheck) {
-  const results = E.runChecks(doc);
+  const results = await E.runChecks(doc);
   say('');
   say('CHECKS');
   say(E.checksText(results));
