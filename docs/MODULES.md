@@ -683,7 +683,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   tinted on screen (transmission at most 0.94, opacity 0.92) so it reads against the dark studio. Tests: `tests/surface-3d.test.ts`, `tests/cad-pictures.test.ts`.
   **Trying it: physics** (`autora-3d/src/physics/`, `core/physicsOps.ts`, `components/tryView.ts`, `components/jointMarks.ts`,
   `autora-3d/patches/physics.patch`, applied after the undo patch; why it is so: `intent/2026-12-25-3d-builds.md`): `Body3D.physical`
-  is what a shape is really made of (`matter.ts`, 18 materials: density, grip, bounce, or figures of its own, `fixed`), `doc.joints`
+  is what a shape is really made of (`matter.ts`, the first 18 materials, and `materials.ts`, the grades, 95 in all: density, grip, bounce, or figures of its own, `fixed`), `doc.joints`
   what holds shapes together (`joints.ts`: hinge, slider, ball, fixed; stops, motor, spring, `follows`; `followShapes`, run by
   `settle`, moves a joint with its shape and drops it with it). `solidOf` gives any shape, exact or sculpted, as one closed solid
   with its volume, and as convex pieces only when asked (slow); `planOf` says which shapes are one moving part (a group, unless a
@@ -747,6 +747,17 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   and they are refused inside a batch. `drawing.ts` reads DXF and SVG: an outline inside another is a hole, SVG is turned over.
   These changes, like the air and temperature ones before them, have no file in `autora-3d/patches/`: a sync from upstream would lose them.
   Tests: `tests/design-3d.test.ts`, `tests/cad.test.ts`, `tests/ui-cad-piece.test.ts`.
+- **Machines that work** (`autora-3d/examples/engine`, a four-stroke engine that runs on its own, is the test for it and what `design_get {example}`
+  gives an agent; `project/examples.ts` names it). `src/calc/`: the engineering sums behind `design_calculate`, one `Calc` each (its needs
+  with units, what it gives, checks, what it assumes); a new one goes in the file of its kind and is listed by itself. `project/makers.ts`: ready-made shapes
+  (`make` in a part file), each worked out flat and set down along any axis; a slanting or turned one is a mesh, and the physics
+  fills in a slanting one's holes. `physics/gas.ts`: one cylinder of burning gas, shared by `engine_cycle` and by scenes, where
+  `project/machine.ts` pushes the pistons with it before every step (`World.before`, `effortOn`) and keeps the books of heat and work: they must add up.
+  `project/clearance.ts` is "no overlaps": the physics never lets jointed parts or meshing gears touch, so only this sees them clash.
+  `project/review.ts` is what `design_run` says was forgotten. The step is worked out from the design (`stepOf`: down to 0.25 ms for a light part
+  on a strong spring, or an engine), so a scene with those takes several times as long. A cam or gear with a bore is cut into wedges
+  for touching and pushes unevenly: leave the bore out when the shaft is the same part. What is still missing: `docs/GAPS-3D-MACHINES-2026-12-30.md`.
+  Tests: `tests/machines-3d.test.ts`, `tests/calc-3d.test.ts`.
 - **Small mechanical work** (`autora-3d/examples/watch`, a geared pocket watch, is the test for it): sizes given as numbers go to 0.1 mm
   (`MIN_GIVEN_*`), drawing by hand keeps 2 mm. A train of joints that only follow each other is swept exactly until its slowest wheel has gone
   round (`geared` in `sweep.ts`). A round shape with a hole on a hinge rolls as a plain disc in the physics, unless it is a housing (`holds` in

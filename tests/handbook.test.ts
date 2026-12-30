@@ -281,7 +281,7 @@ await test("the Video manual says how a person makes the edits video_edit makes"
 
 await test("the 3D manual teaches checks, versions, comments and drawings, and what the strength test now covers", () => {
   const cad = manualText("cad");
-  for (const needle of ["Run its checks", "Lay it out on a print bed", "Go back to this", "Leave a comment", "Mark done", "cad_design_set", "cad_design_run", "min_wall(", "no_collisions(sweep", "CANNOT SAY", "it is not a pass", "3MF", "bucklesAtKg"]) {
+  for (const needle of ["Run its checks", "Lay it out on a print bed", "Go back to this", "Leave a comment", "Mark done", "cad_design_set", "cad_design_run", "min_wall(", "cad_design_calculate", "example engine", "ready-made shapes", "no overlaps", "NOT PROVED", "95 real materials", "no_collisions(sweep", "CANNOT SAY", "it is not a pass", "3MF", "bucklesAtKg"]) {
     assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
   }
   assert.ok(!cad.includes("long thin parts buckling"), "buckling is no longer left out");

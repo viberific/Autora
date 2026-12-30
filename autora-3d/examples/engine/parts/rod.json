@@ -1,0 +1,24 @@
+{
+  "part": "rod",
+  "material": "4340",
+  "color": "#a9b0b5",
+  "friction": 0.05,
+  "bounce": 0,
+  "madeBy": ["forge", "machine"],
+  "shapes": [
+    {
+      "make": "link",
+      "name": "rod",
+      "at": [0, -9, "130 mm + throw"],
+      "axis": [0, 1, 0],
+      "turn": 90,
+      "apart": 140,
+      "big": 60,
+      "small": 32,
+      "big_bore": 44,
+      "small_bore": 19.1,
+      "waist": 18,
+      "width": 18
+    }
+  ]
+}

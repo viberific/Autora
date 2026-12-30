@@ -4,10 +4,12 @@
  */
 
 import { answer, asDesign, bringDrawing, comment, commentsOf, differences, filesOf, goBackTo, runDesign, saveAs, scenesIn, testsIn, titleOf, versionsOf, writeDesign, type RunKind } from '../project/desk';
+import { calculate } from '../calc';
+import { EXAMPLES, exampleFiles } from '../project/examples';
 import type { Doc } from './doc';
 import { AgentError } from './errors';
 
-const KINDS: RunKind[] = ['checks', 'tests', 'scenes', 'build'];
+const KINDS: RunKind[] = ['review', 'checks', 'tests', 'scenes', 'build'];
 const said = (v: unknown, what: string): string => {
   if (typeof v !== 'string' || !v.trim()) throw new AgentError(`Say ${what}.`);
   return v.trim();
@@ -18,6 +20,7 @@ export async function runDesignTool(doc: Doc, name: string, a: Record<string, an
   const same = (result: unknown) => ({ doc, result });
   switch (name) {
     case 'design_get': {
+      if (a.example !== undefined) return same({ example: a.example, about: EXAMPLES[String(a.example)]?.about, files: exampleFiles(String(a.example)) });
       const d = asDesign(doc).design!;
       if (a.file !== undefined) {
         const text = d.files[String(a.file)];
@@ -41,7 +44,7 @@ export async function runDesignTool(doc: Doc, name: string, a: Record<string, an
       return { doc: made, result: report };
     }
     case 'design_run': {
-      const what = a.what === undefined ? (['checks', 'tests', 'scenes'] as RunKind[]) : (Array.isArray(a.what) ? a.what : [a.what]);
+      const what = a.what === undefined ? (['review', 'checks', 'tests', 'scenes'] as RunKind[]) : (Array.isArray(a.what) ? a.what : [a.what]);
       const bad = what.find((w: unknown) => !KINDS.includes(w as RunKind));
       if (bad !== undefined || !what.length) throw new AgentError(`what must be some of ${KINDS.join(', ')}.`);
       if (a.bed !== undefined && !(Array.isArray(a.bed) && a.bed.length === 3 && a.bed.every((v: unknown) => typeof v === 'number' && v > 0))) throw new AgentError('bed must be three sizes in mm.');
@@ -49,6 +52,8 @@ export async function runDesignTool(doc: Doc, name: string, a: Record<string, an
       if (!ran.length) return same({ ran: [], note: typeof a.only === 'string' ? `Nothing saved has "${a.only}" in its name.` : 'The design has none of these yet. Write them with design_set.' });
       return same({ passed: `${ran.filter((r) => r.pass).length} of ${ran.filter((r) => r.pass !== null).length}`, ran });
     }
+    case 'design_calculate':
+      return same(calculate(a.what, a.with));
     case 'design_versions':
       if (a.do === 'list') return same({ versions: versionsOf(doc) });
       if (a.do === 'save') {

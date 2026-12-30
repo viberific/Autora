@@ -587,6 +587,7 @@ export function cadBriefing(on: boolean): string {
     "and cad_physics_try lets the model go under real gravity and says whether it stood, tipped or moved as it should: cad_physics_load puts a weight on it and says whether it holds, how far it bends and what is weakest: test what you were asked to build with both; on the person's own model offer in a line and wait. " +
     "For something made of parts that must fit and move, cad_design_get and cad_design_set read and write the model as files (parameters, parts, how they go together, and checks such as min_wall and no_collisions), " +
     "cad_design_run works out its checks, saved tests, scenes and print layout (what cannot be worked out fails and says why), cad_design_versions keeps and brings back versions, " +
+    "cad_design_calculate has the engineering sums and material figures built in (use it, never a remembered figure), and cad_design_get with example engine shows a machine that really runs, " +
     "cad_design_comments reads the notes the person left on the model, and cad_design_drawing makes a part of a DXF or SVG. " +
     "Shapes are flat outlines pushed up to a height, in millimetres, x right, y away, z up. Model what the person asks to " +
     "make, print or design with these, not code. The window opens beside the chat on first use and the person can work " +

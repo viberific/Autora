@@ -35,7 +35,7 @@ import type { ApartOptions } from '../components/apartView';
 import type { TryOptions } from '../components/tryView';
 import type { JointArgs, PhysicsArgs } from '../core/physicsOps';
 import type { Joint, JointKind } from '../types';
-import { MATTER, matterOf } from '../physics/matter';
+import { MATTER, matterOf, type Matter } from '../physics/matter';
 import { solidOf } from '../physics/solid';
 import { groupChain } from '../utils/groups';
 import type { Desk } from './useDesk';
@@ -216,6 +216,10 @@ const KINDS: { kind: JointKind; label: string; hint: string }[] = [
   { kind: 'ball', label: 'Ball joint', hint: 'Turns every way, like a shoulder' },
   { kind: 'fixed', label: 'Fixed', hint: 'Holds the two together as one piece' },
 ];
+/** The materials in kinds small enough to choose from: the metals by what they are mostly made of. */
+const kindOf = (m: Matter): string => (m.id.startsWith('stainless') ? 'Stainless steel' : m.id.startsWith('steel') ? 'Steel' : m.id.startsWith('aluminium') ? 'Aluminium'
+  : ({ plastic: 'Plastic', rubber: 'Rubber', wood: 'Wood', metal: 'Other metal', ceramic: 'Stone and glass', composite: 'Composite' } as Record<string, string>)[m.family ?? ''] ?? 'Other');
+const KINDS_OF = [...new Set(MATTER.map(kindOf))];
 const kg = (v: number) => (v >= 1 ? `${Number(v.toPrecision(3))} kg` : `${Number((v * 1000).toPrecision(3))} g`);
 
 /** The menu as it stands now, and what each of its ids does. */
@@ -619,7 +623,10 @@ export function describePiece(p: PieceState): PieceModel {
     const m = p.selected.map(matterOf);
     const all = <T,>(of: (i: number) => T): T | undefined => (m.every((_, i) => of(i) === of(0)) ? of(0) : undefined);
     const weight = p.selected.reduce((sum, x, i) => sum + (solidOf(x)?.volume ?? 0) * m[i].density * 1e-9, 0);
-    c.push({ kind: 'choice', id: 'madeOf', label: `Real material · ${kg(weight)}`, value: all((i) => m[i].id) ?? '', options: MATTER.map((x) => ({ value: x.id, label: x.name, hint: `${x.density.toLocaleString()} kg/m³, softens at ${x.softenC} °C` })) });
+const kind = all((i) => kindOf(m[i]));
+    c.push({ kind: 'choice', id: 'kindOf', label: `Real material · ${kg(weight)}`, value: kind ?? '', options: KINDS_OF.map((k) => ({ value: k, label: k })) });
+    on('kindOf', (v) => t.onPhysical({ ids, madeOf: MATTER.find((x) => kindOf(x) === str(v))!.id }));
+    if (kind) c.push({ kind: 'choice', id: 'madeOf', label: kind, value: all((i) => m[i].id) ?? '', options: MATTER.filter((x) => kindOf(x) === kind).map((x) => ({ value: x.id, label: x.name, hint: `${x.density.toLocaleString()} kg/m³, softens at ${x.softenC} °C` })) });
     on('madeOf', (v) => t.onPhysical({ ids, madeOf: str(v) }));
     c.push({ kind: 'toggle', id: 'fixed', label: 'Bolted down', value: p.selected.every((x) => !!x.physical?.fixed), hint: 'Stays where it is when the model is tried' });
     on('fixed', (v) => t.onPhysical({ ids, fixed: !!v }));

@@ -478,7 +478,7 @@ export function moveShapes(doc: Doc, a: MoveArgs): OpResult<{ moved: string[] }>
     };
   }
   const minLift = Math.min(...bodies.filter((b) => !b.frame).map((b) => b.elevation ?? 0), Infinity);
-  if (Number.isFinite(minLift) && minLift + d.z < -1e-6) return fail('That would put the shape below the ground (z < 0).', `Lowest allowed z move here is ${round2(-minLift)}.`);
+  if (d.z < 0 && Number.isFinite(minLift) && minLift + d.z < -1e-6) return fail('That would put the shape below the ground (z < 0).', `Lowest allowed z move here is ${round2(-minLift)}.`);
   const t: BodyTransform = { dx: round2(d.x), dy: round2(d.y), dz: round2(d.z), angle: 0, cx: 0, cy: 0 };
   // Already there (or "by" zero): the model is the same one, and says so, rather than counting as a change.
   if (t.dx === 0 && t.dy === 0 && t.dz === 0) return { doc, result: { moved: [] } };

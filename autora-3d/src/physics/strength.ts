@@ -118,8 +118,8 @@ export class StrengthTest {
     let lumps = bodies.flatMap((body) => { const solid = solidOf(body); return solid ? [{ body, solid, matter: matterOf(body) }] : []; });
     // Warmth scales what the material can take: at room temperature (20 °C) nothing changes.
     for (const l of lumps) {
-      const k = warmthOf(l.matter, ambientC).keeps;
-      if (k < 1) l.matter = { ...l.matter, stiff: l.matter.stiff * Math.max(0.02, k), strength: l.matter.strength * Math.max(0.02, k), ...(l.matter.crush !== undefined ? { crush: l.matter.crush * Math.max(0.02, k) } : {}) };
+      const { keeps: k, stiffKeeps } = warmthOf(l.matter, ambientC);
+      if (k < 1) l.matter = { ...l.matter, stiff: l.matter.stiff * Math.max(0.02, stiffKeeps), strength: l.matter.strength * Math.max(0.02, k), ...(l.matter.crush !== undefined ? { crush: l.matter.crush * Math.max(0.02, k) } : {}) };
     }
     if (!lumps.length) throw new StrengthError('There is nothing solid here to test.');
     if (lumps.length > 250) throw new StrengthError('That is too many shapes to test at once. Pick a few of them.');

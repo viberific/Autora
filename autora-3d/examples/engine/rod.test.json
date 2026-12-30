@@ -1,0 +1,7 @@
+{
+  "title": "Rod squeezed by the burn",
+  "target": 2,
+  "body": "rod",
+  "clamps": [{"name": "big end", "faces": [[[-22, -9, 150], [22, 9, 170]]]}],
+  "forces": [{"name": "burning gas", "faces": [[[0, 0, 300.5]]], "force": [0, 0, -24000]}]
+}

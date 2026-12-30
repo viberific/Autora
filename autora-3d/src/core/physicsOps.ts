@@ -5,7 +5,7 @@
 
 import type { Body3D, Joint, JointKind, NamedFrame, Physical } from '../types';
 import { JOINT_KINDS, stance } from '../physics/joints';
-import { MATTER, matterById, matterOf } from '../physics/matter';
+import { MATTER, matterNamed, matterOf } from '../physics/matter';
 import { planOf, spotFor } from '../physics/plan';
 import { aeroOf } from '../physics/aero';
 import type { Doc, IdGen } from './doc';
@@ -44,7 +44,7 @@ export function physicsGet(doc: Doc) {
     joints: (doc.joints ?? []).map((j) => jointView(doc, j)),
     ...(plan.stuck.length ? { takenAsOnePiece: plan.stuck.map((s) => `${s.a} and ${s.b} overlap`) } : {}),
     ...(plan.notes.length ? { notes: plan.notes } : {}),
-    materials: MATTER.map((m) => `${m.id} (${m.density} kg/m³, grip ${m.friction}, bounce ${m.bounce}, air: lift to ${m.clMax}, drag ${m.cd0}, softens at ${m.softenC} °C)`).join('; '),
+    materials: `${MATTER.map((m) => m.id).join(', ')}. Everything known of one: design_calculate what "material".`,
   };
 }
 
@@ -59,7 +59,7 @@ export function setPhysics(doc: Doc, a: PhysicsArgs): OpResult<{ ids: string[]; 
   const members = a.ids.flatMap((id) => doc.groups.find((g) => g.id === id)?.bodyIds ?? [id]);
   const bodies = [...new Set(members)].map((id) => editable(doc, id));
   const change: Physical = {};
-  if (a.madeOf !== undefined) change.madeOf = matterById(a.madeOf)?.id ?? fail(`No material "${a.madeOf}".`, `Materials: ${MATTER.map((m) => m.id).join(', ')}`);
+  if (a.madeOf !== undefined) change.madeOf = matterNamed(String(a.madeOf))?.id ?? fail(`No material "${a.madeOf}".`, `Materials: ${MATTER.map((m) => m.id).join(', ')}`);
   if (a.density !== undefined) change.density = num(a.density, 'density (kg/m³)', 1, 25000);
   if (a.friction !== undefined) change.friction = num(a.friction, 'friction', 0, 1.5);
   if (a.bounce !== undefined) change.bounce = num(a.bounce, 'bounce', 0, 0.95);

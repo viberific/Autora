@@ -9,7 +9,9 @@ import { AgentError } from '../core/errors';
 import { runDocTool } from '../core/tools';
 import { setFrame, setJoint, setPhysics } from '../core/physicsOps';
 import { solidOf } from '../physics/solid';
-import { matterById } from '../physics/matter';
+import { matterById, matterNamed } from '../physics/matter';
+import { DesignError } from './fault';
+import { makeShapes } from './makers';
 import { DEG, FormulaError, MM, Quantity, Scope, amount, evaluate, unitOf } from './quantity';
 
 /**
@@ -67,6 +69,9 @@ export interface PartFile {
   com?: [Num, Num, Num];
   /** Bolted to the world. */
   fixed?: boolean;
+  /** How it grips and bounces, over its material's: oiled metal grips at about 0.05. */
+  friction?: number;
+  bounce?: number;
   qty?: number;
   bought?: boolean;
   designation?: string;
@@ -107,8 +112,7 @@ export interface AssemblyFile {
   joints?: JointSpec[];
 }
 
-/** What compiling found wrong, with where. */
-export class DesignError extends AgentError {}
+export { DesignError };
 
 const where = (file: string, what: string) => `${file}: ${what}`;
 
@@ -226,31 +230,11 @@ const unitVec = (v: unknown, file: string, what: string): V3 => {
 
 /** Which matter (for weight, grip and strength) a design's material name is, and whether its breaking strength is known. */
 export function matterFor(material: string | undefined): { id: string; known: boolean } {
-  const m = (material ?? '').toLowerCase();
-  if (!m) return { id: 'plastic', known: true };
-  const table: [RegExp, string][] = [
-    [/6061|7075|2024|alumin/, 'aluminium'],
-    [/steel|4130|4140|1018|1045|stainless|304|316|iron/, 'steel'],
-    [/brass|bronze/, 'brass'],
-    [/\bpla\b|petg|pet-g|resin/, 'plastic'],
-    [/\babs\b|asa/, 'abs'],
-    [/nylon|pa12|pa6|\bpa\b|polyamide/, 'nylon'],
-    [/tpu|rubber|silicone|neoprene/, 'rubber'],
-    [/foam|eva/, 'foam'],
-    [/cardboard|paper|card/, 'cardboard'],
-    [/plywood|mdf/, 'plywood'],
-    [/pine|spruce|fir|softwood/, 'pine'],
-    [/oak|beech|maple|walnut|hardwood|wood/, 'oak'],
-    [/glass/, 'glass'],
-    [/concrete/, 'concrete'],
-    [/stone|granite|marble/, 'stone'],
-    [/ceramic|porcelain/, 'ceramic'],
-    [/leather|cloth|fabric|textile/, 'rubber'],
-  ];
-  const hit = table.find(([re]) => re.test(m));
-  if (hit) return { id: hit[1], known: !/leather|cloth|fabric|textile|resin/.test(m) };
-  const direct = matterById(m);
-  return direct ? { id: direct.id, known: true } : { id: 'plastic', known: false };
+  if (!material?.trim()) return { id: 'plastic', known: true };
+  // Cloth and leather have no breaking strength here: they weigh and grip about as rubber does.
+  if (/leather|cloth|fabric|textile/i.test(material)) return { id: 'rubber', known: false };
+  const hit = matterNamed(material);
+  return hit ? { id: hit.id, known: true } : { id: 'plastic', known: false };
 }
 
 interface Built { doc: Doc; ids: IdGen }
@@ -366,6 +350,26 @@ export function compile(files: Files, options: CompileOptions = {}): Compiled {
       const s = raw as Record<string, unknown>;
       const local = typeof s.name === 'string' ? s.name : `${u.name}_${i + 1}`;
       let id: string;
+      if (s.make !== undefined) {
+        const color = s.color ?? pf.color;
+        for (const m of makeShapes(s, local, what, scope)) {
+          if (names.has(m.name)) throw new DesignError(`${what}: two shapes in ${u.name} are called "${m.name}".`);
+          if ('flat' in m) {
+            const plain = tool(b, what, 'shape_add', { kind: 'box', x: 0, y: 0, width: 1, depth: 1, height: 1, name: m.name, ...(color ? { color } : {}) }) as { id: string };
+            id = plain.id;
+            const { holes, ...flat } = m.flat;
+            const { basePoints: _p, cornerRadii: _r, holes: _h, ...bare } = b.doc.bodies.find((x) => x.id === id)!;
+            b.doc = settle({ ...b.doc, bodies: b.doc.bodies.map((x) => (x.id === id ? { ...bare, ...flat, ...(holes.length ? { holes } : {}) } : x)) });
+          } else {
+            id = (tool(b, what, 'mesh_build', { ...m.mesh, name: m.name, ...(color ? { color } : {}) }) as { id: string }).id;
+            // A mesh is stood on the ground when it goes below it; here it stays where it was put.
+            const low = m.mesh.vertices.reduce((z, q) => Math.min(z, q[2]), Infinity);
+            if (low < 0) b.doc = settle({ ...b.doc, bodies: b.doc.bodies.map((x) => (x.id === id ? { ...x, elevation: Math.round(low * 100) / 100 } : x)) });
+          }
+          names.set(m.name, id);
+        }
+        return;
+      }
       if (s.body) {
         const body = { ...(s.body as Body3D), id: b.ids('body'), name: local };
         b.doc = settle({ ...b.doc, bodies: [...b.doc.bodies, body] });
@@ -376,7 +380,7 @@ export function compile(files: Files, options: CompileOptions = {}): Compiled {
         id = r.id;
       } else {
         const { axis, turn, name: _n, z, center: _c, ...rest } = worked(s, scope, what) as Record<string, unknown>;
-        if (typeof rest.kind !== 'string') throw new DesignError(`${what}: say its kind (box, cylinder, sphere, …), or draw an outline with "draw", or give a "body".`);
+        if (typeof rest.kind !== 'string') throw new DesignError(`${what}: say its kind (box, cylinder, sphere, …), a machine shape to "make" (gear, cam, rod, tube, link, turned, spring, …), or draw an outline with "draw".`);
         const lying = axis === 'x' || axis === 'y' ? axis : null;
         if (axis !== undefined && axis !== 'z' && !lying) throw new DesignError(`${what}: axis must be "x", "y" or "z".`);
         const height = (rest.length ?? rest.height) as number | undefined;
@@ -412,6 +416,7 @@ export function compile(files: Files, options: CompileOptions = {}): Compiled {
     // Shapes written out with figures of their own keep them; the rest are what the file says they are made of.
     const plain = shapes.filter((id) => !b.doc.bodies.find((x) => x.id === id)!.physical);
     if (plain.length) tool(b, file, 'physics_set', { ids: plain, madeOf: matter.id });
+    if (pf.friction !== undefined || pf.bounce !== undefined) tool(b, file, 'physics_set', { ids: shapes, ...(pf.friction !== undefined ? { friction: pf.friction } : {}), ...(pf.bounce !== undefined ? { bounce: pf.bounce } : {}) });
     if (pf.fixed) tool(b, file, 'physics_set', { ids: shapes, fixed: true });
     if (pf.mass !== undefined) {
       const kg = amount(pf.mass, 'kg', `${file} mass`, scope);

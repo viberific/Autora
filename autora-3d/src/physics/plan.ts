@@ -90,6 +90,13 @@ export function planOf(doc: Doc): Plan {
     parent[p] = q;
     return true;
   };
+  /** Two units geared together: one's joint follows the other's. Drawn into each other they are gears set wrong, never one piece. */
+  const geared = (x: number, y: number): boolean => joints.some((j) => {
+    const lead = j.follows && joints.find((k) => k.id === j.follows!.joint);
+    if (!lead) return false;
+    const [m, n] = [find(unitOf.get(j.a)!), find(unitOf.get(lead.a)!)];
+    return (m === find(x) && n === find(y)) || (m === find(y) && n === find(x));
+  });
   const bolted = new Set<number>();
   for (const b of bodies) if (b.physical?.fixed) bolted.add(unitOf.get(b.id)!);
   for (const j of joints) {
@@ -109,7 +116,7 @@ export function planOf(doc: Doc): Plan {
   for (const m of meets.sort((x, y) => y.share - x.share)) {
     const [x, y] = [unitOf.get(m.a.id)!, unitOf.get(m.b.id)!];
     if (find(x) === find(y)) continue;
-    if (unite(x, y)) stuck.push({ a: m.a.name, b: m.b.name });
+    if (!geared(x, y) && unite(x, y)) stuck.push({ a: m.a.name, b: m.b.name });
     else through.push([m.a.id, m.b.id]);
   }
 
@@ -250,11 +257,11 @@ function passingPairs(joints: PlannedJoint[], parts: Part[], solids: Map<string,
   const floor = Math.min(0, ...parts.map((p) => p.box.min[2]));
   const turning = new Map<string, PlannedJoint>();
   for (const p of joints) {
-    if (p.b < 0) {
-      // Held by the ground and sliding or turning flat on it: the floor must not drag on it.
+    if (p.b < 0 || parts[p.b].fixed) {
+      // Held by the ground, or by what is bolted to it, and sliding or turning flat on it: the floor must not drag on it.
       const flat = p.joint.kind === 'hinge' ? Math.abs(p.joint.axis[2]) > 0.9 : p.joint.kind === 'slider' && Math.abs(p.joint.axis[2]) < 0.1;
       if (flat || parts[p.a].box.min[2] < floor + 0.01 && p.joint.kind === 'ball') out.push([p.a, -1]);
-      continue;
+      if (p.b < 0) continue;
     }
     turning.set(`${p.a},${p.b}`, p);
     if (!feels(p, parts, solids)) out.push([p.a, p.b]);

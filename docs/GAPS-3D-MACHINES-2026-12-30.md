@@ -1,0 +1,49 @@
+# Building an airplane engine in Autora 3D: what was missing, 30 December 2026
+
+A civilian five-cylinder radial engine for a light aircraft (51 parts, 105 x 110 mm cylinders, master rod and links, cam ring, pushrods, rockers,
+sprung valves, propeller) was built with the `design_*` tools alone, to find out what an agent has to do by hand that Claude's
+3D Builds, or Autora, should do for it. The rule for this list: whatever had to be worked out or scripted outside is a gap, and
+gets built in. Older findings are in `REVIEW-3D-2026-12-30.md`.
+
+## Built in now
+
+| What had to be done by hand | Now |
+|---|---|
+| Looking up melting points, hot strength, fatigue | 95 materials by grade, with everyday names (`physics/materials.ts`), all in `design_calculate {what: "material"}` |
+| Every sum: wall for a pressure, gears, springs, shafts, bolts, bearings, fits, cams, fins, engine size, cycle and loads | 35 sums in `design_calculate`, each with its limits and what it assumes |
+| Involute teeth and which way to turn them so they mesh | `make: "gear"` with `meshes`; a wrong distance is refused with the right one |
+| Cams, rods with eyes, counterweights, turned parts, coil springs, bolts, rings of parts | the other ready-made shapes, along any axis, `around` and `along` |
+| Slanting and horizontal parts written as triangle lists | any `axis`, or `from` and `to` |
+| The gas: a script outside Autora pushed the pistons | `engine` in a scene: intake, compression, burn, heat into the walls, knock, exhaust; the books of heat and work add up |
+| The propeller's drag, a starter that lets go | `loads` and `starter` in a scene |
+| Finding parts that run through each other | "no overlaps" in a scene; clashes as drawn in the review |
+| Noticing what was forgotten | `design_run` starts with a review: WRONG, LOOK, NOT PROVED |
+| Knowing how to write such a design at all | `design_get {example: "engine"}`: an engine that runs |
+
+Faults it brought to light, mended: light valves jumped through their seats (the step now follows the springs); a pin that closes a loop opened by 0.3 mm at
+speed; "parts that stop each other" said none when they were drawn in each other or the ground was in the way; gears lying on the
+ground flew off; gears set wrong became one lump; a sweep refused a slider in a closed loop.
+
+## Still missing, by what it costs
+
+1. **A real CAD kernel.** No fillets over joined shapes, shells, sweeps along a path, threads, tapered or draughted walls, sketches with
+   constraints, or STEP in and out. 3D Builds has these. Castings here look like stacked blocks. OpenCascade would close it; its licence (LGPL) and size are
+   the person's to decide.
+2. **Heat in the parts.** A scene says how much heat goes into the walls, not how hot a piston crown or a valve gets, nor how that
+   weakens or bends it. The sums (`fins`, `heat_through`, `running_fit`) are for one simple shape at a time.
+3. **Loads carried over by themselves.** The peak force in a scene does not become a strength test: the agent copies it. There is no
+   fatigue in a saved test, only in the sum.
+4. **Forces inside the linkage.** Bearing loads are not reported, and those at a pin that closes a loop are estimates.
+5. **Springs are drawn stiff.** The coil does not shorten on screen while the joint it stands for moves.
+6. **Belts, chains, rope, oil and water, soft parts.** Only as sums, or as a `ratio` between joints. 3D Builds simulates liquids, air, soft bodies and magnets.
+7. **Speed.** The radial takes 27 s to compile and about a minute for each second of running; the example engine 1 s and 10 s.
+8. **In the window.** Try it plays a model with its motors, but not a scene: a person cannot watch the gas run it, or see a graph of pressure or speed.
+9. **Making it.** No bought parts to pick (bearings, plugs, rings by number), no drawings with tolerances, no laser or mill files. 3D Builds makes cut files, build steps and
+   costs.
+10. **Electronics, optics, control.** Nothing. 3D Builds has boards, wiring and light.
+
+## What is an estimate
+
+The gas is one evenly mixed zone with a normal burn (Wiebe) and heat loss (Woschni); the valves are plain holes. About a tenth out
+for an ordinary four-stroke. Strengths are handbook figures of sound metal. None of it is a reason to build or fly anything: an
+engine that carries people is certified by testing real ones.

@@ -4,6 +4,7 @@
  */
 
 import type { Body3D } from '../types';
+import { GRADES, MORE, WORDS } from './materials';
 
 /** What things are really made of: how heavy, how grippy and how bouncy. How they look is another matter (`materialType`). */
 export interface Matter {
@@ -29,12 +30,25 @@ export interface Matter {
   /** Temperature, °C: where it starts to soften (or melt), and how much it grows per degree (1/K, ×10⁻⁶). */
   softenC: number;
   expand: number;
+  /** What kind of thing it is, and whether it melts, °C (what chars, or only goes soft, has no melting point). */
+  family?: 'metal' | 'plastic' | 'composite' | 'rubber' | 'ceramic' | 'wood' | 'other';
+  meltC?: number;
+  /** The hottest it should work at for long, °C. */
+  hotC?: number;
+  /** How much of its strength is left when hot: [°C, share]. Without it, a straight line down to softenC. */
+  hot?: [number, number][];
+  /** Where it parts, and what it stands millions of times over (a polished bar, loaded both ways), MPa. */
+  ultimate?: number;
+  fatigue?: number;
+  /** How well heat goes through it, W/m·K, and how much it takes to warm it, J/kg·K. */
+  conducts?: number;
+  heats?: number;
 }
 
 /** Room temperature, °C: the standard environment. Other temperatures belong to the material, not to the shape. */
 export const ROOM_C = 20;
 /** Ordinary handbook figures, rounded: good for how a thing moves, not for a certificate. */
-export const MATTER: Matter[] = [
+const FIRST: Matter[] = [
   { id: 'plastic', name: 'Plastic (PLA)', density: 1240, friction: 0.4, bounce: 0.35, stiff: 3000, narrows: 0.36, strength: 45, clMax: 1.2, cl0: 0.1, cd0: 0.04, softenC: 60, expand: 68 },
   { id: 'abs', name: 'Plastic (ABS)', density: 1050, friction: 0.4, bounce: 0.4, stiff: 2000, narrows: 0.37, strength: 35, clMax: 1.2, cl0: 0.1, cd0: 0.04, softenC: 100, expand: 90 },
   { id: 'nylon', name: 'Nylon', density: 1140, friction: 0.25, bounce: 0.45, stiff: 1500, narrows: 0.39, strength: 40, clMax: 1.2, cl0: 0.1, cd0: 0.04, softenC: 190, expand: 80 },
@@ -55,9 +69,29 @@ export const MATTER: Matter[] = [
   { id: 'wax', name: 'Wax', density: 900, friction: 0.35, bounce: 0.1, stiff: 200, narrows: 0.4, strength: 1.5, clMax: 1.15, cl0: 0.1, cd0: 0.045, softenC: 45, expand: 250 },
 ];
 
+/** Every material there is: the first ones, which saved models name, and the library's grades. */
+export const MATTER: Matter[] = [...FIRST.map((m) => ({ ...m, ...MORE[m.id] })), ...GRADES];
+
 export const DEFAULT_MATTER = 'plastic';
 
 export const matterById = (id: string | undefined): Matter | undefined => MATTER.find((m) => m.id === id);
+
+/** The material a name means ("6061-T6", "cast iron", "steel-4340"); undefined when nothing here is like it. */
+export function matterNamed(name: string): Matter | undefined {
+  const text = name.trim().toLowerCase();
+  return matterById(text) ?? MATTER.find((m) => m.name.toLowerCase() === text) ?? matterById(WORDS.find(([re]) => re.test(text))?.[1]);
+}
+
+/** The share of its strength a material has left at a temperature: from its own hot figures, else a straight line down to where it softens. */
+export function strengthLeft(m: Pick<Matter, 'softenC' | 'hot'>, atC: number): number {
+  if (atC <= ROOM_C) return 1;
+  if (atC >= m.softenC) return 0;
+  const line = m.hot ?? [[ROOM_C, 1], [m.softenC, 0]];
+  const next = line.findIndex(([c]) => c >= atC);
+  if (next < 0) return line[line.length - 1][1];
+  const [[c0, k0], [c1, k1]] = [line[next - 1], line[next]];
+  return k0 + ((k1 - k0) * (atC - c0)) / (c1 - c0);
+}
 
 /**
  * What a temperature does to a material: whether it is at or past its softening point, and how much of its stiffness and
@@ -71,18 +105,20 @@ export interface Warmth {
   softenC: number;
   /** At or past the softening point: it has given up its stiffness and strength. */
   soft: boolean;
-  /** How much of its stiffness and strength is left: 1 at room temperature and below, down to 0 at the softening point. */
+  /** How much of its strength is left: 1 at room temperature and below, down to 0 at the softening point. */
   keeps: number;
+  /** How much of its stiffness is left: that goes more slowly. */
+  stiffKeeps: number;
 }
 
 /**
  * How a material holds up at a temperature: soft once it reaches its softening point, and steadily weaker as it gets
- * there from room temperature (a straight line from 20 °C to softenC).
+ * there from room temperature (by its own hot figures where it has them, else a straight line from 20 °C to softenC).
  */
-export function warmthOf(m: Pick<Matter, 'softenC'>, atC: number): Warmth {
+export function warmthOf(m: Pick<Matter, 'softenC' | 'hot'>, atC: number): Warmth {
   const span = Math.max(1, m.softenC - ROOM_C);
-  const keeps = atC <= ROOM_C ? 1 : atC >= m.softenC ? 0 : Math.max(0, Math.min(1, (m.softenC - atC) / span));
-  return { atC, softenC: m.softenC, soft: atC >= m.softenC, keeps: Number(keeps.toPrecision(3)) };
+  const line = atC <= ROOM_C ? 1 : Math.max(0, Math.min(1, (m.softenC - atC) / span));
+  return { atC, softenC: m.softenC, soft: atC >= m.softenC, keeps: Number(strengthLeft(m, atC).toPrecision(3)), stiffKeeps: Number(line.toPrecision(3)) };
 }
 
 /** How much a part has grown at a temperature, mm per mm: (atC - 20) × expansion × 10⁻⁶. */

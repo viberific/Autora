@@ -867,6 +867,7 @@ export function runDocTool(ctx: ToolContext, name: string, rawArgs: unknown): To
     case 'design_get':
     case 'design_set':
     case 'design_run':
+    case 'design_calculate':
     case 'design_versions':
     case 'design_comments':
     case 'design_drawing':

@@ -48,6 +48,8 @@ export interface WorldOptions {
    * They are hung in the tree, never closing a loop, so they can be driven. A drive starts off: `drive()` takes hold.
    */
   drives?: { joint: string; most: number; pace?: number }[];
+  /** The shortest step there is, for what happens fast (gas burning in a cylinder). */
+  fine?: boolean;
   /** Air: lift and drag on every part that moves, as a wing (or a blunt body) in still air. Off unless asked for. */
   air?: boolean;
   /** kg/m³, instead of the sea-level 1.225. */
@@ -63,10 +65,31 @@ export interface WorldOptions {
 export const EARTH = 9.81;
 /** One step, seconds: short enough that a thing the size of a coin rests on the ground without sinking or shivering. */
 const STEP = 0.001;
-/** How long a touch takes to be pushed back, seconds. */
-const STIFF = 0.004;
+/** The shortest step a design can ask for: what it costs in time is worth it only this far. */
+const FINEST = 0.00025;
+/** How long a touch takes to be pushed back, in steps. */
+const TOUCH = 4;
 const MM = 0.001;
 const RAD = Math.PI / 180;
+
+/** The step a design needs, seconds: a light part on a strong spring (a valve) would jump through its seat in one ordinary step. */
+export function stepOf(plan: Plan, fine = false): number {
+  let need = fine ? FINEST : STEP;
+  for (const { joint: j, a, b } of plan.joints) {
+    if (!j.spring || j.kind === 'ball') continue;
+    for (const i of [a, b]) {
+      const p = plan.parts[i];
+      if (!p || p.fixed) continue;
+      const arm = new THREE.Vector3(...p.centre).sub(new THREE.Vector3(...j.at)).length() * MM;
+      const [k, heft] = j.kind === 'slider' ? [j.spring / MM, p.mass] : [(j.spring * MM) / RAD, p.mass * arm * arm + Math.max(...p.inertia.slice(0, 3)) * MM * MM];
+      const squeezed = Math.abs((j.rest ?? 0) - (j.start ?? 0)) * (j.kind === 'slider' ? MM : RAD);
+      // Not a tenth of a millimetre (or of a degree) in its first step, nor more than a thirtieth of a swing in any.
+      const jump = squeezed > 0 ? Math.sqrt((0.1 * (j.kind === 'slider' ? MM : RAD) * heft) / (k * squeezed)) : STEP;
+      need = Math.min(need, jump, 0.2 * Math.sqrt(heft / k));
+    }
+  }
+  return STEP / Math.ceil(STEP / Math.max(FINEST, need) - 1e-9);
+}
 
 const n = (v: number) => (Math.abs(v) < 1e-12 ? '0' : String(Number(v.toPrecision(9))));
 const vec = (v: number[], k = 1) => v.map((x) => n(x * k)).join(' ');
@@ -128,19 +151,25 @@ export class World {
    * Driven joints. A drive holds its joint to the target by a constraint, worked out with every other one (a loop of joints
    * included), and lets go and pushes as hard as it may instead when holding would take more than that.
    */
-  private driven = new Map<string, { eq: number; most: number; kind: Joint['kind']; q: number; v: number; target: number | null; rate: number; held: boolean; force: number; over: number; cool: number }>();
+  private driven = new Map<string, { eq: number; most: number; kind: Joint['kind']; q: number; v: number; target: number | null; rate: number; held: boolean; force: number; over: number; cool: number; onward: number }>();
   private eqStride = 0;
   /** Which part each engine body is (-1: the world). */
   private partOfBody: number[] = [];
   /** Air: each moving part's wing, and how it has flown so far. Empty when there is no air. */
   readonly flying: Flying[] = [];
   private airDensity = AIR;
+  /** How long one step of the physics is, seconds. */
+  readonly step: number;
+  /** Called before each step of the physics: what pushes on joints from outside it (gas in a cylinder, a load) goes in here. */
+  before: ((seconds: number) => void) | null = null;
+  private pushed = new Map<number, number>();
   private airForce = { force: new THREE.Vector3(), torque: new THREE.Vector3() };
 
   constructor(plan: Plan, options: WorldOptions = {}) {
     if (!mj) throw new PhysicsError('The physics engine is not running yet.');
     if (!plan.parts.length) throw new PhysicsError('There is nothing visible to try.');
     this.plan = plan;
+    this.step = stepOf(plan, options.fine);
     const built = write(plan, options);
     this.notes = [...plan.notes, ...built.notes, ...stiffly(plan)];
     this.root = built.root;
@@ -163,7 +192,7 @@ export class World {
       const kind = plan.joints.find((p) => p.joint.id === d.joint)!.joint.kind;
       const at = this.jointAt.get(d.joint)!;
       const eq = mj!.mj_name2id(this.m, mj!.mjtObj.mjOBJ_EQUALITY.value, `drive${i}`);
-      this.driven.set(d.joint, { eq, most: d.most, kind, q: at.q, v: at.v, target: null, rate: 0, held: false, force: 0, over: 0, cool: 0 });
+      this.driven.set(d.joint, { eq, most: d.most, kind, q: at.q, v: at.v, target: null, rate: 0, held: false, force: 0, over: 0, cool: 0, onward: 0 });
     });
     this.partOfBody = Array.from({ length: this.m.nbody }, () => -1);
     this.body.forEach((b, i) => (this.partOfBody[b] = i));
@@ -250,9 +279,10 @@ export class World {
    * at most `most` (N·m, or N). A hand on a crank: it keeps up while that is enough, and falls behind (stalls) when it is not.
    * Null lets go. False when the joint is not one this world drives.
    */
-  drive(id: string, target: number | null, most?: number, rate = 0): boolean {
+  drive(id: string, target: number | null, most?: number, rate = 0, onward = 0): boolean {
     const d = this.driven.get(id);
     if (!d) return false;
+    d.onward = Math.sign(onward);
     if (most !== undefined) d.most = most;
     const unit = d.kind === 'slider' ? MM : RAD;
     if (target === null) {
@@ -291,7 +321,7 @@ export class World {
         // The force it took to hold it last step; more than it may push for a few steps running, and it lets go.
         d.force = this.constraintForce(d.eq);
         d.over = Math.abs(d.force) > d.most ? d.over + 1 : 0;
-        if (d.over > 2) this.hold(d, false);
+        if (d.over > 2 || d.force * d.onward < 0) this.hold(d, false);
       } else {
         if (d.cool > 0) d.cool--;
         if (d.cool === 0 && Math.abs(err) < near && (err * derr < 0 || (Math.abs(err) < 0.1 * near && Math.abs(derr) < 0.1 * vband))) this.hold(d, true);
@@ -301,9 +331,11 @@ export class World {
         (this.m.eq_data as Float64Array)[d.eq * this.eqStride] = d.target;
       } else {
         d.force = Math.max(-d.most, Math.min(d.most, d.most * (err / band + 0.25 * (derr / vband))));
+        // One that only pushes onward (a starter's clutch) lets what outruns it go.
+        if (d.force * d.onward < 0) d.force = 0;
         this.d.qfrc_applied[d.v] = d.force;
       }
-      d.target += d.rate * STEP;
+      d.target += d.rate * this.step;
     }
   }
 
@@ -313,6 +345,15 @@ export class World {
     const kind = mj!.mjtConstraint.mjCNSTR_EQUALITY.value;
     for (let i = 0; i < this.d.nefc; i++) if (type[i] === kind && id[i] === eq) return force[i];
     return 0;
+  }
+
+  /** Pushes on a joint from outside, from now until told otherwise: N·m, or N for a slider. What holds it is pushed the other way. */
+  effortOn(id: string, force: number): boolean {
+    const j = this.jointAt.get(id);
+    if (!j || j.kind === 'ball' || !Number.isFinite(force)) return false;
+    this.pushed.set(j.v, force);
+    this.quiet = 0;
+    return true;
   }
 
   /** How hard a driven joint is pushing now: N·m, or N for a slider; null when it is not driven. */
@@ -355,7 +396,7 @@ export class World {
   /** Lets `seconds` pass. */
   advance(seconds: number) {
     if (this.broke) return;
-    const steps = Math.max(1, Math.round(seconds / STEP));
+    const steps = Math.max(1, Math.round(seconds / this.step));
     for (let i = 0; i < steps; i++) {
       this.d.xfrc_applied.fill(0);
       if (this.held) this.pull(this.held);
@@ -363,7 +404,10 @@ export class World {
       if (this.balanced >= 0) this.balance(this.balanced);
       if (this.springy.length) this.deaden();
       if (this.flying.length) this.blow();
+      this.before?.(this.step);
+      for (const v of this.pushed.keys()) this.d.qfrc_applied[v] = 0;
       if (this.driven.size) this.steer();
+      for (const [v, force] of this.pushed) this.d.qfrc_applied[v] += force;
       const before = this.d.time;
       mj!.mj_step(this.m, this.d);
       // The engine puts everything back to the start when a number stops being one; that is the end of this try.
@@ -372,11 +416,11 @@ export class World {
         return;
       }
     }
-    this.time += steps * STEP;
+    this.time += steps * this.step;
     let fastest = 0;
     const v = this.d.cvel as ArrayLike<number>;
     for (const b of this.body) for (let k = 0; k < 6; k++) fastest = Math.max(fastest, Math.abs(v[b * 6 + k]) * (k < 3 ? this.size : 1));
-    this.quiet = fastest < this.size * 0.01 + 0.0005 ? this.quiet + steps * STEP : 0;
+    this.quiet = fastest < this.size * 0.01 + 0.0005 ? this.quiet + steps * this.step : 0;
     if (this.flying.length) this.record();
     }
 
@@ -465,8 +509,9 @@ export class World {
     this.quiet = 0;
   }
 
-  setMotors(on: boolean) {
+  setMotors(on: boolean, only?: string) {
     this.plan.joints.forEach((p) => {
+      if (only && p.joint.id !== only) return;
       const i = this.actuators.indexOf(p.joint.id);
       const s = p.joint.motor?.speed ?? 0;
       if (i >= 0) this.d.ctrl[i] = on ? (p.joint.kind === 'slider' ? s * MM : (s * 2 * Math.PI) / 60) : 0;
@@ -605,7 +650,7 @@ export class World {
       if (on === s.on) continue;
       s.on = on;
       ref ??= this.m.geom_solref as Float64Array;
-      ref[s.geom * 2] = on ? s.ref[0] : STIFF;
+      ref[s.geom * 2] = on ? s.ref[0] : TOUCH * this.step;
       ref[s.geom * 2 + 1] = on ? s.ref[1] : 1;
     }
   }
@@ -635,12 +680,12 @@ export class World {
 }
 
 /** Touching: how grippy and how bouncy, in the engine's words. */
-function touch(friction: number, bounce: number, roll: number): string {
+function touch(friction: number, bounce: number, roll: number, stiff: number): string {
   // The grippier of two things decides, except that ice is slippery whatever stands on it; a bouncy one bounces on anything.
   const priority = friction < 0.2 ? 2 : bounce > 0.25 ? 1 : 0;
   const b = Math.min(0.95, Math.max(0, bounce));
   const damping = b < 0.01 ? 1 : -Math.log(b) / Math.sqrt(Math.PI ** 2 + Math.log(b) ** 2);
-  return `friction="${n(friction)} ${n(roll * 0.02)} ${n(roll * 0.002)}" priority="${priority}" solref="${n(STIFF / damping)} ${n(damping)}"`;
+  return `friction="${n(friction)} ${n(roll * 0.02)} ${n(roll * 0.002)}" priority="${priority}" solref="${n(stiff / damping)} ${n(damping)}"`;
 }
 
 interface Written {
@@ -661,6 +706,8 @@ interface Written {
 const weightOf = ({ joint: j }: PlannedJoint, driven: Set<string>) => (j.close ? -100 : 0) + (driven.has(j.id) ? 16 : 0) + (j.kind === 'slider' ? 8 : 0) + (j.motor || j.follows ? 4 : 0) + (j.min !== undefined || j.max !== undefined || j.spring ? 2 : 0) + (j.kind === 'hinge' ? 1 : 0);
 
 function write(plan: Plan, options: WorldOptions): Written {
+  const step = stepOf(plan, options.fine);
+  const stiff = TOUCH * step;
   const notes: string[] = [];
   const { parts } = plan;
   const span = [0, 1, 2].map((k) => Math.max(...parts.map((p) => p.box.max[k])) - Math.min(...parts.map((p) => p.box.min[k])));
@@ -713,14 +760,14 @@ function write(plan: Plan, options: WorldOptions): Written {
   const meshes: string[] = [];
   const shape = ({ piece, matter }: Plan['parts'][number]['pieces'][number], c: V3): string => {
     const at = (p: ArrayLike<number>) => vec([0, 1, 2].map((k) => p[k] - c[k]), MM);
-    if (piece.kind === 'ball') return `<geom type="sphere" size="${n(piece.radius * MM)}" pos="${at(piece.at)}" condim="6" ${touch(matter.friction, matter.bounce, piece.radius * MM)}/>`;
-    if (piece.kind === 'cylinder') return `<geom type="cylinder" size="${n(piece.radius * MM)} ${n(piece.half * MM)}" pos="${at(piece.at)}" zaxis="${vec(piece.axis)}" condim="6" ${touch(matter.friction, matter.bounce, piece.radius * MM)}/>`;
-    if (piece.kind === 'box') return `<geom type="box" size="${vec(piece.half, MM)}" pos="${at(piece.at)}" quat="${vec(piece.turn)}" ${touch(matter.friction, matter.bounce, Math.min(...piece.half) * MM)}/>`;
+    if (piece.kind === 'ball') return `<geom type="sphere" size="${n(piece.radius * MM)}" pos="${at(piece.at)}" condim="6" ${touch(matter.friction, matter.bounce, piece.radius * MM, stiff)}/>`;
+    if (piece.kind === 'cylinder') return `<geom type="cylinder" size="${n(piece.radius * MM)} ${n(piece.half * MM)}" pos="${at(piece.at)}" zaxis="${vec(piece.axis)}" condim="6" ${touch(matter.friction, matter.bounce, piece.radius * MM, stiff)}/>`;
+    if (piece.kind === 'box') return `<geom type="box" size="${vec(piece.half, MM)}" pos="${at(piece.at)}" quat="${vec(piece.turn)}" ${touch(matter.friction, matter.bounce, Math.min(...piece.half) * MM, stiff)}/>`;
     const name = `m${meshes.length}`;
     const points: string[] = [];
     for (let i = 0; i < piece.points.length; i += 3) points.push(at([piece.points[i], piece.points[i + 1], piece.points[i + 2]]));
     meshes.push(`<mesh name="${name}" vertex="${points.join(' ')}" maxhullvert="64" inertia="shell"/>`);
-    return `<geom type="mesh" mesh="${name}" ${touch(matter.friction, matter.bounce, 0.1 * size)}/>`;
+    return `<geom type="mesh" mesh="${name}" ${touch(matter.friction, matter.bounce, 0.1 * size, stiff)}/>`;
   };
 
   const tree: PlannedJoint[] = [];
@@ -734,7 +781,7 @@ function write(plan: Plan, options: WorldOptions): Written {
     const I = p.inertia.map((v) => v * MM * MM);
     const inner = [
       p.fixed ? '' : `<inertial pos="0 0 0" mass="${n(kg)}" fullinertia="${vec([I[0] + least, I[1] + least, I[2] + least, I[3], I[4], I[5]])}"/>`,
-      link ? jointXml(link.joint, link.flipped, p, tree.push(link.joint) - 1, size) : p.fixed ? '' : '<freejoint/>',
+      link ? jointXml(link.joint, link.flipped, p, tree.push(link.joint) - 1, size, step) : p.fixed ? '' : '<freejoint/>',
       ...p.pieces.map((g) => shape(g, p.centre)),
       ...(children.get(i) ?? []).map((c) => bodyOf(c.child, p.centre, c)),
     ];
@@ -754,8 +801,9 @@ function write(plan: Plan, options: WorldOptions): Written {
       continue;
     }
     const c = parts[p.a].centre;
+    // Twice as quick as a touch: at speed it opens by how hard the parts are flung, times the square of this.
     const points = j.kind === 'ball' ? [j.at] : [1, -1].map((s) => j.at.map((v, k) => v + (s * j.axis[k] * size) / MM / 8));
-    for (const at of points) equal.push(`<connect body1="p${p.a}" ${p.b < 0 ? '' : `body2="p${p.b}"`} anchor="${vec(at.map((v, k) => v - c[k]), MM)}" solref="${STIFF} 1" solimp="0.95 0.99 0.0001"/>`);
+    for (const at of points) equal.push(`<connect body1="p${p.a}" ${p.b < 0 ? '' : `body2="p${p.b}"`} anchor="${vec(at.map((v, k) => v - c[k]), MM)}" solref="${stiff / 2} 1" solimp="0.99 0.999 0.0001"/>`);
     if (j.motor || j.min !== undefined || j.max !== undefined || j.follows) notes.push(`${j.name} closes a ring of joints, so its motor and stops are left out; put them on another joint of the ring.`);
     if (driven.has(j.id)) notes.push(`${j.name} closes a ring of joints, so it cannot be driven; drive another joint of the ring.`);
   }
@@ -766,7 +814,7 @@ function write(plan: Plan, options: WorldOptions): Written {
     const led = f && plan.joints.find((x) => x.joint.id === f.joint);
     if (!f || !led || !place.has(f.joint)) continue;
     const unit = (j: Joint) => (j.kind === 'slider' ? MM : RAD);
-    equal.push(`<joint joint1="j${place.get(p.joint.id)}" joint2="j${place.get(f.joint)}" polycoef="0 ${n((f.ratio * unit(p.joint)) / unit(led.joint))} 0 0 0" solref="${STIFF} 1" solimp="0.95 0.99 0.0001"/>`);
+    equal.push(`<joint joint1="j${place.get(p.joint.id)}" joint2="j${place.get(f.joint)}" polycoef="0 ${n((f.ratio * unit(p.joint)) / unit(led.joint))} 0 0 0" solref="${stiff} 1" solimp="0.95 0.99 0.0001"/>`);
   }
   const motors: string[] = [];
   const drives = tree.flatMap((p, i) => {
@@ -781,17 +829,17 @@ function write(plan: Plan, options: WorldOptions): Written {
     if (i < 0 || tree[i].joint.kind === 'ball') continue;
     steered.push(d);
     // Held by a constraint that moves with the target, off until the drive takes hold.
-    equal.push(`<joint name="drive${steered.length - 1}" joint1="j${i}" polycoef="0 0 0 0 0" active="false" solref="${STIFF} 1" solimp="0.95 0.99 0.0001"/>`);
+    equal.push(`<joint name="drive${steered.length - 1}" joint1="j${i}" polycoef="0 0 0 0 0" active="false" solref="${stiff} 1" solimp="0.95 0.99 0.0001"/>`);
   }
   const passing = [...new Set(plan.passing.filter(([a, b]) => a !== b).map(([a, b]) => [a, b].map((i) => (i < 0 ? 'world' : `p${i}`)).sort().join(' ')))].map((k) => k.split(' '));
   const g = options.gravity ?? EARTH;
   const [lean, side] = [(options.tilt?.degrees ?? 0) * RAD, (options.tilt?.towards ?? 0) * RAD];
   const down = [g * Math.sin(lean) * Math.cos(side), g * Math.sin(lean) * Math.sin(side), -g * Math.cos(lean)];
   const xml = `<mujoco><compiler angle="radian" balanceinertia="true" boundmass="1e-9" boundinertia="1e-15"/>
-<option timestep="${STEP}" integrator="implicitfast" cone="elliptic" impratio="10" gravity="${vec(down)}"><flag filterparent="disable"/></option><size memory="64M"/>
-<default><geom condim="4" solimp="0.95 0.99 0.0001"/><joint solreflimit="${STIFF} 1" solimplimit="0.95 0.99 0.0001"/></default>
+<option timestep="${step}" integrator="implicitfast" cone="elliptic" impratio="10" gravity="${vec(down)}"><flag filterparent="disable"/></option><size memory="64M"/>
+<default><geom condim="4" solimp="0.95 0.99 0.0001"/><joint solreflimit="${stiff} 1" solimplimit="0.95 0.99 0.0001"/></default>
 <asset>${meshes.join('')}</asset>
-<worldbody><geom name="floor" type="plane" size="0 0 1" pos="0 0 ${n(floor * MM)}" friction="0.05 0.00001 0.000001" solref="${STIFF} 1"/>${world.join('\n')}</worldbody>
+<worldbody><geom name="floor" type="plane" size="0 0 1" pos="0 0 ${n(floor * MM)}" friction="0.05 0.00001 0.000001" solref="${stiff} 1"/>${world.join('\n')}</worldbody>
 <contact>${passing.map(([a, b]) => `<exclude body1="${a}" body2="${b}"/>`).join('')}</contact>
 <equality>${equal.join('')}</equality>
 <actuator>${drives.join('')}</actuator></mujoco>`;
@@ -801,7 +849,7 @@ function write(plan: Plan, options: WorldOptions): Written {
 /** How fast a motor means to go, rad/s or m/s; one told to hold still counts as very slow. */
 const pace = (j: Joint) => Math.max(j.kind === 'slider' ? 0.001 : 0.1, Math.abs(j.kind === 'slider' ? j.motor!.speed * MM : (j.motor!.speed * 2 * Math.PI) / 60));
 
-function jointXml({ joint: j }: PlannedJoint, flipped: boolean, child: Plan['parts'][number], i: number, size: number): string {
+function jointXml({ joint: j }: PlannedJoint, flipped: boolean, child: Plan['parts'][number], i: number, size: number, step: number): string {
   const at = vec(j.at.map((v, k) => v - child.centre[k]), MM);
   // A little of every swing is lost, as in anything real; a fiftieth of what it takes to stop one.
   const own = Math.max(child.mass, 1e-6);
@@ -815,7 +863,7 @@ function jointXml({ joint: j }: PlannedJoint, flipped: boolean, child: Plan['par
   const spring = j.spring ? ` stiffness="${n(slider ? j.spring / MM : (j.spring * MM) / RAD)}"${j.rest !== undefined ? ` springref="${n((j.rest - (j.start ?? 0)) * unit)}"` : ''}` : '';
   const turned = new THREE.Vector3(...child.centre).sub(new THREE.Vector3(...j.at)).length() * MM;
   // A motor has a weight of its own to get going: ten steps to full speed, or a strong one on a light part would never steady.
-  const armature = j.motor ? ` armature="${n((j.motor.strength * STEP * 10) / pace(j))}"` : '';
+  const armature = j.motor ? ` armature="${n((j.motor.strength * step * 10) / pace(j))}"` : '';
   const damping = own * slow * 0.02 * (slider ? 1 : Math.min(size, turned + size * 0.05) ** 2);
   return `<joint name="j${i}" type="${slider ? 'slide' : 'hinge'}" pos="${at}" axis="${vec(j.axis.map((v) => (flipped ? -v : v)))}"${range}${spring} damping="${n(damping)}"${j.resist ? ` frictionloss="${n(j.resist)}"` : ''}${armature}/>`;
 }

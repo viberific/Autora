@@ -1,0 +1,31 @@
+{
+  "format": "autora-3d/1",
+  "title": "Run",
+  "scenes": [
+    {
+      "title": "Started, then running on its own",
+      "duration": "1.8 s",
+      "engine": {
+        "crank": "crank",
+        "bore": "bore",
+        "stroke": "2 * throw",
+        "compression": 8,
+        "cylinders": [{"piston": "stroke", "top": 0, "fires": 360, "intake": "intake_open", "exhaust": "exhaust_open"}],
+        "valves": {"intake": "30 mm", "exhaust": "26 mm"},
+        "spark": 8, "from": "0.2 s"
+      },
+      "loads": [{"joint": "crank", "square": "0.0011 N·m·s^2"}],
+      "steps": [{"t": 0, "for": "0.9 s", "drive": "crank", "to": "2160 deg", "most": "150 N·m", "starter": true}, {"t": "0.6 s", "release": "crank"}],
+      "expect": [
+        "settled_speed of crank over 1000 rpm",
+        "power of engine over 3 kW",
+        "power of crank over 2 kW",
+        "knock of engine under 1",
+        "ratio of cam_turn to crank near 0.5",
+        "travel of stroke near 80 mm",
+        "travel of intake_open over 7 mm",
+        "no overlaps"
+      ]
+    }
+  ]
+}

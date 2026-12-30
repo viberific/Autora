@@ -1,0 +1,13 @@
+{
+  "part": "intake_valve",
+  "material": "valve steel 21-4N",
+  "color": "#7fa6c4",
+  "friction": 0.05,
+  "bounce": 0,
+  "madeBy": ["forge", "machine"],
+  "shapes": [
+    {"make": "rod", "name": "head", "at": [0, -19.5, 348.2], "diameter": 34, "length": 3},
+    {"make": "rod", "name": "stem", "at": [0, -19.5, 351.2], "diameter": 6, "length": 49.8},
+    {"make": "rod", "name": "tappet", "at": [0, -19.5, 401], "diameter": 27, "length": 4.7}
+  ]
+}
