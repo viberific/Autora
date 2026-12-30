@@ -7,7 +7,8 @@ import type { Doc } from '../core/doc';
 import { planOf } from '../physics/plan';
 import { StrengthError, StrengthTest, limitOf, pinsOf, type HeldBy, type Load } from '../physics/strength';
 import type { V3 } from '../physics/solid';
-import { partNamed } from './scene';
+import { lastsText } from '../calc/wear';
+import { jointNamed, partNamed, runTab, type SceneReport } from './scene';
 import { DesignError, matterFor } from './design';
 
 /** A saved stress test: one part, how it is held, what pushes on it, and what passing means. */
@@ -19,7 +20,7 @@ export interface TestFile {
   /** The part under test, by its design name. */
   body?: string;
   clamps?: { name?: string; faces?: V3[][] }[];
-  forces?: { name?: string; faces?: V3[][]; force?: V3; supports?: boolean }[];
+  forces?: { name?: string; faces?: V3[][]; force?: V3; from?: { scene?: string; joint?: string }; supports?: boolean }[];
   inputs?: string[];
   down?: string;
 }
@@ -38,6 +39,8 @@ export interface TestReport {
   bucklesAtN: number | null;
   bendsMm: number | null;
   tipsAtN: number | null;
+  /** How many times the load may come and go. */
+  lasts: string | null;
   notes: string[];
   notChecked: string[];
   result: string;
@@ -63,10 +66,28 @@ const firstFace = (faces: V3[][] | undefined, what: string, file: string): V3 =>
 };
 
 const NOT_CHECKED = [
-  'Heat, wear, repeated and sudden loads, screws, welds and glue lines are NOT CHECKED.',
+  'Heat, knocks, screws, welds and glue lines are NOT CHECKED.',
   'Print layers and wood grain are NOT CHECKED. Buckling is checked for a perfectly straight part.',
   'A pass is an estimate from handbook strengths, never a fact.',
 ];
+
+/** The hardest a joint pushes on a part in a scene: N and which way on it. Scenes take a while, so what one said is kept with its model. */
+const played = new WeakMap<Doc, Map<string, Promise<SceneReport[]>>>();
+async function pushedIn(doc: Doc, scene: string, joint: string, tested: Set<string>, path: string): Promise<{ at: V3; force: V3 }> {
+  const text = doc.design?.files[scene];
+  if (text === undefined) throw new DesignError(`${path}: there is no scene file "${scene}".`);
+  const j = jointNamed(doc, joint);
+  if (!j) throw new DesignError(`${path}: there is no joint "${joint}".`);
+  const [onA, onB] = [tested.has(j.a), j.b !== null && tested.has(j.b)];
+  if (onA === onB) throw new DesignError(`${path}: ${joint} does not push on the part that is tested.`);
+  const kept = played.get(doc) ?? new Map<string, Promise<SceneReport[]>>();
+  played.set(doc, kept);
+  if (!kept.has(scene)) kept.set(scene, runTab(doc, text, scene).then((r) => r.scenes));
+  const all = (await kept.get(scene)!).flatMap((s) => s.carries.filter((c) => c.id === j.id));
+  if (!all.length) throw new DesignError(`${path}: ${joint} carries nothing in ${scene}.`);
+  const most = all.reduce((a, b) => (b.peak > a.peak ? b : a));
+  return { at: j.at, force: most.way.map((v) => v * most.peak * (onA ? 1 : -1)) as V3 };
+}
 
 /** Runs one saved stress test against the model. Nothing in the model changes. */
 export async function runTest(doc: Doc, text: string, path = 'test'): Promise<TestReport> {
@@ -104,10 +125,13 @@ export async function runTest(doc: Doc, text: string, path = 'test'): Promise<Te
   const loads: Load[] = [];
   const applied: TestReport['applied'] = [];
   for (const f of file.forces ?? []) {
-    const at = firstFace(f.faces, `force "${f.name ?? 'force'}"`, path);
-    const vec = f.force;
+    const run = f.from ? await pushedIn(doc, String(f.from.scene ?? ''), String(f.from.joint ?? ''), new Set(tested.map((b) => b.id)), path) : null;
+    // The pin it is pushed at does not hold it as well.
+    if (run) test.pins = test.pins.filter((p) => Math.hypot(...p.at.map((v, k) => v - run.at[k])) > 0.01);
+    const at = run && !f.faces ? run.at : firstFace(f.faces, `force "${f.name ?? 'force'}"`, path);
+    const vec = run?.force ?? f.force;
     if (!Array.isArray(vec) || vec.length !== 3 || !vec.every((n) => typeof n === 'number' && Number.isFinite(n))) {
-      throw new DesignError(`${path}: force "${f.name ?? 'force'}" needs force: [x, y, z] in newtons.`);
+      throw new DesignError(`${path}: force "${f.name ?? 'force'}" needs force: [x, y, z] in newtons, or from: { scene, joint }.`);
     }
     const newtons = Math.hypot(...(vec as number[]));
     if (newtons < 1e-9) throw new DesignError(`${path}: force "${f.name ?? 'force'}" is zero.`);
@@ -151,6 +175,7 @@ export async function runTest(doc: Doc, text: string, path = 'test'): Promise<Te
     bucklesAtN: found.buckles === null ? null : Number(found.buckles.toPrecision(4)),
     bendsMm: Number(found.bends.toPrecision(3)),
     tipsAtN: found.tips === null ? null : Number(found.tips.toPrecision(4)),
+    lasts: pass ? lastsText(test.matters[found.weakestShape], found.worst) : null,
     notes: [...notes, ...found.notes],
     notChecked: [...NOT_CHECKED, ...(unknown ? [`"${written}" has no known breaking strength here. The figures are for ${material}, which it is not.`] : [])],
     result: unknown
@@ -170,6 +195,7 @@ export function testText(r: TestReport): string[] {
   if (r.holdsUpToN !== null) out.push(`  Gives way at ${r.holdsUpToN} N; bends ${r.bendsMm} mm at this load`);
   if (r.bucklesAtN !== null) out.push(`  Bows sideways and folds (buckles) at ${r.bucklesAtN} N, before the material gives way`);
   if (r.tipsAtN !== null) out.push(`  Tips over at ${r.tipsAtN} N`);
+  if (r.lasts) out.push(`  ${r.lasts}`);
   for (const n of r.notes) out.push(`  Note: ${n}`);
   for (const n of r.notChecked) out.push(`  ${n}`);
   out.push(`  Result: ${r.result}`);

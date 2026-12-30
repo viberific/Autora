@@ -318,6 +318,13 @@ await test("the 3D manual teaches playing with a model: running it, somebody in 
   }
 });
 
+await test("the 3D manual teaches Form and Machine, and what joints carry", () => {
+  const cad = manualText("cad");
+  for (const needle of ["Form and Machine.", "Tools for", "Follow what I pick", "Turn into clay", "Ready-made parts", "In Form you guide", "In Machine you do the engineering", "As hard as when it was tried", "from_joint", "comingAndGoing", "Runs on (", "their weight on the seat", "load of pin"]) {
+    assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
+  }
+});
+
 await test("the 3D manual teaches Air in Try it, and that its figures are an estimate", () => {
   const cad = manualText("cad");
   for (const needle of ["Slow motion, Air,", "Air is off to start with", "still air blows on every loose part", "glides when thrown", "glide ratio", "not a wind tunnel", "air (true for still air", "launch (a throw", "airDensity"]) {

@@ -191,6 +191,20 @@ export const cadPhysicsSPECS: ToolSpec[] = [
           "type": ["number", "null"],
           "description": "What it takes to get it moving, so it holds where it is put: N·m (hinge) or N (slider)."
         },
+        "bearing": {
+          "type": ["object", "null"],
+          "description": "What it runs on: it then rubs by the load on it, more to get going than to keep going, and far less with oil once it is up to speed.",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": ["dry", "greased", "oiled", "ball"]
+            },
+            "across": {
+              "type": "number",
+              "description": "Across its pin or shaft, mm."
+            }
+          }
+        },
         "follows": {
           "description": "Goes as another joint goes: ratio of its own degrees (or mm) for each one of the other's. Two meshing gears of 20 and 40 teeth: the big one follows the small one with ratio -0.5. A belt: a positive ratio.",
           "oneOf": [
@@ -243,7 +257,7 @@ export const cadPhysicsSPECS: ToolSpec[] = [
   {
     "name": "cad_physics_try",
     "group": "files",
-    "description": "Let go of the model for some seconds with real weight, grip and joints, and report what happened: whether it settled, how far each piece moved, turned or tipped over, how far each joint went, and which of your checks passed. With air: true, still air blows on it too: lift and drag from each part's wing (measured from its shape, its material's figures, or set with cad_physics_set), with a tail that turns it to face the airflow; launch throws it, and each flying part reports how far it went, its glide ratio, and the best glide its wing can make (best lift over drag, the speed it flies at, its sink rate and the range from the height it was let go at). Air is an estimate from handbook figures, not a wind tunnel: no wind, no ground effect, no stall. ambientC is the temperature it is tried at, °C (default 20): warmth is a threshold against each material's softening point, not a thermal simulation, and a part at or past it is reported as soft. Nothing in the model changes. Try it standing first, then with what it is for: a load on the shelf, a push, a tilted table, its motors running; a wing with air: true and launch to throw it. Give expect so the answer is a plain pass or fail. It is a good estimate, not a safety test; whether a part would break is for cad_physics_load to say.",
+    "description": "Let go of the model for some seconds with real weight, grip and joints, and report what happened: whether it settled, how far each piece moved, turned or tipped over, how far each joint went and how many newtons it carried, and which of your checks passed. With air: true, still air blows on it too: lift and drag from each part's wing (measured from its shape, its material's figures, or set with cad_physics_set), with a tail that turns it to face the airflow; launch throws it, and each flying part reports how far it went, its glide ratio, and the best glide its wing can make (best lift over drag, the speed it flies at, its sink rate and the range from the height it was let go at). Air is an estimate from handbook figures, not a wind tunnel: no wind, no ground effect, no stall. ambientC is the temperature it is tried at, °C (default 20): warmth is a threshold against each material's softening point, not a thermal simulation, and a part at or past it is reported as soft. Nothing in the model changes. Try it standing first, then with what it is for: a load on the shelf, a push, a tilted table, its motors running; a wing with air: true and launch to throw it. Give expect so the answer is a plain pass or fail. It is a good estimate, not a safety test; whether a part would break is for cad_physics_load to say.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -336,6 +350,11 @@ export const cadPhysicsSPECS: ToolSpec[] = [
             }
           }
         },
+        "person": {
+          "type": "string",
+          "enum": ["adult", "child"],
+          "description": "Somebody sits on its seat (a shape named seat, saddle, chair or cockpit): 75 kg, or 28 for a child, weighing on what carries it."
+        },
         "upright": {
           "type": "boolean",
           "description": "Something holds it from falling over, as a rider holds a bicycle."
@@ -422,10 +441,23 @@ export const cadPhysicsSPECS: ToolSpec[] = [
   {
     "name": "cad_physics_load",
     "group": "files",
-    "description": "Put a load on the model and find out whether it holds: how much it takes before it gives way (bends for good or breaks), whether it tips over first, how far it bends, and which shape is weakest and where. Something long or thin that is squeezed is also checked for buckling (bowing sideways and folding), which can happen at a small part of what its material would take. What is tested is one glued piece in the materials set with cad_physics_set, so set those first. Use it for anything that carries weight: a shelf, a hook, a bracket, a chair. Aim to hold 3 times what it is for, more where a person leans or sits on it; if it falls short, thicken or brace the weakest shape, or change its material, and test again. Nothing in the model changes.",
+    "description": "Put a load on the model and find out whether it holds: how much it takes before it gives way (bends for good or breaks), whether it tips over first, how far it bends, how many times the load can come and go before it cracks, and which shape is weakest and where. Something long or thin that is squeezed is also checked for buckling (bowing sideways and folding), which can happen at a small part of what its material would take. What is tested is one glued piece in the materials set with cad_physics_set, so set those first. Use it for anything that carries weight: a shelf, a hook, a bracket, a chair. Aim to hold 3 times what it is for, more where a person leans or sits on it; if it falls short, thicken or brace the weakest shape, or change its material, and test again. Nothing in the model changes.",
     "parameters": {
       "type": "object",
       "properties": {
+        "from_joint": {
+          "type": "string",
+          "description": "Instead of kg or newtons: the hardest this joint pushes on what is tested while the model runs by itself for some seconds (as cad_physics_try), put where the joint is. For a rod, a crank, an axle."
+        },
+        "seconds": {
+          "type": "number",
+          "description": "With from_joint: how long it runs first (default 3)."
+        },
+        "person": {
+          "type": "string",
+          "enum": ["adult", "child"],
+          "description": "With from_joint: with somebody in its seat."
+        },
         "ids": {
           "type": "array",
           "items": {

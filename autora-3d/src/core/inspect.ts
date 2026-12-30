@@ -256,6 +256,7 @@ export function sceneSummary(doc: Doc, options: { includeCopies?: boolean } = {}
     bounds: boundsOf(doc.bodies.filter((b) => b.visible)),
     units: 'millimetres. x is to the right, y is away from the front of the view, z is up. A shape stands on its bottom (z) and rises to its top.',
     ...(doc.look ? { light: doc.look } : {}),
+    ...(doc.way ? { workedOnAs: doc.way } : {}),
     ...(doc.joints?.length ? { joints: doc.joints.map(({ id, name, kind, a, b }) => ({ id, name, kind, a, b })) } : {}),
   };
   return out;

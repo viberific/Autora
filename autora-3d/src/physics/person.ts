@@ -26,6 +26,9 @@ export interface Person {
   hands: [Anchor | null, Anchor | null];
   feet: [Anchor, Anchor];
 }
+/** What they weigh, kg, and where the middle of them is as they sit (mm in the model, as drawn). */
+export const weightOn = (p: Person): { part: number; at: [number, number, number]; kg: number } => ({ part: p.seat.part, at: [p.seat.at.x, -p.seat.at.z, p.seat.at.y + 230 * p.scale], kg: 75 * p.scale ** 3 });
+
 export interface Pose {
   frames: Frames;
   /** Top of the head. */

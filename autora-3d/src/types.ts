@@ -231,6 +231,8 @@ export interface Joint {
   spring?: number;
   /** What it takes to get it moving: N·m (hinge) or N (slider). */
   resist?: number;
+  /** What it runs on, and how wide its pin or shaft is (mm): it then rubs by the load on it. */
+  bearing?: { kind: 'dry' | 'greased' | 'oiled' | 'ball'; across: number };
   /** Goes as another joint goes, `ratio` of its own degrees or mm for each one of the other's: gears, a belt, a rack. */
   follows?: { joint: string; ratio: number };
   /** Closes a loop of joints (a crank, a rod and a lever back to the frame): held by a constraint, never part of the tree. */

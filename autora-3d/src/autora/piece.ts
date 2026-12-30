@@ -32,11 +32,14 @@ import { sculptable } from '../components/TopBar';
 import type { CubeFace } from '../components/ViewCube';
 import { bendText, verdict, weightText, type StrengthFound, type StrengthOptions } from '../components/strengthView';
 import type { ApartOptions } from '../components/apartView';
-import type { TryOptions } from '../components/tryView';
+import type { Carried, TryOptions } from '../components/tryView';
+import { CLAYS, READY, READY_SIZES, type Clay, type ReadyArgs } from '../core/starts';
+import type { Way } from './way';
 import type { JointArgs, PhysicsArgs } from '../core/physicsOps';
 import type { Joint, JointKind } from '../types';
 import { MATTER, matterOf, type Matter } from '../physics/matter';
 import { solidOf } from '../physics/solid';
+import { BEARINGS, BEARING_KINDS } from '../physics/bearing';
 import { couldBeTyre, drumsOf, tyreUnder } from '../physics/tyre';
 import { groupChain } from '../utils/groups';
 import type { Desk } from './useDesk';
@@ -72,6 +75,17 @@ export interface PieceModel {
 /** Everything the menu reads and does: the rail's own props (one list, so the rail and the menu cannot drift), and what the
     top bar, the parts pane, the view cube and the export card held. */
 export interface PieceState extends RailProps {
+  /** Which way in the menu is for now (autora/way.ts); null: nothing says, so it holds both. */
+  way: Way | null;
+  /** What the person asked for; null: it follows the work. */
+  wayChosen: Way | null;
+  onWay: (way: Way | null) => void;
+  onClay: (kind: Clay) => void;
+  onToClay: (id: string) => void;
+  /** The ready-made part being set, and adding it. */
+  ready: ReadyArgs;
+  onReady: (next: ReadyArgs) => void;
+  onAddReady: () => void;
   bodies: Body3D[];
   groups: ShapeGroup[];
   selectedBodyIds: string[];
@@ -181,6 +195,8 @@ onTry: () => void;
   found: StrengthFound | null;
   onTest: () => void;
   onStrength: (patch: Partial<StrengthOptions>) => void;
+  /** What each joint carried when it was last tried, while the joints are as they were. */
+  carried: Carried[];
   joints: Joint[];
   /** The joint being set. */
   jointId: string | null;
@@ -250,6 +266,8 @@ export function describePiece(p: PieceState): PieceModel {
     build(controls, (cid, fn) => sets.set(`${id}:${cid}`, fn));
     if (controls.length) panels.push({ id, label, controls });
   };
+  /** What the other way in is for is put away, unless the model already has it. */
+  const [form, machine] = [p.way !== 'machine', p.way !== 'form'];
   const has = (id: string) => entries.some((e) => e.id === id);
 
   // ---- Try it (while it runs, what would change the shapes is put by: S-M6) ----------------------------------------------
@@ -261,7 +279,7 @@ export function describePiece(p: PieceState): PieceModel {
   if (p.bodyCount > 0) {
     if (t.parting) entry('', 'apart', 'Put back together', t.onApart, { on: true });
     if (!t.testing && !t.parting) entry('', 'try', t.trying ? 'Stop' : 'Try it', t.onTry, { on: t.trying });
-    if (!t.trying && !t.parting) entry('', 'strength', t.testing ? 'Stop testing' : 'Test its strength', t.onTest, { on: t.testing });
+    if (!t.trying && !t.parting && (machine || t.testing)) entry('', 'strength', t.testing ? 'Stop testing' : 'Test its strength', t.onTest, { on: t.testing });
     if (t.trying) {
       const { runs, options: o } = t;
       if (runs) entry('', 'run', runs.on ? (runs.motor ? 'Stop its motor' : 'Stop turning it') : runs.motor ? 'Run its motor' : 'Turn it over', () => t.onOptions({ run: { ...o.run, [runs.id]: !runs.on } }), { on: runs.on });
@@ -278,11 +296,13 @@ export function describePiece(p: PieceState): PieceModel {
   for (const k of Object.keys(SHAPE_LABELS) as ShapeKind[]) {
     entry('Add', `shape:${k}`, `${SHAPE_LABELS[k]}${onTop}`, () => p.onAddShape(k), { heading: 'Shapes' });
   }
+  if (form) for (const k of Object.keys(CLAYS) as Clay[]) entry('Add', `clay:${k}`, CLAYS[k], () => p.onClay(k), { heading: 'To sculpt' });
   entry('Add', 'draw', p.drawOn ? 'Stop drawing' : 'Draw a shape', p.onDraw, { on: p.drawOn, heading: 'Draw' });
   if (p.bodyCount === 0) entry('Add', 'starter', 'Starter block', p.onStarter, { heading: 'Draw' });
 
   // ---- Edit ------------------------------------------------------------------------------------------------------------
   if (n >= 1) entry('Edit', 'move', p.moveOn ? 'Hide the move arrows' : 'Move', p.onToggleMove, { on: p.moveOn });
+  if (form && one && !one.mesh && !one.repeatOf && !one.instanceOf) entry('Edit', 'clay', 'Turn into clay', () => p.onToClay(one.id));
   if (one) entry('Edit', 'duplicate', 'Duplicate', () => p.onClone(one.id));
   if (p.grouped || n >= 2) entry('Edit', 'group', p.grouped ? 'Ungroup' : 'Group', p.onGroup);
   if (p.entered || p.grouped) entry('Edit', 'enter', p.entered ? 'Exit group' : 'Edit inside', p.onEnterGroup, { on: p.entered });
@@ -325,6 +345,21 @@ export function describePiece(p: PieceState): PieceModel {
       on('y', (v) => p.onMove(0, num(v, b.centerY) - b.centerY, 0));
       on('z', (v) => p.onMove(0, 0, Math.max(0, num(v, b.minElevation)) - b.minElevation));
     }
+  });
+  if (!alive && machine) panel('ready', 'Ready-made parts', (c, on) => {
+    const r = READY[p.ready.kind];
+    c.push({ kind: 'choice', id: 'kind', label: 'Part', value: p.ready.kind, options: Object.entries(READY).map(([value, x]) => ({ value, label: x.label, hint: x.hint })) });
+    on('kind', (v) => p.onReady({ kind: READY[str(v)] ? str(v) : 'gear' }));
+    if (r.size) {
+      c.push({ kind: 'choice', id: 'size', label: 'Size', value: p.ready.size ?? r.size, options: READY_SIZES.map((x) => ({ value: x, label: x })) });
+      on('size', (v) => p.onReady({ ...p.ready, size: str(v) }));
+    }
+    for (const [id, x] of Object.entries(r.numbers)) {
+      c.push({ kind: 'number', id, label: x.label, value: p.ready.numbers?.[id] ?? x.value, min: 0, unit: x.unit });
+      on(id, (v) => p.onReady({ ...p.ready, numbers: { ...p.ready.numbers, [id]: num(v, x.value) } }));
+    }
+    c.push({ kind: 'button', id: 'add', label: `Add the ${r.label.toLowerCase()}`, hint: 'In steel, beside what is there' });
+    on('add', p.onAddReady);
   });
   if (one && !alive) panel('props', 'Properties', (c, on) => {
     const stats = bodyStats(one);
@@ -472,7 +507,7 @@ export function describePiece(p: PieceState): PieceModel {
       on('norough', () => p.onSurface({ id: one.id, roughnessImage: null }));
     }
   });
-  if (one && !alive && !one.frame) panel('hair', 'Hair', (c, on) => {
+  if (one && !alive && !one.frame && (form || one.hair)) panel('hair', 'Hair', (c, on) => {
     if (!one.hair) {
       c.push({ kind: 'button', id: 'grow', label: 'Grow hair' });
       on('grow', () => p.onHair({ id: one.id, style: 'strands' }));
@@ -529,7 +564,7 @@ export function describePiece(p: PieceState): PieceModel {
     c.push({ kind: 'slider', id: 'exposure', label: 'Brightness', value: p.look?.exposure ?? 1, min: 0.3, max: 2, step: 0.05 });
     on('exposure', (v) => p.onLook({ exposure: num(v) }));
   });
-  if (p.bodyCount > 0 && !alive) panel('rig', 'Rig', (c, on) => {
+  if (p.bodyCount > 0 && !alive && (form || p.rig)) panel('rig', 'Rig', (c, on) => {
     const rig = p.rig;
     if (!rig) {
       c.push({ kind: 'button', id: 'add', label: 'Add skeleton' });
@@ -615,7 +650,7 @@ export function describePiece(p: PieceState): PieceModel {
       on('motors', (v) => t.onOptions({ motors: !!v }));
     }
   });
-  if (p.bodyCount > 0 && !t.trying && !t.parting) panel('strength', 'Strength', (c, on) => {
+  if (p.bodyCount > 0 && !t.trying && !t.parting && (machine || t.testing)) panel('strength', 'Strength', (c, on) => {
     const [o, f] = [t.strength, t.found];
     c.push({ kind: 'button', id: 'go', label: t.testing ? 'Stop testing' : 'Test its strength', hint: t.testing ? 'The model is as it was (Esc)' : 'Put a load on what is picked, or on the whole model, and see where it strains and bends' });
     on('go', t.onTest);
@@ -631,6 +666,17 @@ export function describePiece(p: PieceState): PieceModel {
       c.push({ kind: 'number', id: 'exact', label: 'Exactly', value: Number(kg.toPrecision(4)), min: 0, unit: 'kg' });
       for (const id of ['load', 'exact']) on(id, (v) => t.onStrength({ newtons: Math.max(num(v, kg), most / 1e4) * 9.81 }));
     }
+    // What its own joints did to it when it was tried: the load it really has to take.
+    const own = f ? t.carried.filter((x) => f.shapes.includes(x.a) !== (x.b !== null && f.shapes.includes(x.b))).sort((a, b) => b.newtons - a.newtons).slice(0, 8) : [];
+    // Hanging on that joint alone there is nothing left to hold it against the push, so it is not offered.
+    if (own.length > (o.held === 'joints' ? 1 : 0)) {
+      c.push({ kind: 'choice', id: 'from', label: 'As hard as when it was tried', value: o.from?.id ?? '', options: [{ value: '', label: 'My own load' }, ...own.map((x) => ({ value: x.id, label: x.name, hint: `${weightText(x.newtons)} at its hardest` }))] });
+      on('from', (v) => {
+        const x = own.find((y) => y.id === v);
+        t.onStrength(x ? { from: { id: x.id, at: x.at }, newtons: x.newtons, way: x.way.map((k) => (f!.shapes.includes(x.a) ? k : -k)) as StrengthOptions['way'] } : { from: null });
+      });
+    }
+    if (f?.lasts) c.push({ kind: 'note', text: f.lasts });
     c.push({ kind: 'choice', id: 'way', label: 'It pushes', value: WAYS.find(([, , w]) => w.every((v, k) => v === o.way[k]))?.[0] ?? '', options: WAYS.map(([value, label]) => ({ value, label })) });
     on('way', (v) => t.onStrength({ way: (WAYS.find(([id]) => id === v) ?? WAYS[0])[2] }));
     c.push({ kind: 'choice', id: 'over', label: 'Spread over', value: o.over, options: [{ value: 'spot', label: 'A spot' }, { value: 'face', label: 'The whole face' }] });
@@ -643,7 +689,7 @@ export function describePiece(p: PieceState): PieceModel {
   });
   const things = pickedThings(p.bodies, p.groups, p.selectedBodyIds, t.enteredId);
   // What is picked may have just gone (an undo): only what is there is asked about.
-  if (p.selected.length) panel('matter', 'Made of', (c, on) => {
+  if (p.selected.length && (machine || p.selected.some((x) => x.physical))) panel('matter', 'Made of', (c, on) => {
     const ids = p.selected.map((x) => x.id);
     const m = p.selected.map(matterOf);
     const all = <T,>(of: (i: number) => T): T | undefined => (m.every((_, i) => of(i) === of(0)) ? of(0) : undefined);
@@ -676,7 +722,7 @@ const kind = all((i) => kindOf(m[i]));
       on('reset', () => p.selected.forEach((x) => t.onPhysical({ ids: [x.id], madeOf: matterOf(x).id })));
     }
   });
-  if (t.joints.length || things.length === 1 || things.length === 2) panel('joints', 'Joints', (c, on) => {
+  if (t.joints.length || machine && things.length === 1 || machine && things.length === 2) panel('joints', 'Joints', (c, on) => {
     const name = (id: string | null) => {
       if (id === null) return 'the ground';
       const x = p.bodies.find((q) => q.id === id);
@@ -755,6 +801,12 @@ const kind = all((i) => kindOf(m[i]));
       on('spring', (v) => set({ spring: num(v) || null }));
       c.push({ kind: 'number', id: 'resist', label: 'Stiff to move', value: j.resist ?? 0, min: 0, unit: turns ? 'N·m' : 'N' });
       on('resist', (v) => set({ resist: num(v) || null }));
+      c.push({ kind: 'choice', id: 'bearing', label: 'Runs on', value: j.bearing?.kind ?? '', options: [{ value: '', label: 'Nothing said' }, ...BEARING_KINDS.map((k) => ({ value: k, label: BEARINGS[k].label, hint: BEARINGS[k].hint }))] });
+      on('bearing', (v) => set({ bearing: str(v) ? { kind: str(v) } : null }));
+      if (j.bearing && turns) {
+        c.push({ kind: 'number', id: 'across', label: 'Pin across', value: j.bearing.across, min: 0.05, unit: 'mm' });
+        on('across', (v) => set({ bearing: { across: num(v, j.bearing!.across) } }));
+      }
       const others = t.joints.filter((x) => x.id !== j.id && (x.kind === 'hinge' || x.kind === 'slider') && x.follows?.joint !== j.id);
       if (others.length && !j.motor) {
         c.push({ kind: 'choice', id: 'follows', label: 'Goes with', value: j.follows?.joint ?? '', options: [{ value: '', label: 'Nothing' }, ...others.map((x) => ({ value: x.id, label: x.name }))] });
@@ -842,6 +894,12 @@ const kind = all((i) => kindOf(m[i]));
       on('off', () => p.onSection(null));
     });
   }
+  if (!alive) {
+    const heading = 'Tools for';
+    entry('View', 'way:form', 'Form: clay, hair, skeletons', () => p.onWay('form'), { on: p.way === 'form', heading });
+    entry('View', 'way:machine', 'Machine: parts, joints, strength', () => p.onWay('machine'), { on: p.way === 'machine', heading });
+    if (p.wayChosen) entry('View', 'way:auto', 'Follow what I pick', () => p.onWay(null), { heading });
+  }
   for (const [face, label] of VIEWS) entry('View', `view:${face}`, label, () => p.onView(face));
   if (p.onSendToGame && p.bodyCount > 0 && !alive) {
     const what = n ? 'the pick' : 'the model';
@@ -874,7 +932,8 @@ const kind = all((i) => kindOf(m[i]));
   if (n >= 2) {
     for (const id of ['group', 'join', 'subtract', 'move', 'delete']) icon(id, 'For the picked shapes');
   } else if (n === 1) {
-    for (const id of ['move', 'panel:size', 'panel:material', 'repeat', 'delete']) icon(id, 'For the picked shape');
+    const own = p.way === 'form' ? ['move', 'panel:size', 'panel:sculpt', 'panel:material', 'panel:hair', 'delete'] : p.way === 'machine' ? ['move', 'panel:size', 'panel:matter', 'panel:joints', 'strength', 'delete'] : ['move', 'panel:size', 'panel:material', 'repeat', 'delete'];
+    for (const id of own) icon(id, 'For the picked shape');
     if (one && sculptable(one)) icon('panel:sculpt', 'For a mesh shape');
     if (one?.hair) icon('panel:hair', 'It has hair');
     if (p.grouped) icon('enter', 'For the picked object');
@@ -882,6 +941,7 @@ const kind = all((i) => kindOf(m[i]));
   } else {
     for (const [id, why] of [['shape:box', 'To start'], ['draw', 'To start'], ['try', 'To play with it'], ['panel:library', 'Your objects'], ['view:fit', 'To see it all'], ['undo', 'To take back']] as const) icon(id, why);
   }
+  if (!alive && p.way) icon(p.way === 'form' ? 'way:machine' : 'way:form', p.way === 'form' ? 'To make it to size' : 'To shape it by hand');
   if (p.entered) icon('enter', 'Editing inside');
   if (p.isolated) icon('isolate', 'Isolated');
 
@@ -889,6 +949,7 @@ const kind = all((i) => kindOf(m[i]));
   const parts = [p.bodyCount === 1 ? '1 shape' : `${p.bodyCount} shapes`];
   if (n > 1) parts.push(`${n} picked`);
   else if (one) parts.push(one.name);
+  if (p.way && p.bodyCount) parts.push(p.way === 'form' ? 'Form' : 'Machine');
   if (t.trying) parts.push('trying it');
   if (t.parting) parts.push('taken apart');
   if (t.testing) parts.push(t.found ? `under ${weightText(t.found.newtons)}: ${verdict(t.found)}` : 'testing its strength');
@@ -911,7 +972,7 @@ const kind = all((i) => kindOf(m[i]));
 function deskPanels(p: PieceState, alive: boolean, panel: (id: string, label: string, build: (c: Control[], on: (cid: string, fn: (v: unknown) => void) => void) => void) => void) {
   const d = p.desk;
   if (alive) return;
-  if (p.bodyCount > 0) panel('checks', 'Checks', (c, on) => {
+  if (p.bodyCount > 0 && p.way !== 'form') panel('checks', 'Checks', (c, on) => {
     const button = (id: string, label: string, act: () => void, hint?: string) => { c.push({ kind: 'button', id, label, hint }); on(id, act); };
     if (d.checks) button('checks', 'Run its checks', () => d.run(['checks']), 'Wall thickness, whether it fits a size, and whether parts run into each other as they move');
     d.tests.forEach((t, i) => button(`test:${i}`, `Test: ${t.title}`, () => d.run(['tests'], t.file)));
@@ -945,7 +1006,7 @@ function deskPanels(p: PieceState, alive: boolean, panel: (id: string, label: st
       else if (x?.bodyId && p.bodies.some((b) => b.id === x.bodyId)) p.onPickParts([x.bodyId], false);
     });
   });
-  panel('drawing', 'Drawing', (c, on) => {
+  if (p.way !== 'form') panel('drawing', 'Drawing', (c, on) => {
     c.push({ kind: 'file', id: 'file', label: 'Bring in a DXF or SVG…', accept: '.dxf,.svg' });
     on('file', (v) => { if (v instanceof Uint8Array) d.bring(v); });
   });

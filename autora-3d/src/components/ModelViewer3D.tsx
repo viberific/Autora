@@ -29,7 +29,7 @@ import { createStrengthView, type StrengthFound, type StrengthOptions, type Stre
 import { createApartView, type ApartOptions, type ApartView } from './apartView';
 import { createFinish } from './finish';
 import { createPlace, type Place, type PlaceOptions } from './places';
-import { createTryView, type TryOptions, type TryView } from './tryView';
+import { createTryView, type Carried, type TryOptions, type TryView } from './tryView';
 import { aboutOf, type PlaceKind } from '../physics/about';
 import { planOf } from '../physics/plan';
 import { solidOf } from '../physics/solid';
@@ -237,6 +237,8 @@ export interface ModelViewer3DProps {
   strength?: StrengthOptions | null;
   onStrength?: (patch: Partial<StrengthOptions>) => void;
   onStrengthFound?: (found: StrengthFound | null) => void;
+  /** Trying it stopped: what its joints carried. */
+  onCarried?: (all: Carried[]) => void;
   /** Taken apart to look at (apartView.ts). Never at the same time as the other two. */
   apart?: ApartOptions | null;
   /** Pick exactly these shapes (or add them, or take them out). */
@@ -486,6 +488,7 @@ export default function ModelViewer3D({
   strength,
   onStrength,
   onStrengthFound,
+  onCarried,
   apart,
   onPickParts,
   piece = false,
@@ -657,6 +660,7 @@ export default function ModelViewer3D({
     strength,
     onStrength,
     onStrengthFound,
+    onCarried,
     apart,
     onPickParts,
   };
@@ -874,7 +878,9 @@ export default function ModelViewer3D({
     let stooped: { was: THREE.Vector3; now: THREE.Vector3 } | null = null;
     const glide = (offset: THREE.Vector3) => {
       const target = controlsRef.current!.target;
-      tweenRef.current = { start: performance.now(), fromPos: camera.position.clone(), toPos: target.clone().add(offset), fromTarget: target.clone(), toTarget: target.clone() };
+      // On its way somewhere already: round there, not round where it happens to be.
+      const to = tweenRef.current?.toTarget.clone() ?? target.clone();
+      tweenRef.current = { start: performance.now(), fromPos: camera.position.clone(), toPos: to.clone().add(offset), fromTarget: target.clone(), toTarget: to };
     };
     const stoop = (degrees: number) => {
       const c = controlsRef.current;
@@ -3245,12 +3251,14 @@ export default function ModelViewer3D({
       onRoom: (box: THREE.Box3 | null) => {
         roomRef.current = box;
         sizeToRef.current();
-        if (!box) return;
+        // They have gone: a small model is not left so far off that the haze hides it.
+        if (!box) return api.controls.getDistance() > api.controls.maxDistance * 0.6 ? frameViewRef.current('keep') : undefined;
         const [lo, hi] = [box.min, box.max];
         const seen = [lo, hi, new THREE.Vector3(lo.x, hi.y, lo.z), new THREE.Vector3(hi.x, hi.y, lo.z)].every((p) => { const v = p.clone().project(api.camera); return Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.95; });
         if (!seen) frameViewRef.current('keep');
       },
       onTap: (x: number, y: number) => live.current.onMenu?.(x, y),
+      onCarried: (all: Carried[]) => live.current.onCarried?.(all),
       onFrame: (box: THREE.Box3 | null) => {
         partedBox.current = box;
         sizeToRef.current(box ?? undefined);
@@ -3535,7 +3543,13 @@ export default function ModelViewer3D({
         </AnimatePresence>
       </div>
 
-      <div ref={panelRef} className="absolute left-0 top-0 z-20 will-change-transform" style={{ visibility: 'hidden' }}>
+      {/* In a piece the menu opens here too: this stands over the shape it is about, and would swallow the right-click. */}
+      <div
+        ref={panelRef}
+        className="absolute left-0 top-0 z-20 will-change-transform"
+        style={{ visibility: 'hidden' }}
+        onContextMenu={piece ? (e) => { if (e.target instanceof HTMLInputElement) return; e.preventDefault(); onMenu?.(e.clientX, e.clientY); } : undefined}
+      >
         <AnimatePresence mode="wait">
           {readout && selectedFace && !pickerOpen && (
             <MeasureReadout

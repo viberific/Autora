@@ -43,7 +43,7 @@ export interface DesignFile {
   notes?: string[];
   couldInjure?: boolean;
   /** What a model kept that is not parts: its light, its library, live repeats and a skeleton (written back out as they are). */
-  keep?: Partial<Pick<Doc, 'look' | 'library' | 'repeats' | 'rig'>>;
+  keep?: Partial<Pick<Doc, 'look' | 'way' | 'library' | 'repeats' | 'rig'>>;
 }
 
 type V3 = [number, number, number];
@@ -106,6 +106,8 @@ export interface JointSpec {
   motor?: { speed: Num; strength: Num };
   spring?: Num;
   resist?: Num;
+  /** What it runs on, and its pin or shaft across. */
+  bearing?: { kind: string; across?: Num };
 }
 
 export interface AssemblyFile {
@@ -324,7 +326,7 @@ export function compile(files: Files, options: CompileOptions = {}): Compiled {
   // Shapes written out whole keep their ids, so no new shape may be given one of those.
   const whole = [...partFiles.values()];
   const spoken: Doc = { ...emptyDoc(), bodies: whole.flatMap((f) => (Array.isArray(f.bodies) ? f.bodies : [])), groups: whole.flatMap((f) => (Array.isArray(f.groups) ? f.groups : [])) };
-  const b: Built = { doc: { ...emptyDoc(), ...(keep.look ? { look: keep.look } : {}), ...(keep.library ? { library: keep.library } : {}), ...(keep.repeats ? { repeats: keep.repeats } : {}), ...(keep.rig ? { rig: keep.rig } : {}) }, ids: counterIds(spoken) };
+  const b: Built = { doc: { ...emptyDoc(), ...(keep.look ? { look: keep.look } : {}), ...(keep.way ? { way: keep.way } : {}), ...(keep.library ? { library: keep.library } : {}), ...(keep.repeats ? { repeats: keep.repeats } : {}), ...(keep.rig ? { rig: keep.rig } : {}) }, ids: counterIds(spoken) };
   const parts: DesignPart[] = [];
   const frameSpecs: { name: string; part: string | null; spec: FrameSpec; file: string; place?: { at: V3; turn: number } }[] = [];
   const placeOf = new Map<string, { at: V3; turn: number }>();
@@ -598,6 +600,7 @@ export function compile(files: Files, options: CompileOptions = {}): Compiled {
       args.motor = { speed, strength };
     }
     if (j.spring !== undefined) args.spring = turns ? amount(j.spring, 'N·mm/deg', `joint ${j.name} spring`, scope) : amount(j.spring, 'N/mm', `joint ${j.name} spring`, scope);
+    if (j.bearing) args.bearing = { kind: j.bearing.kind, ...(j.bearing.across !== undefined ? { across: amount(j.bearing.across, 'mm', `joint ${j.name} bearing`, scope) } : {}) };
     if (j.resist !== undefined) args.resist = turns ? amount(j.resist, 'N·m', `joint ${j.name} resist`, scope) : amount(j.resist, 'N', `joint ${j.name} resist`, scope);
     const r = tool(b, asmFile, 'joint_set', args) as { joint: { id: string }; note?: string };
     jointIds[j.name] = r.joint.id;
@@ -746,6 +749,7 @@ export function decompile(doc: Doc): { files: Files; rewritten: string[]; asWrit
             ...(j.close ? { close: true } : {}),
             ...(j.motor ? { motor: { speed: `${j.motor.speed} ${j.kind === 'slider' ? 'mm/s' : 'rpm'}`, strength: `${j.motor.strength} ${j.kind === 'slider' ? 'N' : 'N·m'}` } } : {}),
             ...(j.spring ? { spring: `${j.spring} ${j.kind === 'slider' ? 'N/mm' : 'N·mm/deg'}` } : {}),
+            ...(j.bearing ? { bearing: { kind: j.bearing.kind, across: `${j.bearing.across} mm` } } : {}),
             ...(j.resist ? { resist: `${j.resist} ${j.kind === 'slider' ? 'N' : 'N·m'}` } : {}),
           };
         }),
@@ -757,6 +761,7 @@ export function decompile(doc: Doc): { files: Files; rewritten: string[]; asWrit
   }
   const keep: DesignFile['keep'] = {
     ...(doc.look ? { look: doc.look } : {}),
+    ...(doc.way ? { way: doc.way } : {}),
     ...(doc.library.length ? { library: doc.library } : {}),
     ...(doc.repeats.length ? { repeats: doc.repeats } : {}),
     ...(doc.rig ? { rig: doc.rig } : {}),

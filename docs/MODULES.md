@@ -780,6 +780,11 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   on a strong spring, or an engine), so a scene with those takes several times as long. A cam or gear with a bore is cut into wedges
   for touching and pushes unevenly: leave the bore out when the shaft is the same part. What is still missing: `docs/GAPS-3D-MACHINES-2026-12-30.md`.
   Tests: `tests/machines-3d.test.ts`, `tests/calc-3d.test.ts`.
+- **What joints carry, and wear** (`physics/world.ts` `feel`, `physics/bearing.ts`, `calc/wear.ts`): after every step the world reads what each joint holds (`bears(id)`: now, mean, the most, and which way
+  on its first part as it was drawn). Scenes expect it (`load of <joint>`), `physics_load` (`from_joint`) and a saved test (`from: {scene, joint}`) take it as their load, and the window's Strength offers it after a try. The pin a load comes through
+  does not hold the part as well. A joint's `bearing` sets how it rubs from that load and its speed (Stribeck); a joint that closes a loop has none of it. A rider is a weight welded to the seat's piece (`WorldOptions.riders`). `wearOf` is the one fatigue sum, for `design_calculate` and for strength. Test: `tests/forces-3d.test.ts`.
+- **Form and Machine** (`autora-3d/src/autora/way.ts`, `core/starts.ts`): one tool, two ways in. `wayOf` works out which from the pick, then the model, unless `doc.way` holds the person's word; `piece.ts` leaves out the other way's entries
+  (never what the model already has), and `CadWindow.tsx` `OWN_DEFAULTS` orders the icon row. A new tool belongs to one way or to both: say so there. `starts.ts` has the clay, `toClay`, and the ready-made parts a person can add, made by `project/makers.ts`. Test: `tests/way-3d.test.ts`.
 - **Small mechanical work** (`autora-3d/examples/watch`, a geared pocket watch, is the test for it): sizes given as numbers go to 0.1 mm
   (`MIN_GIVEN_*`), drawing by hand keeps 2 mm. A train of joints that only follow each other is swept exactly until its slowest wheel has gone
   round (`geared` in `sweep.ts`). A round shape with a hole on a hinge rolls as a plain disc in the physics, unless it is a housing (`holds` in

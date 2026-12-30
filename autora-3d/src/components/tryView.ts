@@ -10,7 +10,7 @@ import { EARTH, PhysicsError, World, initPhysics } from '../physics/world';
 import { aboutOf, type PlaceKind } from '../physics/about';
 import { planOf, type Plan } from '../physics/plan';
 import { solidOf, type V3 } from '../physics/solid';
-import { fitText, personFor, poseOf, seatOf, type Person, type PersonSize, type Pose } from '../physics/person';
+import { fitText, personFor, poseOf, seatOf, weightOn, type Person, type PersonSize, type Pose } from '../physics/person';
 import { TURN_OVER, whatRuns } from '../physics/runs';
 import { createFigure } from './figure';
 import { frameMatrix } from '../utils/frame';
@@ -62,7 +62,12 @@ export interface TryHost {
   onRoom: (box: THREE.Box3 | null) => void;
   /** A part that has something to do was tapped: its menu opens there. */
   onTap: (x: number, y: number) => void;
+  /** It stopped: what its joints carried meanwhile. */
+  onCarried: (all: Carried[]) => void;
 }
+
+/** What a joint carried at its hardest while it was tried: for the strength test to put on a part. */
+export interface Carried { id: string; name: string; newtons: number; at: V3; /** Which way on its shape `a`. */ way: V3; a: string; b: string | null }
 
 export type TryView = ReturnType<typeof createTryView>;
 
@@ -143,6 +148,8 @@ export function createTryView(host: TryHost, options: TryOptions) {
   const followed = new THREE.Vector3();
 
   // ---- Somebody using it -------------------------------------------------------------------------------------------------
+  /** The weight on it now, as the world was made. */
+  let rider: ReturnType<typeof weightOn> | null = null;
   let person: { who: Person; figure: ReturnType<typeof createFigure>; short: Pose['short'] } | null = null;
   /** Looking through their eyes: where the eye was last, and the view to go back to. */
   let inside: { eye: THREE.Vector3; look: THREE.Vector3; was: { at: THREE.Vector3; target: THREE.Vector3; near: number; fov: number; closest: number } } | null = null;
@@ -227,13 +234,27 @@ export function createTryView(host: TryHost, options: TryOptions) {
     const hit = down.intersectObjects(roots, true).find((h) => h.object instanceof THREE.Mesh);
     return hit ? hit.point.y : null;
   };
+  const make = () => new World(planOf(host.model()), { gravity: GRAVITY[opts.gravity], motors: opts.motors, light: true, air: opts.air, ambientC: opts.ambientC, riders: rider ? [rider] : [] });
+  /** Somebody got on or off: the same world, going on as it was, with their weight in it or out. */
+  const weigh = (next: typeof rider) => {
+    if (!world || (rider?.part === next?.part && rider?.kg === next?.kg)) return;
+    rider = next;
+    const other = make();
+    if (!other.adopt(world)) return other.dispose();
+    drop();
+    world.dispose();
+    world = other;
+    hold();
+    runs();
+  };
   /** Puts somebody in, or takes them out. Worked out where things are drawn, then they go along. */
   const seat = () => {
     person?.figure.dispose();
     person = null;
     if (!world || !opts.person) {
-      host.onRoom(null);
-      return lookOut();
+      weigh(null);
+      lookOut();
+      return host.onRoom(null);
     }
     const back = [...host.entries().values()].map(({ body, root }) => {
       const now = root.matrix.clone();
@@ -244,6 +265,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
     const about = aboutOf(plan());
     const who = personFor(plan(), opts.person.shape, opts.person.size, heightAt, { count: about.wheels.length, heading: about.heading, balances: about.balances });
     back.forEach((put) => put());
+    weigh(who.posture === 'sits' ? weightOn(who) : null);
     person = { who, figure: createFigure(scene), short: { hands: 0, feet: 0 } };
     stand();
     if (!inside) host.onRoom(person.figure.box());
@@ -309,7 +331,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
       // Working out a big model takes a moment: whatever was pressed to get here is drawn first.
       await new Promise((go) => requestAnimationFrame(go));
       if (gone) return;
-      world = new World(planOf(host.model()), { gravity: GRAVITY[opts.gravity], motors: opts.motors, light: true, air: opts.air, ambientC: opts.ambientC });
+      world = make();
       ({ balances, body: lead } = aboutOf(plan()));
       hold();
       runs();
@@ -522,7 +544,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
     changed() {
       if (!world || gone) return;
       try {
-        const next = new World(planOf(host.model()), { gravity: GRAVITY[opts.gravity], motors: opts.motors, light: true, air: opts.air, ambientC: opts.ambientC });
+        const next = make();
         if (next.adopt(world)) {
           drop();
           world.dispose();
@@ -703,6 +725,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
         drop();
         lookOut();
         person?.figure.dispose();
+        if (person) host.onRoom(null);
         person = null;
         host.onHover([]);
         if (world) {
@@ -716,6 +739,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
             return [{ root, at, turn, home: body.frame ? frameMatrix(body.frame) : new THREE.Matrix4() }];
           });
           leaving = { start: performance.now(), from };
+          host.onCarried(plan().joints.flatMap(({ joint: j }) => { const c = world!.bears(j.id); return c && c.peak > 0 ? [{ id: j.id, name: j.name, newtons: c.peak, at: j.at, way: c.way, a: j.a, b: j.b }] : []; }));
           world.dispose();
           world = null;
         }

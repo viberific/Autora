@@ -421,6 +421,43 @@ async function main() {
       if (shots) fs.writeFileSync(path.join(shots, "14-render.png"), png);
     });
 
+    await test("Form and Machine: the menu follows the pick, the person can say which, and both sides have something to start from", async () => {
+      const ask = async (name: string, args: unknown = {}) => f.evaluate(async ([n, a]) => (window as unknown as { craft3d: { execute: (n: string, a: unknown) => Promise<{ ok: boolean; error?: string }> } }).craft3d.execute(n as string, a), [name, args] as const);
+      const bodies = async () => (await doc()).bodies as Array<{ id: string; name: string; mesh?: unknown }>;
+      const open = async () => { const c = await canvasCentre(f); await page.mouse.click(c.x, c.y, { button: "right" }); await menu.waitFor({ timeout: 5_000 }); };
+      const icons = () => menu.locator(".pa-board-menu-icons > button").evaluateAll((bs) => bs.map((b) => b.getAttribute("data-icon")));
+      const before = (await bodies()).length;
+      await open();
+      await sections("Shape");
+      const panel = menu.locator(".pa-board-menu-controls");
+      await panel.getByRole("button", { name: "Add the gear" }).click();
+      await shut();
+      await waitFor("the gear", async () => (await bodies()).length === before + 1);
+      assert.ok((await ask("ui_view", { view: "fit" })).ok);
+      const gear = (await bodies()).at(-1)!;
+      await waitFor("the menu to be a machine's", async () => { await open(); const has = await icons(); if (has.includes("Made of") && !has.includes("Hair")) return true; await shut(); return false; });
+      await shot(page, "10-machine");
+      const model = await sections("Model");
+      assert.ok(model.includes("Joints") && !model.includes("Rig"), model.join(", "));
+      const clays = (list: string[]) => list.filter((x) => / of clay/.test(x)).length;
+      assert.equal(clays(await under("Add")), 0, "no clay among machine parts");
+      await under("View");
+      await menu.getByRole("menuitem", { name: "Form: clay, hair, skeletons", exact: true }).click();
+      await shut();
+      await waitFor("the choice to be kept", async () => (await doc() as { way?: string }).way === "form");
+      await open();
+      await shot(page, "11-form");
+      const form = await sections("Model");
+      assert.ok(form.includes("Rig") && !form.includes("Strength"), form.join(", "));
+      assert.equal(clays(await under("Add")), 4);
+      await under("View");
+      await menu.getByRole("menuitem", { name: "Follow what I pick", exact: true }).click();
+      await shut();
+      await waitFor("the choice to be let go", async () => !(await doc() as { way?: string }).way);
+      assert.ok((await ask("shape_delete", { ids: [gear.id] })).ok);
+      await waitFor("the gear to go", async () => (await bodies()).length === before);
+    });
+
     await test("Checks, Versions, Comments and Drawing work from the menu: a note is left on the shape, and a kept version is gone back to", async () => {
       const panel = menu.locator(".pa-board-menu-controls");
       const c = await canvasCentre(f);
@@ -543,6 +580,28 @@ async function main() {
       await ask("ui_try", { person: "none", on: false });
       await waitFor("it to stop", async () => !(await tried() as { parts?: unknown }).parts);
       assert.equal(JSON.stringify((await doc()).bodies), kept, "the model is as it was");
+      // What the joint carried while it ran is a load to test with.
+      const strength = async () => (await ask("ui_strength")).result as { kg?: number; holdsKg?: number };
+      assert.ok((await ask("ui_select", { ids: [ids.post] })).ok);
+      await ask("ui_strength", { on: true });
+      await waitFor("an answer", async () => (await strength()).holdsKg !== undefined);
+      // The view had stepped back for the person: it has come in again, so the load on a small model is in the middle of it.
+      const tall = await f.evaluate(() => window.innerHeight);
+      const seen = ((await ask("ui_strength")).result as { knob: { y: number } }).knob.y / tall;
+      assert.ok(seen > 0.25 && seen < 0.65, `the load shows ${seen} of the way down`);
+      const first = (await strength()).kg!;
+      const mid = await canvasCentre(f);
+      await page.mouse.click(mid.x, mid.y, { button: "right" });
+      await menu.waitFor({ timeout: 5_000 });
+      await sections("Model");
+      const panel = menu.locator(".pa-board-menu-controls");
+      assert.match(await panel.innerText(), /As hard as when it was tried/i);
+      await shot(page, "14-carried");
+      await panel.locator("select, [role=radio], button").filter({ hasText: /hinge/i }).first().click();
+      await waitFor("the joint's load", async () => { const now = (await strength()).kg; return now !== undefined && Math.abs(now - first) > 0.01; });
+      await shut();
+      await shot(page, "15-carried-on");
+      await ask("ui_strength", { on: false });
     });
     await page.close();
 

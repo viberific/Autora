@@ -8,7 +8,9 @@ import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.j
 import { planOf } from '../physics/plan';
 import type { V3 } from '../physics/solid';
 import { StrengthError, StrengthTest, hangs, limitOf, pinsOf, type HeldBy, type Load, type Outcome } from '../physics/strength';
+import { evenly } from '../utils/evenly';
 import type { TryHost } from './tryView';
+import { lastsText } from '../calc/wear';
 
 /**
  * How strong is it: a load is put on the model where it stands, and it bends and colours with it. Press a spot and the load goes
@@ -22,6 +24,8 @@ export interface StrengthOptions {
   way: V3;
   held: HeldBy;
   over: Load['over'];
+  /** Put at this place of the model rather than where it was pressed: what a joint carried while it was tried. */
+  from?: { id: string; at: V3 } | null;
   /** Draw the bend bigger than it is. */
   big: boolean;
 }
@@ -34,6 +38,10 @@ export interface StrengthFound extends Omit<Outcome, 'load' | 'held' | 'weakestS
   /** What is tested, and which shape of it gives way first. */
   of: string;
   weakest: string;
+  /** The shapes that are tested. */
+  shapes: string[];
+  /** How often this load may come and go, in words; null when nobody knows. */
+  lasts: string | null;
 }
 
 export interface StrengthHost extends TryHost {
@@ -52,7 +60,6 @@ const LONG = 0.6;
 const BEND = 0.09;
 /** As Autora's piece the view fades out towards its edges (px): what is read or taken hold of stays inside that. */
 const EDGE = 60;
-const MOST_CORNERS = 180_000;
 
 const toScene = (p: ArrayLike<number>) => new THREE.Vector3(p[0], p[2], -p[1]);
 const toModel = (p: THREE.Vector3): V3 => [p.x, -p.z, p.y];
@@ -90,46 +97,13 @@ export const verdict = (f: Pick<StrengthFound, 'newtons' | 'holds' | 'buckles' |
   return times > 100 ? 'holds easily' : `holds, up to ${times < 10 ? Number(times.toFixed(1)) : Math.round(times)} times this`;
 };
 
-/** Cuts long triangles up, the same way on both sides of an edge, so the surface can bend and be coloured in between. */
-function finer(soup: Float64Array, side: number): Float64Array {
-  let now: ArrayLike<number> = soup;
-  for (let go = 0; go < 12; go++) {
-    const out: number[] = [];
-    let cut = false;
-    for (let t = 0; t + 8 < now.length; t += 9) {
-      const p = [0, 3, 6].map((o) => [now[t + o], now[t + o + 1], now[t + o + 2]]);
-      const mid = p.map((a, i) => {
-        const b = p[(i + 1) % 3];
-        return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) > side ? a.map((v, k) => (v + b[k]) / 2) : null;
-      });
-      const n = mid.filter(Boolean).length;
-      if (!n) { out.push(...p.flat()); continue; }
-      cut = true;
-      const add = (a: number[], b: number[], c: number[]) => out.push(...a, ...b, ...c);
-      if (n === 3) {
-        add(p[0], mid[0]!, mid[2]!); add(mid[0]!, p[1], mid[1]!); add(mid[2]!, mid[1]!, p[2]); add(mid[0]!, mid[1]!, mid[2]!);
-      } else if (n === 1) {
-        const i = mid.findIndex(Boolean);
-        add(p[i], mid[i]!, p[(i + 2) % 3]); add(mid[i]!, p[(i + 1) % 3], p[(i + 2) % 3]);
-      } else {
-        // The side that stays whole is opposite the corner the two cuts meet at.
-        const whole = mid.findIndex((m) => !m);
-        const [a, b, tip] = [p[whole], p[(whole + 1) % 3], p[(whole + 2) % 3]];
-        const [x, y] = [mid[(whole + 1) % 3]!, mid[(whole + 2) % 3]!];
-        add(a, b, x); add(a, x, y); add(y, x, tip);
-      }
-    }
-    if (!cut || out.length / 3 > MOST_CORNERS) break;
-    now = out;
-  }
-  return Float64Array.from(now);
-}
-
 export function createStrengthView(host: StrengthHost, options: StrengthOptions) {
   const { api } = host;
   const { scene, camera, controls, dom } = api;
   let opts = options;
   let test: StrengthTest | null = null;
+  /** Every joint that can hold what is tested. */
+  let pins: StrengthTest['pins'] = [];
   let found: Outcome | null = null;
   /** Which shapes are tested: the picked piece, or everything when it is all one. */
   let tested = new Set<string>();
@@ -205,7 +179,7 @@ export function createStrengthView(host: StrengthHost, options: StrengthOptions)
     if (!test || !found || busy) return host.onFound(null);
     const now = test.at(newtons());
     const names = test.bodies.map((b) => b.name);
-    host.onFound({ worst: now.worst, bends: now.bends, holds: found.holds, buckles: found.buckles, tips: found.tips, notes: found.notes, newtons: newtons(), most, of: names.length === 1 ? names[0] : `${names.length} shapes as one`, weakest: test.bodies[now.weakestShape].name });
+    host.onFound({ worst: now.worst, bends: now.bends, holds: found.holds, buckles: found.buckles, tips: found.tips, notes: found.notes, newtons: newtons(), most, of: names.length === 1 ? names[0] : `${names.length} shapes as one`, weakest: test.bodies[now.weakestShape].name, shapes: test.bodies.map((b) => b.id), lasts: now.worst < 1 ? lastsText(test.matters[now.weakestShape], now.worst) : null });
   };
 
   /** Colours and bends the drawn surface for this much of the load. */
@@ -310,10 +284,11 @@ export function createStrengthView(host: StrengthHost, options: StrengthOptions)
     const same = ids.size === tested.size && [...ids].every((id) => tested.has(id));
     const held = !same && hangs(plan, parts) ? 'joints' : opts.held === 'joints' && !next.pins.length ? 'stands' : opts.held;
     if (held !== opts.held) { opts = { ...opts, held }; host.onChange({ held }); }
+    pins = next.pins;
     test = next;
     tested = ids;
     found = null;
-    const soups = next.solids.map((s) => finer(s.soup, Math.max(next.grain * 1.1, size() / 60)));
+    const soups = next.solids.map((s) => evenly(s.soup, Math.max(next.grain * 1.1, size() / 60)));
     const soup = new Float64Array(soups.reduce((n, s) => n + s.length, 0));
     soups.reduce((o, s) => { soup.set(s, o); return o + s.length; }, 0);
     places = next.places(soup);
@@ -343,6 +318,10 @@ export function createStrengthView(host: StrengthHost, options: StrengthOptions)
     try {
       const pause = pauser(mine);
       const load = { at: spot, way: opts.way, newtons: newtons(), over: opts.over };
+      // The pin it is pushed at does not hold it as well.
+      const from = opts.from;
+      test.pins = from ? pins.filter((p) => Math.hypot(...p.at.map((v, k) => v - from.at[k])) > 0.01) : pins;
+      if (from && opts.held === 'joints' && !test.pins.length) throw new StrengthError('That joint is all that holds it, so it cannot be pushed there as well. Pick what is on its other side.');
       let next = await test.solve({ ...load, newtons: load.newtons || KG * 10 }, opts.held, pause);
       const cap = limitOf(next);
       const breaks = Math.min(next.holds, next.buckles ?? Infinity);
@@ -402,7 +381,8 @@ export function createStrengthView(host: StrengthHost, options: StrengthOptions)
           build(new Set(plan.parts.reduce((a, b) => (b.mass > a.mass ? b : a)).bodies.map((b) => b.id)));
         }
       }
-      topOf();
+      if (opts.from) spot = opts.from.at;
+      else topOf();
       await solve();
     } catch (e) {
       if (gone) return;
@@ -441,6 +421,7 @@ export function createStrengthView(host: StrengthHost, options: StrengthOptions)
     }
     spot = hit.at;
     normal = hit.normal;
+    if (opts.from) { opts = { ...opts, from: null }; host.onChange({ from: null }); }
     return true;
   };
 
@@ -505,7 +486,9 @@ export function createStrengthView(host: StrengthHost, options: StrengthOptions)
     strained: true,
 
     set(next: StrengthOptions) {
-      const same = next.held === opts.held && next.over === opts.over && next.way.every((v, k) => v === opts.way[k]);
+      const moved = next.from && next.from.id !== opts.from?.id;
+      if (moved) spot = next.from!.at;
+      const same = !moved && next.held === opts.held && next.over === opts.over && next.way.every((v, k) => v === opts.way[k]);
       const heavier = next.newtons !== opts.newtons;
       const bigger = next.big !== opts.big;
       opts = { ...next, newtons: next.newtons ?? opts.newtons };

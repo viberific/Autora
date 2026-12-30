@@ -22,6 +22,8 @@ export interface Doc {
   library: LibraryItem[];
   /** How the scene is lit (absent: the studio light). */
   look?: SceneLook;
+  /** Which of 3D's two ways in the person asked for (absent: it follows what the model is, autora/way.ts). */
+  way?: 'form' | 'machine';
   /** The skeleton, when the model has one (absent: no rigging, and everything is as it was before rigs). */
   rig?: Rig;
   /** What holds the shapes together and lets them move (absent: nothing does). */
@@ -56,7 +58,7 @@ export const settle = (raw: Doc): Doc => {
 };
 
 /** The saved form of a document: what doc_get, export json and the window's file hold. The rig is there only when there is one. */
-export const savedDoc = (doc: Doc) => ({ bodies: doc.bodies, groups: doc.groups, repeats: doc.repeats, library: doc.library, ...(doc.look ? { look: doc.look } : {}), ...(doc.rig ? { rig: doc.rig } : {}), ...(doc.joints?.length ? { joints: doc.joints } : {}), ...(doc.frames?.length ? { frames: doc.frames } : {}), ...(doc.design ? { design: doc.design } : {}) });
+export const savedDoc = (doc: Doc) => ({ bodies: doc.bodies, groups: doc.groups, repeats: doc.repeats, library: doc.library, ...(doc.look ? { look: doc.look } : {}), ...(doc.way ? { way: doc.way } : {}), ...(doc.rig ? { rig: doc.rig } : {}), ...(doc.joints?.length ? { joints: doc.joints } : {}), ...(doc.frames?.length ? { frames: doc.frames } : {}), ...(doc.design ? { design: doc.design } : {}) });
 
 /** The scene a new document starts with: one plain block. */
 export const starterBodies = (): Body3D[] => {
@@ -87,12 +89,13 @@ export function parseDoc(raw: unknown): Doc | null {
   if (!raw || typeof raw !== 'object') return null;
   const d = raw as Partial<Doc>;
   if (!Array.isArray(d.bodies) || !Array.isArray(d.groups)) return null;
+  const way = d.way === 'form' || d.way === 'machine' ? { way: d.way } : {};
   const look = d.look && typeof d.look === 'object' && typeof d.look.environment === 'string' ? { look: d.look } : {};
   const rig = d.rig && typeof d.rig === 'object' && Array.isArray(d.rig.bones) ? { rig: d.rig } : {};
   const joints = Array.isArray(d.joints) && d.joints.length ? { joints: d.joints.filter(isJoint) } : {};
   const frames = Array.isArray(d.frames) && d.frames.length ? { frames: d.frames.filter(isFrame) } : {};
   const design = isDesign(d.design) ? { design: d.design } : {};
-  return settle({ bodies: d.bodies.map(wearMatter), groups: d.groups, repeats: Array.isArray(d.repeats) ? d.repeats : [], library: Array.isArray(d.library) ? d.library : [], ...look, ...rig, ...joints, ...frames, ...design });
+  return settle({ bodies: d.bodies.map(wearMatter), groups: d.groups, repeats: Array.isArray(d.repeats) ? d.repeats : [], library: Array.isArray(d.library) ? d.library : [], ...look, ...way, ...rig, ...joints, ...frames, ...design });
 }
 
 /** Whether something read from a file is the design a model was compiled from. */

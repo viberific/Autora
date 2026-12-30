@@ -23,6 +23,8 @@ import {
 import ModelViewer3D, { ViewerApi } from './components/ModelViewer3D';
 import { installBridge } from './core/bridge';
 import { embedded, sendToGame, useAutoraEmbed, usePieceBridge } from './embed';
+import { wayOf } from './autora/way';
+import { addClay, addReady, toClay, type ReadyArgs } from './core/starts';
 import { describePiece, isPiece } from './autora/piece';
 import { renderPicture } from './utils/renderPicture';
 import { download, export3MF, exportGLB, exportJSON, exportOBJ, exportSTL } from './utils/exporters';
@@ -42,7 +44,8 @@ import * as physicsOps from './core/physicsOps';
 import type { StrengthFound, StrengthOptions } from './components/strengthView';
 import type { TryFlight } from './autora/piece';
 import type { ApartOptions } from './components/apartView';
-import type { TryOptions } from './components/tryView';
+import type { Carried, TryOptions } from './components/tryView';
+import type { Joint } from './types';
 import { aboutOf } from './physics/about';
 import { planOf } from './physics/plan';
 import { seatOf } from './physics/person';
@@ -259,6 +262,8 @@ export default function App() {
   /** A strength test: a load on the model, and what came of it. The load starts afresh each time; how it is held is remembered. */
   const [testing, setTesting] = useState(false);
   const [strengthOptions, setStrengthOptions] = useState<StrengthOptions>({ newtons: null, way: [0, 0, -1], held: 'stands', over: 'spot', big: true });
+  /** What the joints carried the last time it was tried, and the model that was. */
+  const [carried, setCarried] = useState<{ of: Joint[] | undefined; all: Carried[] }>({ of: undefined, all: [] });
   const [strengthFound, setStrengthFound] = useState<StrengthFound | null>(null);
   /** While it is tried in air: how each part has flown so far, read from the view a few times a second. */
   const [tryFlying, setTryFlying] = useState<TryFlight[] | null>(null);
@@ -270,6 +275,8 @@ export default function App() {
     }, 250);
     return () => window.clearInterval(id);
   }, [trying, tryOptions.air]);
+  /** The ready-made part being set in the menu. */
+  const [ready, setReady] = useState<ReadyArgs>({ kind: 'gear' });
   const strength = useMemo(() => (testing ? strengthOptions : null), [testing, strengthOptions]);
   /** Taken apart, to look at how it is put together. */
   const [parting, setParting] = useState(false);
@@ -464,6 +471,9 @@ export default function App() {
     return installBridge(host, subscribe, origins);
   }, []);
 
+  /** Shapes a design made or a joint holds: parts, whatever they look like. */
+  const built = useMemo(() => new Set([...(doc.design?.parts ?? []).flatMap((p) => p.shapes), ...(doc.joints ?? []).flatMap((j) => (j.b ? [j.a, j.b] : [j.a]))]), [doc.design, doc.joints]);
+  const way = useMemo(() => wayOf({ bodies, selected: selectedBodies, built, chosen: doc.way }), [bodies, selectedBodies, built, doc.way]);
   // Inside Autora: take the agent's changes, send the person's.
   const pickedWords = useMemo(() => {
     const ids = selectedBodyIds.length ? selectedBodyIds : selectedBodyId ? [selectedBodyId] : [];
@@ -472,8 +482,9 @@ export default function App() {
     if (ids.length) parts.push(`${ids.length === 1 ? 'the shape' : 'the shapes'} ${ids.map(named).join(', ')}`);
     if (selectedFace) parts.push(`the ${selectedFace.kind} face of ${named(selectedFace.bodyId)}`);
     if (selectedEdges.length) parts.push(`${selectedEdges.length === 1 ? 'an edge' : `${selectedEdges.length} edges`} of ${[...new Set(selectedEdges.map((e) => e.bodyId))].map(named).join(', ')}`);
-    return parts.join('; ');
-  }, [doc.bodies, selectedBodyId, selectedBodyIds, selectedEdges, selectedFace]);
+    // Which way in the menu is for goes with it, so the agent works the same way (handbook, Form and Machine).
+    return parts.length && way ? `${parts.join('; ')} (the window is in ${way === 'form' ? 'Form' : 'Machine'}${doc.way ? ', by their choice' : ''})` : parts.join('; ');
+  }, [doc.bodies, doc.way, selectedBodyId, selectedBodyIds, selectedEdges, selectedFace, way]);
   useAutoraEmbed(doc, (d) => hostRef.current.setDoc(d), pickedWords);
 
   // ---- Selection ----------------------------------------------------------
@@ -955,7 +966,7 @@ export default function App() {
     setStrengthFound(null);
     if (testing) return setTesting(false);
     if (!handsOff()) return;
-    setStrengthOptions((o) => ({ ...o, newtons: null, way: [0, 0, -1] }));
+    setStrengthOptions((o) => ({ ...o, newtons: null, way: [0, 0, -1], from: null }));
     setTesting(true);
     if (!toldTest.current) notify('Press a spot to put the load there. Drag the end of the arrow for more or less.');
     toldTest.current = true;
@@ -1299,6 +1310,14 @@ export default function App() {
   // ---- Autora's piece: the menu the window draws (autora/piece.ts) --------------------------------------------------------
   const pieceModel = describePiece({
     ...railProps,
+    way,
+    wayChosen: doc.way ?? null,
+    onWay: (next) => { hostRef.current.setDoc({ ...hostRef.current.getDoc(), way: next ?? undefined }); },
+    onClay: (kind) => { const made = runOp((d, ids) => addClay(d, ids, kind)); if (made) selectOnly(made.id); },
+    onToClay: (id) => { if (runOp((d, ids) => toClay(d, ids, id))) notify('It can be sculpted now. Undo brings its sizes back.'); },
+    ready,
+    onReady: setReady,
+    onAddReady: () => { const made = runOp((d, ids) => addReady(d, ids, ready)); if (made) pickParts(made.ids, false); },
     bodies,
     groups,
     selectedBodyIds,
@@ -1371,6 +1390,7 @@ export default function App() {
       testing,
       strength: strengthOptions,
       found: strengthFound,
+      carried: carried.of === doc.joints ? carried.all : [],
       onTest: toggleStrength,
       onStrength: (patch) => setStrengthOptions((o) => ({ ...o, ...patch })),
       joints: doc.joints ?? [],
@@ -1498,6 +1518,7 @@ export default function App() {
                   apart={apart}
                   onStrength={(patch) => setStrengthOptions((o) => ({ ...o, ...patch }))}
                   onStrengthFound={setStrengthFound}
+                  onCarried={(all) => setCarried({ of: docRef.current.joints, all })}
                   onPickParts={pickParts}
                 />
 

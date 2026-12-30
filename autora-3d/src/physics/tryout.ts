@@ -9,6 +9,7 @@ import type { Doc } from '../core/doc';
 import { fail } from '../core/errors';
 import { aboutOf } from './about';
 import { planOf, type Plan } from './plan';
+import { personFor, weightOn, type PersonSize } from './person';
 import type { V3 } from './solid';
 import { EARTH, PhysicsError, World, initPhysics, type WorldOptions } from './world';
 import { AIR, glideOf } from './aero';
@@ -19,6 +20,8 @@ export interface TryArgs extends Pick<WorldOptions, 'gravity' | 'tilt' | 'drop' 
   seconds?: number;
   /** Held from falling over, as a rider holds a bicycle. */
   upright?: boolean;
+  /** Somebody in its seat, by their weight. */
+  person?: PersonSize;
   loads?: { on: string; kg: number }[];
   pushes?: { on: string; newtons: number; towards: number | 'up' | 'down'; from?: number; seconds?: number }[];
   expect?: { what: 'stands' | 'stays' | 'moves' | 'reaches'; shape?: string; joint?: string; value?: number }[];
@@ -50,6 +53,20 @@ function gone(world: World, plan: Plan, part: number, m: THREE.Matrix4): number 
     far = Math.max(far, p.applyMatrix4(m).distanceTo(was));
   }
   return far;
+}
+
+/** What a joint carried, for a report: N at its hardest and on the whole. */
+const carriesOf = (world: World, id: string) => {
+  const c = world.bears(id);
+  return c && c.peak > 0 ? { carries: { mostN: kilos(c.peak), usuallyN: kilos(c.mean) } } : {};
+};
+
+/** Somebody in the model's seat, as a weight on it. */
+export function sitterOf(plan: Plan, size: PersonSize) {
+  if (size !== 'adult' && size !== 'child') return fail('person must be "adult" or "child".');
+  const about = aboutOf(plan);
+  const who = personFor(plan, null, size, () => null, { count: about.wheels.length, heading: about.heading, balances: about.balances });
+  return who.posture === 'sits' ? weightOn(who) : fail('It has no seat to put somebody on.', 'Name the shape they sit on seat, saddle, chair or cockpit.');
 }
 
 const unitOf = (j: Joint) => (j.kind === 'slider' ? 'mm' : 'degrees');
@@ -112,10 +129,11 @@ export async function tryOut(doc: Doc, a: TryArgs) {
     return { ...e, joint: undefined, part: partOf(e.shape, 'expect'), value: number(e.value, 'value', 0, 1e6) ?? (e.what === 'moves' ? 1 : 2) };
   });
 
+  const riders = a.person === undefined ? undefined : [sitterOf(plan, a.person)];
   await initPhysics();
   let world: World;
   try {
-    world = new World(plan, { gravity, tilt, drop, motors: a.motors, air, airDensity, aero, launch });
+    world = new World(plan, { gravity, tilt, drop, motors: a.motors, air, airDensity, aero, launch, riders });
   } catch (e) {
     if (e instanceof PhysicsError) return fail(e.message);
     throw e;
@@ -214,7 +232,7 @@ export async function tryOut(doc: Doc, a: TryArgs) {
         ? {
             joints: plan.joints.map(({ joint }) => {
               const r = reach.get(joint.id)!;
-              return { id: joint.id, name: joint.name, kind: joint.kind, from: r1(r.least), to: r1(r.most), end: r1(world.joint(joint.id) ?? 0), unit: unitOf(joint) };
+              return { id: joint.id, name: joint.name, kind: joint.kind, from: r1(r.least), to: r1(r.most), end: r1(world.joint(joint.id) ?? 0), unit: unitOf(joint), ...carriesOf(world, joint.id) };
             }),
           }
         : {}),

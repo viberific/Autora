@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { wearOf, type FINISHES } from './wear';
 import type { Matter } from '../physics/matter';
 import { CalcError, YIELD, hotStrength, over, safe, shearStiff, under, warmLimit, type Calc, type Given, type Need } from './calc';
 
@@ -234,15 +235,9 @@ export const MECHANICS: Record<string, Calc> = {
     needs: { most: { what: 'highest stress', unit: 'MPa' }, least: { what: 'lowest stress (below 0 when squeezed)', unit: 'MPa', or: 0 }, notch: { what: 'how much a corner or hole multiplies it', or: 1 }, finish: { what: 'surface', pick: ['polished', 'machined', 'rough', 'printed'], or: 'machined' }, material: material('part'), at: HOT, safety: SAFETY(1.5) },
     work: (g) => {
       const m = g.m('material');
-      if (!m.fatigue || !m.ultimate) throw new CalcError(`${m.name} has no fatigue figure here.`);
-      const hot = hotStrength(m, g.n('at')) / m.strength;
-      const Se = m.fatigue * hot * 0.85 * { polished: 1, machined: 0.8, rough: 0.55, printed: 0.4 }[g.s('finish')]!;
-      const Su = m.ultimate * hot;
-      const [back, mid] = [((g.n('most') - g.n('least')) / 2) * g.n('notch'), Math.max(0, (g.n('most') + g.n('least')) / 2)];
-      const factor = 1 / (back / Se + mid / Su);
-      const full = mid < Su ? back / (1 - mid / Su) : Infinity;
-      const b = -Math.log10((0.9 * Su) / Se) / 3;
-      const times = full <= Se ? Infinity : full >= 0.9 * Su ? 1000 : (full / ((0.9 * Su) ** 2 / Se)) ** (1 / b);
+      const w = wearOf(m, g.n('most'), g.n('least'), { notch: g.n('notch'), finish: g.s('finish') as keyof typeof FINISHES, at: g.n('at') });
+      if (!w) throw new CalcError(`${m.name} has no fatigue figure here.`);
+      const { back, endures: Se, factor, times } = w;
       return { gives: [['swings by', back, 'MPa each way'], ['stands for ever', Se, 'MPa each way'], ['cracks after about', Number.isFinite(times) ? times.toExponential(1).replace('e+', ' x 10^') : 'never (over 10 million)', Number.isFinite(times) ? 'times' : '']], checks: [safe('for ever (Goodman)', factor, g.n('safety'))], assumes: ['No rust, no cracks to start with. Aluminium has no true "for ever": its figure is for some hundred million times.'] };
     },
   },

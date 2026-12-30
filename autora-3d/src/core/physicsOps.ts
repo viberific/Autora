@@ -8,6 +8,7 @@ import { finishOfMatter } from '../utils/made';
 import { JOINT_KINDS, stance } from '../physics/joints';
 import { MATTER, matterNamed, matterOf } from '../physics/matter';
 import { planOf, spotFor } from '../physics/plan';
+import { BEARING_KINDS } from '../physics/bearing';
 import { aeroOf } from '../physics/aero';
 import { solidOf } from '../physics/solid';
 import { drumsOf } from '../physics/tyre';
@@ -118,6 +119,8 @@ export interface JointArgs {
   motor?: { speed?: number; strength?: number } | null;
   spring?: number | null;
   resist?: number | null;
+  /** What it runs on; across: its pin or shaft, mm. */
+  bearing?: { kind?: string; across?: number } | null;
   follows?: { joint?: string; ratio?: number } | null;
   /** Closes a loop of joints: held by a constraint rather than hung in the tree. */
   close?: boolean | null;
@@ -213,6 +216,17 @@ export function setJoint(doc: Doc, ids: IdGen, a: JointArgs): OpResult<{ joint: 
     if (spring) next.spring = num(spring, 'spring', 0, 1e6);
     const resist = pick(a.resist, kept?.resist);
     if (resist) next.resist = num(resist, 'resist', 0, 1e6);
+    const bearing = pick(a.bearing, kept?.bearing);
+    if (bearing) {
+      const runsOn = bearing.kind ?? kept?.bearing?.kind ?? 'greased';
+      const box = solidOf(body)?.box;
+      // Nobody said how wide its pin is: a tenth of what turns on it.
+      const guess = box ? Math.max(...box.max.map((v, k) => v - box.min[k])) / 10 : 10;
+      next.bearing = {
+        kind: BEARING_KINDS.find((k) => k === runsOn) ?? fail(`bearing.kind must be one of ${BEARING_KINDS.join(', ')}.`),
+        across: num(bearing.across ?? kept?.bearing?.across ?? Math.max(0.1, Number(guess.toPrecision(2))), 'bearing.across (mm across its pin)', 0.05, 10000),
+      };
+    }
     const follows = pick(a.follows, kept?.follows);
     if (follows) {
       const lead = all.find((j) => j.id === follows.joint && j.id !== next.id) ?? fail(`follows: no other joint "${String(follows.joint)}".`, `Joints: ${all.filter((j) => j.id !== next.id).map((j) => `${j.id} (${j.name})`).join(', ') || 'none'}`);

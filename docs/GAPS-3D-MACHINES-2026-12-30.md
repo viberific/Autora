@@ -19,6 +19,8 @@ idler grazes the cam ring's teeth by 6 mm³ (its gears were drawn by hand, befor
 | Cams, rods with eyes, counterweights, turned parts, coil springs, bolts, bent pipes and rings, rings of parts | the other ready-made shapes, along any axis, `around` and `along` |
 | Slanting and horizontal parts written as triangle lists | any `axis`, or `from` and `to` |
 | The gas: a script outside Autora pushed the pistons | `engine` in a scene: intake, compression, burn, heat into the walls, knock, exhaust; the books of heat and work add up |
+| Copying forces from a run into a strength test, and guessing at wear | `from_joint`, a saved test's `from`, `load of` in a scene; how many times it may come and go |
+| One friction figure for every joint | `bearing`: dry, greased, oiled or ball, rubbing by load and speed |
 | The propeller's drag, a starter that lets go | `loads` and `starter` in a scene |
 | Finding parts that run through each other | "no overlaps" in a scene; clashes as drawn in the review |
 | Noticing what was forgotten | `design_run` starts with a review: WRONG, LOOK, NOT PROVED |
@@ -35,12 +37,13 @@ ground flew off; gears set wrong became one lump; an electric motor left on the 
    the person's to decide.
 2. **Heat in the parts.** A scene says how much heat goes into the walls, not how hot a piston crown or a valve gets, nor how that
    weakens or bends it. The sums (`fins`, `heat_through`, `running_fit`) are for one simple shape at a time.
-3. **Loads carried over by themselves.** The peak force in a scene does not become a strength test: the agent copies it. There is no
-   fatigue in a saved test, only in the sum.
-4. **Forces inside the linkage.** Bearing loads are not reported, and those at a pin that closes a loop are estimates.
+3. **Loads, as far as they go.** What a joint carries now becomes a strength test's load, with how many times it may come and go. It is the hardest
+   moment alone, held still: the part's own flinging about (a rod's own inertia along its length) is not spread through it.
+4. **Forces at a pin that closes a loop** are found to about a tenth; two such pins pulling against each other sideways cannot be told apart. Such a pin has no
+   bearing of its own to rub, and the rider's weight is all on the seat, none on grips and pedals.
 5. **Springs are drawn stiff.** The coil does not shorten on screen while the joint it stands for moves.
 6. **Belts, chains, rope, oil and water (lubrication too), soft parts.** Only as sums (a pipe's flow and pump, an oil film in a bush, cooling fins), or as a `ratio` between joints. 3D Builds simulates liquids, air, soft bodies and magnets.
-7. **Touching costs too much.** Cams and tappets touch as many-sided shapes, and each corner loses a little. The radial's 20 cam followers and rockers take
+7. **Touching costs too much**, and what touches has one grip figure whether it slides or not (only bearings tell the two apart). Cams and tappets touch as many-sided shapes, and each corner loses a little. The radial's 20 cam followers and rockers take
    about 13 kW at 1,480 rpm where the usual rule for an engine that size gives about 7 for everything that rubs. Power at the shaft reads low.
 8. **Speed.** The radial takes 26 s to compile and about 50 s for each second of running; the example engine 1 s and about 8 s.
 9. **In the window.** Try it plays a model with its motors, and turns over one that has none, but does not play a scene: a person cannot watch the gas run it, or see a graph of pressure or speed.

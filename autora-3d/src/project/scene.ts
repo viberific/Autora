@@ -616,7 +616,7 @@ export class Player {
 
 /** A measure a scene can name: "turns of pedal", "travel of lever", "ratio of rear to pedal", "rise of saddle". */
 export function measure(text: string, player: Player, world: World | null): Quantity | null {
-  const m = /^\s*(turns|joint|travel|effort|speed|ratio|rise|tilt|moves|reach|settled_speed|power|fuel|efficiency|peak_pressure|peak_temperature|knock|fires)\s+of\s+([\w.-]+)(?:\s+to\s+([\w.-]+))?\s*$/i.exec(text);
+  const m = /^\s*(turns|joint|travel|effort|load|speed|ratio|rise|tilt|moves|reach|settled_speed|power|fuel|efficiency|peak_pressure|peak_temperature|knock|fires)\s+of\s+([\w.-]+)(?:\s+to\s+([\w.-]+))?\s*$/i.exec(text);
   if (!m) return null;
   const [, what, name, other] = m;
   const p = player.p;
@@ -650,6 +650,12 @@ export function measure(text: string, player: Player, world: World | null): Quan
       const { j } = jointOf(name);
       const peak = player.allDrives().filter((r) => r.step.joint.id === j.id).reduce((m, r) => Math.max(m, r.peak), 0);
       return { value: peak, dims: j.kind === 'slider' ? [1, 1, -2] : [2, 1, -2] };
+    }
+    case 'load': {
+      const j = jointNamed(p.doc, name);
+      const c = j && world?.bears(j.id);
+      if (!c) throw new SceneError(`"${text}": no joint "${name}" that carries anything.`);
+      return { value: c.peak, dims: [1, 1, -2] };
     }
     case 'ratio': {
       if (!other) throw new SceneError(`"${text}": a ratio is "ratio of follower to leader".`);
@@ -772,6 +778,8 @@ export interface SceneReport {
   stopEachOther: string[];
   touch: string[];
   reach: string[];
+  /** The hardest each joint pushed on its part `a`, N, and which way (as that part is drawn). */
+  carries: { joint: string; id: string; peak: number; mean: number; way: V3 }[];
   /** What the gas and the loads did. */
   machine: string[];
   looks: string[];
@@ -857,7 +865,7 @@ export async function runScene(prepared: Prepared, readouts: ReadoutSpec[] = [],
       ...(p.flexible.length ? [`${list(p.flexible)} NOT CHECKED: flexible, left out of the simulation.`] : []),
       ...(loops.length ? [`Forces in the closed linkage (${list(loops)}) are estimates: a loop is held by a stiff spring, not a pin.`] : []),
       ...(p.actors.length ? ['Actors only add their weight and are checked for reach; they do not push or pull.'] : []),
-      `Wear, ${p.scene.engine ? 'how hot the parts get' : 'heat'}, repeated and sudden loads, screws and welds are NOT CHECKED.`,
+      `${p.scene.engine ? 'How hot the parts get' : 'Heat'}, knocks, screws and welds are NOT CHECKED.`,
     ];
     const stalled = drives.filter((d) => d.stalled);
     const machine = player.machine.report((j) => jointLabel(p, j));
@@ -880,6 +888,7 @@ export async function runScene(prepared: Prepared, readouts: ReadoutSpec[] = [],
       stopEachOther,
       touch,
       reach,
+      carries: p.plan.joints.flatMap(({ joint: j }) => { const c = world.bears(j.id); return c && c.peak > 0 ? [{ joint: jointLabel(p, j), id: j.id, peak: c.peak, mean: c.mean, way: c.way }] : []; }),
       machine: machine.lines,
       looks: player.looks.map((l) => `${figure(l.t)} s ${l.label} (shown in the page, not simulated)`),
       notChecked,
@@ -914,6 +923,7 @@ export function sceneText(r: SceneReport): string[] {
   for (const c of r.checks) out.push(`  expect ${c.pass ? 'PASS' : 'FAIL'}: ${c.line}${c.got ? ` (got ${c.got})` : ''}`);
   out.push(`  Parts that stop each other: ${r.stopEachOther.length ? r.stopEachOther.join('; ') : 'none'}`);
   if (r.touch.length) out.push(`  Parts that touch: ${r.touch.join('; ')}`);
+  if (r.carries.length) out.push(`  Carried at the hardest (and on the whole): ${[...r.carries].sort((a, b) => b.peak - a.peak).slice(0, 12).map((c) => `${c.joint} ${figure(c.peak)} N (${figure(c.mean)})`).join(', ')}`);
   for (const x of r.machine) out.push(`  ${x}`);
   for (const x of r.reach) out.push(`  Reach: ${x}`);
   for (const x of r.looks) out.push(`  ${x}`);

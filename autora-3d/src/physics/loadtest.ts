@@ -6,12 +6,20 @@
 import type { Doc } from '../core/doc';
 import { fail } from '../core/errors';
 import { MATTER, ROOM_C, matterOf, warmthOf } from './matter';
-import { planOf } from './plan';
+import { planOf, type Plan } from './plan';
+import { lastsText } from '../calc/wear';
+import type { PersonSize } from './person';
+import { sitterOf } from './tryout';
+import { World, initPhysics } from './world';
 import type { V3 } from './solid';
 import { HELD_BY, StrengthError, StrengthTest, hangs, limitOf, pinsOf, type HeldBy, type Load } from './strength';
 
 /** A strength test with nobody watching: a load on a part, and in plain figures whether it holds. */
 export interface LoadArgs {
+  /** The hardest this joint pushes on it while the model runs, instead of kg or newtons. */
+  from_joint?: string;
+  seconds?: number;
+  person?: PersonSize;
   ids?: string[];
   kg?: number;
   newtons?: number;
@@ -28,13 +36,31 @@ const G = 9.81;
 const figures = (v: number, n = 3) => Number(v.toPrecision(n));
 const r1 = (v: number) => { const r = Math.round(v * 10) / 10; return r === 0 ? 0 : r; };
 
+/** Runs the model and gives the hardest a joint pushed on the tested parts: where, which way and how much. */
+async function hardest(plan: Plan, tested: Set<number>, id: string, seconds: number, person?: PersonSize): Promise<Pick<Load, 'at' | 'way' | 'newtons'> & { name: string }> {
+  const j = plan.joints.find((p) => p.joint.id === id || p.joint.name === id) ?? fail(`No joint "${id}" that can move.`, `Joints: ${plan.joints.map((p) => `${p.joint.id} (${p.joint.name})`).join(', ') || 'none'}`);
+  const [onA, onB] = [tested.has(j.a), tested.has(j.b)];
+  if (onA === onB) return fail(`${j.joint.name} ${onA ? 'is inside what is tested' : 'does not touch what is tested'}, so it does not push on it.`, 'Give ids: one of the two parts it joins.');
+  await initPhysics();
+  const riders = person === undefined ? undefined : [sitterOf(plan, person)];
+  const world = new World(plan, { riders });
+  try {
+    while (world.time < seconds && !world.broke) { world.advance(0.02); await new Promise((go) => setTimeout(go, 0)); }
+    const got = world.bears(j.joint.id);
+    if (world.broke || !got || !(got.peak > 0)) return fail(`${j.joint.name} carries nothing when the model runs.`, 'Give the load as kg or newtons.');
+    return { at: j.joint.at, way: got.way.map((v) => (onA ? v : -v)) as V3, newtons: got.peak, name: j.joint.name };
+  } finally {
+    world.dispose();
+  }
+}
+
 export async function loadTest(doc: Doc, a: LoadArgs) {
-  const newtons = a.newtons !== undefined ? Number(a.newtons) : a.kg !== undefined ? Number(a.kg) * G : fail('Say how much: kg or newtons.');
+  let newtons = a.from_joint !== undefined ? 1 : a.newtons !== undefined ? Number(a.newtons) : a.kg !== undefined ? Number(a.kg) * G : fail('Say how much: kg or newtons.');
   if (!Number.isFinite(newtons) || newtons <= 0 || newtons > 1e8) return fail('The load must be more than nothing (and at most ten thousand tonnes).');
   if (a.held !== undefined && !HELD_BY.includes(a.held)) return fail(`held must be one of ${HELD_BY.join(', ')}.`);
   if (a.over !== undefined && a.over !== 'spot' && a.over !== 'face') return fail('over must be "spot" or "face".');
   const turn = typeof a.towards === 'number' ? (a.towards * Math.PI) / 180 : 0;
-  const way: V3 = a.towards === undefined || a.towards === 'down' ? [0, 0, -1] : a.towards === 'up' ? [0, 0, 1] : typeof a.towards === 'number' && Number.isFinite(turn) ? [Math.cos(turn), Math.sin(turn), 0] : fail('towards must be degrees round from x (0 right, 90 away, 180 left, 270 to the front), "up" or "down".');
+  let way: V3 = a.towards === undefined || a.towards === 'down' ? [0, 0, -1] : a.towards === 'up' ? [0, 0, 1] : typeof a.towards === 'number' && Number.isFinite(turn) ? [Math.cos(turn), Math.sin(turn), 0] : fail('towards must be degrees round from x (0 right, 90 away, 180 left, 270 to the front), "up" or "down".');
 
   const plan = planOf(doc);
   if (!plan.parts.length) return fail('There is nothing visible to test.', 'Add a shape first.');
@@ -60,12 +86,18 @@ export async function loadTest(doc: Doc, a: LoadArgs) {
     throw e;
   }
   test.pins = pinsOf(plan, parts);
+  const run = a.from_joint === undefined ? null : await hardest(plan, parts, String(a.from_joint), Math.min(20, Math.max(0.1, Number(a.seconds ?? 3) || 3)), a.person);
+  if (run) {
+    ({ newtons, way } = run);
+    // The pin it is pushed at does not hold it as well.
+    test.pins = test.pins.filter((p) => Math.hypot(...p.at.map((v, k) => v - run.at[k])) > 0.01);
+  }
   if (held === 'joints' && !test.pins.length) return fail('No joint holds it to anything that stands.', 'Give held another way, or add the joint with joint_set.');
   const on = a.load_on === undefined ? null : shapesOf(a.load_on).filter((id) => test.bodies.some((b) => b.id === id));
   if (on && !on.length) return fail('load_on is not part of what is tested.', 'Add it to ids; it must touch the rest.');
   const box = on ? test.solids.filter((_, i) => on.includes(test.bodies[i].id)).reduce((all, s) => ({ min: all.min.map((v, k) => Math.min(v, s.box.min[k])), max: all.max.map((v, k) => Math.max(v, s.box.max[k])) }), { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] }) : test.box;
   const top = [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, box.max[2]];
-  const at = [a.at?.x ?? top[0], a.at?.y ?? top[1], a.at?.z ?? top[2]].map(Number) as V3;
+  const at = [a.at?.x ?? run?.at[0] ?? top[0], a.at?.y ?? run?.at[1] ?? top[1], a.at?.z ?? run?.at[2] ?? top[2]].map(Number) as V3;
   if (!at.every(Number.isFinite)) return fail('at must be numbers: x, y and z in mm.');
 
   let pause = Date.now();
@@ -81,6 +113,7 @@ export async function loadTest(doc: Doc, a: LoadArgs) {
   // Warmth, said plainly: a threshold, not a thermal simulation. Nothing here works out how a part heats up.
   const warm = [...new Set(tested.map((b) => matterOf(b)))].map((m) => ({ id: m.id, name: m.name, ...warmthOf(m, ambientC) }));
   const soft = warm.filter((w) => w.soft);
+  const lasts = newtons < limit ? lastsText(test.matters[found.weakestShape], found.worst, ambientC) : null;
   return {
     holds: newtons < limit,
     ...(found.tips !== null && found.tips <= newtons ? { why: found.tips === 0 ? 'it does not stand by itself' : 'it tips over' } : found.buckles !== null && newtons >= found.buckles ? { why: 'it bows sideways and folds (buckles)' } : newtons >= found.holds ? { why: `${weak.name} gives way` } : {}),
@@ -89,7 +122,9 @@ export async function loadTest(doc: Doc, a: LoadArgs) {
     ...(found.buckles !== null ? { bucklesAtKg: kilos(found.buckles), materialHoldsKg: kilos(found.holds) } : {}),
     timesTheLoad: Number.isFinite(limit) ? figures(limit / newtons, 2) : undefined,
     ...(found.tips !== null ? { tipsAtKg: kilos(found.tips) } : {}),
+    ...(run ? { load: `${figures(run.newtons)} N: the hardest ${run.name} pushed on it as the model ran` } : {}),
     bendsMm: figures(found.bends, 2),
+    ...(lasts ? { comingAndGoing: lasts } : {}),
     weakest: { shape: weak.id, name: weak.name, madeOf: test.matters[found.weakestShape].id, at: { x: r1(found.weakest[0]), y: r1(found.weakest[1]), z: r1(found.weakest[2]) } },
     tested: { shapes: tested.slice(0, 12).map((b) => b.id), ...(tested.length > 12 ? { andMore: tested.length - 12 } : {}), kg: figures(test.mass) },
     held,
@@ -97,6 +132,6 @@ export async function loadTest(doc: Doc, a: LoadArgs) {
     ...(soft.length ? { soft: soft.map((w) => `${w.name} is at or past its softening point (${w.softenC} °C): it has given up its stiffness and strength`) } : {}),
     ...(ambientC !== ROOM_C ? { warmth: warm.map((w) => ({ madeOf: w.id, keeps: w.keeps, softenC: w.softenC, soft: w.soft })) } : {}),
     ...(found.notes.length ? { notes: found.notes } : {}),
-    estimate: 'A steady load on one glued piece, with handbook strengths. Joints, screws, glue lines, print layers, wood grain, knocks and wear are not in it; buckling is, for a perfectly straight part. Never the last word where someone could be hurt. Nothing in the model was changed.',
+    estimate: 'A steady load on one glued piece, with handbook strengths. Joints, screws, glue lines, print layers, wood grain and knocks are not in it; buckling is, for a perfectly straight part. Never the last word where someone could be hurt. Nothing in the model was changed.',
   };
 }
