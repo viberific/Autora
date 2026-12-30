@@ -16,7 +16,7 @@ idler grazes the cam ring's teeth by 6 mm³ (its gears were drawn by hand, befor
 | Looking up melting points, hot strength, fatigue | 95 materials by grade, with everyday names (`physics/materials.ts`), all in `design_calculate {what: "material"}` |
 | Every sum: wall for a pressure, gears, springs, shafts, bolts, bearings, fits, cams, fins, engine size, cycle and loads | 35 sums in `design_calculate`, each with its limits and what it assumes |
 | Involute teeth and which way to turn them so they mesh | `make: "gear"` with `meshes`; a wrong distance is refused with the right one |
-| Cams, rods with eyes, counterweights, turned parts, coil springs, bolts, rings of parts | the other ready-made shapes, along any axis, `around` and `along` |
+| Cams, rods with eyes, counterweights, turned parts, coil springs, bolts, bent pipes and rings, rings of parts | the other ready-made shapes, along any axis, `around` and `along` |
 | Slanting and horizontal parts written as triangle lists | any `axis`, or `from` and `to` |
 | The gas: a script outside Autora pushed the pistons | `engine` in a scene: intake, compression, burn, heat into the walls, knock, exhaust; the books of heat and work add up |
 | The propeller's drag, a starter that lets go | `loads` and `starter` in a scene |

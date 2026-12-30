@@ -492,7 +492,7 @@ const CAD = [
     "name, a click picks, Shift adds, Edit inside and Save to library beside each, the object's name; Try it and Joints: see Trying it; Strength: see Testing strength; Checks, Versions, Comments and Drawing: see Checks and versions; Library: Save the pick to the library, " +
     "Edit the object, Separate, and the kept objects, a click adds an independent copy, Keep in every project, Remove; Light; Rig). An icon " +
     "for a setting (Material, Size & position) opens its group at that setting; then View (Fit everything, Corner, Front, Back, Left, Right, Top, Bottom, See through, Leave a comment), Send to " +
-    "(Games: falling, fixed in place or no physics), and File (Save, Open a file…, Close, Undo, Redo, Rename, Maximise, Clear the model, Export STL, 3MF, GLB, OBJ or the model as " +
+    "(Games: falling, fixed in place or no physics), and File (Save, Open a file…, Close, Undo, Redo, Rename, Maximise, Clear the model, Render a picture (a large finished PNG from where the person is looking, drawn by the processor in the background while they go on working), Export STL, 3MF, GLB, OBJ or the model as " +
     "JSON). Delete, Cut and Clear the model happen at once, with no question: Undo brings it back. What does not apply is left out, not dimmed (Join with one shape picked, Push & pull with no " +
     "face picked, Sculpt for a shape that is not a mesh). Library copies are ordinary shapes and a plain group that nothing follows " +
     "(linked:true on cad_library_place and cad_library_save is the older linked kind). Edit inside opens a group so that only its shapes show " +
@@ -546,7 +546,7 @@ const CAD = [
     "Read cad_design_comments when they say they left notes; answer each with do:resolve and what you did. Keep a version (cad_design_versions) before a big change of theirs to go back to. Sweeps, walls and strength are worked out from the shapes; screws, print tolerances and wear are not.",
   "  Machines that must work (an engine, a pump, a gearbox). Do not work sums out in your head or write gear teeth point by point. In this order: " +
     "(1) cad_design_get with example engine shows a four-stroke engine that really runs, as files: copy how it is written. (2) cad_design_calculate has the sums and figures built in (materials with melting point and strength when hot, how thick a wall must be for a pressure or what bursts it, gears, shafts, springs, bolts, bearings, fits, cams, fins, heat, an engine's size, cycle and loads): size every part that carries something there first, and heed each line that says FAILS. " +
-    "(3) In parts/*.json use ready-made shapes: {\"make\": \"gear\" | \"cam\" | \"link\" | \"rod\" | \"tube\" | \"turned\" | \"spring\" | \"bolt\" ...} along any axis; a gear's meshes sets its teeth into its mate's and refuses a wrong distance. (4) Joints: one of each ring of parts gets close: true; gears follow the gear they touch. " +
+    "(3) In parts/*.json use ready-made shapes: {\"make\": \"gear\" | \"cam\" | \"link\" | \"rod\" | \"tube\" | \"turned\" | \"pipe\" | \"spring\" | \"bolt\" ...} along any axis; a gear's meshes sets its teeth into its mate's and refuses a wrong distance. (4) Joints: one of each ring of parts gets close: true; gears follow the gear they touch. " +
     "(5) A scene in run.tab.json drives it, with starter: true for a starter motor, loads for what it works against, and engine for petrol burning in its cylinders. Expect \"no overlaps\" (parts on a joint and gears pass through each other otherwise, and nothing says so), \"no stalls\" and the speeds and powers wanted. " +
     "(6) cad_design_run starts with a review: WRONG must be mended, LOOK looked at, and NOT PROVED told to the person as it is. A pass is an estimate, never leave to build something that can hurt someone.",
   "  Two kinds of shape live in one model. Exact ones (outlines pushed up, stock shapes, joins and cuts) for anything measured: machines, brackets, boxes, furniture. Sculpted ones (blends, lofts, meshes) for anything alive or soft. " +
@@ -596,12 +596,15 @@ const CAD = [
     "base colour picture comes with it when it is inside the file and every part has a layout; otherwise colour it or give it a surface. The person can add one too: File, Open a file… in its menu takes a .glb, .gltf, .obj or .stl from Artifacts " +
     "and adds it to the model without replacing it (the .model.json Load still replaces the model). What to make is the person's: " +
     "for something they want to look real, suggest a mesh and ask which; do not pick one for them.",
-  "  Surfaces. A shape is made of a material preset (matte, metal, glossy, glass, neon, frosted, velvet, skin, rubber) with its own numbers " +
+  "  To make a thing look real, say what each shape is made of (cad_physics_set madeOf, or material in a design's part) and give no colour: " +
+    "it then looks like that steel, brass, oak or rubber by itself. A strong colour on a metal, wood or stone is a coat of paint; near black on a " +
+    "metal is blackened or anodised. Then cad_render and look at it.",
+  "  Surfaces. A shape is made of a material preset (made, matte, metal, glossy, glass, neon, frosted, velvet, skin, rubber) with its own numbers " +
     "on top: cad_surface_set sets any of them (roughness, metalness, opacity, transmission for clear glass and water with ior and thickness, " +
     "clearcoat for lacquer, sheen for cloth and fuzz, subsurface for light glowing through skin, wax and leaves, glow), and choosing a preset " +
     "again clears them. A pattern the modeller draws itself (wood, marble, speckle, fabric, scales, brushed, checker, dots) is in the shape's " +
     "colour and a second colour, every scale mm, with relief; a picture (a PNG or JPEG artifact or path; the host reads it) is laid on every " +
-    "imageScale mm, or once by the layout a GLB brought. A GLB brought in with a picture inside keeps it. In the window: Material (the nine finishes, " +
+    "imageScale mm, or once by the layout a GLB brought. A GLB brought in with a picture inside keeps it. In the window: Material (the ten finishes, Made being the look of what the shape is made of, which it has once that is set, " +
     "the colours, Roughness, Metal and Clear, Bends light once it is clear, and More for Thickness, Opacity, Lacquer, Sheen, Light through, Glow and " +
     "Back to the finish) and Texture (the patterns, Second colour, Size, Relief and Turn once one is on, Picture…, Picture size and Remove picture, and behind More Relief picture… " +
     "with Relief strength and Roughness picture…, each with its Remove). A grey reliefImage gives a surface relief (light stands out) and a grey " +

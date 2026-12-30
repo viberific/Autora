@@ -59,7 +59,7 @@ const sketch = {
   center: { ...point, description: 'circle: its centre.' },
   radius: { type: 'number', description: 'circle: radius, mm.' },
 };
-const material = { type: 'string', enum: MATERIAL_PRESETS.map((p) => p.id), description: 'A finish to start from: matte, metal, glossy, glass, neon, frosted (frosted glass), velvet (cloth with a soft sheen), skin (soft, light glows through) or rubber. surface_set fine-tunes it.' };
+const material = { type: 'string', enum: MATERIAL_PRESETS.map((p) => p.id), description: 'A finish to start from: made (looks like what it is made of, physics_set madeOf; what a shape gets when that is set), matte, metal, glossy, glass, neon, frosted (frosted glass), velvet (cloth with a soft sheen), skin (soft, light glows through) or rubber. surface_set fine-tunes it.' };
 const unit = (what: string) => ({ type: 'number', minimum: 0, maximum: 1, description: what });
 const color = { type: 'string', description: 'Hex colour such as "#3b82f6".' };
 

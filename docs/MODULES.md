@@ -718,6 +718,17 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   `softSolid`
   (`utils/softEdges.ts`) shades a drawn solid's edges as a little rounded, for the view alone (`buildBodyGeometry`'s `soft`): never
   for what is measured, cut or exported, nor with a skeleton, which holds the plain solid's points. Tests: `tests/finish-3d.test.ts`.
+  **How a material looks** (`autora-3d/src/utils/made.ts`): the finish `made` ("As made") reads the look from `physical.madeOf`: a row for each
+  material (colour, roughness, metal, grain), a strong colour on a metal, wood or stone is paint, near black is a coat. `physics_set` puts a
+  shape in it unless a finish was chosen; `wearMatter` does so for older models as they open, and Matte chosen by hand is therefore kept in
+  numbers (`setSurface`). Metal is only as good as what it mirrors, so the studio's boards are in `utils/studio.ts`, read by the window
+  (`surfaceLook.ts`) and by the pictures: change them there, for both. Costs held down for computers with no graphics chip: no clearcoat or
+  transmission in any row (transmission draws the scene twice), one shared 256-dot grain picture, and `keepPace` in `ModelViewer3D` draws
+  coarser while the view turns when a frame takes over 45 ms (490 shapes on a processor alone: 67 ms a frame, 133 before).
+  **Pictures without a browser** (`autora-3d/src/project/picture.ts`, `png.ts`): the agent's `render`, and File, Render a picture
+  (`utils/renderPicture.ts`: `fine`, 1920 x 1440, in 24 ms turns of the page's own thread through `renderSteps`). A dot whose four spots see the
+  same triangle is lit once; shade comes from 32 small shadow pictures (128 when fine). Named sides are square on, so they can be measured by;
+  other angles have a vanishing point. Pictures laid on a shape, hair, a pose and Take apart are not in it. Tests: `tests/looks-3d.test.ts`.
   **Testing strength** (`autora-3d/src/physics/strength.ts` and the files it stands on, `loadtest.ts`, `components/strengthView.ts`,
   `autora-3d/patches/strength.patch`, applied after the physics patch): our own small finite element solver, for one glued piece
   under a steady load. `cutUp` (`blocks.ts`) fills any closed solid, exact or sculpted, with blocks whose cuts follow its flat faces,

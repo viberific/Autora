@@ -11,7 +11,7 @@ import { objText, stlBytes } from './serialize';
 
 const stamp = () => new Date().toISOString().slice(0, 10);
 
-const download = (data: BlobPart, filename: string, type: string) => {
+export const download = (data: BlobPart, filename: string, type: string) => {
   const url = URL.createObjectURL(new Blob([data], { type }));
   const a = document.createElement('a');
   a.href = url;

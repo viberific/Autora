@@ -25,7 +25,7 @@ const FEWEST = 8;
 /** The longest a kept picture may take, ms: then it is as good as it has got. */
 const KEPT_MS = 1500;
 /** How much of the light from all round is given by the dome, which casts shade. */
-const SHARE = 0.55;
+const SHARE = 0.4;
 
 /** Evenly spread numbers from 0 to 1 that never clump (Halton). */
 const spread = (i: number, base: number) => {

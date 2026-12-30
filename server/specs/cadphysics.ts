@@ -34,103 +34,7 @@ export const cadPhysicsSPECS: ToolSpec[] = [
         },
         "madeOf": {
           "type": "string",
-          "enum": [
-            "plastic",
-            "abs",
-            "nylon",
-            "rubber",
-            "foam",
-            "cardboard",
-            "plywood",
-            "pine",
-            "oak",
-            "aluminium",
-            "steel",
-            "brass",
-            "glass",
-            "concrete",
-            "stone",
-            "ceramic",
-            "ice",
-            "wax",
-            "steel-1045",
-            "steel-4130",
-            "steel-hsla",
-            "steel-maraging",
-            "steel-4140",
-            "steel-4340",
-            "steel-spring",
-            "steel-bearing",
-            "steel-tool",
-            "steel-carburised",
-            "stainless-304",
-            "stainless-316",
-            "stainless-17-4",
-            "stainless-valve",
-            "aluminium-5083",
-            "aluminium-6063",
-            "aluminium-7075",
-            "aluminium-2024",
-            "aluminium-2618",
-            "aluminium-cast",
-            "titanium",
-            "titanium-2",
-            "inconel-718",
-            "inconel-625",
-            "copper",
-            "bronze",
-            "bronze-aluminium",
-            "beryllium-copper",
-            "magnesium",
-            "zinc",
-            "lead",
-            "tin",
-            "silver",
-            "gold",
-            "tungsten",
-            "molybdenum",
-            "iron-grey",
-            "iron-ductile",
-            "carbide",
-            "petg",
-            "asa",
-            "polycarbonate",
-            "acrylic",
-            "pom",
-            "hdpe",
-            "uhmw",
-            "polypropylene",
-            "pvc",
-            "peek",
-            "ultem",
-            "nylon-glass",
-            "nylon-carbon",
-            "resin",
-            "epoxy",
-            "phenolic",
-            "ptfe",
-            "carbon-fibre",
-            "fibreglass",
-            "fr4",
-            "aramid",
-            "tpu",
-            "nitrile",
-            "silicone",
-            "viton",
-            "alumina",
-            "zirconia",
-            "silicon-carbide",
-            "silicon-nitride",
-            "glass-borosilicate",
-            "brick",
-            "graphite",
-            "balsa",
-            "birch",
-            "ash",
-            "spruce",
-            "mdf",
-            "bamboo"
-          ]
+          "enum": ["plastic", "abs", "nylon", "rubber", "foam", "cardboard", "plywood", "pine", "oak", "aluminium", "steel", "brass", "glass", "concrete", "stone", "ceramic", "ice", "wax", "steel-1045", "steel-4130", "steel-hsla", "steel-maraging", "steel-4140", "steel-4340", "steel-spring", "steel-bearing", "steel-tool", "steel-carburised", "stainless-304", "stainless-316", "stainless-17-4", "stainless-valve", "aluminium-5083", "aluminium-6063", "aluminium-7075", "aluminium-2024", "aluminium-2618", "aluminium-cast", "titanium", "titanium-2", "inconel-718", "inconel-625", "copper", "bronze", "bronze-aluminium", "beryllium-copper", "magnesium", "zinc", "lead", "tin", "silver", "gold", "tungsten", "molybdenum", "iron-grey", "iron-ductile", "carbide", "petg", "asa", "polycarbonate", "acrylic", "pom", "hdpe", "uhmw", "polypropylene", "pvc", "peek", "ultem", "nylon-glass", "nylon-carbon", "resin", "epoxy", "phenolic", "ptfe", "carbon-fibre", "fibreglass", "fr4", "aramid", "tpu", "nitrile", "silicone", "viton", "alumina", "zirconia", "silicon-carbide", "silicon-nitride", "glass-borosilicate", "brick", "graphite", "balsa", "birch", "ash", "spruce", "mdf", "bamboo"]
         },
         "density": {
           "type": "number",
@@ -172,9 +76,7 @@ export const cadPhysicsSPECS: ToolSpec[] = [
           "type": "boolean"
         }
       },
-      "required": [
-        "ids"
-      ]
+      "required": ["ids"]
     }
   },
   {
@@ -193,23 +95,14 @@ export const cadPhysicsSPECS: ToolSpec[] = [
         },
         "kind": {
           "type": "string",
-          "enum": [
-            "hinge",
-            "revolute",
-            "slider",
-            "ball",
-            "fixed"
-          ]
+          "enum": ["hinge", "revolute", "slider", "ball", "fixed"]
         },
         "a": {
           "type": "string",
           "description": "The shape (or group) that moves."
         },
         "b": {
-          "type": [
-            "string",
-            "null"
-          ],
+          "type": ["string", "null"],
           "description": "The shape (or group) it is held by; null is the ground."
         },
         "at": {
@@ -242,11 +135,7 @@ export const cadPhysicsSPECS: ToolSpec[] = [
           "oneOf": [
             {
               "type": "string",
-              "enum": [
-                "x",
-                "y",
-                "z"
-              ]
+              "enum": ["x", "y", "z"]
             },
             {
               "type": "object",
@@ -265,16 +154,10 @@ export const cadPhysicsSPECS: ToolSpec[] = [
           ]
         },
         "min": {
-          "type": [
-            "number",
-            "null"
-          ]
+          "type": ["number", "null"]
         },
         "max": {
-          "type": [
-            "number",
-            "null"
-          ],
+          "type": ["number", "null"],
           "description": "For a ball joint: how far it leans, degrees."
         },
         "motor": {
@@ -297,17 +180,11 @@ export const cadPhysicsSPECS: ToolSpec[] = [
           ]
         },
         "spring": {
-          "type": [
-            "number",
-            "null"
-          ],
+          "type": ["number", "null"],
           "description": "Pulls it back to where it is drawn: N·mm a degree (hinge) or N a mm (slider)."
         },
         "resist": {
-          "type": [
-            "number",
-            "null"
-          ],
+          "type": ["number", "null"],
           "description": "What it takes to get it moving, so it holds where it is put: N·m (hinge) or N (slider)."
         },
         "follows": {
@@ -330,24 +207,15 @@ export const cadPhysicsSPECS: ToolSpec[] = [
           ]
         },
         "close": {
-          "type": [
-            "boolean",
-            "null"
-          ],
+          "type": ["boolean", "null"],
           "description": "This joint closes a loop of joints: it is held by a constraint, so its motor and stops are not used."
         },
         "start": {
-          "type": [
-            "number",
-            "null"
-          ],
+          "type": ["number", "null"],
           "description": "What the joint reads as it is drawn (degrees or mm). min, max and rest are then in the same reading."
         },
         "rest": {
-          "type": [
-            "number",
-            "null"
-          ],
+          "type": ["number", "null"],
           "description": "Where the spring pulls it back to, in its reading (default: as drawn)."
         }
       },
@@ -365,9 +233,7 @@ export const cadPhysicsSPECS: ToolSpec[] = [
           "type": "string"
         }
       },
-      "required": [
-        "id"
-      ]
+      "required": ["id"]
     }
   },
   {
@@ -397,9 +263,7 @@ export const cadPhysicsSPECS: ToolSpec[] = [
               "description": "Degrees round from x: 0 right, 90 away, 180 left, 270 to the front."
             }
           },
-          "required": [
-            "degrees"
-          ]
+          "required": ["degrees"]
         },
         "drop": {
           "type": "number",
@@ -485,10 +349,7 @@ export const cadPhysicsSPECS: ToolSpec[] = [
                 "type": "number"
               }
             },
-            "required": [
-              "on",
-              "kg"
-            ]
+            "required": ["on", "kg"]
           }
         },
         "pushes": {
@@ -511,10 +372,7 @@ export const cadPhysicsSPECS: ToolSpec[] = [
                   },
                   {
                     "type": "string",
-                    "enum": [
-                      "up",
-                      "down"
-                    ]
+                    "enum": ["up", "down"]
                   }
                 ]
               },
@@ -527,11 +385,7 @@ export const cadPhysicsSPECS: ToolSpec[] = [
                 "description": "For how long (default 0.5)."
               }
             },
-            "required": [
-              "on",
-              "newtons",
-              "towards"
-            ]
+            "required": ["on", "newtons", "towards"]
           }
         },
         "expect": {
@@ -542,12 +396,7 @@ export const cadPhysicsSPECS: ToolSpec[] = [
             "properties": {
               "what": {
                 "type": "string",
-                "enum": [
-                  "stands",
-                  "stays",
-                  "moves",
-                  "reaches"
-                ]
+                "enum": ["stands", "stays", "moves", "reaches"]
               },
               "shape": {
                 "type": "string"
@@ -559,9 +408,7 @@ export const cadPhysicsSPECS: ToolSpec[] = [
                 "type": "number"
               }
             },
-            "required": [
-              "what"
-            ]
+            "required": ["what"]
           }
         }
       },
@@ -607,18 +454,12 @@ export const cadPhysicsSPECS: ToolSpec[] = [
               "description": "Height above the ground (default 0)."
             }
           },
-          "required": [
-            "x",
-            "y"
-          ],
+          "required": ["x", "y"],
           "description": "Or exactly where, in mm. Test the worst place too: the end of a shelf, the front edge of a seat."
         },
         "over": {
           "type": "string",
-          "enum": [
-            "spot",
-            "face"
-          ],
+          "enum": ["spot", "face"],
           "description": "Pressing on a spot (default), or shared out over the whole flat face there."
         },
         "towards": {
@@ -629,25 +470,13 @@ export const cadPhysicsSPECS: ToolSpec[] = [
             },
             {
               "type": "string",
-              "enum": [
-                "up",
-                "down"
-              ]
+              "enum": ["up", "down"]
             }
           ]
         },
         "held": {
           "type": "string",
-          "enum": [
-            "stands",
-            "left",
-            "right",
-            "front",
-            "back",
-            "top",
-            "bottom",
-            "joints"
-          ],
+          "enum": ["stands", "left", "right", "front", "back", "top", "bottom", "joints"],
           "description": "\"stands\": it rests on the ground or on what is under it. Or the end of it that is bolted to something: a wall hook is held at its back. \"joints\": where it is joined to what stands, for a crank, a lever or a lid (the default for a part up in the air on its joints)."
         },
         "ambientC": {

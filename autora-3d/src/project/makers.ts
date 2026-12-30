@@ -116,6 +116,75 @@ function coil(wire: number, across: number, turns: number, length: number): Soli
   return { vertices, triangles };
 }
 
+/** The middle line of a bent pipe: straight legs, and at each corner an arc of radius `bend`, in steps too fine to see. */
+function bentLine(path: V3[], bend: number, r: number, closed: boolean, g: In): THREE.Vector3[] {
+  const p = path.map((q) => new THREE.Vector3(...q));
+  const count = p.length;
+  const legs = p.map((q, i) => p[(i + 1) % count].clone().sub(q));
+  const used = new Array<number>(count).fill(0);
+  const out: THREE.Vector3[] = [];
+  p.forEach((q, i) => {
+    if (!closed && (i === 0 || i === count - 1)) return void out.push(q);
+    const before = (i + count - 1) % count;
+    if (legs[before].length() < 1e-6 || legs[i].length() < 1e-6) g.fail('path: two of its points are the same.');
+    const [a, b] = [legs[before].clone().normalize(), legs[i].clone().normalize()];
+    const angle = Math.acos(Math.max(-1, Math.min(1, a.dot(b))));
+    if (angle < 1e-3) return;
+    if (angle > 175 * RAD) g.fail('path: it doubles back on itself.', 'Put two corners where it turns round.');
+    const reach = bend * Math.tan(angle / 2);
+    used[before] += reach;
+    used[i] += reach;
+    // From the middle of the arc: out along the way in, and round towards the way out.
+    const start = q.clone().addScaledVector(a, -reach);
+    const inward = b.clone().addScaledVector(a, -a.dot(b)).normalize();
+    const middle = start.clone().addScaledVector(inward, bend);
+    const steps = Math.max(2, Math.ceil(angle / (2 * Math.acos(1 - Math.min(0.02, Math.max(0.05, r * 0.005) / (bend + r))))));
+    for (let k = 0; k <= steps; k++) {
+      const t = (angle * k) / steps;
+      out.push(middle.clone().addScaledVector(inward, -bend * Math.cos(t)).addScaledVector(a, bend * Math.sin(t)));
+    }
+  });
+  legs.forEach((leg, i) => { if (used[i] > leg.length() + 1e-6) g.fail(`a bend of ${r3(bend)} mm does not fit the ${r3(leg.length())} mm leg after point ${i + 1}: at most ${r3((bend * leg.length()) / used[i])} mm.`); });
+  return out.filter((q, i) => i === 0 || q.distanceTo(out[i - 1]) > 1e-4).filter((q, i, all) => !closed || i < all.length - 1 || q.distanceTo(all[0]) > 1e-4);
+}
+
+/** A round pipe along a line, hollow if it has a bore, with no twist in it. */
+function pipe(line: THREE.Vector3[], r: number, inner: number, closed: boolean): Solid {
+  const [n, sides] = [line.length, Math.min(40, facets(r))];
+  const way = line.map((_, i) => line[closed ? (i + 1) % n : Math.min(n - 1, i + 1)].clone().sub(line[closed ? (i + n - 1) % n : Math.max(0, i - 1)]).normalize());
+  let u = basisOf(way[0])[0];
+  const first = u.clone();
+  const across = way.map((w) => (u = u.clone().addScaledVector(w, -u.dot(w)).normalize()));
+  // Carried all the way round it may come back turned: that is shared out along it.
+  const back = closed ? across[n - 1].clone().addScaledVector(way[0], -across[n - 1].dot(way[0])).normalize() : first;
+  const twist = Math.atan2(new THREE.Vector3().crossVectors(back, first).dot(way[0]), back.dot(first));
+  const vertices: V3[] = [];
+  const triangles: V3[] = [];
+  const skin = (q: number, out: boolean) => {
+    const from = vertices.length;
+    line.forEach((c, i) => {
+      const up = new THREE.Vector3().crossVectors(way[i], across[i]);
+      for (let j = 0; j < sides; j++) { const a = (2 * PI * j) / sides + (twist * i) / n; vertices.push(c.clone().addScaledVector(across[i], q * Math.cos(a)).addScaledVector(up, q * Math.sin(a)).toArray() as V3); }
+    });
+    for (let i = 0; i < (closed ? n : n - 1); i++) for (let j = 0; j < sides; j++) {
+      const [a, b] = [from + i * sides + j, from + i * sides + ((j + 1) % sides)];
+      const [d, c] = [from + ((i + 1) % n) * sides + j, from + ((i + 1) % n) * sides + ((j + 1) % sides)];
+      triangles.push(...(out ? [[a, b, c], [a, c, d]] : [[a, c, b], [a, d, c]]) as V3[]);
+    }
+    return from;
+  };
+  const wall = skin(r, true);
+  const hole = inner > 0 ? skin(inner, false) : -1;
+  if (!closed) for (const [at, end] of [[0, false], [(n - 1) * sides, true]] as [number, boolean][]) {
+    for (let j = hole < 0 ? 1 : 0; j < (hole < 0 ? sides - 1 : sides); j++) {
+      const k = (j + 1) % sides;
+      const t: V3[] = hole < 0 ? [[wall + at, wall + at + j, wall + at + k]] : [[wall + at + j, wall + at + k, hole + at + k], [wall + at + j, hole + at + k, hole + at + j]];
+      for (const [a, b, c] of t) triangles.push(end ? [a, b, c] : [a, c, b]);
+    }
+  }
+  return { vertices, triangles };
+}
+
 /** Across the flats and head height of a metric bolt, by its thread. */
 const HEX: Record<string, [number, number]> = { M3: [5.5, 2], M4: [7, 2.8], M5: [8, 3.5], M6: [10, 4], M8: [13, 5.3], M10: [16, 6.4], M12: [18, 7.5], M16: [24, 10], M20: [30, 12.5], M24: [36, 15] };
 const hex = (flats: number): P2[] => Array.from({ length: 6 }, (_, i) => [(flats / Math.sqrt(3)) * Math.cos((i * PI) / 3), (flats / Math.sqrt(3)) * Math.sin((i * PI) / 3)]);
@@ -210,6 +279,26 @@ export const MAKERS: Record<string, Maker> = {
       const line = points(g.raw('profile'), g, 'profile');
       if (line.some(([r]) => r < 0)) g.fail('profile: nothing can be on the far side of the axis (the first number is 0 or more).');
       return [turned(line)];
+    },
+  },
+  pipe: {
+    takes: 'diameter, bore, path: [[x, y, z], ...] (its corners, from at, z along the axis), bend (radius of its middle line at each corner; left out: 1.5 diameters), closed: yes (back to its start); or loop (radius of its middle line) for a whole ring round the axis. As smooth as it needs to be by itself',
+    work: (g) => {
+      const r = g.n('diameter') / 2;
+      const inner = g.n('bore', 0) / 2;
+      if (inner >= r) g.fail('bore must be less than the diameter.');
+      if (g.has('loop')) {
+        const R = g.n('loop');
+        if (R <= r) g.fail(`loop must be over ${r3(r)} mm, or the ring closes on itself.`);
+        return [pipe(bentLine([[R, -R, 0], [R, R, 0], [-R, R, 0], [-R, -R, 0]], R, r, true, g), r, inner, true)];
+      }
+      const path = g.raw('path');
+      const closed = isRing(g.raw('closed'));
+      if (!Array.isArray(path) || path.length < (closed ? 3 : 2)) return g.fail(`path must be ${closed ? 'three' : 'two'} or more points [x, y, z].`);
+      const line = path.map((q: unknown) => (Array.isArray(q) && q.length === 3 ? (q.map((c) => amount(c, 'mm', 'path', g.scope)) as V3) : g.fail('path: each point is [x, y, z], mm.')));
+      const bend = g.n('bend', 3 * r);
+      if (bend < r) g.fail(`bend must be at least ${r3(r)} mm, half the diameter, or the inside of the bend folds.`);
+      return [pipe(bentLine(line, bend, r, closed, g), r, inner, closed)];
     },
   },
   spring: {

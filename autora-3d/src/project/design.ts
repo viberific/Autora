@@ -9,6 +9,7 @@ import { AgentError } from '../core/errors';
 import { runDocTool } from '../core/tools';
 import { setFrame, setJoint, setPhysics } from '../core/physicsOps';
 import { solidOf } from '../physics/solid';
+import { wearMatter } from '../utils/made';
 import { matterById, matterNamed } from '../physics/matter';
 import { DesignError } from './fault';
 import { makeShapes } from './makers';
@@ -339,7 +340,7 @@ export function compile(files: Files, options: CompileOptions = {}): Compiled {
       const idFor = (id: string) => fresh.get(id) ?? (fresh.set(id, taken.has(id) ? b.ids('body') : id), fresh.get(id)!);
       const groups = (pf.groups ?? []).map((g) => ({ ...g, id: b.doc.groups.some((x) => x.id === g.id) ? b.ids('group') : g.id }));
       const gid = new Map((pf.groups ?? []).map((g, i) => [g.id, groups[i].id]));
-      const raw = pf.bodies.filter((x) => !x.repeatOf && !x.instanceOf).map((x) => ({ ...x, id: idFor(x.id), groupId: x.groupId ? gid.get(x.groupId) : undefined }));
+      const raw = pf.bodies.filter((x) => !x.repeatOf && !x.instanceOf).map((x) => ({ ...wearMatter(x), id: idFor(x.id), groupId: x.groupId ? gid.get(x.groupId) : undefined }));
       for (const x of raw) taken.add(x.id);
       b.doc = settle({ ...b.doc, bodies: [...b.doc.bodies, ...raw], groups: [...b.doc.groups, ...groups.map((g) => ({ ...g, parentId: g.parentId ? gid.get(g.parentId) : undefined, bodyIds: g.bodyIds.map(idFor) }))] });
       for (const x of raw) names.set(x.name, x.id);
@@ -371,7 +372,7 @@ export function compile(files: Files, options: CompileOptions = {}): Compiled {
         return;
       }
       if (s.body) {
-        const body = { ...(s.body as Body3D), id: b.ids('body'), name: local };
+        const body = { ...wearMatter(s.body as Body3D), id: b.ids('body'), name: local };
         b.doc = settle({ ...b.doc, bodies: [...b.doc.bodies, body] });
         id = body.id;
       } else if (s.draw) {
@@ -415,7 +416,13 @@ export function compile(files: Files, options: CompileOptions = {}): Compiled {
     if (pf.material && !matter.known) notes.push(`${u.name}: "${pf.material}" has no known breaking strength here; it weighs and grips as ${matter.id}.`);
     // Shapes written out with figures of their own keep them; the rest are what the file says they are made of.
     const plain = shapes.filter((id) => !b.doc.bodies.find((x) => x.id === id)!.physical);
-    if (plain.length) tool(b, file, 'physics_set', { ids: plain, madeOf: matter.id });
+    if (plain.length) {
+      const was = new Map(b.doc.bodies.map((x) => [x.id, x.color]));
+      tool(b, file, 'physics_set', { ids: plain, madeOf: matter.id });
+      // A colour the file gives stays (a colour on a metal is paint); with no material named, so does the one it was handed.
+      const given = new Set([pf.color, ...(pf.shapes ?? []).flatMap((s) => { const x = s as { color?: string; draw?: { color?: string } } | null; return [x?.color, x?.draw?.color]; })].filter((c) => typeof c === 'string').map((c) => String(c).toLowerCase()));
+      b.doc = { ...b.doc, bodies: b.doc.bodies.map((x) => { const own = was.get(x.id)!; return plain.includes(x.id) && x.color !== own && (!pf.material || given.has(own.toLowerCase())) ? { ...x, color: own } : x; }) };
+    }
     if (pf.friction !== undefined || pf.bounce !== undefined) tool(b, file, 'physics_set', { ids: shapes, ...(pf.friction !== undefined ? { friction: pf.friction } : {}), ...(pf.bounce !== undefined ? { bounce: pf.bounce } : {}) });
     if (pf.fixed) tool(b, file, 'physics_set', { ids: shapes, fixed: true });
     if (pf.mass !== undefined) {

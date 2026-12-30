@@ -402,6 +402,25 @@ async function main() {
       await shut();
     });
 
+    await test("File, Render a picture: a large PNG is made in the background while the view goes on answering", async () => {
+      for (let i = 0; i < 4 && (await menu.count()); i++) { await page.keyboard.press("Escape"); await sleep(100); }
+      const c = await canvasCentre(f);
+      await page.mouse.click(c.x, c.y, { button: "right" });
+      await menu.waitFor({ timeout: 5_000 });
+      const file = await under("File");
+      assert.ok(file.includes("Render a picture (PNG)"), `File has it: ${file.join(", ")}`);
+      const saved = page.waitForEvent("download", { timeout: 90_000 });
+      saved.catch(() => undefined);
+      await menu.locator(`${OPEN_PANEL} [role=menuitem]`).filter({ hasText: "Render a picture" }).click();
+      // As text: the page has none of the names a compiled function would want.
+      const longest = Number(await f.evaluate("new Promise((done) => { let last = performance.now(), most = 0, n = 0; (function tick() { const now = performance.now(); most = Math.max(most, now - last); last = now; if (++n < 60) setTimeout(tick, 5); else done(most); })(); })"));
+      assert.ok(longest < 1500, `the window never stopped for long: ${longest} ms`);
+      const png = fs.readFileSync((await (await saved).path())!);
+      assert.equal(png.subarray(1, 4).toString(), "PNG");
+      assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1920, 1440]);
+      if (shots) fs.writeFileSync(path.join(shots, "14-render.png"), png);
+    });
+
     await test("Checks, Versions, Comments and Drawing work from the menu: a note is left on the shape, and a kept version is gone back to", async () => {
       const panel = menu.locator(".pa-board-menu-controls");
       const c = await canvasCentre(f);

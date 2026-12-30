@@ -11,7 +11,8 @@
 import * as THREE from 'three';
 import { Body3D, SceneLook } from '../types';
 import { furLayers, furPattern, furRepeat, furShell, hairGeometry, MAX_STRANDS, settleHair, type GroomAt, type Obstacle } from '../utils/hair';
-import { patternPixels, resolveSurface, textureRepeat } from '../utils/surface';
+import { BOARDS, LAMP, ROOM, STUDIO_EXPOSURE } from '../utils/studio';
+import { GRAIN_MEAN, grainPixels, patternPixels, resolveSurface, textureRepeat } from '../utils/surface';
 
 // Textures are shared between shapes and kept: a material's dispose never takes them with it.
 const patternCache = new Map<string, { map: THREE.DataTexture; bump: THREE.DataTexture }>();
@@ -60,6 +61,23 @@ function patternTextures(kind: string, color: string, color2: string) {
     return { map, bump };
   });
 }
+
+const grains = new Map<string, THREE.DataTexture>();
+const grainTexture = (kind: 'cast' | 'worked') => {
+  let t = grains.get(kind);
+  if (!t) {
+    const px = grainPixels(kind);
+    t = new THREE.DataTexture(px.rgba, px.size, px.size, THREE.RGBAFormat);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.generateMipmaps = true;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.magFilter = THREE.LinearFilter;
+    t.anisotropy = 4;
+    t.needsUpdate = true;
+    grains.set(kind, t);
+  }
+  return t;
+};
 
 /** A picture as a texture. `colour`: it is a colour (sRGB); a relief or roughness picture is data (linear). */
 function imageTexture(data: string, loaded: () => void, colour = true): THREE.Texture {
@@ -114,6 +132,14 @@ export function surfaceMaterial(body: Body3D, loaded: () => void): THREE.Materia
     // three reads roughness from the green of the picture: a grey one has it everywhere.
     params.roughnessMap = tiled(imageTexture(s.roughnessImage.data, loaded, false), textureRepeat(body, 'roughnessImage'));
   }
+  if ((s.grain === 'cast' || s.grain === 'worked') && !s.roughnessImage) {
+    params.roughnessMap = grainTexture(s.grain);
+    params.roughness = Math.min(1, s.roughness / GRAIN_MEAN[s.grain]);
+    if (s.grain === 'cast' && !params.bumpMap) {
+      params.bumpMap = params.roughnessMap;
+      params.bumpScale = 0.2;
+    }
+  }
   if (s.opacity < 1) {
     params.transparent = true;
     params.opacity = s.opacity;
@@ -165,7 +191,7 @@ export function surfaceMaterial(body: Body3D, loaded: () => void): THREE.Materia
 }
 
 /** What about a shape's look rebuilds its material (not its geometry). */
-export const lookSignature = (b: Body3D) => JSON.stringify([b.materialType, b.color, b.surface, !!b.mesh?.colors]);
+export const lookSignature = (b: Body3D) => JSON.stringify([b.materialType, b.color, b.surface, !!b.mesh?.colors, b.materialType === 'made' ? b.physical?.madeOf : null]);
 /** What about a shape's hair grows it again. */
 export const hairSignature = (b: Body3D) => (b.hair ? JSON.stringify(b.hair) : '');
 
@@ -261,34 +287,27 @@ function skyScene(top: string, horizon: string, ground: string, sun: string, sun
   return scene;
 }
 
-/**
- * A photographer's studio: a pale room that darkens towards the floor, a wide soft light overhead and two tall ones at the
- * sides. A flat face takes on a slow change of tone from it, and anything smooth has clean, long highlights.
- */
+/** The studio (utils/studio.ts) as a scene to be reflected. */
 function studioScene(): THREE.Scene {
   const scene = new THREE.Scene();
-  const room = new THREE.SphereGeometry(100, 48, 24);
+  const room = new THREE.SphereGeometry(ROOM.radius, 48, 24);
   const at = room.getAttribute('position');
   const tones = new Float32Array(at.count * 3);
-  const [top, mid, low] = ['#9aa3b0', '#c3c8cf', '#6f6b66'].map((c) => new THREE.Color(c));
+  const [top, mid, low] = [ROOM.top, ROOM.middle, ROOM.low].map((c) => new THREE.Color(c));
   const c = new THREE.Color();
   for (let i = 0; i < at.count; i++) {
-    const y = at.getY(i) / 100;
-    c.copy(mid).lerp(y > 0 ? top : low, Math.min(1, Math.abs(y) * (y > 0 ? 1.1 : 1.6)));
+    const y = at.getY(i) / ROOM.radius;
+    c.copy(mid).lerp(y > 0 ? top : low, Math.min(1, Math.abs(y) * (y > 0 ? ROOM.up : ROOM.down)));
     tones.set([c.r, c.g, c.b], i * 3);
   }
   room.setAttribute('color', new THREE.BufferAttribute(tones, 3));
   scene.add(new THREE.Mesh(room, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
-  const lamp = (w: number, h: number, x: number, y: number, z: number, power: number, color: string) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power), side: THREE.DoubleSide }));
-    m.position.set(x, y, z);
+  for (const b of BOARDS) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(b.w, b.h), new THREE.MeshBasicMaterial({ color: new THREE.Color(b.color).multiplyScalar(b.power), side: THREE.DoubleSide }));
+    m.position.set(...b.at);
     m.lookAt(0, 0, 0);
     scene.add(m);
-  };
-  lamp(90, 60, 10, 78, 10, 4.2, '#fffdf8');
-  lamp(26, 84, -80, 24, 34, 3, '#eaf2ff');
-  lamp(20, 70, 74, 22, -44, 3.4, '#fff2e2');
-  lamp(60, 14, 20, 30, 88, 1.6, '#ffffff');
+  }
   return scene;
 }
 
@@ -305,7 +324,7 @@ export interface Lighting {
 /** The light a scene's look gives. `pmrem` turns a scene into an environment map. */
 export function lighting(look: SceneLook | undefined, pmrem: THREE.PMREMGenerator): Lighting {
   const env = look?.environment ?? 'studio';
-  const exposure = 1.22 * (look?.exposure ?? 1);
+  const exposure = STUDIO_EXPOSURE * (look?.exposure ?? 1);
   switch (env) {
     case 'daylight':
       return {
@@ -335,7 +354,7 @@ export function lighting(look: SceneLook | undefined, pmrem: THREE.PMREMGenerato
       return {
         texture: pmrem.fromScene(studioScene(), 0.02).texture,
         intensity: 1,
-        key: { color: '#fffaf2', intensity: 2.3, position: [-250, 430, 250] },
+        key: LAMP,
         exposure,
         backdrop: false,
       };

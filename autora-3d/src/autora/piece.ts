@@ -92,6 +92,8 @@ export interface PieceState extends RailProps {
   onPartSave: (kind: 'shape' | 'object', id: string) => void;
   onEnterGroupId: (id: string) => void;
   onClone: (id: string) => void;
+  /** A finished picture from where the eye is, to keep. */
+  onRender: () => void;
   onExport: (as: 'stl' | '3mf' | 'glb' | 'obj' | 'json') => void;
   onSendToGame?: (physics: 'none' | 'falls' | 'fixed') => void;
   onClearAll: () => void;
@@ -818,6 +820,7 @@ const kind = all((i) => kindOf(m[i]));
   if (p.canUndo) entry('File', 'undo', 'Undo', p.onUndo);
   if (p.canRedo) entry('File', 'redo', 'Redo', p.onRedo);
   if (p.bodyCount > 0) {
+    entry('File', 'export:picture', 'Render a picture (PNG)', p.onRender);
     entry('File', 'export:stl', 'Export STL (3D printing)', () => p.onExport('stl'));
     entry('File', 'export:3mf', 'Export 3MF (3D printing, by part)', () => p.onExport('3mf'));
     entry('File', 'export:glb', p.rig ? 'Export GLB (with the skeleton)' : 'Export GLB (games, the web)', () => p.onExport('glb'));

@@ -105,6 +105,8 @@ export interface ViewerApi {
   view(view: CubeFace | 'fit'): void;
   /** A PNG of the current view, as a data URL. */
   screenshot(): string;
+  /** Which way the eye is from what it looks at, as the model counts: x right, y away, z up. */
+  eye(): [number, number, number];
   /**
    * Where on the page (client pixels) these shapes are drawn now; null when they are off screen.
    * For one shape, `clear` says a press there picks it (no edge, arrow or other shape in the way).
@@ -971,8 +973,8 @@ export default function ModelViewer3D({
         }
       }, ms);
     };
-    // The surroundings fill the whole view: a computer that cannot draw that fast (no graphics chip) draws it coarser while
-    // things move, so that they move at their real speed, and sharp again once they rest.
+    // A computer that cannot draw that fast (no graphics chip) draws coarser while things move, so that turning the model
+    // follows the hand and what is tried moves at its real speed, and sharp again once it rests. What it managed is remembered.
     let coarse = 1;
     let drawnAt = 0;
     let pace = 0;
@@ -980,14 +982,16 @@ export default function ModelViewer3D({
       const now = performance.now();
       const took = now - drawnAt;
       drawnAt = now;
-      if (!place && !tryRef.current) { coarse = 1; pace = 0; return; }
-      // The first after a rest is the sharp one.
-      if (took > 450) return;
-      pace = pace ? pace * 0.8 + took * 0.2 : took;
-      if (pace > 45 && coarse > 0.4) { coarse *= 0.75; pace = 0; }
+      // The first after a rest was the sharp one, and says nothing about how fast it goes.
+      if (took < 450) {
+        pace = pace ? pace * 0.7 + took * 0.3 : took;
+        if (pace > 45 && coarse > 0.4) { coarse = Math.max(0.36, coarse * (pace > 120 ? 0.55 : 0.75)); pace = 0; }
+        else if (pace < 14 && coarse < 1) { coarse = Math.min(1, coarse / 0.8); pace = 0; }
+      }
       if (coarse === 1) return;
-      if (renderer.getPixelRatio() !== fullRatio * coarse) renderer.setPixelRatio(fullRatio * coarse);
-      sharpAgainIn(480);
+      const ratio = Math.min(renderer.getPixelRatio(), fullRatio * coarse);
+      if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
+      sharpAgainIn(320);
     };
 
     const raycaster = new THREE.Raycaster();
@@ -2410,6 +2414,10 @@ export default function ModelViewer3D({
           finish.now(seen());
           return renderer.domElement.toDataURL('image/png');
         },
+        eye: () => {
+          const d = camera.position.clone().sub(controlsRef.current?.target ?? middle).normalize();
+          return [d.x, -d.z, d.y];
+        },
         screenOf: (ids) => {
           const found = live.current.bodies.filter((b) => ids.includes(b.id));
           const box = found.length ? selectionBounds(found) : null;
@@ -2625,7 +2633,7 @@ export default function ModelViewer3D({
         shadowsDirty = false;
       }
       needsRender = false;
-      if (alive || place) keepPace();
+      if (alive || place || moved) keepPace();
       renderer.render(scene, camera);
       placePanel();
     };

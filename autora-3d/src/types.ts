@@ -8,7 +8,7 @@ export interface Point2D {
   y: number;
 }
 
-export type MaterialType = 'matte' | 'metal' | 'glossy' | 'glass' | 'neon' | 'frosted' | 'velvet' | 'skin' | 'rubber';
+export type MaterialType = 'made' | 'matte' | 'metal' | 'glossy' | 'glass' | 'neon' | 'frosted' | 'velvet' | 'skin' | 'rubber';
 
 /** A finish to start from: the numbers a shape's surface has until it sets its own (`Body3D.surface`). */
 export interface MaterialPreset {
@@ -428,6 +428,14 @@ export interface DrawSession {
 }
 
 export const MATERIAL_PRESETS: MaterialPreset[] = [
+  {
+    // What it is made of decides (utils/made.ts); these numbers stand until something says what that is.
+    id: 'made',
+    name: 'As made: the look of its own material',
+    color: '#d5d8dc',
+    roughness: 0.46,
+    metalness: 0
+  },
   {
     id: 'matte',
     name: 'Matte Polymer',

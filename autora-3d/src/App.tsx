@@ -24,7 +24,8 @@ import ModelViewer3D, { ViewerApi } from './components/ModelViewer3D';
 import { installBridge } from './core/bridge';
 import { embedded, sendToGame, useAutoraEmbed, usePieceBridge } from './embed';
 import { describePiece, isPiece } from './autora/piece';
-import { export3MF, exportGLB, exportJSON, exportOBJ, exportSTL } from './utils/exporters';
+import { renderPicture } from './utils/renderPicture';
+import { download, export3MF, exportGLB, exportJSON, exportOBJ, exportSTL } from './utils/exporters';
 import type { AgentHost } from './core/agent';
 import Sidebar from './components/Sidebar';
 import Rail, { type RailProps, usePhone } from './components/Rail';
@@ -359,6 +360,8 @@ export default function App() {
   // ---- Agent access ---------------------------------------------------------
   // The same tools the headless engine has, run on the live document so the person sees every change as it lands.
   const viewerApi = useRef<ViewerApi | null>(null);
+  /** A picture is being made (File, Render a picture). */
+  const rendering = useRef(false);
   const hostRef = useRef<AgentHost>(null!);
   hostRef.current = {
     getDoc: () => docRef.current,
@@ -1293,6 +1296,21 @@ export default function App() {
     onPartSave: handlePaneSave,
     onEnterGroupId: (id) => (enteredGroup === id ? exitGroup() : enterGroup(id)),
     onClone: handleCloneBody,
+    onRender: () => {
+      if (rendering.current) return notify('It is still rendering the last picture.');
+      if (!bodies.some((b) => b.visible)) return notify('Nothing visible to render.');
+      rendering.current = true;
+      let told = 0;
+      const name = `autora-3d-${new Date().toISOString().slice(0, 10)}.png`;
+      notify('Rendering a picture from here. You can go on working.');
+      renderPicture(docRef.current, { width: 1920, height: 1440, from: viewerApi.current?.eye() }, (done) => {
+        if (done < told + 0.25) return;
+        told = done;
+        notify(`Rendering: ${Math.round(done * 100)}%`);
+      })
+        .then((png) => { download(png, name, 'image/png'); notify(`The picture is ready: ${name}.`); }, () => notify('The picture could not be made.'))
+        .finally(() => { rendering.current = false; });
+    },
     onExport: (as) => {
       const ok = as === 'stl' ? exportSTL(bodies) : as === '3mf' ? export3MF(doc) : as === 'obj' ? exportOBJ(bodies) : as === 'glb' ? exportGLB(bodies, { groups, rig: doc.rig }) : (exportJSON(bodies), true);
       if (ok === false) notify('Nothing visible to export.');

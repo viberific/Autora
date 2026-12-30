@@ -20,9 +20,7 @@ export const cadDesignSPECS: ToolSpec[] = [
         },
         "example": {
           "type": "string",
-          "enum": [
-            "engine"
-          ],
+          "enum": ["engine"],
           "description": "A working design to read; the model is left alone."
         }
       },
@@ -32,7 +30,7 @@ export const cadDesignSPECS: ToolSpec[] = [
   {
     "name": "cad_design_set",
     "group": "files",
-    "description": "Write design files and make the model from them; the rest of the files stay as they are. Nothing changes if they do not compile, and the reply says which file is wrong and why. design.json: { format: \"autora-3d/1\", title, params: { wall: { value: 3, unit: \"mm\", min, max } }, assembly: \"main.asm.json\" }. main.asm.json: { assembly, use: [{ name, part: \"parts/x.json\", at: [x, y, z], turn }], joints: [{ name, kind: \"revolute\" | \"slider\" | \"ball\" | \"fixed\", a: the holder (\"part\", \"part.frame\" or \"ground\"), b: what moves, point: [x, y, z], axis: [x, y, z], limit: [from, to], close, follows, ratio }] }. parts/x.json: { part, material: \"6061-T6\" (any from cad_design_calculate materials), friction, bounce, madeBy: [\"print\"], fixed, shapes: [cad_shape_add arguments with a name, { draw: cad_shape_draw arguments }, or a ready-made { make, name, ... }], features: [{ tool: \"cad_shape_cut\", args: { target: \"@name\", ... } }], frames: { pivot: { origin: [x, y, z] } }, checks: [\"min_wall(2 mm)\", \"fits(220 mm, 220 mm, 250 mm)\", \"no_collisions(sweep: [lever])\"] }. x.test.json: { title, target: 2, body: part, clamps: [{ name, faces: [[[x, y, z], ...]] }], forces: [{ name, faces: [[[x, y, z]]], force: [x, y, z] in N }] }. x.tab.json: { format: \"autora-3d/1\", title, scenes: [{ title, duration, steps: [{ t, for, drive: joint, to, most, starter }, { t, release: joint }], expect: [\"no stalls\", \"no overlaps\", \"turns of crank over 2\", \"settled_speed of crank over 1000 rpm\"], loads: [{ joint, steady, viscous, square }], engine }] }; engine burns petrol in cylinders and pushes the pistons: { crank, bore, stroke, compression, cylinders: [{ piston: a slider, top: its reading at the top, fires: crank degrees, intake, exhaust: valve sliders }], valves: { intake, exhaust } (their size), manifold, spark, octane, from }, and then \"power of engine\", \"efficiency of engine\", \"peak_pressure of engine\", \"knock of engine\" can be expected. Ready-made shapes (make, and what each takes): gear { teeth, module, width, bore, backlash, windows (how many round holes lighten it); ring: \"yes\" with rim (outside across) for teeth on the inside; meshes: { teeth, at: [x, y, z] its middle, turn, ring } lines its teeth up with its mate's (turn, or meshes again when the mate is set by another) }; cam { base (radius when shut), lift, opens (degrees of cam from shut to shut), roller (follower's radius, 0 for a flat foot), width, bore; its lobe points along turn }; rod { diameter, length }; tube { diameter, bore, length }; bar { width (across), height (up, or away when upright), length }; link { apart (between its eyes), big, small (eyes, across), big_bore, small_bore, waist (width between; left out: straight sides), width (thickness along the axis); it points along turn from its big eye }; sector { diameter, sweep (degrees, a counterweight is about 140), inner (radius left open in the middle), width; its middle points along turn }; turned { profile: [[out from the axis, along it], ...] once round the section, as on a lathe }; spring { wire, coil (across, middle of the wire), turns (all told), length (as drawn) }; outline { points: [[across, up], ...], holes: [{ at: [across, up], diameter } or [[across, up], ...]], length }; bolt { size (M3, M4, M5, M6, M8, M10, M12, M16, M20, M24), length (under the head, which stands behind the start) }; nut { size (M3, M4, M5, M6, M8, M10, M12, M16, M20, M24) }. Every one: at [x, y, z] (the middle of its start face; middle: true, of itself) with axis [x, y, z] (default up), or from and to; turn (degrees, anticlockwise with the axis pointing at you; 0 is +x upright, and level to the right when it lies); around { count, centre, axis, step } copies it in a circle, along { count, step } in a row down its axis. Give joints that follow each other for gears; a part on a gear, cam or shaft stays one solid (no bore) when the shaft is the same part, meeting it face to face. Any size may be a formula of the params (\"wall * 2 + 1 mm\").",
+    "description": "Write design files and make the model from them; the rest of the files stay as they are. Nothing changes if they do not compile, and the reply says which file is wrong and why. design.json: { format: \"autora-3d/1\", title, params: { wall: { value: 3, unit: \"mm\", min, max } }, assembly: \"main.asm.json\" }. main.asm.json: { assembly, use: [{ name, part: \"parts/x.json\", at: [x, y, z], turn }], joints: [{ name, kind: \"revolute\" | \"slider\" | \"ball\" | \"fixed\", a: the holder (\"part\", \"part.frame\" or \"ground\"), b: what moves, point: [x, y, z], axis: [x, y, z], limit: [from, to], close, follows, ratio }] }. parts/x.json: { part, material: \"6061-T6\" (any from cad_design_calculate materials), friction, bounce, madeBy: [\"print\"], fixed, shapes: [cad_shape_add arguments with a name, { draw: cad_shape_draw arguments }, or a ready-made { make, name, ... }], features: [{ tool: \"cad_shape_cut\", args: { target: \"@name\", ... } }], frames: { pivot: { origin: [x, y, z] } }, checks: [\"min_wall(2 mm)\", \"fits(220 mm, 220 mm, 250 mm)\", \"no_collisions(sweep: [lever])\"] }. x.test.json: { title, target: 2, body: part, clamps: [{ name, faces: [[[x, y, z], ...]] }], forces: [{ name, faces: [[[x, y, z]]], force: [x, y, z] in N }] }. x.tab.json: { format: \"autora-3d/1\", title, scenes: [{ title, duration, steps: [{ t, for, drive: joint, to, most, starter }, { t, release: joint }], expect: [\"no stalls\", \"no overlaps\", \"turns of crank over 2\", \"settled_speed of crank over 1000 rpm\"], loads: [{ joint, steady, viscous, square }], engine }] }; engine burns petrol in cylinders and pushes the pistons: { crank, bore, stroke, compression, cylinders: [{ piston: a slider, top: its reading at the top, fires: crank degrees, intake, exhaust: valve sliders }], valves: { intake, exhaust } (their size), manifold, spark, octane, from }, and then \"power of engine\", \"efficiency of engine\", \"peak_pressure of engine\", \"knock of engine\" can be expected. Ready-made shapes (make, and what each takes): gear { teeth, module, width, bore, backlash, windows (how many round holes lighten it); ring: \"yes\" with rim (outside across) for teeth on the inside; meshes: { teeth, at: [x, y, z] its middle, turn, ring } lines its teeth up with its mate's (turn, or meshes again when the mate is set by another) }; cam { base (radius when shut), lift, opens (degrees of cam from shut to shut), roller (follower's radius, 0 for a flat foot), width, bore; its lobe points along turn }; rod { diameter, length }; tube { diameter, bore, length }; bar { width (across), height (up, or away when upright), length }; link { apart (between its eyes), big, small (eyes, across), big_bore, small_bore, waist (width between; left out: straight sides), width (thickness along the axis); it points along turn from its big eye }; sector { diameter, sweep (degrees, a counterweight is about 140), inner (radius left open in the middle), width; its middle points along turn }; turned { profile: [[out from the axis, along it], ...] once round the section, as on a lathe }; pipe { diameter, bore, path: [[x, y, z], ...] (its corners, from at, z along the axis), bend (radius of its middle line at each corner; left out: 1.5 diameters), closed: yes (back to its start); or loop (radius of its middle line) for a whole ring round the axis. As smooth as it needs to be by itself }; spring { wire, coil (across, middle of the wire), turns (all told), length (as drawn) }; outline { points: [[across, up], ...], holes: [{ at: [across, up], diameter } or [[across, up], ...]], length }; bolt { size (M3, M4, M5, M6, M8, M10, M12, M16, M20, M24), length (under the head, which stands behind the start) }; nut { size (M3, M4, M5, M6, M8, M10, M12, M16, M20, M24) }. Every one: at [x, y, z] (the middle of its start face; middle: true, of itself) with axis [x, y, z] (default up), or from and to; turn (degrees, anticlockwise with the axis pointing at you; 0 is +x upright, and level to the right when it lies); around { count, centre, axis, step } copies it in a circle, along { count, step } in a row down its axis. Give joints that follow each other for gears; a part on a gear, cam or shaft stays one solid (no bore) when the shaft is the same part, meeting it face to face. Any size may be a formula of the params (\"wall * 2 + 1 mm\").",
     "parameters": {
       "type": "object",
       "properties": {
@@ -45,9 +43,7 @@ export const cadDesignSPECS: ToolSpec[] = [
           "description": "Start over: only these files, and a model made from nothing else."
         }
       },
-      "required": [
-        "files"
-      ]
+      "required": ["files"]
     }
   },
   {
@@ -61,13 +57,7 @@ export const cadDesignSPECS: ToolSpec[] = [
           "type": "array",
           "items": {
             "type": "string",
-            "enum": [
-              "review",
-              "checks",
-              "tests",
-              "scenes",
-              "build"
-            ]
+            "enum": ["review", "checks", "tests", "scenes", "build"]
           },
           "description": "Default: review, checks, tests and scenes."
         },
@@ -97,43 +87,7 @@ export const cadDesignSPECS: ToolSpec[] = [
       "properties": {
         "what": {
           "type": "string",
-          "enum": [
-            "material",
-            "materials",
-            "choose_material",
-            "power",
-            "gear_pair",
-            "spring",
-            "shaft",
-            "beam",
-            "column",
-            "bolt",
-            "ball_bearing",
-            "plain_bearing",
-            "press_fit",
-            "fatigue",
-            "roller_contact",
-            "flywheel",
-            "drop",
-            "pressure_wall",
-            "heat_through",
-            "fins",
-            "warm_up",
-            "running_fit",
-            "held_from_growing",
-            "pipe_flow",
-            "propeller",
-            "engine_size",
-            "engine_cycle",
-            "engine_loads",
-            "cam",
-            "fit",
-            "corrosion",
-            "wire",
-            "belt",
-            "weld",
-            "ram"
-          ],
+          "enum": ["material", "materials", "choose_material", "power", "gear_pair", "spring", "shaft", "beam", "column", "bolt", "ball_bearing", "plain_bearing", "press_fit", "fatigue", "roller_contact", "flywheel", "drop", "pressure_wall", "heat_through", "fins", "warm_up", "running_fit", "held_from_growing", "pipe_flow", "propeller", "engine_size", "engine_cycle", "engine_loads", "cam", "fit", "corrosion", "wire", "belt", "weld", "ram"],
           "description": "Which sum."
         },
         "with": {
@@ -153,12 +107,7 @@ export const cadDesignSPECS: ToolSpec[] = [
       "properties": {
         "do": {
           "type": "string",
-          "enum": [
-            "list",
-            "save",
-            "compare",
-            "restore"
-          ]
+          "enum": ["list", "save", "compare", "restore"]
         },
         "name": {
           "type": "string",
@@ -173,9 +122,7 @@ export const cadDesignSPECS: ToolSpec[] = [
           "description": "save: a line on what it is."
         }
       },
-      "required": [
-        "do"
-      ]
+      "required": ["do"]
     }
   },
   {
@@ -187,11 +134,7 @@ export const cadDesignSPECS: ToolSpec[] = [
       "properties": {
         "do": {
           "type": "string",
-          "enum": [
-            "list",
-            "add",
-            "resolve"
-          ]
+          "enum": ["list", "add", "resolve"]
         },
         "id": {
           "type": "string",
@@ -215,9 +158,7 @@ export const cadDesignSPECS: ToolSpec[] = [
           "description": "add: the part it is on."
         }
       },
-      "required": [
-        "do"
-      ]
+      "required": ["do"]
     }
   },
   {
@@ -240,9 +181,7 @@ export const cadDesignSPECS: ToolSpec[] = [
           "description": "What to call the part."
         }
       },
-      "required": [
-        "file"
-      ]
+      "required": ["file"]
     }
   }
 ] as ToolSpec[];

@@ -4,7 +4,7 @@
  */
 
 import { Body3D, DrawSession, EdgeSel, FaceSel, Frame, GroomStroke, Hair, LibraryItem, MATERIAL_PRESETS, MaterialType, PICTURE_SLOTS, PatternKind, PictureSlot, Point2D, RepeatLink, RepeatSession, SceneLook, ShapeGroup, Surface, SWATCHES } from '../types';
-import { DEFAULT_PATTERN, MAX_IMAGE_BYTES, PATTERN_KINDS, SURFACE_NUMBERS, SURFACE_RANGES, imageBytes, resolveSurface as finishOf, type ResolvedSurface } from '../utils/surface';
+import { DEFAULT_PATTERN, MAX_IMAGE_BYTES, PATTERN_KINDS, SURFACE_NUMBERS, SURFACE_RANGES, imageBytes, presetOf, resolveSurface as finishOf, type ResolvedSurface } from '../utils/surface';
 import { DEFAULT_HAIR, FUR_START, HAIR_NUMBERS, HAIR_RANGES, MAX_STROKES, mirrorStroke, settleHair } from '../utils/hair';
 import { BodyTransform, resizeBody, scaleMeshHeight, selectionBounds, transformBody } from '../utils/transform';
 import { MeshError, meshFormatOf, placeMesh, readMesh, type MeshFormat, type RawMesh } from '../utils/meshImport';
@@ -1675,6 +1675,8 @@ export function setSurface(doc: Doc, a: SurfaceArgs): OpResult<{ ids: string[]; 
       patch.materialType = materialOf(a.preset, b.materialType);
       // A preset is a place to start: its pattern and pictures are not numbers of the finish, so they stay.
       keepTexture(b.surface, surface);
+      // Chosen, and not only never changed: said in numbers, so that its material does not decide (utils/made.ts wearMatter).
+      if (patch.materialType === 'matte' && b.physical?.madeOf) Object.assign(surface, { roughness: presetOf(patch as Body3D).roughness, metalness: presetOf(patch as Body3D).metalness });
     } else if (a.reset) {
       keepTexture(b.surface, surface);
     }

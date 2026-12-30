@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { wearMatter } from '../utils/made';
 import { Body3D, DesignState, Joint, LibraryItem, NamedFrame, Point2D, RepeatLink, Rig, SceneLook, ShapeGroup } from '../types';
 import { refreshStale } from '../utils/rig';
 import { followFrames, followShapes, isFrame, isJoint } from '../physics/joints';
@@ -91,7 +92,7 @@ export function parseDoc(raw: unknown): Doc | null {
   const joints = Array.isArray(d.joints) && d.joints.length ? { joints: d.joints.filter(isJoint) } : {};
   const frames = Array.isArray(d.frames) && d.frames.length ? { frames: d.frames.filter(isFrame) } : {};
   const design = isDesign(d.design) ? { design: d.design } : {};
-  return settle({ bodies: d.bodies, groups: d.groups, repeats: Array.isArray(d.repeats) ? d.repeats : [], library: Array.isArray(d.library) ? d.library : [], ...look, ...rig, ...joints, ...frames, ...design });
+  return settle({ bodies: d.bodies.map(wearMatter), groups: d.groups, repeats: Array.isArray(d.repeats) ? d.repeats : [], library: Array.isArray(d.library) ? d.library : [], ...look, ...rig, ...joints, ...frames, ...design });
 }
 
 /** Whether something read from a file is the design a model was compiled from. */

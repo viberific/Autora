@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import type { Body3D, Joint, JointKind, NamedFrame, Physical } from '../types';
+import { SWATCHES, type Body3D, type Joint, type JointKind, type NamedFrame, type Physical } from '../types';
+import { finishOfMatter } from '../utils/made';
 import { JOINT_KINDS, stance } from '../physics/joints';
 import { MATTER, matterNamed, matterOf } from '../physics/matter';
 import { planOf, spotFor } from '../physics/plan';
@@ -78,6 +79,11 @@ export function setPhysics(doc: Doc, a: PhysicsArgs): OpResult<{ ids: string[]; 
     if (!next.fixed) delete next.fixed;
     if (next.wing === undefined) delete next.wing;
     const { physical: _old, ...plain } = b;
+    // Said to be of a material, it looks like it too, unless a finish was chosen for it. A colour nobody picked goes with it.
+    if (change.madeOf && (plain.materialType === 'matte' || plain.materialType === 'made')) {
+      const given = SWATCHES.some((s) => s.value === plain.color) || (plain.materialType === 'made' && plain.color === finishOfMatter(b.physical?.madeOf).color);
+      Object.assign(plain, { materialType: 'made', ...(given && !plain.mesh?.colors ? { color: finishOfMatter(change.madeOf).color } : {}) });
+    }
     return Object.keys(next).length ? { ...plain, physical: next } : plain;
   };
   const next: Doc = { ...doc, bodies: doc.bodies.map((b) => (picked.has(b.id) ? apply(b) : b)) };

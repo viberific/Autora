@@ -98,6 +98,8 @@ written.find((t) => t.name === "cad_batch").description += " Inside commands, na
 /* The physics tools are a file of their own, so neither grows past what a file here may hold (tests/sizes.test.ts). */
 const physics = (t) => /^cad_(physics|joint)_/.test(t.name);
 const design = (t) => /^cad_design_/.test(t.name);
+/** The choices a tool offers stand on one line, not a line each. */
+const lines = (tools) => JSON.stringify(tools, null, 2).replace(/\[\n\s+("[^"\n]*"(?:,\n\s+"[^"\n]*")*)\n\s+\]/g, (_, list) => `[${list.replace(/,\n\s+/g, ", ")}]`);
 const file = (about, imports, name, tools, more = "") => `/**
  * ${about}
  *
@@ -106,7 +108,7 @@ const file = (about, imports, name, tools, more = "") => `/**
 
 import type { ToolSpec } from "../tools";
 ${imports}
-export const ${name}: ToolSpec[] = ${JSON.stringify(tools, null, 2).replace(/\n\]$/, `${more}\n]`)} as ToolSpec[];
+export const ${name}: ToolSpec[] = ${lines(tools).replace(/\n\]$/, `${more}\n]`)} as ToolSpec[];
 `;
 const specsDir = path.join(root, "server", "specs");
 writeFileSync(path.join(specsDir, "cadphysics.ts"), file("Autora 3D's tools for what a model does: what its parts are made of, how they are joined, and trying it.", "", "cadPhysicsSPECS", written.filter(physics)));
