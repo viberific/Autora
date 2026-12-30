@@ -27,8 +27,9 @@ export interface Aero {
   wing: boolean;
   /** Whether the figures are the shape's own (set) or measured from it (auto). */
   from: 'auto' | 'set';
-  /** The most lift it makes, and its drag with no lift. */
+  /** The most lift it makes, its lift at zero angle, and its drag with no lift. */
   clMax: number;
+  cl0: number;
   cd0: number;
 }
 
@@ -38,14 +39,29 @@ export interface AeroCoefficients {
   density: number;
   /** The most lift it makes (a flat plate's is about 1.2). */
   clMax: number;
+  /** Lift at zero angle of attack (a flat plate's is about 0.1). */
+  cl0: number;
   /** Drag with no lift (a thin plate's is about 0.04). */
   cd0: number;
+  /** Drag of a blunt body that makes no lift (a box's is about 1.0). */
+  bluntCd: number;
+}
+
+/** A figure a call gives for one try, over the material's and the shape's own. */
+export interface AeroOverride {
+  wing?: boolean;
+  clMax?: number;
+  cl0?: number;
+  cd0?: number;
+  area?: number;
+  span?: number;
 }
 
 /** Still air at sea level, kg/m³. */
 export const AIR = 1.225;
 /** Lift and drag of a flat wing, unless the person says otherwise. */
 export const CL_MAX = 1.2;
+export const CL0 = 0.1;
 export const CD0 = 0.04;
 /** A blunt body's drag coefficient, and how flat a part must be to count as a wing by itself. */
 export const BLUNT_CD = 1.0;
@@ -56,8 +72,12 @@ const SPAN_EFFICIENCY = 0.8;
 const TAIL = 0.5;
 const DAMP = 0.3;
 
-/** The area a shape covers seen from the side that faces the air, and where its middle is. From its own triangles, mm. */
-export function planform(soup: Float64Array): Aero | null {
+/**
+ * The area a shape covers seen from the side that faces the air, and where its middle is. From its own triangles, mm.
+ * A closed solid is seen from the front and the back both, so its triangles cover the silhouette twice: halved. A sheet
+ * (an open surface) is counted once.
+ */
+export function planform(soup: Float64Array, closed = true): Aero | null {
   if (soup.length < 9) return null;
   const min: V3 = [Infinity, Infinity, Infinity];
   const max: V3 = [-Infinity, -Infinity, -Infinity];
@@ -77,6 +97,16 @@ export function planform(soup: Float64Array): Aero | null {
     const cx = soup[t + 6 + u], cy = soup[t + 6 + v];
     const twice = Math.abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay));
     if (twice < 1e-9) continue;
+    // Only the faces seen face-on count: a side wall is not part of the wing's area.
+    const [nx, ny, nz] = [
+      (soup[t + 4] - soup[t + 1]) * (soup[t + 8] - soup[t + 2]) - (soup[t + 5] - soup[t + 2]) * (soup[t + 7] - soup[t + 1]),
+      (soup[t + 5] - soup[t + 2]) * (soup[t + 6] - soup[t]) - (soup[t + 3] - soup[t]) * (soup[t + 8] - soup[t + 2]),
+      (soup[t + 3] - soup[t]) * (soup[t + 7] - soup[t + 1]) - (soup[t + 4] - soup[t + 1]) * (soup[t + 6] - soup[t]),
+    ];
+    const n = [nx, ny, nz];
+    const along = Math.abs(n[thin]);
+    const whole = Math.hypot(nx, ny, nz);
+    if (whole < 1e-12 || along < 0.5 * whole) continue;
     const a = twice / 2;
     area += a;
     centre[u] += a * (ax + bx + cx) / 3;
@@ -84,12 +114,15 @@ export function planform(soup: Float64Array): Aero | null {
     centre[thin] += a * (soup[t + thin] + soup[t + 3 + thin] + soup[t + 6 + thin]) / 3;
   }
   if (area < 1e-6) return null;
+  // The centre is the area-weighted middle of every triangle counted above, before the halving.
   centre[0] /= area;
   centre[1] /= area;
   centre[2] /= area;
+  // A closed solid has a face on each side: the planform is one of them.
+  if (closed) area /= 2;
   const normal: V3 = [0, 0, 0];
   normal[thin] = 1;
-  return { area, span: Math.max(size[u], size[v]), normal, centre, wing: size[thin] < WING_RATIO * Math.min(size[u], size[v]), from: 'auto', clMax: CL_MAX, cd0: CD0 };
+  return { area, span: Math.max(size[u], size[v]), normal, centre, wing: size[thin] < WING_RATIO * Math.min(size[u], size[v]), from: 'auto', clMax: CL_MAX, cl0: CL0, cd0: CD0 };
 }
 
 /** How wide it is for its area: 1 is a square, 6 a long narrow wing, 0 a strip. */
@@ -99,10 +132,10 @@ export const aspectRatio = (a: Pick<Aero, 'area' | 'span'>) => (a.area > 0 ? (a.
  * Lift and drag on a wing of area `area` (m²) at angle `alpha` (radians, positive when the air meets its underside), moving at
  * `speed` (m/s). `lift` is a coefficient times q·A (positive along the wing's own up), `drag` along the airflow.
  */
-export function coefficients(alpha: number, ar: number, c: Pick<AeroCoefficients, 'clMax' | 'cd0'>): { cl: number; cd: number } {
+export function coefficients(alpha: number, ar: number, c: Pick<AeroCoefficients, 'clMax' | 'cl0' | 'cd0'>): { cl: number; cd: number } {
   // A long narrow wing lifts more per degree; a stubby one less. It stops lifting more past clMax.
   const slope = (2 * Math.PI * ar) / (ar + 2);
-  const cl = Math.max(-c.clMax, Math.min(c.clMax, slope * Math.sin(alpha)));
+  const cl = Math.max(-c.clMax, Math.min(c.clMax, c.cl0 + slope * Math.sin(alpha)));
   const cd = c.cd0 + (cl * cl) / (Math.PI * Math.max(0.2, ar) * SPAN_EFFICIENCY) + 2 * Math.sin(alpha) ** 2;
   return { cl, cd };
 }
@@ -111,12 +144,12 @@ export function coefficients(alpha: number, ar: number, c: Pick<AeroCoefficients
 export const pressure = (density: number, speed: number) => 0.5 * density * speed * speed;
 
 /** What a part's shapes say about its air: measured from them, with any figure a shape sets for itself. */
-export function aeroOf(part: Part): Aero | null {
+export function aeroOf(part: Part, over: AeroOverride = {}): Aero | null {
   const set = part.bodies.map((b: Body3D) => b.physical ?? {}).find((p) => p.wing !== undefined || p.area !== undefined || p.cl !== undefined || p.cd !== undefined) ?? {};
   let base: Aero | null = null;
   for (const b of part.bodies) {
     const s = solidOf(b);
-    const p = s && planform(s.soup);
+    const p = s && planform(s.soup, !s.open);
     if (!p) continue;
     if (!base) base = p;
     else {
@@ -131,16 +164,23 @@ export function aeroOf(part: Part): Aero | null {
     const [u, v] = [0, 1, 2].filter((k) => k !== thin);
     const normal: V3 = [0, 0, 0];
     normal[thin] = 1;
-    base = { area: size[u] * size[v], span: Math.max(size[u], size[v]), normal, centre: part.centre, wing: false, from: 'auto', clMax: CL_MAX, cd0: CD0 };
+    base = { area: size[u] * size[v], span: Math.max(size[u], size[v]), normal, centre: part.centre, wing: false, from: 'auto', clMax: CL_MAX, cl0: CL0, cd0: CD0 };
   }
-  const wing = set.wing ?? base.wing;
+  const wing = over.wing ?? set.wing ?? base.wing;
+  const area = over.area !== undefined ? over.area * 100 : set.area !== undefined ? set.area * 100 : base.area;
+  const span = over.span !== undefined ? over.span * 1000 : base.span;
+  // The shape's own figures win; then the figures its material gives it; then a flat plate's.
+  const made = part.pieces[0]?.matter;
+  const own = set.cl !== undefined || set.cl0 !== undefined || set.cd !== undefined;
   return {
     ...base,
     wing,
-    area: set.area !== undefined ? set.area * 100 : base.area,
-    clMax: set.cl ?? (wing ? CL_MAX : 0.4),
-    cd0: set.cd ?? (wing ? CD0 : BLUNT_CD),
-    from: set.wing !== undefined || set.area !== undefined || set.cl !== undefined || set.cd !== undefined ? 'set' : 'auto',
+    area,
+    span,
+    clMax: over.clMax ?? set.cl ?? (wing ? made?.clMax ?? CL_MAX : 0.4),
+    cl0: over.cl0 ?? set.cl0 ?? (wing ? made?.cl0 ?? CL0 : 0),
+    cd0: over.cd0 ?? set.cd ?? (wing ? made?.cd0 ?? CD0 : BLUNT_CD),
+    from: over.clMax !== undefined || over.cl0 !== undefined || over.cd0 !== undefined || over.area !== undefined || over.span !== undefined || set.wing !== undefined || set.area !== undefined || own ? 'set' : 'auto',
   };
 }
 
@@ -194,6 +234,35 @@ export interface Flying {
   peakSpeed: number;
   /** Its weight has been carried by lift at some point. */
   lifted: boolean;
+  /** The most of its weight lift carried at any point (1 is all of it). */
+  liftShare: number;
   /** How fast it is coming down now, m/s. */
   sink: number;
+}
+
+/**
+ * How this wing glides, worked out from its own figures alone: the best lift over drag it can make, the speed it flies at
+ * there, the rate it comes down, and the ground it covers from the height it was let go at. An estimate from handbook
+ * figures: no wind, no ground effect, no stall.
+ */
+export function glideOf(aero: Aero, kg: number, density: number, gravity: number, fromHeight: number) {
+  const area = aero.area * 1e-6;
+  const ar = aspectRatio(aero);
+  const weight = kg * gravity;
+  if (!(weight > 0) || !(density > 0) || !(area > 0) || !(ar > 0) || !aero.wing) return null;
+  const k = 1 / (Math.PI * Math.max(0.2, ar) * SPAN_EFFICIENCY);
+  // Best lift over drag: where the induced drag equals the wing's own.
+  const best = 1 / (2 * Math.sqrt(Math.max(1e-9, aero.cd0 * k)));
+  const cl = Math.sqrt(Math.max(0, aero.cd0 / k));
+  const speed = Math.sqrt((2 * weight) / (density * area * Math.max(1e-6, cl)));
+  const sink = speed / best;
+  return {
+    bestLiftToDrag: Number(best.toPrecision(3)),
+    liftCoefficient: Number(cl.toPrecision(3)),
+    speed: Number(speed.toPrecision(3)),
+    sinkRate: Number(sink.toPrecision(3)),
+    glideAngle: Number((Math.atan(1 / best) * (180 / Math.PI)).toPrecision(3)),
+    rangeFromHeight: Number((fromHeight * best).toPrecision(3)),
+    fromHeight: Number(fromHeight.toPrecision(3)),
+  };
 }

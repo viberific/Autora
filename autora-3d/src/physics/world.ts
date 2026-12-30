@@ -7,7 +7,7 @@ import type { MainModule, MjData, MjModel } from '@mujoco/mujoco';
 import * as THREE from 'three';
 import type { Joint } from '../types';
 import type { Plan, PlannedJoint } from './plan';
-import { AIR, aeroOf, airOn, type Aero, type Flying } from './aero';
+import { AIR, aeroOf, airOn, type Aero, type AeroOverride, type Flying } from './aero';
 import type { V3 } from './solid';
 
 /**
@@ -51,6 +51,10 @@ export interface WorldOptions {
   air?: boolean;
   /** kg/m³, instead of the sea-level 1.225. */
   airDensity?: number;
+  /** Figures for this try alone, over the material's and the shape's own. */
+  aero?: AeroOverride;
+  /** Let go with a throw: m/s along a direction (degrees round from x, and how far up). */
+  launch?: { speed?: number; towards?: number; climb?: number };
 }
 
 export const EARTH = 9.81;
@@ -153,11 +157,35 @@ export class World {
     this.heft = plan.parts.map((_, i) => plan.parts.reduce((sum, p, k) => sum + (this.root[k] === this.root[i] && !p.fixed ? p.mass : 0), 0));
     this.airDensity = options.airDensity ?? AIR;
     if (options.air) plan.parts.forEach((p, i) => {
-      const aero = p.fixed ? null : aeroOf(p);
-      if (aero) this.flying.push({ part: i, aero, from: [...p.centre] as V3, top: p.centre[2], distance: 0, drop: 0, peakSpeed: 0, lifted: false, sink: 0 });
+      const aero = p.fixed ? null : aeroOf(p, options.aero);
+      if (aero) this.flying.push({ part: i, aero, from: [...p.centre] as V3, top: p.centre[2], distance: 0, drop: 0, peakSpeed: 0, lifted: false, liftShare: 0, sink: 0 });
     });
     this.setMotors(options.motors !== false);
     this.ease();
+    if (options.launch) this.throwAll(options.launch);
+  }
+
+  /** Lets every loose part go at a speed and a direction, as a throw: m/s, degrees round from x and how far up. */
+  throwAll(launch: { speed?: number; towards?: number; climb?: number }) {
+    const speed = launch.speed ?? 0;
+    if (!(speed > 0)) return;
+    const [round, climb] = [(launch.towards ?? 0) * RAD, (launch.climb ?? 0) * RAD];
+    const v = [speed * Math.cos(climb) * Math.cos(round), speed * Math.cos(climb) * Math.sin(round), speed * Math.sin(climb)];
+    // Every loose part is thrown, whether or not the air is on: a throw is how a thing is let go.
+    this.plan.parts.forEach((p, i) => {
+      if (p.fixed) return;
+      const b = this.body[i];
+      // MuJoCo's own numbers: metres, x right, y away, z up -- the model's own axes, so the throw goes straight in.
+      const at = this.m.body_dofadr[b];
+      this.d.qvel[at + 0] = v[0];
+      this.d.qvel[at + 1] = v[1];
+      this.d.qvel[at + 2] = v[2];
+    });
+    for (const f of this.flying) {
+      f.from = [...this.plan.parts[f.part].centre] as V3;
+      f.top = f.from[2];
+    }
+    mj!.mj_forward(this.m, this.d);
   }
 
   dispose() {
@@ -371,9 +399,10 @@ export class World {
       f.peakSpeed = Math.max(f.peakSpeed, speed);
       f.sink = Math.max(0, -vz);
       const weight = this.plan.parts[f.part].mass * EARTH;
-      // Lift carrying its weight: the air's upward push is at least what it weighs.
+      // How much of its weight the air is carrying: 1 is all of it, and then it is gliding rather than falling.
       const up = this.airForce.force.z;
-      if (up >= weight * 0.95 && speed > 0.05) f.lifted = true;
+      if (speed > 0.05 && weight > 0) f.liftShare = Math.max(f.liftShare, up / weight);
+      if (f.liftShare >= 0.95) f.lifted = true;
     }
     }
 

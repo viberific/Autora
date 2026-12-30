@@ -11,9 +11,10 @@ import { aboutOf } from './about';
 import { planOf, type Plan } from './plan';
 import type { V3 } from './solid';
 import { EARTH, PhysicsError, World, initPhysics, type WorldOptions } from './world';
+import { AIR, glideOf } from './aero';
 
 /** A model tried out with nobody watching: let it go for some seconds and say, in plain figures, what it did. */
-export interface TryArgs extends Pick<WorldOptions, 'gravity' | 'tilt' | 'drop' | 'motors' | 'air' | 'airDensity'> {
+export interface TryArgs extends Pick<WorldOptions, 'gravity' | 'tilt' | 'drop' | 'motors' | 'air' | 'airDensity' | 'aero' | 'launch'> {
   seconds?: number;
   /** Held from falling over, as a rider holds a bicycle. */
   upright?: boolean;
@@ -57,6 +58,19 @@ export async function tryOut(doc: Doc, a: TryArgs) {
   const tilt = a.tilt ? { degrees: number(a.tilt.degrees, 'tilt.degrees', 0, 80) ?? 0, towards: number(a.tilt.towards, 'tilt.towards', -360, 360) ?? 0 } : undefined;
   const air = a.air === true;
   const airDensity = number(a.airDensity, 'airDensity (kg/m³)', 0, 10);
+  const launch = a.launch
+    ? { speed: number(a.launch.speed, 'launch.speed (m/s)', 0, 500) ?? 0, towards: number(a.launch.towards, 'launch.towards', -360, 360) ?? 0, climb: number(a.launch.climb, 'launch.climb', -90, 90) ?? 0 }
+    : undefined;
+  const aero = a.aero
+    ? {
+        ...(a.aero.wing !== undefined ? { wing: a.aero.wing === true } : {}),
+        ...(a.aero.clMax !== undefined ? { clMax: number(a.aero.clMax, 'aero.clMax', 0, 3) } : {}),
+        ...(a.aero.cl0 !== undefined ? { cl0: number(a.aero.cl0, 'aero.cl0', -1, 1) } : {}),
+        ...(a.aero.cd0 !== undefined ? { cd0: number(a.aero.cd0, 'aero.cd0', 0, 5) } : {}),
+        ...(a.aero.area !== undefined ? { area: number(a.aero.area, 'aero.area (cm²)', 0.001, 1e7) } : {}),
+        ...(a.aero.span !== undefined ? { span: number(a.aero.span, 'aero.span (m)', 0.001, 100) } : {}),
+      }
+    : undefined;
   const plan = planOf(doc);
   const about = aboutOf(plan, doc.groups);
   if (!plan.parts.length) return fail('There is nothing visible to try.', 'Add a shape first.');
@@ -97,7 +111,7 @@ export async function tryOut(doc: Doc, a: TryArgs) {
   await initPhysics();
   let world: World;
   try {
-    world = new World(plan, { gravity, tilt, drop, motors: a.motors, air, airDensity });
+    world = new World(plan, { gravity, tilt, drop, motors: a.motors, air, airDensity, aero, launch });
   } catch (e) {
     if (e instanceof PhysicsError) return fail(e.message);
     throw e;
@@ -131,11 +145,14 @@ export async function tryOut(doc: Doc, a: TryArgs) {
       const [w, x, y] = world.pose(i).turn;
       return { up: Math.acos(Math.max(-1, Math.min(1, 1 - 2 * (x * x + y * y)))) * (180 / Math.PI), all: 2 * Math.acos(Math.min(1, Math.abs(w))) * (180 / Math.PI) };
     };
+    // How high it was let go above the floor: that is the height a glide starts from.
+    const ground = Math.min(0, ...plan.parts.map((p) => p.box.min[2]));
     const parts = plan.parts.map((p, i) => {
       const { at } = world.pose(i);
       const far = p.fixed ? 0 : gone(world, plan, i, m);
       const tip = p.fixed ? { up: 0, all: 0 } : lean(i);
       const fly = world.flying.find((f) => f.part === i);
+      const glide = fly ? glideOf(fly.aero, p.mass, airDensity ?? AIR, gravity, Math.max(0, fly.from[2] - ground) * 0.001) : null;
       return {
         name: p.name,
         shapes: p.bodies.slice(0, 8).map((b) => b.id),
@@ -153,9 +170,11 @@ export async function tryOut(doc: Doc, a: TryArgs) {
                 distance: r1(fly.distance),
                 drop: r1(fly.drop),
                 glideRatio: fly.drop > 1 ? Number((fly.distance / fly.drop).toPrecision(3)) : null,
-                sinkRate: Number(fly.sink.toPrecision(3)),
-                peakSpeed: Number(fly.peakSpeed.toPrecision(3)),
-                glided: fly.lifted && fly.distance > Math.max(fly.drop, 1),
+                sinkRate: Number(fly.sink.toPrecision(3)) || 0,
+                peakSpeed: Number(fly.peakSpeed.toPrecision(3)) || 0,
+                liftShare: Number(fly.liftShare.toPrecision(2)) || 0,
+                glided: fly.aero.wing && fly.liftShare >= 0.5 && fly.distance > Math.max(fly.drop, 1),
+                ...(glide ? { glide } : {}),
               },
             }
           : {}),

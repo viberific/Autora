@@ -40,6 +40,7 @@ import { useHistory } from './hooks/useHistory';
 import * as rigOps from './core/rigOps';
 import * as physicsOps from './core/physicsOps';
 import type { StrengthFound, StrengthOptions } from './components/strengthView';
+import type { TryFlight } from './autora/piece';
 import type { ApartOptions } from './components/apartView';
 import type { TryOptions } from './components/tryView';
 import { aboutOf } from './physics/about';
@@ -251,12 +252,22 @@ export default function App() {
 
   /** Try it: the model is alive on the canvas. Nothing of it is kept; how it is tried is remembered while the page is open. */
   const [trying, setTrying] = useState(false);
-  const [tryOptions, setTryOptions] = useState<TryOptions>({ gravity: 'earth', motors: true, slow: false, again: 0, place: 'auto', upright: null });
+  const [tryOptions, setTryOptions] = useState<TryOptions>({ gravity: 'earth', motors: true, slow: false, again: 0, place: 'auto', upright: null, air: false });
   const tryout = useMemo(() => (trying ? tryOptions : null), [trying, tryOptions]);
   /** A strength test: a load on the model, and what came of it. The load starts afresh each time; how it is held is remembered. */
   const [testing, setTesting] = useState(false);
   const [strengthOptions, setStrengthOptions] = useState<StrengthOptions>({ newtons: null, way: [0, 0, -1], held: 'stands', over: 'spot', big: true });
   const [strengthFound, setStrengthFound] = useState<StrengthFound | null>(null);
+  /** While it is tried in air: how each part has flown so far, read from the view a few times a second. */
+  const [tryFlying, setTryFlying] = useState<TryFlight[] | null>(null);
+  useEffect(() => {
+    if (!trying || !tryOptions.air) { setTryFlying(null); return; }
+    const id = window.setInterval(() => {
+      const s = viewerApi.current?.tried() as { flying?: TryFlight[] } | null;
+      setTryFlying(s?.flying ?? null);
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [trying, tryOptions.air]);
   const strength = useMemo(() => (testing ? strengthOptions : null), [testing, strengthOptions]);
   /** Taken apart, to look at how it is put together. */
   const [parting, setParting] = useState(false);
@@ -1296,6 +1307,7 @@ export default function App() {
     motion: {
       trying,
       options: tryOptions,
+      flying: tryFlying,
       onTry: toggleTry,
       onAgain: tryAgain,
       onOptions: (patch) => setTryOptions((o) => ({ ...o, ...patch })),

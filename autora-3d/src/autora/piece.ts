@@ -118,14 +118,39 @@ const HOLDS: [id: StrengthOptions['held'], label: string, hint: string][] = [
   ['top', 'Its top', 'It hangs from there'], ['bottom', 'Its foot', 'Bolted down'],
   ['joints', 'Its joints', 'Where it is joined to what stands: a crank, a lever, a lid'],
 ];
+/** One part's flight while it is tried in air, as the Try it panel says it. */
+export interface TryFlight {
+  name: string;
+  wing: boolean;
+  area: number;
+  span: number;
+  from: 'auto' | 'set';
+  distance: number;
+  drop: number;
+  sinkRate: number;
+  peakSpeed: number;
+  lifted: boolean;
+  glided: boolean;
+}
+
 /** What can be round a model while it is tried. */
 const PLACES: [id: TryOptions['place'], label: string][] = [['auto', 'Fits the model'], ['road', 'Road'], ['room', 'Room'], ['bench', 'Workbench'], ['park', 'Park'], ['moon', 'The Moon'], ['space', 'Space'], ['none', 'Nothing']];
 
+/** One part's flight in a sentence: how far it went, how far it came down, and whether it glided. */
+function flightText(f: TryFlight): string {
+  const m = (v: number) => `${Number((v / 1000).toPrecision(2))} m`;
+  const how = !f.wing ? 'drags, no lift' : f.glided ? 'glided' : f.lifted ? 'held up by lift' : 'fell';
+  const glide = f.drop > 1 && f.distance > 1 ? `, ${Number((f.distance / f.drop).toPrecision(2))}:1` : '';
+  return `${f.name}: ${how} -- ${m(f.distance)} across, ${m(f.drop)} down${glide}, sinking ${Number(f.sinkRate.toPrecision(2))} m/s.`;
+}
+
 /** What the model does when it is tried, and how its parts are joined. */
 export interface Motion {
-  trying: boolean;
-  options: TryOptions;
-  onTry: () => void;
+trying: boolean;
+options: TryOptions;
+/** While it is tried in air: how each part has flown so far. */
+flying?: TryFlight[] | null;
+onTry: () => void;
   onAgain: () => void;
   onOptions: (patch: Partial<TryOptions>) => void;
   /** It has its wheels in one line, so it is held upright unless the person lets go. */
@@ -544,6 +569,12 @@ export function describePiece(p: PieceState): PieceModel {
     }
     c.push({ kind: 'toggle', id: 'slow', label: 'Slow motion', value: t.options.slow });
     on('slow', (v) => t.onOptions({ slow: !!v }));
+    c.push({ kind: 'toggle', id: 'air', label: 'Air', value: t.options.air, hint: 'Still air: lift and drag on each part, so a wing glides' });
+    on('air', (v) => t.onOptions({ air: !!v }));
+    if (t.options.air && t.trying) {
+      for (const f of t.flying ?? []) c.push({ kind: 'note', text: flightText(f) });
+      if (!t.flying?.length) c.push({ kind: 'note', text: 'Still air: lift and drag from each part\'s shape. An estimate, not a wind tunnel.' });
+    }
     if (t.joints.some((j) => j.motor)) {
       c.push({ kind: 'toggle', id: 'motors', label: 'Motors running', value: t.options.motors });
       on('motors', (v) => t.onOptions({ motors: !!v }));

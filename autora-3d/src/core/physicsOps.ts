@@ -44,7 +44,7 @@ export function physicsGet(doc: Doc) {
     joints: (doc.joints ?? []).map((j) => jointView(doc, j)),
     ...(plan.stuck.length ? { takenAsOnePiece: plan.stuck.map((s) => `${s.a} and ${s.b} overlap`) } : {}),
     ...(plan.notes.length ? { notes: plan.notes } : {}),
-    materials: MATTER.map((m) => `${m.id} (${m.density} kg/m³, grip ${m.friction}, bounce ${m.bounce})`).join('; '),
+    materials: MATTER.map((m) => `${m.id} (${m.density} kg/m³, grip ${m.friction}, bounce ${m.bounce}, air: lift to ${m.clMax}, drag ${m.cd0})`).join('; '),
   };
 }
 
@@ -67,22 +67,23 @@ export function setPhysics(doc: Doc, a: PhysicsArgs): OpResult<{ ids: string[]; 
   if (a.wing !== undefined) change.wing = a.wing === true;
   if (a.area !== undefined) change.area = num(a.area, 'area (cm²)', 0.001, 1e7);
   if (a.cl !== undefined) change.cl = num(a.cl, 'cl (most lift coefficient)', 0, 3);
+  if (a.cl0 !== undefined) change.cl0 = num(a.cl0, 'cl0 (lift coefficient at zero angle)', -1, 1);
   if (a.cd !== undefined) change.cd = num(a.cd, 'cd (drag coefficient)', 0, 5);
-  if (!a.reset && !Object.keys(change).length) return fail('Say what to change: madeOf, density, friction, bounce, fixed, wing, area, cl or cd.');
+  if (!a.reset && !Object.keys(change).length) return fail('Say what to change: madeOf, density, friction, bounce, fixed, wing, area, cl, cl0 or cd.');
   const picked = new Set(bodies.map((b) => b.id));
   const apply = (b: Body3D): Body3D => {
     // A new material brings its own figures; the ones set by hand belonged to the old one.
-    const { density: _d, friction: _f, bounce: _b, ...kept } = b.physical ?? {};
+    const { density: _d, friction: _f, bounce: _b, cl: _cl, cl0: _cl0, cd: _cd, ...kept } = b.physical ?? {};
     const next: Physical = { ...(a.reset ? {} : change.madeOf ? kept : b.physical), ...change };
     if (!next.fixed) delete next.fixed;
-    if (!next.wing) delete next.wing;
+    if (next.wing === undefined) delete next.wing;
     const { physical: _old, ...plain } = b;
     return Object.keys(next).length ? { ...plain, physical: next } : plain;
   };
   const next: Doc = { ...doc, bodies: doc.bodies.map((b) => (picked.has(b.id) ? apply(b) : b)) };
   const first = next.bodies.find((b) => b.id === bodies[0].id)!;
   const m = matterOf(first);
-  return { doc: next, result: { ids: [...picked], madeOf: m.id, density: m.density, friction: m.friction, bounce: m.bounce, fixed: !!first.physical?.fixed, ...(first.physical?.wing !== undefined ? { wing: first.physical.wing } : {}), ...(first.physical?.area !== undefined ? { area: first.physical.area } : {}), ...(first.physical?.cl !== undefined ? { cl: first.physical.cl } : {}), ...(first.physical?.cd !== undefined ? { cd: first.physical.cd } : {}) } };
+  return { doc: next, result: { ids: [...picked], madeOf: m.id, density: m.density, friction: m.friction, bounce: m.bounce, fixed: !!first.physical?.fixed, ...(first.physical?.wing !== undefined ? { wing: first.physical.wing } : {}), ...(first.physical?.area !== undefined ? { area: first.physical.area } : {}), ...(first.physical?.cl !== undefined ? { cl: first.physical.cl } : {}), ...(first.physical?.cl0 !== undefined ? { cl0: first.physical.cl0 } : {}), ...(first.physical?.cd !== undefined ? { cd: first.physical.cd } : {}) } };
 }
 
 export interface JointArgs {

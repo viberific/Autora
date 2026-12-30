@@ -198,6 +198,8 @@ export interface Physical {
   area?: number;
   /** Air: its most lift coefficient, instead of a flat wing's 1.2. */
   cl?: number;
+  /** Air: its lift coefficient at zero angle of attack, instead of a flat plate's 0.1. */
+  cl0?: number;
   /** Air: its drag coefficient with no lift, instead of 0.04. */
   cd?: number;
 }

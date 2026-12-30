@@ -28,6 +28,8 @@ export interface TryOptions {
   upright: boolean | null;
   /** Counted up to start over. */
   again: number;
+  /** Still air blows on the model: lift and drag. */
+  air: boolean;
 }
 
 export interface TryHost {
@@ -205,7 +207,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
       // Working out a big model takes a moment: whatever was pressed to get here is drawn first.
       await new Promise((go) => requestAnimationFrame(go));
       if (gone) return;
-      world = new World(planOf(host.model()), { gravity: GRAVITY[opts.gravity], motors: opts.motors });
+      world = new World(planOf(host.model()), { gravity: GRAVITY[opts.gravity], motors: opts.motors, air: opts.air });
       ({ balances, body: lead } = aboutOf(plan()));
       hold();
       last = performance.now();
@@ -407,7 +409,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
     changed() {
       if (!world || gone) return;
       try {
-        const next = new World(planOf(host.model()), { gravity: GRAVITY[opts.gravity], motors: opts.motors });
+        const next = new World(planOf(host.model()), { gravity: GRAVITY[opts.gravity], motors: opts.motors, air: opts.air });
         if (next.adopt(world)) {
           drop();
           world.dispose();
@@ -605,7 +607,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
     /** For tests and the agent's eyes: where a shape's part is now (mm) and how far each joint has gone. */
     state() {
       if (!world) return null;
-      return { time: world.time, still: world.still, parts: plan().parts.map((p, i) => ({ name: p.name, at: world!.pose(i).at, shapes: p.bodies.map((b) => b.id) })), joints: plan().joints.map((j) => ({ id: j.joint.id, value: world!.joint(j.joint.id) })) };
+      return { time: world.time, still: world.still, parts: plan().parts.map((p, i) => ({ name: p.name, at: world!.pose(i).at, shapes: p.bodies.map((b) => b.id) })), joints: plan().joints.map((j) => ({ id: j.joint.id, value: world!.joint(j.joint.id) })), ...(world.flying.length ? { flying: world.flying.map((f) => ({ name: plan().parts[f.part].name, wing: f.aero.wing, area: Number((f.aero.area / 100).toPrecision(3)), span: Number(f.aero.span.toPrecision(3)), from: f.aero.from, distance: Math.round(f.distance), drop: Math.round(f.drop), sinkRate: Number(f.sink.toPrecision(3)) || 0, peakSpeed: Number(f.peakSpeed.toPrecision(3)) || 0, lifted: f.lifted, liftShare: Number(f.liftShare.toPrecision(2)) || 0, glided: f.aero.wing && f.liftShare >= 0.5 && f.distance > Math.max(f.drop, 1) })) } : {}) };
     },
   };
 }

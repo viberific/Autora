@@ -253,4 +253,52 @@ await test("sculpted shapes take part too: a snowman falls over when pushed", as
   const r = await run("physics_try", { seconds: 1.5, pushes: [{ on: e.getDoc().bodies[0].id, newtons: 0.6, towards: 0, seconds: 0.3 }] });
   assert.ok(r.parts[0].turned > 20 && r.parts[0].end.z > 5, JSON.stringify(r.parts[0]));
 });
+await test("air: a thin wing glides, and the same model with no air asked for behaves as it always did", async () => {
+  const { run } = model();
+  const wing = (await run("shape_add", { kind: "box", name: "Wing", x: 0, y: 0, elevation: 300, width: 300, depth: 100, height: 3 })).id;
+  await run("physics_set", { ids: [wing], madeOf: "cardboard" });
+  // Its planform is read from the mesh, and its figures from its material.
+  const got = (await run("physics_get")).parts[0];
+  assert.equal(got.wing, true, JSON.stringify(got));
+  assert.equal(got.area, 300, "300 x 100 mm seen face on, cm²");
+  assert.equal(got.span, 300);
+  assert.equal(got.cl, 1.1, "cardboard's own lift figure");
+  assert.equal(got.aeroFrom, "auto");
+  const r = await run("physics_try", { seconds: 2, air: true, launch: { speed: 8, towards: 0, climb: 0 } });
+  const air = r.parts[0].air;
+  assert.ok(air && air.wing, JSON.stringify(r.parts[0]));
+  assert.ok(air.distance > 1000, `it went ${air.distance} mm`);
+  // The glide figures are worked out from the wing itself, not from the run.
+  assert.ok(air.glide.bestLiftToDrag > 1 && air.glide.bestLiftToDrag < 20, JSON.stringify(air.glide));
+  assert.ok(air.glide.speed > 1 && air.glide.speed < 30);
+  assert.ok(air.glide.sinkRate > 0 && air.glide.rangeFromHeight > 0);
+  // Air density is settable, and thinner air carries less: at a tenth of the density it goes less far.
+  const thin = await run("physics_try", { seconds: 2, air: true, airDensity: 0.12, launch: { speed: 8, towards: 0, climb: 0 } });
+  assert.ok(thin.parts[0].air.distance < air.distance, `thin air: ${thin.parts[0].air.distance} vs ${air.distance}`);
+  // Coefficients can be given for one try alone.
+  const flat = await run("physics_try", { seconds: 1, air: true, aero: { wing: true, clMax: 0.2, cd0: 0.5 }, launch: { speed: 8, towards: 0, climb: 0 } });
+  assert.equal(flat.parts[0].air.cl, 0.2);
+  assert.equal(flat.parts[0].air.cd, 0.5);
+  assert.equal(flat.parts[0].air.from, "set");
+  // No air asked for: nothing about air in the answer, and it falls where it is drawn.
+  const none = await run("physics_try", { seconds: 1 });
+  assert.ok(!("air" in none.parts[0]), JSON.stringify(none.parts[0]));
+  assert.equal(none.parts[0].end.x, 0);
+});
+
+await test("air: a material gives its own lift and drag, and a shape can override them", async () => {
+  const { run } = model();
+  const wing = (await run("shape_add", { kind: "box", name: "Wing", x: 0, y: 0, elevation: 300, width: 300, depth: 100, height: 3 })).id;
+  await run("physics_set", { ids: [wing], madeOf: "foam" });
+  assert.equal((await run("physics_get")).parts[0].cl, 1.1, "foam's lift figure");
+  await run("physics_set", { ids: [wing], madeOf: "glass" });
+  assert.equal((await run("physics_get")).parts[0].cd, 0.03, "glass's drag figure");
+  const set = await run("physics_set", { ids: [wing], cl: 1.5, cd: 0.02 });
+  assert.equal(set.cl, 1.5);
+  assert.equal((await run("physics_get")).parts[0].aeroFrom, "set");
+  // A new material brings its own figures back.
+  await run("physics_set", { ids: [wing], madeOf: "pine" });
+  assert.equal((await run("physics_get")).parts[0].aeroFrom, "auto");
+});
+
 console.log("physics-3d ok");

@@ -81,11 +81,15 @@ export const cadPhysicsSPECS: ToolSpec[] = [
         },
         "cl": {
           "type": "number",
-          "description": "Air: its most lift coefficient, instead of a flat wing's 1.2."
+          "description": "Air: its most lift coefficient, instead of its material's (a flat wing's 1.2)."
+        },
+        "cl0": {
+          "type": "number",
+          "description": "Air: its lift coefficient at zero angle of attack, instead of its material's (a flat plate's 0.1)."
         },
         "cd": {
           "type": "number",
-          "description": "Air: its drag coefficient with no lift, instead of 0.04."
+          "description": "Air: its drag coefficient with no lift, instead of its material's (0.04)."
         },
         "reset": {
           "type": "boolean"
@@ -292,7 +296,7 @@ export const cadPhysicsSPECS: ToolSpec[] = [
   {
     "name": "cad_physics_try",
     "group": "files",
-    "description": "Let go of the model for some seconds with real weight, grip and joints, and report what happened: whether it settled, how far each piece moved, turned or tipped over, how far each joint went, and which of your checks passed. With air: true, still air blows on it too: lift and drag from each part's wing (measured from its shape, or set with cad_physics_set), with a tail that turns it to face the airflow. Nothing in the model changes. Try it standing first, then with what it is for: a load on the shelf, a push, a tilted table, its motors running; a wing with air: true and a push to throw it. Give expect so the answer is a plain pass or fail. It is a good estimate, not a safety test; whether a part would break is for cad_physics_load to say.",
+    "description": "Let go of the model for some seconds with real weight, grip and joints, and report what happened: whether it settled, how far each piece moved, turned or tipped over, how far each joint went, and which of your checks passed. With air: true, still air blows on it too: lift and drag from each part's wing (measured from its shape, its material's figures, or set with cad_physics_set), with a tail that turns it to face the airflow; launch throws it, and each flying part reports how far it went, its glide ratio, and the best glide its wing can make (best lift over drag, the speed it flies at, its sink rate and the range from the height it was let go at). Air is an estimate from handbook figures, not a wind tunnel: no wind, no ground effect, no stall. Nothing in the model changes. Try it standing first, then with what it is for: a load on the shelf, a push, a tilted table, its motors running; a wing with air: true and launch to throw it. Give expect so the answer is a plain pass or fail. It is a good estimate, not a safety test; whether a part would break is for cad_physics_load to say.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -335,6 +339,53 @@ export const cadPhysicsSPECS: ToolSpec[] = [
         "airDensity": {
           "type": "number",
           "description": "kg/m³, instead of sea level's 1.225."
+        },
+        "launch": {
+          "type": "object",
+          "description": "Let every loose part go with a throw: a speed and a direction.",
+          "properties": {
+            "speed": {
+              "type": "number",
+              "description": "m/s."
+            },
+            "towards": {
+              "type": "number",
+              "description": "Degrees round from x: 0 right, 90 away, 180 left, 270 to the front."
+            },
+            "climb": {
+              "type": "number",
+              "description": "Degrees above level, negative downwards."
+            }
+          }
+        },
+        "aero": {
+          "type": "object",
+          "description": "Figures for this try alone, over the material's and the shape's own: a flat plate or paper wing is assumed unless given.",
+          "properties": {
+            "wing": {
+              "type": "boolean"
+            },
+            "clMax": {
+              "type": "number",
+              "description": "Most lift coefficient (a flat wing's is about 1.2)."
+            },
+            "cl0": {
+              "type": "number",
+              "description": "Lift coefficient at zero angle of attack (a flat plate's is about 0.1)."
+            },
+            "cd0": {
+              "type": "number",
+              "description": "Drag coefficient with no lift (a thin plate's is about 0.04)."
+            },
+            "area": {
+              "type": "number",
+              "description": "Reference (wing) area, cm², instead of the measured planform."
+            },
+            "span": {
+              "type": "number",
+              "description": "Wing span, m, instead of the measured one."
+            }
+          }
         },
         "upright": {
           "type": "boolean",
