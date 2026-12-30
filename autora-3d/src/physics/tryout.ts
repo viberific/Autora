@@ -12,6 +12,7 @@ import { planOf, type Plan } from './plan';
 import type { V3 } from './solid';
 import { EARTH, PhysicsError, World, initPhysics, type WorldOptions } from './world';
 import { AIR, glideOf } from './aero';
+import { ROOM_C, matterOf, warmthOf } from './matter';
 
 /** A model tried out with nobody watching: let it go for some seconds and say, in plain figures, what it did. */
 export interface TryArgs extends Pick<WorldOptions, 'gravity' | 'tilt' | 'drop' | 'motors' | 'air' | 'airDensity' | 'aero' | 'launch'> {
@@ -21,6 +22,8 @@ export interface TryArgs extends Pick<WorldOptions, 'gravity' | 'tilt' | 'drop' 
   loads?: { on: string; kg: number }[];
   pushes?: { on: string; newtons: number; towards: number | 'up' | 'down'; from?: number; seconds?: number }[];
   expect?: { what: 'stands' | 'stays' | 'moves' | 'reaches'; shape?: string; joint?: string; value?: number }[];
+  /** The temperature it is tried at, °C (default 20: room temperature). */
+  ambientC?: number;
 }
 
 const LONGEST = 20;
@@ -57,6 +60,7 @@ export async function tryOut(doc: Doc, a: TryArgs) {
   const drop = number(a.drop, 'drop', 0, 5000) ?? 0;
   const tilt = a.tilt ? { degrees: number(a.tilt.degrees, 'tilt.degrees', 0, 80) ?? 0, towards: number(a.tilt.towards, 'tilt.towards', -360, 360) ?? 0 } : undefined;
   const air = a.air === true;
+  const ambientC = number(a.ambientC, 'ambientC (°C)', -273, 3000) ?? ROOM_C;
   const airDensity = number(a.airDensity, 'airDensity (kg/m³)', 0, 10);
   const launch = a.launch
     ? { speed: number(a.launch.speed, 'launch.speed (m/s)', 0, 500) ?? 0, towards: number(a.launch.towards, 'launch.towards', -360, 360) ?? 0, climb: number(a.launch.climb, 'launch.climb', -90, 90) ?? 0 }
@@ -153,6 +157,8 @@ export async function tryOut(doc: Doc, a: TryArgs) {
       const tip = p.fixed ? { up: 0, all: 0 } : lean(i);
       const fly = world.flying.find((f) => f.part === i);
       const glide = fly ? glideOf(fly.aero, p.mass, airDensity ?? AIR, gravity, Math.max(0, fly.from[2] - ground) * 0.001) : null;
+      // Warmth: a threshold, not a thermal simulation. Said only when it is past a material's softening point.
+      const warm = p.pieces.length ? warmthOf(p.pieces[0].matter, ambientC) : null;
       return {
         name: p.name,
         shapes: p.bodies.slice(0, 8).map((b) => b.id),
@@ -181,6 +187,7 @@ export async function tryOut(doc: Doc, a: TryArgs) {
         ...(p.fixed
           ? { fixed: true }
           : { moved: r1(far), ...(most[i] > far + 1 ? { furthest: r1(most[i]) } : {}), turned: r1(tip.all), tipped: tip.up > 15, end: { x: r1(at[0]), y: r1(at[1]), z: r1(at[2]) } }),
+        ...(warm && warm.soft ? { soft: `${p.pieces[0].matter.name} is at or past its softening point (${warm.softenC} °C)` } : {}),
       };
     });
     const checks = expected.map((e) => {
@@ -200,6 +207,7 @@ export async function tryOut(doc: Doc, a: TryArgs) {
       seconds: r1(world.time),
       settled: settled === null ? 'still moving at the end' : `at rest after ${r1(settled)} s`,
       ...(air ? { air: `Still air at ${airDensity ?? 1.225} kg/m³. Lift and drag from handbook figures: an estimate to watch and compare, not a wind tunnel.` } : {}),
+      ...(ambientC !== ROOM_C ? { ambientC, warmth: `Tried at ${ambientC} °C. Warmth is a threshold against each material's softening point, not a thermal simulation: nothing here works out how a part heats up.` } : {}),
       ...(checks.length ? { passed: `${checks.filter((c) => c.pass).length} of ${checks.length}`, checks } : {}),
       parts,
       ...(plan.joints.length

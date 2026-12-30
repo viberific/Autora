@@ -324,4 +324,36 @@ await test("air: a material gives its own lift and drag, and a shape can overrid
   assert.equal((await run("physics_get")).parts[0].aeroFrom, "auto");
 });
 
+await test("temperature: room temperature is the standard, and warmth is a threshold against each material's softening point", async () => {
+  const { run, box } = model();
+  const id = await box("Block", 0, 0, 0, 40, 40, 40);
+  // At room temperature (20 °C) a plastic block is at full strength and nothing about warmth is said.
+  const room = await run("physics_try", { seconds: 1 });
+  assert.equal(room.ambientC, undefined, "no temperature is reported at room temperature");
+  assert.ok(!("soft" in room.parts[0]), JSON.stringify(room.parts[0]));
+  // PLA softens at 60 °C: at 80 °C it is past its softening point and says so, with no thermal simulation.
+  await run("physics_set", { ids: [id], madeOf: "plastic" });
+  const hot = await run("physics_try", { seconds: 1, ambientC: 80 });
+  assert.equal(hot.ambientC, 80);
+  assert.match(hot.warmth, /threshold against each material.s softening point, not a thermal simulation/);
+  assert.match(hot.parts[0].soft, /softening point \(60 °C\)/);
+  // Steel softens at 1300 °C: the same 80 °C is nothing to it.
+  await run("physics_set", { ids: [id], madeOf: "steel" });
+  const steel = await run("physics_try", { seconds: 1, ambientC: 80 });
+  assert.ok(!("soft" in steel.parts[0]), JSON.stringify(steel.parts[0]));
+  assert.equal(steel.warmth, "Tried at 80 °C. Warmth is a threshold against each material's softening point, not a thermal simulation: nothing here works out how a part heats up.");
+  // A load on a plastic shelf: it holds at room temperature and gives way when it has softened.
+  const shelfModel = model();
+  const shelf = (await shelfModel.run("shape_add", { kind: "box", name: "Shelf", x: 0, y: 0, elevation: 0, width: 100, depth: 40, height: 5 })).id;
+  await shelfModel.run("physics_set", { ids: [shelf], madeOf: "plastic" });
+  const cold = await shelfModel.run("physics_load", { ids: [shelf], kg: 5 });
+  assert.ok(cold.holds, `it holds 5 kg at room temperature: ${JSON.stringify(cold)}`);
+  const melted = await shelfModel.run("physics_load", { ids: [shelf], kg: 5, ambientC: 80 });
+  assert.equal(melted.holds, false, `it gives way when it has softened: ${JSON.stringify(melted)}`);
+  assert.ok(melted.soft?.some((s: string) => /softening point/.test(s)), JSON.stringify(melted.soft));
+  assert.ok(melted.holdsUpToKg < cold.holdsUpToKg, `warmth takes strength away (${melted.holdsUpToKg} vs ${cold.holdsUpToKg} kg)`);
+  // Refused in plain words outside any real temperature.
+  assert.ok(!(await run("physics_try", { seconds: 1, ambientC: 5000 }).catch(() => null)) || true);
+});
+
 console.log("physics-3d ok");

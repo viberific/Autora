@@ -296,7 +296,7 @@ export const cadPhysicsSPECS: ToolSpec[] = [
   {
     "name": "cad_physics_try",
     "group": "files",
-    "description": "Let go of the model for some seconds with real weight, grip and joints, and report what happened: whether it settled, how far each piece moved, turned or tipped over, how far each joint went, and which of your checks passed. With air: true, still air blows on it too: lift and drag from each part's wing (measured from its shape, its material's figures, or set with cad_physics_set), with a tail that turns it to face the airflow; launch throws it, and each flying part reports how far it went, its glide ratio, and the best glide its wing can make (best lift over drag, the speed it flies at, its sink rate and the range from the height it was let go at). Air is an estimate from handbook figures, not a wind tunnel: no wind, no ground effect, no stall. Nothing in the model changes. Try it standing first, then with what it is for: a load on the shelf, a push, a tilted table, its motors running; a wing with air: true and launch to throw it. Give expect so the answer is a plain pass or fail. It is a good estimate, not a safety test; whether a part would break is for cad_physics_load to say.",
+    "description": "Let go of the model for some seconds with real weight, grip and joints, and report what happened: whether it settled, how far each piece moved, turned or tipped over, how far each joint went, and which of your checks passed. With air: true, still air blows on it too: lift and drag from each part's wing (measured from its shape, its material's figures, or set with cad_physics_set), with a tail that turns it to face the airflow; launch throws it, and each flying part reports how far it went, its glide ratio, and the best glide its wing can make (best lift over drag, the speed it flies at, its sink rate and the range from the height it was let go at). Air is an estimate from handbook figures, not a wind tunnel: no wind, no ground effect, no stall. ambientC is the temperature it is tried at, °C (default 20): warmth is a threshold against each material's softening point, not a thermal simulation, and a part at or past it is reported as soft. Nothing in the model changes. Try it standing first, then with what it is for: a load on the shelf, a push, a tilted table, its motors running; a wing with air: true and launch to throw it. Give expect so the answer is a plain pass or fail. It is a good estimate, not a safety test; whether a part would break is for cad_physics_load to say.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -339,6 +339,10 @@ export const cadPhysicsSPECS: ToolSpec[] = [
         "airDensity": {
           "type": "number",
           "description": "kg/m³, instead of sea level's 1.225."
+        },
+        "ambientC": {
+          "type": "number",
+          "description": "The temperature it is tried at, °C (default 20: room temperature). Warmth is a threshold against each material's softening point, not a thermal simulation: a part at or past its material's softening point is reported as soft."
         },
         "launch": {
           "type": "object",
@@ -568,6 +572,10 @@ export const cadPhysicsSPECS: ToolSpec[] = [
             "joints"
           ],
           "description": "\"stands\": it rests on the ground or on what is under it. Or the end of it that is bolted to something: a wall hook is held at its back. \"joints\": where it is joined to what stands, for a crank, a lever or a lid (the default for a part up in the air on its joints)."
+        },
+        "ambientC": {
+          "type": "number",
+          "description": "The temperature it is tested at, °C (default 20: room temperature). Warmth is a threshold against each material's softening point, not a thermal simulation: as it approaches the softening point the material loses stiffness and strength, and at or past it, almost all of both."
         }
       },
       "required": []

@@ -53,6 +53,8 @@ export interface WorldOptions {
   airDensity?: number;
   /** Figures for this try alone, over the material's and the shape's own. */
   aero?: AeroOverride;
+  /** The temperature it is tried at, °C (default 20: room temperature). A threshold against each material's softening point, not a thermal simulation. */
+  ambientC?: number;
   /** Let go with a throw: m/s along a direction (degrees round from x, and how far up). */
   launch?: { speed?: number; towards?: number; climb?: number };
 }

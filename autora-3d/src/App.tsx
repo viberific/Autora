@@ -252,7 +252,7 @@ export default function App() {
 
   /** Try it: the model is alive on the canvas. Nothing of it is kept; how it is tried is remembered while the page is open. */
   const [trying, setTrying] = useState(false);
-  const [tryOptions, setTryOptions] = useState<TryOptions>({ gravity: 'earth', motors: true, slow: false, again: 0, place: 'auto', upright: null, air: false });
+  const [tryOptions, setTryOptions] = useState<TryOptions>({ gravity: 'earth', motors: true, slow: false, again: 0, place: 'auto', upright: null, air: false, ambientC: 20 });
   const tryout = useMemo(() => (trying ? tryOptions : null), [trying, tryOptions]);
   /** A strength test: a load on the model, and what came of it. The load starts afresh each time; how it is held is remembered. */
   const [testing, setTesting] = useState(false);

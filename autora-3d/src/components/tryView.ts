@@ -30,6 +30,8 @@ export interface TryOptions {
   again: number;
   /** Still air blows on the model: lift and drag. */
   air: boolean;
+  /** The temperature it is tried at, °C: room temperature (20) unless changed. */
+  ambientC: number;
 }
 
 export interface TryHost {
@@ -207,7 +209,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
       // Working out a big model takes a moment: whatever was pressed to get here is drawn first.
       await new Promise((go) => requestAnimationFrame(go));
       if (gone) return;
-      world = new World(planOf(host.model()), { gravity: GRAVITY[opts.gravity], motors: opts.motors, air: opts.air });
+      world = new World(planOf(host.model()), { gravity: GRAVITY[opts.gravity], motors: opts.motors, air: opts.air, ambientC: opts.ambientC });
       ({ balances, body: lead } = aboutOf(plan()));
       hold();
       last = performance.now();
@@ -409,7 +411,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
     changed() {
       if (!world || gone) return;
       try {
-        const next = new World(planOf(host.model()), { gravity: GRAVITY[opts.gravity], motors: opts.motors, air: opts.air });
+        const next = new World(planOf(host.model()), { gravity: GRAVITY[opts.gravity], motors: opts.motors, air: opts.air, ambientC: opts.ambientC });
         if (next.adopt(world)) {
           drop();
           world.dispose();

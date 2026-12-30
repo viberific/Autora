@@ -571,6 +571,8 @@ export function describePiece(p: PieceState): PieceModel {
     on('slow', (v) => t.onOptions({ slow: !!v }));
     c.push({ kind: 'toggle', id: 'air', label: 'Air', value: t.options.air, hint: 'Still air: lift and drag on each part, so a wing glides' });
     on('air', (v) => t.onOptions({ air: !!v }));
+    c.push({ kind: 'number', id: 'ambientC', label: 'Temperature', value: t.options.ambientC, min: -50, max: 1500, unit: '°C' });
+    on('ambientC', (v) => t.onOptions({ ambientC: num(v, 20) }));
     if (t.options.air && t.trying) {
       for (const f of t.flying ?? []) c.push({ kind: 'note', text: flightText(f) });
       if (!t.flying?.length) c.push({ kind: 'note', text: 'Still air: lift and drag from each part\'s shape. An estimate, not a wind tunnel.' });
@@ -613,7 +615,7 @@ export function describePiece(p: PieceState): PieceModel {
     const m = p.selected.map(matterOf);
     const all = <T,>(of: (i: number) => T): T | undefined => (m.every((_, i) => of(i) === of(0)) ? of(0) : undefined);
     const weight = p.selected.reduce((sum, x, i) => sum + (solidOf(x)?.volume ?? 0) * m[i].density * 1e-9, 0);
-    c.push({ kind: 'choice', id: 'madeOf', label: `Real material · ${kg(weight)}`, value: all((i) => m[i].id) ?? '', options: MATTER.map((x) => ({ value: x.id, label: x.name, hint: `${x.density.toLocaleString()} kg/m³` })) });
+    c.push({ kind: 'choice', id: 'madeOf', label: `Real material · ${kg(weight)}`, value: all((i) => m[i].id) ?? '', options: MATTER.map((x) => ({ value: x.id, label: x.name, hint: `${x.density.toLocaleString()} kg/m³, softens at ${x.softenC} °C` })) });
     on('madeOf', (v) => t.onPhysical({ ids, madeOf: str(v) }));
     c.push({ kind: 'toggle', id: 'fixed', label: 'Bolted down', value: p.selected.every((x) => !!x.physical?.fixed), hint: 'Stays where it is when the model is tried' });
     on('fixed', (v) => t.onPhysical({ ids, fixed: !!v }));
@@ -623,6 +625,7 @@ export function describePiece(p: PieceState): PieceModel {
     on('bounce', (v) => t.onPhysical({ ids, bounce: num(v) }));
     c.push({ kind: 'number', id: 'density', label: 'Density', value: m[0].density, min: 1, max: 25000, unit: 'kg/m³' });
     on('density', (v) => t.onPhysical({ ids, density: num(v, m[0].density) }));
+    c.push({ kind: 'note', text: `Softens at ${m[0].softenC} °C (room temperature is 20 °C). Try it at a temperature in Try it.` });
     if (p.selected.some((x) => x.physical && (x.physical.density ?? x.physical.friction ?? x.physical.bounce) !== undefined)) {
       c.push({ kind: 'button', id: 'reset', label: 'Back to the material' });
       on('reset', () => p.selected.forEach((x) => t.onPhysical({ ids: [x.id], madeOf: matterOf(x).id })));

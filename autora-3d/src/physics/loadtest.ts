@@ -5,6 +5,7 @@
 
 import type { Doc } from '../core/doc';
 import { fail } from '../core/errors';
+import { MATTER, ROOM_C, matterOf, warmthOf } from './matter';
 import { planOf } from './plan';
 import type { V3 } from './solid';
 import { HELD_BY, StrengthError, StrengthTest, hangs, pinsOf, type HeldBy, type Load } from './strength';
@@ -19,6 +20,8 @@ export interface LoadArgs {
   over?: Load['over'];
   towards?: number | 'up' | 'down';
   held?: HeldBy;
+  /** The temperature it is tested at, °C (default 20: room temperature). */
+  ambientC?: number;
 }
 
 const G = 9.81;
@@ -35,6 +38,8 @@ export async function loadTest(doc: Doc, a: LoadArgs) {
 
   const plan = planOf(doc);
   if (!plan.parts.length) return fail('There is nothing visible to test.', 'Add a shape first.');
+  const ambientC = a.ambientC === undefined ? ROOM_C : Number(a.ambientC);
+  if (!Number.isFinite(ambientC) || ambientC < -273 || ambientC > 3000) return fail('ambientC must be a temperature in °C, from -273 to 3000.');
   const shapesOf = (id: unknown) => {
     const members = doc.groups.find((g) => g.id === id)?.bodyIds ?? [String(id)];
     const there = members.filter((m) => plan.partOf.has(m));
@@ -49,7 +54,7 @@ export async function loadTest(doc: Doc, a: LoadArgs) {
   const tested = visible.filter((b) => parts.has(plan.partOf.get(b.id)!));
   let test: StrengthTest;
   try {
-    test = new StrengthTest(tested, visible.filter((b) => !tested.includes(b)), 5000);
+    test = new StrengthTest(tested, visible.filter((b) => !tested.includes(b)), 5000, ambientC);
   } catch (e) {
     if (e instanceof StrengthError) return fail(e.message, 'Shapes that are glued or screwed together must touch in the model.');
     throw e;
@@ -73,6 +78,9 @@ export async function loadTest(doc: Doc, a: LoadArgs) {
   const limit = Math.min(found.holds, found.tips ?? Infinity);
   const kilos = (n: number) => (Number.isFinite(n) ? figures(n / G) : 'more than it could be given');
   const weak = test.bodies[found.weakestShape];
+  // Warmth, said plainly: a threshold, not a thermal simulation. Nothing here works out how a part heats up.
+  const warm = [...new Set(tested.map((b) => matterOf(b)))].map((m) => ({ id: m.id, name: m.name, ...warmthOf(m, ambientC) }));
+  const soft = warm.filter((w) => w.soft);
   return {
     holds: newtons < limit,
     ...(found.tips !== null && found.tips <= newtons ? { why: found.tips === 0 ? 'it does not stand by itself' : 'it tips over' } : newtons >= found.holds ? { why: `${weak.name} gives way` } : {}),
@@ -84,6 +92,9 @@ export async function loadTest(doc: Doc, a: LoadArgs) {
     weakest: { shape: weak.id, name: weak.name, madeOf: test.matters[found.weakestShape].id, at: { x: r1(found.weakest[0]), y: r1(found.weakest[1]), z: r1(found.weakest[2]) } },
     tested: { shapes: tested.slice(0, 12).map((b) => b.id), ...(tested.length > 12 ? { andMore: tested.length - 12 } : {}), kg: figures(test.mass) },
     held,
+    ambientC,
+    ...(soft.length ? { soft: soft.map((w) => `${w.name} is at or past its softening point (${w.softenC} °C): it has given up its stiffness and strength`) } : {}),
+    ...(ambientC !== ROOM_C ? { warmth: warm.map((w) => ({ madeOf: w.id, keeps: w.keeps, softenC: w.softenC, soft: w.soft })) } : {}),
     ...(found.notes.length ? { notes: found.notes } : {}),
     estimate: 'A steady load on one glued piece, with handbook strengths. Joints, screws, glue lines, print layers, wood grain, knocks, wear and long thin parts buckling are not in it. Never the last word where someone could be hurt. Nothing in the model was changed.',
   };

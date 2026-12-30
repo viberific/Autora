@@ -5,7 +5,7 @@
 
 import type { Body3D } from '../types';
 import { after, cutUp, throughLines, type Blocks } from './blocks';
-import { matterOf, type Matter } from './matter';
+import { matterOf, warmthOf, type Matter } from './matter';
 import type { Plan } from './plan';
 import { solidOf, type Solid, type V3 } from './solid';
 import { Springs, type Pause } from './springs';
@@ -109,9 +109,15 @@ export class StrengthTest {
   private feet: number[];
   private settled = '';
 
-  /** `bodies` are tested as one piece; `others` are what else is there, for it to stand on. */
-  constructor(bodies: Body3D[], others: Body3D[], budget = 5000) {
+  /** `bodies` are tested as one piece; `others` are what else is there, for it to stand on. `ambientC` is the temperature
+      it is tested at, °C: at or past a material's softening point it has given up its stiffness and strength. */
+  constructor(bodies: Body3D[], others: Body3D[], budget = 5000, ambientC = 20) {
     let lumps = bodies.flatMap((body) => { const solid = solidOf(body); return solid ? [{ body, solid, matter: matterOf(body) }] : []; });
+    // Warmth scales what the material can take: at room temperature (20 °C) nothing changes.
+    for (const l of lumps) {
+      const k = warmthOf(l.matter, ambientC).keeps;
+      if (k < 1) l.matter = { ...l.matter, stiff: l.matter.stiff * Math.max(0.02, k), strength: l.matter.strength * Math.max(0.02, k), ...(l.matter.crush !== undefined ? { crush: l.matter.crush * Math.max(0.02, k) } : {}) };
+    }
     if (!lumps.length) throw new StrengthError('There is nothing solid here to test.');
     if (lumps.length > 250) throw new StrengthError('That is too many shapes to test at once. Pick a few of them.');
     this.bodies = lumps.map((l) => l.body);

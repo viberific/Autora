@@ -44,7 +44,7 @@ export function physicsGet(doc: Doc) {
     joints: (doc.joints ?? []).map((j) => jointView(doc, j)),
     ...(plan.stuck.length ? { takenAsOnePiece: plan.stuck.map((s) => `${s.a} and ${s.b} overlap`) } : {}),
     ...(plan.notes.length ? { notes: plan.notes } : {}),
-    materials: MATTER.map((m) => `${m.id} (${m.density} kg/m³, grip ${m.friction}, bounce ${m.bounce}, air: lift to ${m.clMax}, drag ${m.cd0})`).join('; '),
+    materials: MATTER.map((m) => `${m.id} (${m.density} kg/m³, grip ${m.friction}, bounce ${m.bounce}, air: lift to ${m.clMax}, drag ${m.cd0}, softens at ${m.softenC} °C)`).join('; '),
   };
 }
 
