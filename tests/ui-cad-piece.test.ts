@@ -386,6 +386,22 @@ async function main() {
       await waitFor("one shape again", async () => (await doc()).bodies.length === 1);
     });
 
+    await test("Made of: a kind is chosen, then a grade of it, and only that kind's grades are on show", async () => {
+      const panel = menu.locator(".pa-board-menu-controls");
+      const c = await canvasCentre(f);
+      await page.mouse.click(c.x, c.y, { button: "right" });
+      await menu.waitFor({ timeout: 5_000 });
+      await sections("Shape");
+      const made = async () => ((await doc()).bodies[0] as unknown as { physical?: { madeOf?: string } }).physical?.madeOf;
+      await panel.getByRole("radio", { name: "Stainless steel", exact: true }).click();
+      await waitFor("a stainless steel", async () => (await made())?.startsWith("stainless") === true);
+      assert.equal(await panel.getByRole("radio", { name: /PLA/ }).count(), 0, "no plastics among the steels");
+      await panel.getByRole("radio", { name: /316/ }).click();
+      await waitFor("316", async () => (await made()) === "stainless-316");
+      await shot(page, "13-made-of");
+      await shut();
+    });
+
     await test("Checks, Versions, Comments and Drawing work from the menu: a note is left on the shape, and a kept version is gone back to", async () => {
       const panel = menu.locator(".pa-board-menu-controls");
       const c = await canvasCentre(f);

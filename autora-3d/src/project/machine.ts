@@ -183,7 +183,7 @@ export class Machine {
       const v = this.measure('settled_speed', '', this.crank)!;
       lines.push(`Engine, settled (last ${figure(this.span)} s): ${figure(Math.abs(v.value) * (30 / PI))} rpm; the gas gives ${kW(work)} from ${figure(this.sum('fuelKg') * 3600)} kg/h of petrol (${figure((100 * work) / Math.max(1, fuel))}% of its heat)`);
       lines.push(`  Where the heat goes: work ${kW(work)}, walls ${kW(walls)}, exhaust ${kW(exhaust)}, not burnt or split apart ${kW(fuel - this.sum('fuel'))}, out of ${kW(fuel)}`);
-      lines.push(`  Where the work goes: loads ${kW(load)}, rubbing, springs and speeding up ${kW(work - load)}`);
+      lines.push(`  Where the work goes: loads ${kW(load)}, rubbing, springs and speeding up ${kW(work - load)} (parts that touch lose more here than oiled metal does)`);
       const [P, T, k] = [this.measure('peak_pressure', 'engine', null)!.value, this.measure('peak_temperature', 'engine', null)!.value, this.measure('knock', 'engine', null)!.value];
       lines.push(`  Peak ${figure(P / 1e5)} bar (${figure((P - OUTSIDE) * this.area)} N on a piston), ${figure(T)} °C; knock ${figure(k)} (over 1 it knocks); fired ${this.pots.map((p) => p.gas.fired).join(', ')} times`);
       if (k > 1) wrong.push(`it knocks (${figure(k)}): lower the compression, or raise the octane or the speed`);

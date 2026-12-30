@@ -5,6 +5,10 @@ sprung valves, propeller) was built with the `design_*` tools alone, to find out
 3D Builds, or Autora, should do for it. The rule for this list: whatever had to be worked out or scripted outside is a gap, and
 gets built in. Older findings are in `REVIEW-3D-2026-12-30.md`.
 
+It now runs in one of Autora's own scenes: started by a starter, then alone at 1,486 rpm, 52 kW from the gas and 37 kW into the propeller, all
+five cylinders firing in order. The smaller engine in `autora-3d/examples/engine` is the one kept as a test. Left in the radial: the
+idler grazes the cam ring's teeth by 6 mm³ (its gears were drawn by hand, before `make: "gear"`).
+
 ## Built in now
 
 | What had to be done by hand | Now |
@@ -22,7 +26,7 @@ gets built in. Older findings are in `REVIEW-3D-2026-12-30.md`.
 
 Faults it brought to light, mended: light valves jumped through their seats (the step now follows the springs); a pin that closes a loop opened by 0.3 mm at
 speed; "parts that stop each other" said none when they were drawn in each other or the ground was in the way; gears lying on the
-ground flew off; gears set wrong became one lump; a sweep refused a slider in a closed loop.
+ground flew off; gears set wrong became one lump; an electric motor left on the crank braked the engine and passed for rubbing; a sweep refused a slider in a closed loop.
 
 ## Still missing, by what it costs
 
@@ -36,11 +40,13 @@ ground flew off; gears set wrong became one lump; a sweep refused a slider in a 
 4. **Forces inside the linkage.** Bearing loads are not reported, and those at a pin that closes a loop are estimates.
 5. **Springs are drawn stiff.** The coil does not shorten on screen while the joint it stands for moves.
 6. **Belts, chains, rope, oil and water, soft parts.** Only as sums, or as a `ratio` between joints. 3D Builds simulates liquids, air, soft bodies and magnets.
-7. **Speed.** The radial takes 27 s to compile and about a minute for each second of running; the example engine 1 s and 10 s.
-8. **In the window.** Try it plays a model with its motors, but not a scene: a person cannot watch the gas run it, or see a graph of pressure or speed.
-9. **Making it.** No bought parts to pick (bearings, plugs, rings by number), no drawings with tolerances, no laser or mill files. 3D Builds makes cut files, build steps and
+7. **Touching costs too much.** Cams and tappets touch as many-sided shapes, and each corner loses a little. The radial's 20 cam followers and rockers take
+   about 13 kW at 1,480 rpm where the usual rule for an engine that size gives about 7 for everything that rubs. Power at the shaft reads low.
+8. **Speed.** The radial takes 26 s to compile and about 50 s for each second of running; the example engine 1 s and about 8 s.
+9. **In the window.** Try it plays a model with its motors, but not a scene: a person cannot watch the gas run it, or see a graph of pressure or speed.
+10. **Making it.** No bought parts to pick (bearings, plugs, rings by number), no drawings with tolerances, no laser or mill files. 3D Builds makes cut files, build steps and
    costs.
-10. **Electronics, optics, control.** Nothing. 3D Builds has boards, wiring and light.
+11. **Electronics, optics, control.** Nothing. 3D Builds has boards, wiring and light.
 
 ## What is an estimate
 
