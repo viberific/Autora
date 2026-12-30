@@ -303,6 +303,13 @@ await test("the 3D manual teaches Try it, what parts are made of and joints, and
   }
 });
 
+await test("the 3D manual teaches Air in Try it, and that its figures are an estimate", () => {
+  const cad = manualText("cad");
+  for (const needle of ["Slow motion, Air,", "Air is off to start with", "still air blows on every loose part", "glides when thrown", "glide ratio", "not a wind tunnel", "air (true for still air", "launch (a throw", "airDensity"]) {
+    assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
+  }
+});
+
 await test("the 3D manual teaches looking inside, and what is round a model that is tried", () => {
   const cad = manualText("cad");
   for (const needle of ["View starts with See through (X)", "Take apart (E", "How far", "Every shape", "Put back together", "Around it (Fits the model", "Held upright", "a workbench with a ruler"]) {
