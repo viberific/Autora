@@ -139,7 +139,7 @@ await test("the model can be measured: it is a real, watertight solid", async ()
 
 const app = express();
 cad.cadRoutes(app, {
-  exists: (id) => id === S || id === "cadtest2" || id === "cadtest3",
+  exists: (id) => id === S || id === "cadtest2" || id === "cadtest3" || id === "cadtest4",
   incognito: (id) => id === "cadtest2",
   off: () => false,
 });
@@ -272,6 +272,30 @@ await test("a hinge the agent makes is in the window's model and comes back from
   assert.equal(cad.cadState(T).rev, rev, "neither a try nor a strength test is a change");
   const now = await go("cad_physics_get");
   assert.equal(now.joints.length, 1, "and the hinge came back with the window's model");
+  cad.dropCad(T);
+});
+
+await test("a model's files, notes, drawings and 3MF go through the same way in", async () => {
+  const T = "cadtest4";
+  const shownHere: any[] = [];
+  const go = async (name: string, args: Record<string, any> = {}, ok = true) => {
+    const r = await cad.runCadTool(T, name, args, { showFile: (f) => shownHere.push(f), cwd: dir });
+    assert.equal(r.ok, ok, r.summary);
+    return ok && r.summary.startsWith("{") ? JSON.parse(r.summary).result : r.summary;
+  };
+  fs.writeFileSync(path.join(dir, "plate.svg"), '<svg xmlns="http://www.w3.org/2000/svg" width="40mm" viewBox="0 0 40 20"><rect width="40" height="20"/></svg>');
+  await go("cad_shape_add", { kind: "box", x: 0, y: 0, width: 50, depth: 50, height: 10, name: "Base" });
+  assert.equal((await go("cad_design_drawing", { file: "plate.svg", height: 3 })).part, "plate");
+  await go("cad_design_comments", { do: "add", text: "Thicker here", at: [0, 0, 10] });
+  const { body } = await call("GET", `/api/cad/${T}/doc`);
+  assert.equal((await call("PUT", `/api/cad/${T}/doc`, { doc: body.doc })).status, 200);
+  assert.equal((await go("cad_design_comments", { do: "list" })).comments[0].text, "Thicker here", "a note survives the window sending the model back");
+  const rev = cad.cadState(T).rev;
+  assert.equal((await go("cad_design_run", { what: ["build"] })).ran[0].what, "build");
+  assert.equal(cad.cadState(T).rev, rev, "running something is not a change");
+  await go("cad_export", { format: "3mf" });
+  assert.ok(shownHere.some((f) => /\.3mf$/.test(f.name) && f.mime === "model/3mf"), JSON.stringify(shownHere));
+  assert.match(await go("cad_design_drawing", { file: "none.svg" }, false), /none\.svg/);
   cad.dropCad(T);
 });
 

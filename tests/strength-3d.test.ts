@@ -94,6 +94,23 @@ await test("what it is made of decides: steel takes more than pine, glass breaks
   assert.equal(e.getDoc().bodies.length, 1);
 });
 
+await test("something long and thin that is squeezed folds long before its material gives way (Euler)", async () => {
+  // Bolted at the foot and free at the top it folds at pi^2 E I / 4 L^2.
+  const euler = (E: number, w: number, t: number, L: number) => (Math.PI ** 2 * E * ((w * t ** 3) / 12)) / (4 * L * L);
+  for (const [madeOf, E, w, t, L] of [["steel", 200000, 10, 10, 1000], ["plastic", 3000, 20, 5, 300]] as const) {
+    const { run, made } = model();
+    const id = await made(madeOf, { x: 0, y: 0, width: w, depth: t, height: L });
+    const r = await run("physics_load", { ids: [id], kg: 100, held: "bottom" });
+    about(r.holdsUpToKg * G, euler(E, w, t, L), 0.12, `${madeOf} strut`);
+    assert.equal(r.holds, false);
+    assert.match(r.why, /buckles/);
+    assert.ok(r.materialHoldsKg > r.bucklesAtKg * 20, "far less than the material would take");
+  }
+  const { run, made } = model();
+  const id = await made("pine", { x: 0, y: 0, width: 50, depth: 50, height: 50 });
+  assert.equal((await run("physics_load", { ids: [id], kg: 10 })).bucklesAtKg, undefined, "a block does not");
+});
+
 await test("a sculpted shape is tested as well as an exact one, and testing changes nothing", async () => {
   const { run, e } = model();
   // A square bar turned about its length: none of its long faces runs along x, y or z, and a square is as stiff every way.

@@ -14,6 +14,8 @@ import { ShapeSummary, summarize } from './inspect';
 import { TOOL_SPECS, mentionedShapes, runDocTool, toolByName } from './tools';
 import { loadTest, type LoadArgs } from '../physics/loadtest';
 import { tryOut, type TryArgs } from '../physics/tryout';
+import { make3mf } from '../project/threemf';
+import { runDesignTool } from './designRun';
 
 /** What a tool call needs from whoever holds the model: the headless Engine, or the live app. */
 export interface AgentHost {
@@ -82,6 +84,18 @@ export async function execute(host: AgentHost, name: string, args: unknown = {},
 
     if (name === 'physics_load') return { ok: true, result: await loadTest(host.getDoc(), ((args && typeof args === 'object' ? args : {}) as LoadArgs)), changed: false, revision: host.revision() };
 
+    // A design is checked, tested and compiled in its own time too.
+    if (name.startsWith('design_')) {
+      const was = host.getDoc();
+      const revision = host.revision();
+      const { doc, result } = await runDesignTool(was, name, (args && typeof args === 'object' ? args : {}) as Record<string, any>);
+      const changed = doc !== was;
+      // Someone else's edit while this was being worked out is not written over.
+      if (changed && host.revision() !== revision) throw new AgentError('The model changed while this was being worked out.', 'Call it again.');
+      if (changed) host.setDoc(doc);
+      return { ok: true, result, changed, revision: host.revision() };
+    }
+
     if (spec.uiOnly) {
       if (!host.ui) throw new AgentError(`"${name}" needs the live app (it needs a screen).`, 'The headless engine has no view.');
       const result = await host.ui(name, (args as Record<string, any>) ?? {});
@@ -147,6 +161,10 @@ function runOne(host: AgentHost, doc: Doc, ids: IdGen, name: string, args: unkno
         if (!bytes) throw new AgentError('Nothing visible to export.');
         return { doc, result: { format: 'stl', filename: 'craft3d.stl', encoding: 'base64', bytes: bytes.length, data: toBase64(bytes) }, changed: false };
       }
+      if (a.format === '3mf') {
+        const bytes = make3mf(doc);
+        return { doc, result: { format: '3mf', filename: 'craft3d.3mf', encoding: 'base64', bytes: bytes.length, data: toBase64(bytes) }, changed: false };
+      }
       if (a.format === 'glb') {
         let rig: Rig | undefined;
         if (a.rig) {
@@ -161,7 +179,7 @@ function runOne(host: AgentHost, doc: Doc, ids: IdGen, name: string, args: unkno
         if (!bytes) throw new AgentError('Nothing visible to export.');
         return { doc, result: { format: 'glb', filename: 'craft3d.glb', encoding: 'base64', bytes: bytes.length, data: toBase64(bytes), ...(rig ? { rig: { bones: rig.bones.length, shapes: Object.keys(rig.bind ?? {}).length } } : {}) }, changed: false };
       }
-      throw new AgentError('format must be "stl", "glb", "obj" or "json".');
+      throw new AgentError('format must be "stl", "3mf", "glb", "obj" or "json".');
     }
     default: {
       const out = runDocTool({ doc, ids }, name, args);

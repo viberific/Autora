@@ -22,6 +22,9 @@ export interface PictureOptions {
   background?: number;
 }
 
+/** How much of itself glass shows over what is behind it. */
+const GLASS = 0.18;
+
 /** The named camera angles, as a direction from the model to the eye (x right, y away from the front, z up). */
 export const PICTURE_VIEWS: Record<string, [number, number, number]> = {
   front: [0, -1, 0],
@@ -44,6 +47,8 @@ interface Tri {
   b: [number, number, number];
   c: [number, number, number];
   color: [number, number, number];
+  /** Glass: what is behind it shows. */
+  clear: boolean;
 }
 
 /** Every visible shape's triangles, in model mm. */
@@ -61,6 +66,7 @@ function trianglesOf(doc: Doc): Tri[] {
         b: [s.soup[t + 3], s.soup[t + 4], s.soup[t + 5]],
         c: [s.soup[t + 6], s.soup[t + 7], s.soup[t + 8]],
         color: col,
+        clear: body.materialType === 'glass',
       });
     }
   }
@@ -108,7 +114,7 @@ export function renderPixels(doc: Doc, opts: PictureOptions = {}): { width: numb
       minY = Math.min(minY, y); maxY = Math.max(maxY, y);
       return [x, y, z] as [number, number, number];
     });
-    return { pts, color: t.color, normal: norm(cross([t.b[0] - t.a[0], t.b[1] - t.a[1], t.b[2] - t.a[2]], [t.c[0] - t.a[0], t.c[1] - t.a[1], t.c[2] - t.a[2]])) };
+    return { pts, clear: t.clear, color: t.color, normal: norm(cross([t.b[0] - t.a[0], t.b[1] - t.a[1], t.b[2] - t.a[2]], [t.c[0] - t.a[0], t.c[1] - t.a[1], t.c[2] - t.a[2]])) };
   });
 
   const spanX = Math.max(1e-6, maxX - minX);
@@ -121,8 +127,11 @@ export function renderPixels(doc: Doc, opts: PictureOptions = {}): { width: numb
   const sy = (y: number) => height / 2 - (y - cy) * scale;
 
   const zbuf = new Float32Array(width * height).fill(-Infinity);
+  // Glass goes over the finished picture, its nearest face alone, so that what it covers is still seen.
+  const zglass = new Float32Array(width * height).fill(-Infinity);
+  const glass = new Uint8Array(width * height * 3);
 
-  for (const t of proj) {
+  for (const t of [...proj.filter((x) => !x.clear), ...proj.filter((x) => x.clear)]) {
     const p0 = t.pts[0], p1 = t.pts[1], p2 = t.pts[2];
     const x0 = sx(p0[0]), y0 = sy(p0[1]);
     const x1 = sx(p1[0]), y1 = sy(p1[1]);
@@ -150,6 +159,12 @@ export function renderPixels(doc: Doc, opts: PictureOptions = {}): { width: numb
         const z = w0 * p0[2] + w1 * p1[2] + w2 * p2[2];
         const at = py * width + px;
         if (z <= zbuf[at]) continue;
+        if (t.clear) {
+          if (z <= zglass[at]) continue;
+          zglass[at] = z;
+          glass.set([r, g, b], at * 3);
+          continue;
+        }
         zbuf[at] = z;
         pixels[at * 4] = r;
         pixels[at * 4 + 1] = g;
@@ -157,6 +172,10 @@ export function renderPixels(doc: Doc, opts: PictureOptions = {}): { width: numb
         pixels[at * 4 + 3] = 255;
       }
     }
+  }
+  for (let at = 0; at < zglass.length; at++) {
+    if (zglass[at] === -Infinity) continue;
+    for (let k = 0; k < 3; k++) pixels[at * 4 + k] = Math.round(pixels[at * 4 + k] * (1 - GLASS) + glass[at * 3 + k] * GLASS);
   }
   return { width, height, pixels };
 }

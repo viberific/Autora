@@ -9,6 +9,7 @@ import { matterOf, warmthOf, type Matter } from './matter';
 import type { Plan } from './plan';
 import { solidOf, type Solid, type V3 } from './solid';
 import { Springs, type Pause } from './springs';
+import { foldsAt } from './buckling';
 
 /**
  * How strong something is: a load is put on it, and out comes where it is strained, how far it bends and how much it would take
@@ -42,6 +43,8 @@ export interface Outcome {
   bends: number;
   /** Newtons, this way on this spot, before it gives way; Infinity when no load would do it. */
   holds: number;
+  /** Newtons before it bows sideways and folds, when it does so before it gives way; null when it does not. */
+  buckles: number | null;
   /** Newtons before it tips over or lifts off; null when it is bolted or never would. */
   tips: number | null;
   notes: string[];
@@ -436,10 +439,12 @@ export class StrengthTest {
     if (filled / cell.length < 0.62) notes.push('It is thin and curved, so this is rough: a thicker wall gives a surer answer.');
     if (!done) notes.push('It was not worked out all the way, so this is rough.');
     const holds = this.holdsUpTo();
+    const buckles = await this.foldsUpTo(holds, pause);
+    if (buckles !== null) notes.push('It is so long or thin that it bows sideways and folds (buckles) before what it is made of gives way. That is worked out for a perfectly straight one pushed dead centre: a real one folds sooner.');
     const now = this.at(newtons);
     const longest = Math.max(...this.box.max.map((v, k) => v - this.box.min[k]));
     if (now.bends > longest * TOO_FAR) notes.push('It bends so far that the figures are only a rough guide.');
-    return { load, loads, held, ...now, holds, tips, notes };
+    return { load, loads, held, ...now, holds, buckles, tips, notes };
   }
 
   /** Keeps what only rests from drifting, without holding it: one foot stays put, and another cannot swing round it. */
@@ -520,6 +525,21 @@ export class StrengthTest {
     return lo;
   }
 
+  /** Newtons of the load before it folds; null when it gives way first. */
+  private async foldsUpTo(holds: number, pause: Pause): Promise<number | null> {
+    if (holds <= 0) return null;
+    const most = Number.isFinite(holds) ? holds : 1e13;
+    let load = await foldsAt(this.springs, this.perNewton!, most, pause);
+    // Its own weight squeezes it too: what part of the way to folding that alone takes it is not there for the load. Next to a
+    // load a hundred times as heavy it makes no odds.
+    if (this.mass * G > Math.min(load, most) * 0.01) {
+      const own = await foldsAt(this.springs, this.byItself!, 50, pause);
+      if (own <= 1) return 0;
+      load *= 1 - 1 / own;
+    }
+    return load < holds ? load : null;
+  }
+
   /** For drawing: at every corner, how strained it is (0 to 1 and on) and how far it goes, mm. */
   field(newtons: number): { strained: Float32Array; moved: Float32Array } {
     const { count } = this.springs;
@@ -560,6 +580,9 @@ export class StrengthTest {
     return { corners, share };
   }
 }
+
+/** The least newtons at which any of it goes wrong: it gives way, folds or tips over. Infinity when no load would do it. */
+export const limitOf = (o: Pick<Outcome, 'holds' | 'buckles' | 'tips'>) => Math.min(o.holds, o.buckles ?? Infinity, o.tips ?? Infinity);
 
 /** A test that cannot be done, in words for the person. */
 export class StrengthError extends Error {}

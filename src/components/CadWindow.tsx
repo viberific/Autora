@@ -56,7 +56,7 @@ const LATER: Array<[string, ReactNode]> = [["View", <IconEye key="v" size={15} /
 const SETTINGS: Array<[string, ReactNode, string[]]> = [
   ["Shape", <IconSliders key="sh" size={15} />, ["size", "props", "matter", "face", "edges", "sculpt"]],
   ["Surface", <IconPalette key="su" size={15} />, ["material", "texture", "hair"]],
-  ["Model", <IconGrid key="mo" size={15} />, ["parts", "try", "apart", "strength", "joints", "library", "light", "rig"]],
+  ["Model", <IconGrid key="mo" size={15} />, ["parts", "try", "apart", "strength", "checks", "joints", "versions", "comments", "drawing", "library", "light", "rig"]],
 ];
 /** The settings group a panel is in. */
 const settingsOf = (panel: string) => SETTINGS.find(([, , ids]) => ids.includes(panel))?.[0];
@@ -82,7 +82,7 @@ function SettingsSections({ panels, focus, set }: { panels: FramePanel[]; focus:
 const PANEL_ICON: Record<string, ReactNode> = {
   size: <IconSliders size={15} />, props: <IconTidy size={15} />, face: <IconArrowUp size={15} />, edges: <IconTidy size={15} />,
   sculpt: <IconHand size={15} />, material: <IconPalette size={15} />, texture: <IconImage size={15} />, hair: <IconSparkle size={15} />,
-  try: <IconPlay size={15} />, apart: <IconLayers size={15} />, strength: <IconArrowDown size={15} />, matter: <IconCube size={15} />, joints: <IconLink size={15} />, light: <IconSearch size={15} />, rig: <IconUser size={15} />, parts: <IconGrid size={15} />, library: <IconFolder size={15} />,
+  try: <IconPlay size={15} />, apart: <IconLayers size={15} />, strength: <IconArrowDown size={15} />, checks: <IconTidy size={15} />, versions: <IconRotateCcw size={15} />, comments: <IconEdit size={15} />, drawing: <IconImage size={15} />, matter: <IconCube size={15} />, joints: <IconLink size={15} />, light: <IconSearch size={15} />, rig: <IconUser size={15} />, parts: <IconGrid size={15} />, library: <IconFolder size={15} />,
 };
 /** An icon's glyph, by the entry or panel it stands for. */
 const quickIcon = (id: string, on = false): ReactNode => {

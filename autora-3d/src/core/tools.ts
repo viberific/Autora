@@ -17,6 +17,7 @@ import { describeEdgesOf, describeFaces, libraryItems, meshReport, sceneSummary,
 import * as ops from './ops';
 import * as rigOps from './rigOps';
 import * as physicsOps from './physicsOps';
+import { DESIGN_SPECS } from './designTools';
 import { MATTER } from '../physics/matter';
 
 /** A JSON-Schema-described command an agent can call. These specs are what MCP and LLM tool-use want. */
@@ -601,7 +602,7 @@ export const TOOL_SPECS: ToolSpec[] = [
   {
     name: 'physics_load',
     description:
-      'Put a load on the model and find out whether it holds: how much it takes before it gives way (bends for good or breaks), whether it tips over first, how far it bends, and which shape is weakest and where. What is tested is one glued piece in the materials set with physics_set, so set those first. Use it for anything that carries weight: a shelf, a hook, a bracket, a chair. Aim to hold 3 times what it is for, more where a person leans or sits on it; if it falls short, thicken or brace the weakest shape, or change its material, and test again. Nothing in the model changes.',
+      'Put a load on the model and find out whether it holds: how much it takes before it gives way (bends for good or breaks), whether it tips over first, how far it bends, and which shape is weakest and where. Something long or thin that is squeezed is also checked for buckling (bowing sideways and folding), which can happen at a small part of what its material would take. What is tested is one glued piece in the materials set with physics_set, so set those first. Use it for anything that carries weight: a shelf, a hook, a bracket, a chair. Aim to hold 3 times what it is for, more where a person leans or sits on it; if it falls short, thicken or brace the weakest shape, or change its material, and test again. Nothing in the model changes.',
     inputSchema: obj({
       ids: { type: 'array', items: { type: 'string' }, description: 'The shapes or groups to test, which must touch. Leave out for the whole model. What else is there holds it up.' },
       kg: { type: 'number', description: 'The load, as a weight (or give newtons).' },
@@ -649,8 +650,8 @@ export const TOOL_SPECS: ToolSpec[] = [
   { name: 'history_redo', description: 'Redo the last undone change.', inputSchema: obj({}) },
   {
     name: 'export',
-    description: 'Export the visible shapes. format "stl" (binary, Z-up, returned as base64), "glb" (binary glTF for game engines: metres, Y-up, keeps colours, materials, textures and hair, returned as base64), "obj" (text) or "json" (the document). glb options: scale (output metres per scene mm, default 0.001), pivot ("scene" as placed, "asset" centred on the ground, "shape" one pivot per shape at the centre of its base), rig (true writes the skeleton: one skin, bone nodes and weights for the shapes rig_bind tied to it, in the rest pose; shapes with stale weights are refused until bound again) and hair (false leaves hair and fur out; with it each shape\'s hair is thinned to a size an engine takes). STL and OBJ never carry hair.',
-    inputSchema: obj({ format: { type: 'string', enum: ['stl', 'glb', 'obj', 'json'] }, scale: { type: 'number' }, pivot: { type: 'string', enum: ['scene', 'asset', 'shape'] }, hair: { type: 'boolean' }, rig: { type: 'boolean' } }, ['format']),
+    description: 'Export the visible shapes. format "stl" (binary, Z-up, returned as base64), "3mf" (for printing: millimetres, each part an object of its own with its name, returned as base64), "glb" (binary glTF for game engines: metres, Y-up, keeps colours, materials, textures and hair, returned as base64), "obj" (text) or "json" (the document). glb options: scale (output metres per scene mm, default 0.001), pivot ("scene" as placed, "asset" centred on the ground, "shape" one pivot per shape at the centre of its base), rig (true writes the skeleton: one skin, bone nodes and weights for the shapes rig_bind tied to it, in the rest pose; shapes with stale weights are refused until bound again) and hair (false leaves hair and fur out; with it each shape\'s hair is thinned to a size an engine takes). STL and OBJ never carry hair.',
+    inputSchema: obj({ format: { type: 'string', enum: ['stl', '3mf', 'glb', 'obj', 'json'] }, scale: { type: 'number' }, pivot: { type: 'string', enum: ['scene', 'asset', 'shape'] }, hair: { type: 'boolean' }, rig: { type: 'boolean' } }, ['format']),
     readOnly: true,
   },
   {
@@ -664,6 +665,7 @@ export const TOOL_SPECS: ToolSpec[] = [
     description: 'Run several commands in order. By default all-or-nothing: if one fails nothing is changed and you are told which. Later commands can use ids returned earlier only by calling again, so give shapes explicit names and look them up with scene_get, or use ids from the response.',
     inputSchema: obj({ commands: { type: 'array', items: obj({ tool: { type: 'string' }, args: { type: 'object' } }, ['tool']) }, atomic: { type: 'boolean' } }, ['commands']),
   },
+  ...DESIGN_SPECS,
   // Only the live app can do these: they need a screen.
   { name: 'ui_select', description: 'Select shapes in the live app, so the person sees what you mean.', inputSchema: obj({ ids: { type: 'array', items: { type: 'string' } } }, ['ids']), uiOnly: true },
   {
@@ -862,6 +864,13 @@ export function runDocTool(ctx: ToolContext, name: string, rawArgs: unknown): To
       return done(physicsOps.setFrame(doc, ids, a as physicsOps.FrameArgs));
     case 'frame_remove':
       return done(physicsOps.removeFrame(doc, a as { name: string }));
+    case 'design_get':
+    case 'design_set':
+    case 'design_run':
+    case 'design_versions':
+    case 'design_comments':
+    case 'design_drawing':
+      return fail(`${name} cannot be part of a batch.`, 'Call it by itself.');
     case 'physics_load':
       return fail('physics_load cannot be part of a batch.', 'Make the changes first, then call it by itself.');
     case 'physics_try':

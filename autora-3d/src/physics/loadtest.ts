@@ -8,7 +8,7 @@ import { fail } from '../core/errors';
 import { MATTER, ROOM_C, matterOf, warmthOf } from './matter';
 import { planOf } from './plan';
 import type { V3 } from './solid';
-import { HELD_BY, StrengthError, StrengthTest, hangs, pinsOf, type HeldBy, type Load } from './strength';
+import { HELD_BY, StrengthError, StrengthTest, hangs, limitOf, pinsOf, type HeldBy, type Load } from './strength';
 
 /** A strength test with nobody watching: a load on a part, and in plain figures whether it holds. */
 export interface LoadArgs {
@@ -75,7 +75,7 @@ export async function loadTest(doc: Doc, a: LoadArgs) {
     await new Promise((go) => setTimeout(go, 0));
     pause = Date.now();
   });
-  const limit = Math.min(found.holds, found.tips ?? Infinity);
+  const limit = limitOf(found);
   const kilos = (n: number) => (Number.isFinite(n) ? figures(n / G) : 'more than it could be given');
   const weak = test.bodies[found.weakestShape];
   // Warmth, said plainly: a threshold, not a thermal simulation. Nothing here works out how a part heats up.
@@ -83,9 +83,10 @@ export async function loadTest(doc: Doc, a: LoadArgs) {
   const soft = warm.filter((w) => w.soft);
   return {
     holds: newtons < limit,
-    ...(found.tips !== null && found.tips <= newtons ? { why: found.tips === 0 ? 'it does not stand by itself' : 'it tips over' } : newtons >= found.holds ? { why: `${weak.name} gives way` } : {}),
+    ...(found.tips !== null && found.tips <= newtons ? { why: found.tips === 0 ? 'it does not stand by itself' : 'it tips over' } : found.buckles !== null && newtons >= found.buckles ? { why: 'it bows sideways and folds (buckles)' } : newtons >= found.holds ? { why: `${weak.name} gives way` } : {}),
     kg: figures(newtons / G),
-    holdsUpToKg: kilos(found.holds),
+    holdsUpToKg: kilos(Math.min(found.holds, found.buckles ?? Infinity)),
+    ...(found.buckles !== null ? { bucklesAtKg: kilos(found.buckles), materialHoldsKg: kilos(found.holds) } : {}),
     timesTheLoad: Number.isFinite(limit) ? figures(limit / newtons, 2) : undefined,
     ...(found.tips !== null ? { tipsAtKg: kilos(found.tips) } : {}),
     bendsMm: figures(found.bends, 2),
@@ -96,6 +97,6 @@ export async function loadTest(doc: Doc, a: LoadArgs) {
     ...(soft.length ? { soft: soft.map((w) => `${w.name} is at or past its softening point (${w.softenC} °C): it has given up its stiffness and strength`) } : {}),
     ...(ambientC !== ROOM_C ? { warmth: warm.map((w) => ({ madeOf: w.id, keeps: w.keeps, softenC: w.softenC, soft: w.soft })) } : {}),
     ...(found.notes.length ? { notes: found.notes } : {}),
-    estimate: 'A steady load on one glued piece, with handbook strengths. Joints, screws, glue lines, print layers, wood grain, knocks, wear and long thin parts buckling are not in it. Never the last word where someone could be hurt. Nothing in the model was changed.',
+    estimate: 'A steady load on one glued piece, with handbook strengths. Joints, screws, glue lines, print layers, wood grain, knocks and wear are not in it; buckling is, for a perfectly straight part. Never the last word where someone could be hurt. Nothing in the model was changed.',
   };
 }

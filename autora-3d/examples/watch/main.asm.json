@@ -1,0 +1,179 @@
+{
+  "use": [
+    {
+      "name": "case",
+      "part": "parts/case.json",
+      "at": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "movement_plate",
+      "part": "parts/movement_plate.json",
+      "at": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "dial",
+      "part": "parts/dial.json",
+      "at": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "centre",
+      "part": "parts/centre.json",
+      "at": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "third",
+      "part": "parts/third.json",
+      "at": [
+        14.6741,
+        -10.4211,
+        0
+      ]
+    },
+    {
+      "name": "seconds",
+      "part": "parts/seconds.json",
+      "at": [
+        0,
+        -19,
+        0
+      ]
+    },
+    {
+      "name": "minute_wheel",
+      "part": "parts/minute_wheel.json",
+      "at": [
+        0,
+        10,
+        0
+      ]
+    },
+    {
+      "name": "hour",
+      "part": "parts/hour.json",
+      "at": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "crystal",
+      "part": "parts/crystal.json",
+      "at": [
+        0,
+        0,
+        0
+      ]
+    }
+  ],
+  "joints": [
+    {
+      "name": "seconds_turn",
+      "kind": "revolute",
+      "a": "case",
+      "b": "seconds",
+      "point": [
+        0,
+        -19,
+        4
+      ],
+      "axis": [
+        0,
+        0,
+        -1
+      ],
+      "motor": {
+        "speed": "1 rpm",
+        "strength": "0.00002 N·m"
+      }
+    },
+    {
+      "name": "third_turn",
+      "kind": "revolute",
+      "a": "case",
+      "b": "third",
+      "point": [
+        14.6741,
+        -10.4211,
+        4
+      ],
+      "axis": [
+        0,
+        0,
+        -1
+      ],
+      "follows": "seconds_turn",
+      "ratio": -0.13333333333333333
+    },
+    {
+      "name": "minute_turn",
+      "kind": "revolute",
+      "a": "case",
+      "b": "centre",
+      "point": [
+        0,
+        0,
+        4
+      ],
+      "axis": [
+        0,
+        0,
+        -1
+      ],
+      "follows": "third_turn",
+      "ratio": -0.125
+    },
+    {
+      "name": "motion_turn",
+      "kind": "revolute",
+      "a": "case",
+      "b": "minute_wheel",
+      "point": [
+        0,
+        10,
+        4
+      ],
+      "axis": [
+        0,
+        0,
+        -1
+      ],
+      "follows": "minute_turn",
+      "ratio": -0.3333333333333333
+    },
+    {
+      "name": "hour_turn",
+      "kind": "revolute",
+      "a": "case",
+      "b": "hour",
+      "point": [
+        0,
+        0,
+        4
+      ],
+      "axis": [
+        0,
+        0,
+        -1
+      ],
+      "follows": "motion_turn",
+      "ratio": -0.25
+    }
+  ]
+}

@@ -6,7 +6,12 @@
 import { Body3D, FaceSel, Point2D } from '../types';
 import { getBase, holeLocal, holeLoops, holeOf, isHoleIndex, outwardNormal, wallEnds, withHoles, withOutline } from './outline';
 
+/** The thinnest a drag leaves a shape, mm, and the thinnest a number may make it. */
 export const MIN_HEIGHT = 2;
+export const MIN_GIVEN_HEIGHT = 0.1;
+/** To the nearest `step`: whole millimetres for a drag, hundredths for a number. */
+const to = (n: number, step: number) => (step === 1 ? Math.round(n) : Math.round(n / step) / Math.round(1 / step));
+const EXACT = 0.01;
 export const MAX_HEIGHT = 600;
 
 /** The sharp outline a wall belongs to: the shape's own, or one hole's. */
@@ -16,14 +21,14 @@ export const wallBase = (body: Body3D, index: number) => (isHoleIndex(index) ? h
  * Slides one wall along its outward normal (away from the material); positive pushes it out.
  * `from` is the outline to start from, so a drag can be re-applied to where it began.
  */
-export function offsetWall(body: Body3D, index: number, dist: number, from?: Point2D[]): Partial<Body3D> | null {
+export function offsetWall(body: Body3D, index: number, dist: number, from?: Point2D[], step = 1): Partial<Body3D> | null {
   const ends = wallEnds(body, index);
   if (!ends) return null;
   const n = outwardNormal(ends.a, ends.b, ends.winding);
   const base = (from ?? wallBase(body, index)).map((p) => ({ ...p }));
   const side = isHoleIndex(index) ? holeLocal(index) : index;
   [side, (side + 1) % base.length].forEach((i) => {
-    base[i] = { x: Math.round(base[i].x + n.x * dist), y: Math.round(base[i].y + n.y * dist) };
+    base[i] = { x: to(base[i].x + n.x * dist, step), y: to(base[i].y + n.y * dist, step) };
   });
   if (isHoleIndex(index)) {
     const bases = holeLoops(body).map((l) => l.base);
@@ -34,24 +39,24 @@ export function offsetWall(body: Body3D, index: number, dist: number, from?: Poi
 }
 
 /** Limits for pulling the bottom face down (negative) or pushing it up (positive) with the top fixed. */
-export function bottomRange(body: Body3D): { min: number; max: number } {
-  return { min: -(body.elevation ?? 0), max: body.extrusionHeight - MIN_HEIGHT };
+export function bottomRange(body: Body3D, least = MIN_HEIGHT): { min: number; max: number } {
+  return { min: -(body.elevation ?? 0), max: Math.max(0, to(body.extrusionHeight - least, EXACT)) };
 }
 
 /** Moves the bottom face by `delta` (negative = down) while the top stays where it is. */
-export function moveBottom(body: Body3D, delta: number): Partial<Body3D> {
-  const { min, max } = bottomRange(body);
-  const d = Math.max(min, Math.min(max, Math.round(delta)));
-  return { elevation: (body.elevation ?? 0) + d, extrusionHeight: body.extrusionHeight - d };
+export function moveBottom(body: Body3D, delta: number, step = 1): Partial<Body3D> {
+  const { min, max } = bottomRange(body, step === 1 ? MIN_HEIGHT : MIN_GIVEN_HEIGHT);
+  const d = Math.max(min, Math.min(max, to(delta, step)));
+  return { elevation: to((body.elevation ?? 0) + d, EXACT), extrusionHeight: to(body.extrusionHeight - d, EXACT) };
 }
 
-/** Pulls a face outward by `delta` mm (negative pushes it in). Returns the changes to apply to the body. */
-export function extrudeFace(body: Body3D, face: FaceSel, delta: number): Partial<Body3D> | null {
+/** Pulls a face outward by `delta` mm (negative pushes it in), to whole millimetres unless `exact`. Returns the changes to apply to the body. */
+export function extrudeFace(body: Body3D, face: FaceSel, delta: number, exact = false): Partial<Body3D> | null {
   if (face.kind === 'top') {
-    return { extrusionHeight: Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, Math.round(body.extrusionHeight + delta))) };
+    return { extrusionHeight: Math.max(exact ? MIN_GIVEN_HEIGHT : Math.min(MIN_HEIGHT, body.extrusionHeight), Math.min(MAX_HEIGHT, to(body.extrusionHeight + delta, exact ? EXACT : 1))) };
   }
-  if (face.kind === 'bottom') return moveBottom(body, -delta);
-  return face.index === undefined ? null : offsetWall(body, face.index, delta);
+  if (face.kind === 'bottom') return moveBottom(body, -delta, exact ? EXACT : 1);
+  return face.index === undefined ? null : offsetWall(body, face.index, delta, undefined, exact ? EXACT : 1);
 }
 
 export const sameFace = (a: FaceSel | null | undefined, b: FaceSel | null | undefined) =>
@@ -75,5 +80,5 @@ export function setFaceMeasure(body: Body3D, face: FaceSel, value: number): Part
   const m = faceMeasure(body, face);
   // Pushing a hole's wall out of the material makes the hole smaller.
   const sign = face.index !== undefined && isHoleIndex(face.index) ? -1 : 1;
-  return m ? extrudeFace(body, face, (value - m.value) * sign) : null;
+  return m ? extrudeFace(body, face, (value - m.value) * sign, true) : null;
 }

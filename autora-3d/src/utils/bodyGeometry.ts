@@ -296,7 +296,7 @@ function joinBevelRuns(list: ResolvedBevel[]): ResolvedBevel[] {
 }
 
 function resolveBevels(body: Body3D): ResolvedBevel[] {
-  const height = Math.max(1, body.extrusionHeight);
+  const height = Math.max(0.1, body.extrusionHeight);
   const done = new Set<string>();
   const out: ResolvedBevel[] = [];
 
@@ -355,7 +355,7 @@ export function buildBodyGeometry(body: Body3D, options: { fast?: boolean; soft?
   const shape = buildBodyShape(body);
   if (!shape) return null;
 
-  const height = Math.max(1, body.extrusionHeight || 20);
+  const height = Math.max(0.1, body.extrusionHeight || 20);
   if (options.soft && (options.fast || !(body.edgeBevels?.length || body.cornerBevels?.length))) {
     const drawn = softSolid(shape, height);
     if (drawn) {

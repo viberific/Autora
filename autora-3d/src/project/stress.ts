@@ -5,10 +5,10 @@
 
 import type { Doc } from '../core/doc';
 import { planOf } from '../physics/plan';
-import { StrengthError, StrengthTest, pinsOf, type HeldBy, type Load } from '../physics/strength';
+import { StrengthError, StrengthTest, limitOf, pinsOf, type HeldBy, type Load } from '../physics/strength';
 import type { V3 } from '../physics/solid';
 import { partNamed } from './scene';
-import { DesignError } from './design';
+import { DesignError, matterFor } from './design';
 
 /** A saved stress test: one part, how it is held, what pushes on it, and what passing means. */
 export interface TestFile {
@@ -34,6 +34,8 @@ export interface TestReport {
   applied: { name: string; newtons: number; at: V3; way: V3 }[];
   weakest: { shape: string; material: string; at: V3 } | null;
   holdsUpToN: number | null;
+  /** Where it bows sideways and folds, when that comes before the material gives way. */
+  bucklesAtN: number | null;
   bendsMm: number | null;
   tipsAtN: number | null;
   notes: string[];
@@ -62,7 +64,7 @@ const firstFace = (faces: V3[][] | undefined, what: string, file: string): V3 =>
 
 const NOT_CHECKED = [
   'Heat, wear, repeated and sudden loads, screws, welds and glue lines are NOT CHECKED.',
-  'Print layers, wood grain and long thin parts buckling are NOT CHECKED.',
+  'Print layers and wood grain are NOT CHECKED. Buckling is checked for a perfectly straight part.',
   'A pass is an estimate from handbook strengths, never a fact.',
 ];
 
@@ -128,12 +130,15 @@ export async function runTest(doc: Doc, text: string, path = 'test'): Promise<Te
     if (e instanceof StrengthError) throw new DesignError(`${path}: ${e.message}`);
     throw e;
   }
-  const limit = Math.min(found.holds, found.tips ?? Infinity);
+  const limit = limitOf(found);
   const unbounded = !Number.isFinite(limit);
   const factor = unbounded ? null : Number((limit / total).toPrecision(3));
-  const pass = unbounded || (factor !== null && factor >= target);
+  // What a part is made of may have no breaking strength here: the figures are then another material's, and prove nothing.
+  const written = doc.design?.parts.find((p) => p.name === bodyName)?.material;
+  const unknown = !!written && !matterFor(written).known;
+  const pass = !unknown && (unbounded || (factor !== null && factor >= target));
   const weak = test.bodies[found.weakestShape];
-  const material = test.matters[found.weakestShape]?.id ?? 'unknown';
+  const material = test.matters[found.weakestShape].id;
   const report: TestReport = {
     title,
     pass,
@@ -143,13 +148,16 @@ export async function runTest(doc: Doc, text: string, path = 'test'): Promise<Te
     applied,
     weakest: weak ? { shape: weak.name, material, at: found.weakest } : null,
     holdsUpToN: Number.isFinite(found.holds) ? Number(found.holds.toPrecision(4)) : null,
+    bucklesAtN: found.buckles === null ? null : Number(found.buckles.toPrecision(4)),
     bendsMm: Number(found.bends.toPrecision(3)),
     tipsAtN: found.tips === null ? null : Number(found.tips.toPrecision(4)),
     notes: [...notes, ...found.notes],
-    notChecked: [...NOT_CHECKED, ...(material === 'unknown' ? ['The material has no known breaking strength.'] : [])],
-    result: pass
+    notChecked: [...NOT_CHECKED, ...(unknown ? [`"${written}" has no known breaking strength here. The figures are for ${material}, which it is not.`] : [])],
+    result: unknown
+      ? `CANNOT SAY: "${written}" has no known breaking strength here, so this test proves nothing. Give the part a material that has one.`
+      : pass
       ? `PASS (estimated) ${unbounded ? 'holds with any load' : `${factor}x`} against a target of ${target}`
-      : `FAIL against a target of ${target}: safety factor ${factor ?? 'none'}${found.tips !== null && found.tips <= total ? ' (it tips over first)' : ''}`,
+      : `FAIL against a target of ${target}: safety factor ${factor ?? 'none'}${found.tips !== null && found.tips <= total ? ' (it tips over first)' : found.buckles !== null ? ' (it buckles first)' : ''}`,
   };
   return report;
 }
@@ -160,6 +168,7 @@ export function testText(r: TestReport): string[] {
   for (const a of r.applied) out.push(`  ${a.name}: ${a.newtons} N at [${a.at.map((v) => Number(v.toFixed(2))).join(', ')}], pushing [${a.way.map((v) => Number(v.toFixed(3))).join(', ')}]`);
   if (r.weakest) out.push(`  Weakest: ${r.weakest.shape} (${r.weakest.material}) at [${r.weakest.at.map((v) => Number(v.toFixed(1))).join(', ')}]`);
   if (r.holdsUpToN !== null) out.push(`  Gives way at ${r.holdsUpToN} N; bends ${r.bendsMm} mm at this load`);
+  if (r.bucklesAtN !== null) out.push(`  Bows sideways and folds (buckles) at ${r.bucklesAtN} N, before the material gives way`);
   if (r.tipsAtN !== null) out.push(`  Tips over at ${r.tipsAtN} N`);
   for (const n of r.notes) out.push(`  Note: ${n}`);
   for (const n of r.notChecked) out.push(`  ${n}`);

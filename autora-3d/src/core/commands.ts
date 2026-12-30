@@ -40,7 +40,7 @@ const MAX_SUMMARY = 160;
 const clip = (s: string) => (s.length > MAX_SUMMARY ? `${s.slice(0, MAX_SUMMARY - 1)}…` : s);
 
 /** Arguments that carry a file or a whole model: named nowhere in a summary. */
-const BULKY = new Set(['data', 'text', 'doc']);
+const BULKY = new Set(['data', 'text', 'doc', 'files']);
 
 /** A short account of a call's arguments: which shapes and the few plain values, never a big blob (a mesh, a file). */
 export function summarizeArgs(name: string, args: unknown): string {

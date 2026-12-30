@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import type { Doc } from '../core/doc';
+import { make3mf } from '../project/threemf';
 import { Body3D } from '../types';
 import { glbBytes, GlbOptions } from './glb';
 import { objText, stlBytes } from './serialize';
@@ -25,6 +27,13 @@ export function exportSTL(bodies: Body3D[]): boolean {
   const data = stlBytes(bodies);
   if (!data) return false;
   download(data as BlobPart, `autora-3d-${stamp()}.stl`, 'model/stl');
+  return true;
+}
+
+/** For printing: millimetres, each part an object of its own. */
+export function export3MF(doc: Doc): boolean {
+  if (!doc.bodies.some((b) => b.visible)) return false;
+  download(make3mf(doc) as BlobPart, `autora-3d-${stamp()}.3mf`, 'model/3mf');
   return true;
 }
 

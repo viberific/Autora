@@ -38,6 +38,7 @@ import type { Joint, JointKind } from '../types';
 import { MATTER, matterOf } from '../physics/matter';
 import { solidOf } from '../physics/solid';
 import { groupChain } from '../utils/groups';
+import type { Desk } from './useDesk';
 
 /** One control of a panel, as data the window draws (Autora's components/panacea/MenuControls.tsx reads the same shape). */
 export type Control =
@@ -83,13 +84,15 @@ export interface PieceState extends RailProps {
   /** Leaving a comment: while true, a press on the model picks the point. */
   commentMode: boolean;
   onCommentMode: (on: boolean) => void;
+  /** Checks, saved tests, versions, comments and drawings. */
+  desk: Desk;
   onView: (face: CubeFace | 'fit') => void;
   onPickParts: (ids: string[], extend: boolean) => void;
   onRename: (kind: 'shape' | 'object' | 'item', id: string, name: string) => void;
   onPartSave: (kind: 'shape' | 'object', id: string) => void;
   onEnterGroupId: (id: string) => void;
   onClone: (id: string) => void;
-  onExport: (as: 'stl' | 'glb' | 'obj' | 'json') => void;
+  onExport: (as: 'stl' | '3mf' | 'glb' | 'obj' | 'json') => void;
   onSendToGame?: (physics: 'none' | 'falls' | 'fixed') => void;
   onClearAll: () => void;
   onStarter: () => void;
@@ -279,22 +282,23 @@ export function describePiece(p: PieceState): PieceModel {
   // ---- Shape: its size, its numbers, a face, edges, sculpting, the rig ---------------------------------------------------
   const b = selectionBounds(p.selected);
   if (b && n >= 1 && !alive) panel('size', 'Size & position', (c, on) => {
-    const width = Math.round(b.maxX - b.minX), depth = Math.round(b.maxY - b.minY);
+    const mm = (v: number) => Math.round(v * 100) / 100;
+    const width = mm(b.maxX - b.minX), depth = mm(b.maxY - b.minY);
     const onWall = !!one?.frame, walled = p.selected.some((x) => x.frame);
     if (one) {
       c.push({ kind: 'heading', text: 'Size (mm)' });
-      c.push({ kind: 'number', id: 'w', label: onWall ? 'Across' : 'Width', value: width, min: 1 });
-      c.push({ kind: 'number', id: 'd', label: onWall ? 'Up' : 'Depth', value: depth, min: 1 });
-      c.push({ kind: 'number', id: 'h', label: onWall ? 'Out' : 'Height', value: Math.round(one.extrusionHeight), min: 2, max: 600 });
-      on('w', (v) => p.onResize(Math.max(1, num(v, width)), depth));
-      on('d', (v) => p.onResize(width, Math.max(1, num(v, depth))));
-      on('h', (v) => p.onUpdateBody(one.id, { extrusionHeight: Math.max(2, Math.min(600, Math.round(num(v, one.extrusionHeight)))) }));
+      c.push({ kind: 'number', id: 'w', label: onWall ? 'Across' : 'Width', value: width, min: 0.1 });
+      c.push({ kind: 'number', id: 'd', label: onWall ? 'Up' : 'Depth', value: depth, min: 0.1 });
+      c.push({ kind: 'number', id: 'h', label: onWall ? 'Out' : 'Height', value: mm(one.extrusionHeight), min: 0.1, max: 600 });
+      on('w', (v) => p.onResize(Math.max(0.1, num(v, width)), depth));
+      on('d', (v) => p.onResize(width, Math.max(0.1, num(v, depth))));
+      on('h', (v) => p.onUpdateBody(one.id, { extrusionHeight: Math.max(0.1, Math.min(600, mm(num(v, one.extrusionHeight)))) }));
     }
     if (!walled) {
       c.push({ kind: 'heading', text: 'Position (mm)' });
-      c.push({ kind: 'number', id: 'x', label: 'X', value: Math.round(b.centerX) });
-      c.push({ kind: 'number', id: 'y', label: 'Y', value: Math.round(b.centerY) });
-      c.push({ kind: 'number', id: 'z', label: 'Z', value: Math.round(b.minElevation), min: 0 });
+      c.push({ kind: 'number', id: 'x', label: 'X', value: mm(b.centerX) });
+      c.push({ kind: 'number', id: 'y', label: 'Y', value: mm(b.centerY) });
+      c.push({ kind: 'number', id: 'z', label: 'Z', value: mm(b.minElevation), min: 0 });
       on('x', (v) => p.onMove(num(v, b.centerX) - b.centerX, 0, 0));
       on('y', (v) => p.onMove(0, num(v, b.centerY) - b.centerY, 0));
       on('z', (v) => p.onMove(0, 0, Math.max(0, num(v, b.minElevation)) - b.minElevation));
@@ -304,8 +308,8 @@ export function describePiece(p: PieceState): PieceModel {
     const stats = bodyStats(one);
     c.push({ kind: 'text', id: 'name', label: 'Name', value: one.name });
     on('name', (v) => { if (str(v).trim()) p.onUpdateBody(one.id, { name: str(v).trim().slice(0, 80) }); });
-    c.push({ kind: 'slider', id: 'height', label: 'Height', value: one.extrusionHeight, min: 2, max: Math.max(250, one.extrusionHeight), step: 1, unit: 'mm' });
-    on('height', (v) => p.onUpdateBody(one.id, { extrusionHeight: Math.max(2, Math.min(600, num(v))) }));
+    c.push({ kind: 'slider', id: 'height', label: 'Height', value: one.extrusionHeight, min: Math.min(2, one.extrusionHeight), max: Math.max(250, one.extrusionHeight), step: 1, unit: 'mm' });
+    on('height', (v) => p.onUpdateBody(one.id, { extrusionHeight: Math.max(0.1, Math.min(600, num(v))) }));
     if (!one.frame) {
       c.push({ kind: 'slider', id: 'elevation', label: 'Elevation', value: one.elevation ?? 0, min: 0, max: Math.max(200, one.elevation ?? 0), step: 1, unit: 'mm' });
       on('elevation', (v) => p.onUpdateBody(one.id, { elevation: Math.max(0, Math.min(1000, num(v))) }));
@@ -589,7 +593,7 @@ export function describePiece(p: PieceState): PieceModel {
     if (!t.testing) return;
     if (!f) c.push({ kind: 'note', text: 'Working it out.' });
     else {
-      const takes = f.holds === 0 ? 'It gives way under its own weight.' : Number.isFinite(f.holds) ? `Here it takes about ${weightText(f.holds)} before ${f.weakest} gives way.` : 'No load this way would break it.';
+      const takes = f.holds === 0 ? 'It gives way under its own weight.' : f.buckles !== null ? `Here it takes about ${weightText(f.buckles)} before it bows sideways and folds (buckles).` : Number.isFinite(f.holds) ? `Here it takes about ${weightText(f.holds)} before ${f.weakest} gives way.` : 'No load this way would break it.';
       const tips = f.tips === null ? '' : f.tips === 0 ? ' It does not stand by itself.' : ` It tips over at ${weightText(f.tips)}.`;
       c.push({ kind: 'note', text: `${takes}${tips} Under ${weightText(f.newtons)} it ${bendText(f.bends)}.` });
       for (const text of f.notes) c.push({ kind: 'note', text });
@@ -785,6 +789,7 @@ export function describePiece(p: PieceState): PieceModel {
   if (several && !alive) entry('View', 'apart', 'Take apart', t.onApart);
   if (p.bodyCount > 0 && !t.testing) entry('View', 'section', p.section ? 'Section: on' : 'Section view', () => p.onSection(p.section ? null : { axis: 'x', at: 0 }), { on: !!p.section });
   if (p.bodyCount > 0 && !t.testing) entry('View', 'comment', p.commentMode ? 'Comment: pick a point' : 'Leave a comment', () => p.onCommentMode(!p.commentMode), { on: p.commentMode });
+  deskPanels(p, alive, panel);
   if (p.section) {
     panel('section', 'Section', (c, on) => {
       c.push({ kind: 'heading', text: 'Cut plane' });
@@ -807,6 +812,7 @@ export function describePiece(p: PieceState): PieceModel {
   if (p.canRedo) entry('File', 'redo', 'Redo', p.onRedo);
   if (p.bodyCount > 0) {
     entry('File', 'export:stl', 'Export STL (3D printing)', () => p.onExport('stl'));
+    entry('File', 'export:3mf', 'Export 3MF (3D printing, by part)', () => p.onExport('3mf'));
     entry('File', 'export:glb', p.rig ? 'Export GLB (with the skeleton)' : 'Export GLB (games, the web)', () => p.onExport('glb'));
     entry('File', 'export:obj', 'Export OBJ', () => p.onExport('obj'));
     entry('File', 'export:json', 'Export the model (JSON)', () => p.onExport('json'));
@@ -857,6 +863,50 @@ export function describePiece(p: PieceState): PieceModel {
     run: (id) => run.get(id)?.(),
     set: (panelId, id, value) => sets.get(`${panelId}:${id}`)?.(value),
   };
+}
+
+/** Checks, versions and comments: each there when the model has something for it. */
+function deskPanels(p: PieceState, alive: boolean, panel: (id: string, label: string, build: (c: Control[], on: (cid: string, fn: (v: unknown) => void) => void) => void) => void) {
+  const d = p.desk;
+  if (alive) return;
+  if (p.bodyCount > 0) panel('checks', 'Checks', (c, on) => {
+    const button = (id: string, label: string, act: () => void, hint?: string) => { c.push({ kind: 'button', id, label, hint }); on(id, act); };
+    if (d.checks) button('checks', 'Run its checks', () => d.run(['checks']), 'Wall thickness, whether it fits a size, and whether parts run into each other as they move');
+    d.tests.forEach((t, i) => button(`test:${i}`, `Test: ${t.title}`, () => d.run(['tests'], t.file)));
+    d.scenes.forEach((t, i) => button(`scene:${i}`, `Scene: ${t.title}`, () => d.run(['scenes'], t.file)));
+    button('build', 'Lay it out on a print bed', () => d.run(['build']), 'What fits on a 220 x 220 x 250 mm printer, and its build list when it has one');
+    if (d.running) c.push({ kind: 'note', text: 'Working it out.' });
+    else for (const r of d.ran ?? []) {
+      c.push({ kind: 'heading', text: r.pass === null ? 'Nothing to check' : r.what === 'build' ? (r.pass ? 'It fits' : 'Not everything fits') : r.pass ? 'Passes' : 'Fails' });
+      for (const line of r.lines.slice(0, 24)) c.push({ kind: 'note', text: line.trim() });
+    }
+  });
+  if (p.bodyCount > 0 || d.versions.length) panel('versions', 'Versions', (c, on) => {
+    if (p.bodyCount > 0) {
+      c.push({ kind: 'text', id: 'save', label: 'Keep it as it is now, called', value: '' });
+      on('save', (v) => { if (str(v).trim()) d.save(str(v)); });
+    }
+    if (!d.versions.length) return;
+    c.push({ kind: 'list', id: 'list', label: 'Kept', items: d.versions.map((v) => ({ value: v.name, label: v.name, detail: `${new Date(v.savedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}, ${v.parts} ${v.parts === 1 ? 'part' : 'parts'}`, actions: [{ id: 'restore', label: 'Go back to this' }] })) });
+    on('list', (v) => {
+      const { value, action } = (v ?? {}) as { value?: string; action?: string };
+      if (value && action === 'restore') d.restore(value);
+    });
+  });
+  if (d.comments.length) panel('comments', 'Comments', (c, on) => {
+    c.push({ kind: 'list', id: 'list', label: 'On the model', items: [...d.comments].sort((a, b) => Number(!!a.resolved) - Number(!!b.resolved)).map((x) => ({ value: x.id, label: x.text, detail: x.resolved ? `Done${x.answer ? `: ${x.answer}` : ''}` : x.part ?? p.bodies.find((b) => b.id === x.bodyId)?.name, actions: x.resolved ? [] : [{ id: 'done', label: 'Mark done' }] })) });
+    on('list', (v) => {
+      const { value, action } = (v ?? {}) as { value?: string; action?: string };
+      if (!value) return;
+      const x = d.comments.find((k) => k.id === value);
+      if (action === 'done') d.resolve(value);
+      else if (x?.bodyId && p.bodies.some((b) => b.id === x.bodyId)) p.onPickParts([x.bodyId], false);
+    });
+  });
+  panel('drawing', 'Drawing', (c, on) => {
+    c.push({ kind: 'file', id: 'file', label: 'Bring in a DXF or SVG…', accept: '.dxf,.svg' });
+    on('file', (v) => { if (v instanceof Uint8Array) d.bring(v); });
+  });
 }
 
 /** Whether this page is Autora's piece (its window asks with ?piece=1): the app's own bars and cards are not drawn. */

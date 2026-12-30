@@ -1,0 +1,25 @@
+{
+  "format": "autora-3d/1",
+  "title": "Run",
+  "scenes": [
+    {
+      "title": "Ten minutes in ten seconds",
+      "duration": "11 s",
+      "expect": [
+        "ratio of minute_turn to seconds_turn near 0.016667",
+        "ratio of hour_turn to minute_turn near 0.083333",
+        "turns of seconds_turn near 10",
+        "no stalls"
+      ],
+      "steps": [
+        {
+          "t": "0.3 s",
+          "for": "10 s",
+          "drive": "seconds_turn",
+          "to": "10 rev",
+          "most": "0.002 N·m"
+        }
+      ]
+    }
+  ]
+}

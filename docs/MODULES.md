@@ -732,7 +732,25 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   are from balancing says nothing about a long thin part, so `moves` stops on work done (it once stopped at half the bend); corners
   under the load and where it is held are left out when looking for the weakest, since stress there only measures the block size; a
   new solve bumps `turn`, and the old one throws `Dropped` at its next pause. Checked against beam theory in
-  `tests/strength-3d.test.ts`: keep it within those bounds.
+  `tests/strength-3d.test.ts`: keep it within those bounds. **Buckling** (`buckling.ts`, `foldsAt`): the least load at which the
+  solved part would bow sideways and fold, found from the stress the load leaves in it; `limitOf` is the lower of that and the
+  material, and `holdsUpToKg`, the window's verdict and a saved stress test all use it. A thin round rod reads up to about a
+  quarter high, since its section is cut into blocks.
+  **A model as a design** (`autora-3d/src/project/`, `core/designTools.ts`, `core/designRun.ts`, `autora/useDesk.ts`): `doc.design.files`
+  is the model written as files, and `desk.ts` is the one place that runs, keeps, compares, notes and draws from them, for the
+  agent's `design_*` tools and the menu's Checks, Versions, Comments and Drawing (`deskPanels` in `autora/piece.ts`). `asDesign`
+  gives a model that was only modelled its files without touching a shape, group or joint id. `checks.ts` is async: a wall is
+  measured through the part (`physics/wall.ts`), a sweep moves the joints (`sweep.ts`: worked out for a tree of joints, MuJoCo with
+  contacts off for a closed loop), and what cannot be worked out **fails** and says so; keep it that way, a pass must have been
+  worked out. A version leaves out comments and results, so going back keeps the notes. The frame sends the model up when only its
+  files changed too (`embed.ts`). `design_*` tools take time, so `core/agent.ts` refuses the result if the model changed meanwhile,
+  and they are refused inside a batch. `drawing.ts` reads DXF and SVG: an outline inside another is a hole, SVG is turned over.
+  These changes, like the air and temperature ones before them, have no file in `autora-3d/patches/`: a sync from upstream would lose them.
+  Tests: `tests/design-3d.test.ts`, `tests/cad.test.ts`, `tests/ui-cad-piece.test.ts`.
+- **Small mechanical work** (`autora-3d/examples/watch`, a geared pocket watch, is the test for it): sizes given as numbers go to 0.1 mm
+  (`MIN_GIVEN_*`), drawing by hand keeps 2 mm. A train of joints that only follow each other is swept exactly until its slowest wheel has gone
+  round (`geared` in `sweep.ts`). A round shape with a hole on a hinge rolls as a plain disc in the physics, unless it is a housing (`holds` in
+  `physics/plan.ts`): a disc there fills the inside and jams what is in it. A motor's `strength` also sets its rotor's weight, so size it to the work.
 - `server/studio.ts`, `server/specs/studio.ts`, `src/lib/studio/`, `src/components/StudioWindow.tsx` + `src/components/studio/`:
   **Autora Music**, the music window, and the agent's `studio_*` tools. A song is tracks of clips of notes, in beats
   (`src/lib/studio/model.ts`: plain JSON, no DOM/React/Node, imported by the server *and* the page, so there is one idea of a valid

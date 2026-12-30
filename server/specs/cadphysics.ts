@@ -494,7 +494,7 @@ export const cadPhysicsSPECS: ToolSpec[] = [
   {
     "name": "cad_physics_load",
     "group": "files",
-    "description": "Put a load on the model and find out whether it holds: how much it takes before it gives way (bends for good or breaks), whether it tips over first, how far it bends, and which shape is weakest and where. What is tested is one glued piece in the materials set with cad_physics_set, so set those first. Use it for anything that carries weight: a shelf, a hook, a bracket, a chair. Aim to hold 3 times what it is for, more where a person leans or sits on it; if it falls short, thicken or brace the weakest shape, or change its material, and test again. Nothing in the model changes.",
+    "description": "Put a load on the model and find out whether it holds: how much it takes before it gives way (bends for good or breaks), whether it tips over first, how far it bends, and which shape is weakest and where. Something long or thin that is squeezed is also checked for buckling (bowing sideways and folding), which can happen at a small part of what its material would take. What is tested is one glued piece in the materials set with cad_physics_set, so set those first. Use it for anything that carries weight: a shelf, a hook, a bracket, a chair. Aim to hold 3 times what it is for, more where a person leans or sits on it; if it falls short, thicken or brace the weakest shape, or change its material, and test again. Nothing in the model changes.",
     "parameters": {
       "type": "object",
       "properties": {

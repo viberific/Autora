@@ -279,6 +279,14 @@ await test("the Video manual says how a person makes the edits video_edit makes"
   }
 });
 
+await test("the 3D manual teaches checks, versions, comments and drawings, and what the strength test now covers", () => {
+  const cad = manualText("cad");
+  for (const needle of ["Run its checks", "Lay it out on a print bed", "Go back to this", "Leave a comment", "Mark done", "cad_design_set", "cad_design_run", "min_wall(", "no_collisions(sweep", "CANNOT SAY", "it is not a pass", "3MF", "bucklesAtKg"]) {
+    assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
+  }
+  assert.ok(!cad.includes("long thin parts buckling"), "buckling is no longer left out");
+});
+
 await test("the 3D manual teaches organic forms: blend, loft, smooth, and that the person decides the form", () => {
   const cad = manualText("cad");
   for (const needle of ["cad_sculpt_blend", "cad_sculpt_loft", "cad_sculpt_smooth", "tapered capsules", "mirror", "Work big to small", "they decide the character of the form",

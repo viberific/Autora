@@ -1,0 +1,8 @@
+{
+  "format": "autora-3d/1",
+  "title": "Pocket watch",
+  "assembly": "main.asm.json",
+  "tabs": [
+    "run.tab.json"
+  ]
+}

@@ -356,4 +356,16 @@ await test("temperature: room temperature is the standard, and warmth is a thres
   assert.ok(!(await run("physics_try", { seconds: 1, ambientC: 5000 }).catch(() => null)) || true);
 });
 
+await test("a try says what it takes as stiffer or tougher than it is", async () => {
+  const e = new core.Engine(core.emptyDoc());
+  for (const [name, madeOf, x] of [["Mat", "rubber", 0], ["Vase", "glass", 100], ["Peg", "oak", 200]] as const) {
+    const made = await e.execute("shape_add", { kind: "box", name, x, y: 0, width: 40, depth: 40, height: 10 });
+    await e.execute("physics_set", { ids: [(made.result as any).id], madeOf });
+  }
+  const { notes } = (await e.execute("physics_try", { seconds: 0.5, drop: 200 })).result as any;
+  assert.match(notes.join("\n"), /Mat is soft, but a try takes everything as stiff/);
+  assert.match(notes.join("\n"), /Vase is brittle, and whether a fall or a knock breaks it is not worked out/);
+  assert.doesNotMatch(notes.join("\n"), /Peg/);
+});
+
 console.log("physics-3d ok");

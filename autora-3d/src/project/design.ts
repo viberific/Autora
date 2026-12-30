@@ -130,7 +130,7 @@ export function markOf(value: unknown): string {
   return h.toString(36);
 }
 
-const partMark = (doc: Doc, ids: string[]) => markOf(ids.map((id) => doc.bodies.find((b) => b.id === id) ?? null).map((b) => (b ? { ...b, createdAt: undefined } : null)));
+export const partMark = (doc: Doc, ids: string[]) => markOf(ids.map((id) => doc.bodies.find((b) => b.id === id) ?? null).map((b) => (b ? { ...b, createdAt: undefined } : null)));
 export const builtMark = (doc: Doc) => markOf({ b: doc.bodies.filter((b) => !b.repeatOf).map((b) => ({ ...b, createdAt: undefined })), j: (doc.joints ?? []).map(({ ref: _r, ...j }) => j) });
 
 // ------------------------------------------------------------------------------------------------- params --
@@ -334,7 +334,10 @@ export function compile(files: Files, options: CompileOptions = {}): Compiled {
 
   // 3. The parts' shapes, made with the engine's own tools.
   const keep = design.keep ?? {};
-  const b: Built = { doc: { ...emptyDoc(), ...(keep.look ? { look: keep.look } : {}), ...(keep.library ? { library: keep.library } : {}), ...(keep.repeats ? { repeats: keep.repeats } : {}), ...(keep.rig ? { rig: keep.rig } : {}) }, ids: counterIds(emptyDoc()) };
+  // Shapes written out whole keep their ids, so no new shape may be given one of those.
+  const whole = [...partFiles.values()];
+  const spoken: Doc = { ...emptyDoc(), bodies: whole.flatMap((f) => (Array.isArray(f.bodies) ? f.bodies : [])), groups: whole.flatMap((f) => (Array.isArray(f.groups) ? f.groups : [])) };
+  const b: Built = { doc: { ...emptyDoc(), ...(keep.look ? { look: keep.look } : {}), ...(keep.library ? { library: keep.library } : {}), ...(keep.repeats ? { repeats: keep.repeats } : {}), ...(keep.rig ? { rig: keep.rig } : {}) }, ids: counterIds(spoken) };
   const parts: DesignPart[] = [];
   const frameSpecs: { name: string; part: string | null; spec: FrameSpec; file: string; place?: { at: V3; turn: number } }[] = [];
   const placeOf = new Map<string, { at: V3; turn: number }>();

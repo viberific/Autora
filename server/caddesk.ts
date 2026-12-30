@@ -333,6 +333,7 @@ function exportName(wanted: unknown, format: string, fallback: string): string {
 
 const EXPORT_MIME: Record<string, string> = {
   stl: "model/stl",
+  "3mf": "model/3mf",
   png: "image/png",
   glb: "model/gltf-binary",
   obj: "text/plain",
@@ -441,6 +442,16 @@ export async function runCadTool(
         given.data = f.data.toString("base64");
         given.name = given.name ?? f.name;
         delete given.file;
+      } catch (err) {
+        if (err instanceof FileRefError) return { ok: false, summary: err.message };
+        throw err;
+      }
+    }
+    if (name === "design_drawing") {
+      try {
+        const f = readFileRef(String(given.file ?? ""), hooks.cwd ?? process.cwd(), "drawing", "cad_design_drawing");
+        given.text = f.data.toString("utf8");
+        given.file = f.name;
       } catch (err) {
         if (err instanceof FileRefError) return { ok: false, summary: err.message };
         throw err;
@@ -566,7 +577,7 @@ export function cadBriefing(on: boolean): string {
   }
   return (
     "- Autora 3D (the 3D modelling window): available. Tools: the cad_* family -- start with cad_scene_get; cad_export gives " +
-    "STL to print or GLB for games. cad_render draws the model as a shaded PNG that comes back to you as a picture (views: front, right, top, corner -- one picture each in the same reply): look at it to judge the form and proportions. cad_mesh_import brings in a GLB, OBJ or STL file as a real surface (an animal, a face, a scan: " +
+    "STL or 3MF to print (3MF keeps each part a named object) or GLB for games. cad_render draws the model as a shaded PNG that comes back to you as a picture (views: front, right, top, corner -- one picture each in the same reply): look at it to judge the form and proportions. cad_mesh_import brings in a GLB, OBJ or STL file as a real surface (an animal, a face, a scan: " +
     "the extruded shapes cannot make those, so for organic forms build them or import a free CC0 mesh). " +
     "cad_sculpt_blend makes ONE smooth organic shape by melting spheres, tapered capsules and ellipsoids together (an animal's body, neck, head and legs; mirror reflects half of it), " +
     "cad_sculpt_loft a smooth tube through changing cross-sections (a leg, tail, horn), and cad_sculpt_smooth evens out any mesh shape. " +
@@ -574,6 +585,9 @@ export function cadBriefing(on: boolean): string {
     "cad_surface_set: glass, velvet, skin, patterns, pictures; cad_hair_set: hair or fur (the person grooms it); cad_scene_look: the light. " +
     "cad_physics_set says what a part is really made of (its weight, grip and bounce, or bolted down), cad_joint_set holds two parts together by a hinge, slider, ball joint or motor, " +
     "and cad_physics_try lets the model go under real gravity and says whether it stood, tipped or moved as it should: cad_physics_load puts a weight on it and says whether it holds, how far it bends and what is weakest: test what you were asked to build with both; on the person's own model offer in a line and wait. " +
+    "For something made of parts that must fit and move, cad_design_get and cad_design_set read and write the model as files (parameters, parts, how they go together, and checks such as min_wall and no_collisions), " +
+    "cad_design_run works out its checks, saved tests, scenes and print layout (what cannot be worked out fails and says why), cad_design_versions keeps and brings back versions, " +
+    "cad_design_comments reads the notes the person left on the model, and cad_design_drawing makes a part of a DXF or SVG. " +
     "Shapes are flat outlines pushed up to a height, in millimetres, x right, y away, z up. Model what the person asks to " +
     "make, print or design with these, not code. The window opens beside the chat on first use and the person can work " +
     "in it too: call cad_scene_get again before relying on what you saw earlier. Check a part with cad_shape_measure " +
