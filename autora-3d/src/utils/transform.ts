@@ -113,7 +113,7 @@ export function scaleBodyAbout(body: Body3D, ax: number, ay: number, sx: number,
 export function resizeBody(body: Body3D, width: number, depth: number): Partial<Body3D> {
   const b = selectionBounds([body]);
   if (!b) return {};
-  const w = Math.max(1, b.maxX - b.minX);
-  const d = Math.max(1, b.maxY - b.minY);
-  return scaleBodyAbout(body, b.centerX, b.centerY, Math.max(1, width) / w, Math.max(1, depth) / d);
+  const w = Math.max(0.1, b.maxX - b.minX);
+  const d = Math.max(0.1, b.maxY - b.minY);
+  return scaleBodyAbout(body, b.centerX, b.centerY, Math.max(0.1, width) / w, Math.max(0.1, depth) / d);
 }

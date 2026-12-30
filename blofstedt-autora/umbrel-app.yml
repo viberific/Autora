@@ -220,7 +220,7 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
-  0.9.547: Autora 3D gives honest answers and opens what was hidden. The strength test now catches long thin parts that would bow sideways and fold. Checks measure real wall thickness and move joints through their whole range, and anything that cannot be worked out fails and says why. Right-click, Model now has Checks, Versions, Comments and Drawing (DXF and SVG), notes can be left on the model again, and models export as 3MF. Autora can use all of it too.
+  0.9.547: Autora 3D gives honest answers and opens what was hidden. The strength test now catches long thin parts that would bow sideways and fold. Checks measure real wall thickness and move joints through their whole range, and anything that cannot be worked out fails and says why. Right-click, Model now has Checks, Versions, Comments and Drawing (DXF and SVG), notes can be left on the model again, and models export as 3MF. Autora can use all of it too. Small mechanical work holds up as well: parts, holes and sizes go down to 0.1 mm and keep their decimals, geared wheels are checked all the way round, a housing no longer jams the parts inside it, and glass is see-through in Autora's pictures.
 
   0.9.546: On a phone, the chat card now opens, closes and follows your finger smoothly. Its shadows and the message box hold still instead of popping in and out, messages fade under the top edge the whole way, the steps slide out from behind the bubbles, and folding it lands on the strip without overshooting and springing back.
 

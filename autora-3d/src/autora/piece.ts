@@ -282,22 +282,23 @@ export function describePiece(p: PieceState): PieceModel {
   // ---- Shape: its size, its numbers, a face, edges, sculpting, the rig ---------------------------------------------------
   const b = selectionBounds(p.selected);
   if (b && n >= 1 && !alive) panel('size', 'Size & position', (c, on) => {
-    const width = Math.round(b.maxX - b.minX), depth = Math.round(b.maxY - b.minY);
+    const mm = (v: number) => Math.round(v * 100) / 100;
+    const width = mm(b.maxX - b.minX), depth = mm(b.maxY - b.minY);
     const onWall = !!one?.frame, walled = p.selected.some((x) => x.frame);
     if (one) {
       c.push({ kind: 'heading', text: 'Size (mm)' });
-      c.push({ kind: 'number', id: 'w', label: onWall ? 'Across' : 'Width', value: width, min: 1 });
-      c.push({ kind: 'number', id: 'd', label: onWall ? 'Up' : 'Depth', value: depth, min: 1 });
-      c.push({ kind: 'number', id: 'h', label: onWall ? 'Out' : 'Height', value: Math.round(one.extrusionHeight), min: 2, max: 600 });
-      on('w', (v) => p.onResize(Math.max(1, num(v, width)), depth));
-      on('d', (v) => p.onResize(width, Math.max(1, num(v, depth))));
-      on('h', (v) => p.onUpdateBody(one.id, { extrusionHeight: Math.max(2, Math.min(600, Math.round(num(v, one.extrusionHeight)))) }));
+      c.push({ kind: 'number', id: 'w', label: onWall ? 'Across' : 'Width', value: width, min: 0.1 });
+      c.push({ kind: 'number', id: 'd', label: onWall ? 'Up' : 'Depth', value: depth, min: 0.1 });
+      c.push({ kind: 'number', id: 'h', label: onWall ? 'Out' : 'Height', value: mm(one.extrusionHeight), min: 0.1, max: 600 });
+      on('w', (v) => p.onResize(Math.max(0.1, num(v, width)), depth));
+      on('d', (v) => p.onResize(width, Math.max(0.1, num(v, depth))));
+      on('h', (v) => p.onUpdateBody(one.id, { extrusionHeight: Math.max(0.1, Math.min(600, mm(num(v, one.extrusionHeight)))) }));
     }
     if (!walled) {
       c.push({ kind: 'heading', text: 'Position (mm)' });
-      c.push({ kind: 'number', id: 'x', label: 'X', value: Math.round(b.centerX) });
-      c.push({ kind: 'number', id: 'y', label: 'Y', value: Math.round(b.centerY) });
-      c.push({ kind: 'number', id: 'z', label: 'Z', value: Math.round(b.minElevation), min: 0 });
+      c.push({ kind: 'number', id: 'x', label: 'X', value: mm(b.centerX) });
+      c.push({ kind: 'number', id: 'y', label: 'Y', value: mm(b.centerY) });
+      c.push({ kind: 'number', id: 'z', label: 'Z', value: mm(b.minElevation), min: 0 });
       on('x', (v) => p.onMove(num(v, b.centerX) - b.centerX, 0, 0));
       on('y', (v) => p.onMove(0, num(v, b.centerY) - b.centerY, 0));
       on('z', (v) => p.onMove(0, 0, Math.max(0, num(v, b.minElevation)) - b.minElevation));
@@ -307,8 +308,8 @@ export function describePiece(p: PieceState): PieceModel {
     const stats = bodyStats(one);
     c.push({ kind: 'text', id: 'name', label: 'Name', value: one.name });
     on('name', (v) => { if (str(v).trim()) p.onUpdateBody(one.id, { name: str(v).trim().slice(0, 80) }); });
-    c.push({ kind: 'slider', id: 'height', label: 'Height', value: one.extrusionHeight, min: 2, max: Math.max(250, one.extrusionHeight), step: 1, unit: 'mm' });
-    on('height', (v) => p.onUpdateBody(one.id, { extrusionHeight: Math.max(2, Math.min(600, num(v))) }));
+    c.push({ kind: 'slider', id: 'height', label: 'Height', value: one.extrusionHeight, min: Math.min(2, one.extrusionHeight), max: Math.max(250, one.extrusionHeight), step: 1, unit: 'mm' });
+    on('height', (v) => p.onUpdateBody(one.id, { extrusionHeight: Math.max(0.1, Math.min(600, num(v))) }));
     if (!one.frame) {
       c.push({ kind: 'slider', id: 'elevation', label: 'Elevation', value: one.elevation ?? 0, min: 0, max: Math.max(200, one.elevation ?? 0), step: 1, unit: 'mm' });
       on('elevation', (v) => p.onUpdateBody(one.id, { elevation: Math.max(0, Math.min(1000, num(v))) }));

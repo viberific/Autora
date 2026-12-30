@@ -747,6 +747,10 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   and they are refused inside a batch. `drawing.ts` reads DXF and SVG: an outline inside another is a hole, SVG is turned over.
   These changes, like the air and temperature ones before them, have no file in `autora-3d/patches/`: a sync from upstream would lose them.
   Tests: `tests/design-3d.test.ts`, `tests/cad.test.ts`, `tests/ui-cad-piece.test.ts`.
+- **Small mechanical work** (`autora-3d/examples/watch`, a geared pocket watch, is the test for it): sizes given as numbers go to 0.1 mm
+  (`MIN_GIVEN_*`), drawing by hand keeps 2 mm. A train of joints that only follow each other is swept exactly until its slowest wheel has gone
+  round (`geared` in `sweep.ts`). A round shape with a hole on a hinge rolls as a plain disc in the physics, unless it is a housing (`holds` in
+  `physics/plan.ts`): a disc there fills the inside and jams what is in it. A motor's `strength` also sets its rotor's weight, so size it to the work.
 - `server/studio.ts`, `server/specs/studio.ts`, `src/lib/studio/`, `src/components/StudioWindow.tsx` + `src/components/studio/`:
   **Autora Music**, the music window, and the agent's `studio_*` tools. A song is tracks of clips of notes, in beats
   (`src/lib/studio/model.ts`: plain JSON, no DOM/React/Node, imported by the server *and* the page, so there is one idea of a valid

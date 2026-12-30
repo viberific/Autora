@@ -17,9 +17,9 @@ import { buildBodyGeometry } from '../utils/bodyGeometry';
 import { CombineError, combineSolids } from '../utils/manifoldBoolean';
 import { SHAPE_LABELS, ShapeKind, primitiveOutline } from '../utils/primitives';
 import { getBase, outwardNormal, wallEnds, withOutline } from '../utils/outline';
-import { MAX_HEIGHT, MIN_HEIGHT, extrudeFace, faceMeasure, setFaceMeasure } from '../utils/faces';
+import { MAX_HEIGHT, MIN_GIVEN_HEIGHT, extrudeFace, faceMeasure, setFaceMeasure } from '../utils/faces';
 import { EdgeGroup, applyEdgeChange, edgesAroundFace, edgesOfKind, edgeSize, maxBevelSize } from '../utils/edges';
-import { DRAWN_HEIGHT, DrawnOutline, circleOutline, drawnBody, rectangleOutline, shapeOutline } from '../utils/draw';
+import { DRAWN_HEIGHT, DrawnOutline, MIN_GIVEN_SIZE, circleOutline, drawnBody, rectangleOutline, shapeOutline } from '../utils/draw';
 import { frameMatrix, wallFrame } from '../utils/frame';
 import { descendantGroups, groupChain } from '../utils/groups';
 import { movePlace, templateOf } from '../utils/library';
@@ -121,7 +121,7 @@ const materialOf = (v: unknown, fallback: MaterialType): MaterialType => {
 
 const heightOf = (v: unknown, fallback: number): number => {
   const h = num(v, 'height', fallback);
-  if (h < MIN_HEIGHT || h > API_MAX_HEIGHT) return fail(`height must be between ${MIN_HEIGHT} and ${API_MAX_HEIGHT} mm.`);
+  if (h < MIN_GIVEN_HEIGHT || h > API_MAX_HEIGHT) return fail(`height must be between ${MIN_GIVEN_HEIGHT} and ${API_MAX_HEIGHT} mm.`);
   return round2(h);
 };
 
@@ -182,7 +182,7 @@ export function addShape(doc: Doc, ids: IdGen, a: AddShapeArgs): OpResult<{ id: 
 
   const width = a.width !== undefined ? num(a.width, 'width') : BASE_SIZE;
   const depth = a.depth !== undefined ? num(a.depth, 'depth') : a.width !== undefined && ['cylinder', 'box', 'roundedBox', 'octagon', 'hexagon', 'pentagon', 'star'].includes(a.kind) && a.depth === undefined ? width : BASE_SIZE;
-  if (width < 1 || depth < 1) return fail('width and depth must be at least 1 mm.');
+  if (width < 0.1 || depth < 0.1) return fail('width and depth must be at least 0.1 mm.');
   const outline = primitiveOutline(a.kind, 0, 0);
   const sx = width / BASE_SIZE;
   const sy = depth / BASE_SIZE;
@@ -353,20 +353,20 @@ export function resolveSurface(doc: Doc, spec: SurfaceSpec | undefined): { eleva
 
 function sketchOutline(a: DrawArgs): DrawnOutline {
   if (a.form === 'rectangle') {
-    const o = rectangleOutline(point(a.from, 'from'), point(a.to, 'to'));
-    return o ?? fail('That rectangle is too small (each side must be at least 2 mm).');
+    const o = rectangleOutline(point(a.from, 'from'), point(a.to, 'to'), MIN_GIVEN_SIZE);
+    return o ?? fail('That rectangle is too small (each side must be at least 0.1 mm).');
   }
   if (a.form === 'circle') {
     const c = point(a.center, 'center');
     const r = num(a.radius, 'radius');
-    const o = circleOutline(c, { x: c.x + r, y: c.y });
-    return o ?? fail('That circle is too small.');
+    const o = circleOutline(c, { x: c.x + r, y: c.y }, MIN_GIVEN_SIZE);
+    return o ?? fail('That circle is too small (at least 0.1 mm across).');
   }
   if (a.form !== 'polygon') return fail('form must be "polygon", "rectangle" or "circle".');
   if (!Array.isArray(a.points) || a.points.length < 3) return fail('A polygon needs at least 3 points.');
   const points = a.points.map((p, i) => point(p, `points[${i}]`));
   const bends = (a.bends ?? []).map((b, i) => (b ? point(b, `bends[${i}]`) : null));
-  const o = shapeOutline({ points, bends });
+  const o = shapeOutline({ points, bends }, MIN_GIVEN_SIZE);
   return o ?? fail('Those points do not enclose an area (they are in a line, or too small).');
 }
 
@@ -503,7 +503,7 @@ export function resizeShape(doc: Doc, a: { id: string; width?: number; depth?: n
   if (a.width !== undefined || a.depth !== undefined) {
     const w = a.width !== undefined ? num(a.width, 'width') : bb.maxX - bb.minX;
     const d = a.depth !== undefined ? num(a.depth, 'depth') : bb.maxY - bb.minY;
-    if (w < 1 || d < 1) return fail('width and depth must be at least 1 mm.');
+    if (w < 0.1 || d < 0.1) return fail('width and depth must be at least 0.1 mm.');
     next = replace(next, b.id, resizeBody(b, w, d));
   }
   if (a.height !== undefined) next = replace(next, b.id, scaleMeshHeight(b, heightOf(a.height, b.extrusionHeight)));
@@ -542,7 +542,7 @@ export function pushFace(doc: Doc, a: { id: string; face: FaceSpec; by: number }
   const b = solid(doc, a.id);
   const face = parseFace(b.id, a.face);
   if (face.kind === 'wall' && (face.index === undefined || !wallEnds(b, face.index))) return fail(`"${b.id}" has no wall ${face.index}.`, 'shape_faces lists its walls.');
-  const patch = extrudeFace(b, face, num(a.by, 'by'));
+  const patch = extrudeFace(b, face, num(a.by, 'by'), true);
   if (!patch) return fail('That face cannot be pushed or pulled.');
   return { doc: replace(doc, b.id, patch), result: { id: b.id } };
 }
@@ -992,7 +992,7 @@ export function cutWithOutline(doc: Doc, ids: IdGen, a: { target: string; outlin
   const outline = a.outline;
   const cutterId = ids('body');
   const lo = target.frame ? round2(surface.elevation - depth) : Math.max(0, round2(surface.elevation - depth));
-  const cutter = { ...drawnBody(outline, lo, cutterId, 'cutter', '#ef4444'), frame: target.frame, extrusionHeight: round2(Math.max(MIN_HEIGHT, surface.elevation - lo + 1)) };
+  const cutter = { ...drawnBody(outline, lo, cutterId, 'cutter', '#ef4444'), frame: target.frame, extrusionHeight: round2(Math.max(MIN_GIVEN_HEIGHT, surface.elevation - lo + 1)) };
   const withCutter: Doc = { ...doc, bodies: [...doc.bodies, cutter] };
   return subtractShapes(withCutter, ids, { from: [target.id], cutters: [cutterId] });
 }

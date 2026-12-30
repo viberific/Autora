@@ -10,6 +10,8 @@ import { withOutline } from './outline';
 const round2 = (n: number) => Math.round(n * 100) / 100;
 /** Smallest outline worth keeping, in mm. */
 export const MIN_DRAWN_SIZE = 2;
+/** The same for one given in numbers: that hand limit is there so a slip leaves nothing behind, and a number is not a slip. */
+export const MIN_GIVEN_SIZE = 0.1;
 /** Height a freshly drawn shape starts with: low enough to read as a plate, ready to pull up. */
 export const DRAWN_HEIGHT = 20;
 const ARC_STEP = (Math.PI / 180) * 7;
@@ -64,12 +66,12 @@ export interface DrawnOutline {
   name: string;
 }
 
-export function rectangleOutline(a: Point2D, b: Point2D): DrawnOutline | null {
+export function rectangleOutline(a: Point2D, b: Point2D, least = MIN_DRAWN_SIZE): DrawnOutline | null {
   const x0 = Math.min(a.x, b.x);
   const x1 = Math.max(a.x, b.x);
   const y0 = Math.min(a.y, b.y);
   const y1 = Math.max(a.y, b.y);
-  if (x1 - x0 < MIN_DRAWN_SIZE || y1 - y0 < MIN_DRAWN_SIZE) return null;
+  if (x1 - x0 < least || y1 - y0 < least) return null;
   return {
     name: 'Sketch box',
     basePoints: [
@@ -82,9 +84,9 @@ export function rectangleOutline(a: Point2D, b: Point2D): DrawnOutline | null {
 }
 
 /** A circle is a square rounded all the way, like the stock cylinder, so it stays smooth and resizable. */
-export function circleOutline(centre: Point2D, edge: Point2D): DrawnOutline | null {
+export function circleOutline(centre: Point2D, edge: Point2D, least = MIN_DRAWN_SIZE): DrawnOutline | null {
   const r = round2(Math.hypot(edge.x - centre.x, edge.y - centre.y));
-  if (r < MIN_DRAWN_SIZE / 2) return null;
+  if (r < least / 2) return null;
   return {
     name: 'Sketch circle',
     basePoints: [
@@ -98,11 +100,11 @@ export function circleOutline(centre: Point2D, edge: Point2D): DrawnOutline | nu
 }
 
 /** The finished outline of a corner-by-corner sketch, or null while it is too small or in a line. */
-export function shapeOutline(s: Pick<DrawSession, 'points' | 'bends'>): DrawnOutline | null {
+export function shapeOutline(s: Pick<DrawSession, 'points' | 'bends'>, least = MIN_DRAWN_SIZE): DrawnOutline | null {
   if (s.points.length < 3) return null;
   const flat = sketchOutline(s.points, s.bends, true);
   const area = getPolygonSignedArea(flat);
-  if (Math.abs(area) < MIN_DRAWN_SIZE * MIN_DRAWN_SIZE) return null;
+  if (Math.abs(area) < least * least) return null;
   return { name: 'Sketch', basePoints: area < 0 ? flat.slice().reverse() : flat };
 }
 

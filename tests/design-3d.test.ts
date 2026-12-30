@@ -78,7 +78,7 @@ await test("a sweep moves the joint through its whole range and says where it hi
 });
 
 await test("a check that cannot be worked out fails and says why", async () => {
-  const r = await checked(swinging(["no_collisions(sweep: [nobody])", "no_collisions", "min_wall", "wobble(3)", "fits(2 in, 40 mm)"]));
+  const r = await checked(swinging(["no_collisions(sweep: [nobody])", "no_collisions(sweep: [])", "min_wall", "wobble(3)", "fits(2 in, 40 mm)"]));
   assert.equal(r.pass, false);
   assert.equal(r.lines.length, 5);
   for (const line of r.lines) assert.match(line, /^FAIL .*could not be checked/);
@@ -86,7 +86,7 @@ await test("a check that cannot be worked out fails and says why", async () => {
 });
 
 await test("a linkage is swept with everything linked to it going along", async () => {
-  const root = new URL("../autora-3d/examples/linkage/", import.meta.url).pathname;
+  const root = path.join(import.meta.dirname, "..", "autora-3d", "examples", "linkage");
   const files: Record<string, string> = {};
   for (const f of ["design.json", "main.asm.json", "lever.test.json", "try_it.tab.json", ...fs.readdirSync(path.join(root, "parts")).map((x) => `parts/${x}`)]) files[f] = fs.readFileSync(path.join(root, f), "utf8");
   const lever = JSON.parse(files["parts/lever.json"]);
@@ -155,6 +155,58 @@ await test("files that do not compile change nothing and say which one is wrong"
   await refuse("batch", { commands: [{ tool: "design_run" }] }, /cannot be part of a batch/);
   assert.equal(JSON.stringify(e.getDoc()), before);
   assert.match((await run("design_get", { file: "parts/arm.json" })).text, /"width": 150/);
+});
+
+await test("a watch: thin parts keep their size, its gears clear each other all the way round, and it runs inside its case", async () => {
+  const root = path.join(import.meta.dirname, "..", "autora-3d", "examples", "watch");
+  const files: Record<string, string> = {};
+  for (const f of ["design.json", "main.asm.json", "run.tab.json", ...fs.readdirSync(path.join(root, "parts")).map((x) => `parts/${x}`)]) files[f] = fs.readFileSync(path.join(root, f), "utf8");
+  const m = start(files);
+  await m.ready;
+  const { ran } = await m.run("design_run", { what: ["checks", "scenes"] });
+  assert.deepEqual(ran.map((r: Json) => r.pass), [true, true], ran.flatMap((r: Json) => r.lines).filter((l: string) => /FAIL/.test(l)).join("\n"));
+  // The slowest wheel of the pair goes all the way round, not the quickest.
+  assert.ok(ran[0].lines.some((l: string) => /third clears it, minute_turn from 0° to 360°/.test(l)), ran[0].lines[0]);
+
+  // One gear half a tooth out is caught, though its teeth bite by less than a cubic millimetre.
+  const third = JSON.parse(files["parts/third.json"]);
+  const pinion = third.shapes.find((x: Json) => x.name === "third_pinion");
+  const [c, n] = [Math.cos(Math.PI / 8), Math.sin(Math.PI / 8)];
+  pinion.draw.points = pinion.draw.points.map((p: Json) => ({ x: p.x * c - p.y * n, y: p.x * n + p.y * c }));
+  const wrong = start({ ...files, "parts/third.json": JSON.stringify(third) });
+  await wrong.ready;
+  const lines = (await wrong.run("design_run", { what: ["checks"] })).ran[0].lines;
+  assert.match(lines.join("\n"), /FAIL {2}centre: no_collisions\(sweep: \[third\]\)/);
+});
+
+await test("a size given as a number is kept to a hundredth of a millimetre, down to a tenth", async () => {
+  const { e, run, refuse } = start();
+  const { id } = await run("shape_add", { kind: "box", name: "Shim", x: 0, y: 0, width: 12.5, depth: 7.25, height: 0.2 });
+  // Anything under a millimetre used to be drawn and weighed as a millimetre thick.
+  const { volume } = await run("shape_measure", { id });
+  assert.ok(Math.abs(volume - 12.5 * 7.25 * 0.2) < 0.1, `it weighs what it is: ${volume} mm³`);
+  await run("shape_cut", { target: id, form: "circle", center: { x: 0, y: 0 }, radius: 0.4 });
+  const box = () => { const b = e.getDoc().bodies[0]; const xs = b.points.map((p: Json) => p.x); return [Math.max(...xs) - Math.min(...xs), b.extrusionHeight]; };
+  assert.deepEqual(box(), [12.5, 0.2]);
+  await run("face_set", { id: e.getDoc().bodies[0].id, face: "top", value: 0.55 });
+  assert.deepEqual(box(), [12.5, 0.55]);
+  await refuse("shape_set", { id: e.getDoc().bodies[0].id, height: 0.05 }, /between 0\.1 and/);
+});
+
+await test("a picture shows what is behind glass", async () => {
+  const seen = async (material?: string) => {
+    const { run } = start();
+    await run("shape_add", { kind: "box", name: "Red", x: 0, y: 0, width: 20, depth: 20, height: 5, color: "#ff0000" });
+    await run("shape_add", { kind: "box", name: "Pane", x: 0, y: 0, width: 60, depth: 60, height: 2, elevation: 20, color: "#ffffff", ...(material ? { material } : {}) });
+    const { data } = (await run("render", { width: 64, height: 64, views: ["top"] })).pictures[0];
+    // Written with stored blocks: the pixels are in the file as they are. The middle one, after the headers and each row's filter byte.
+    const at = 33 + 8 + 2 + 5 + 32 * (64 * 4 + 1) + 1 + 32 * 4;
+    return [...Buffer.from(data, "base64").subarray(at, at + 3)];
+  };
+  const [r, g] = await seen("glass");
+  assert.ok(r > g * 2, `red through the pane: ${r}, ${g}`);
+  const [r2, g2] = await seen();
+  assert.ok(Math.abs(r2 - g2) < 10, `and not through a plain one: ${r2}, ${g2}`);
 });
 
 await test("a drawing comes in as a part beside what is there", async () => {

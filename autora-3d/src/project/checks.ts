@@ -23,8 +23,8 @@ export interface CheckResult {
 }
 
 const spot = (at: V3) => `[${at.map((v) => Number(v.toFixed(1))).join(', ')}]`;
-/** Two solids in each other by less than this are touching: mm³, and mm thick. */
-const TOUCH = { volume: 1, thick: 0.05 };
+/** Two solids in each other by less than this are touching: mm³ (or this much of the smaller part, when that is less), and mm thick. */
+const TOUCH = { volume: 1, share: 0.0005, thick: 0.02 };
 
 /** What is between the brackets: "min_wall(2 mm)" gives ["2 mm"]. */
 const given = (text: string) => (/\(([\s\S]*)\)\s*$/.exec(text)?.[1] ?? '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -71,23 +71,28 @@ async function oneCheck(doc: Doc, plan: Plan, part: DesignPart, text: string): P
   }
   if (text.startsWith('no_collisions')) {
     const names = /sweep:\s*\[([^\]]*)\]/.exec(text)?.[1].split(',').map((s) => s.trim()).filter(Boolean) ?? [];
-    if (!names.length) throw new DesignError('say what moves past it: no_collisions(sweep: [part])');
+    if (!names.length && /sweep/.test(text)) throw new DesignError('say what moves past it: no_collisions(sweep: [part])');
     const said: string[] = [];
-    for (const name of names) {
+    // With nothing to sweep it is about where things stand: this part against every other, as drawn.
+    const still = !names.length;
+    for (const name of still ? (doc.design?.parts ?? []).map((p) => p.name).filter((n) => n !== part.name) : names) {
       if (name === part.name) throw new DesignError('a part cannot be swept past itself');
       const theirs = shapes(name).flatMap((b) => solidOf(b) ?? []);
+      const size = (list: { volume: number }[]) => list.reduce((sum, s) => sum + s.volume, 0);
+      const least = Math.min(TOUCH.volume, TOUCH.share * Math.min(size(theirs), size(mine.map((m) => m.solid))));
       /** The worst they run into each other there. */
       const hits = (stop: Stop | null) => {
         let worst: { volume: number; at: V3 } | null = null;
         for (const a of theirs) for (const b of mine) {
           const m = meeting(a.soup, b.solid.soup, stop?.moved);
           if (!m) throw new DesignError(`${part.name} or ${name} is not a closed solid`);
-          if (m.volume >= TOUCH.volume && m.thick >= TOUCH.thick && m.volume > (worst?.volume ?? 0)) worst = m;
+          if (m.volume >= least && m.thick >= TOUCH.thick && m.volume > (worst?.volume ?? 0)) worst = m;
         }
         return worst;
       };
       const drawn = hits(null);
       if (drawn) return { pass: false, got: `${name} is ${Number(drawn.volume.toFixed(1))} mm3 into it as drawn, at ${spot(drawn.at)}` };
+      if (still) continue;
       const { stops, said: how } = await sweepOf(plan, place(name), place(part.name));
       let worst: { stop: Stop; volume: number; at: V3 } | null = null;
       for (const stop of stops) {
@@ -97,7 +102,7 @@ async function oneCheck(doc: Doc, plan: Plan, part: DesignPart, text: string): P
       if (worst) return { pass: false, got: `${name} runs ${Number(worst.volume.toFixed(1))} mm3 into it with ${worst.stop.joint.name} at ${reads(worst.stop.joint, worst.stop.reading)}, at ${spot(worst.at)}` };
       said.push(`${name} clears it, ${how}`);
     }
-    return { pass: true, got: said.join('; ') };
+    return { pass: true, got: still ? 'clear of every other part as drawn' : said.join('; ') };
   }
   throw new DesignError('there is no such check (min_wall, fits, no_collisions)');
 }

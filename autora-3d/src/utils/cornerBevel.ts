@@ -32,7 +32,7 @@ export function buildCornerCutter(body: Body3D, cb: CornerBevel): THREE.BufferGe
   const v = cb.vertex;
   if (n < 3 || v < 0 || v >= n || (body.cornerRadii?.[v] ?? 0) > 0) return null;
   const outline = getOutline(body);
-  const height = Math.max(1, body.extrusionHeight);
+  const height = Math.max(0.1, body.extrusionHeight);
   const bottom = body.elevation ?? 0;
   const top = bottom + height;
 

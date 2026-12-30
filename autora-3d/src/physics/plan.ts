@@ -127,12 +127,26 @@ export function planOf(doc: Doc): Plan {
     partOf.set(b.id, n);
   }
   const held = new Set([...bolted].map((u) => numbers.get(find(u))!));
+  /** Whether a round shape is a housing and not a wheel: it is bolted down, or something of another part sits in it off its axle (a watch's case, a ring gear). */
+  const holds = (b: Body3D, pin: { at: V3; axis: V3; radius: number; half: number }) => {
+    const n = partOf.get(b.id)!;
+    if (held.has(n) || members[n].some((x) => x.physical?.fixed)) return true;
+    const axis = new THREE.Vector3(...pin.axis);
+    return bodies.some((x) => {
+      if (partOf.get(x.id) === n) return false;
+      const { min, max } = solids.get(x.id)!.box;
+      const d = new THREE.Vector3(...min).add(new THREE.Vector3(...max)).multiplyScalar(0.5).sub(new THREE.Vector3(...pin.at));
+      const along = d.dot(axis);
+      const off = d.addScaledVector(axis, -along).length();
+      return Math.abs(along) < pin.half && off < pin.radius && off > pin.radius * 0.05;
+    });
+  };
   // A wheel on its own axle rolls as a plain disc: the hole in it is taken up by what it turns on.
   const discs = new Map<string, Piece>();
   for (const j of joints) if (j.kind === 'hinge') for (const id of [j.a, j.b]) {
     const b = id && bodies.find((x) => x.id === id);
     const pin = b && b.holes?.length ? axleOf(b) : null;
-    if (b && pin && turnsOn(j, pin)) discs.set(b.id, { kind: 'cylinder', ...pin });
+    if (b && pin && turnsOn(j, pin) && !holds(b, pin)) discs.set(b.id, { kind: 'cylinder', ...pin });
   }
   const parts = members.map((m, n) => partFrom(m, solids, held.has(n), doc.groups, discs));
 

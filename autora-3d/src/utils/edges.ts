@@ -494,7 +494,7 @@ export function bevelLimit(body: Body3D, edge: number): number {
   const { loop, local } = found;
   const n = loop.base.length;
   if (local >= n) return Infinity;
-  return Math.max(0, runLimit(Math.max(1, body.extrusionHeight), loop.outline, sideRun(loop.outline, n, local), n, loop.offset));
+  return Math.max(0, runLimit(Math.max(0.1, body.extrusionHeight), loop.outline, sideRun(loop.outline, n, local), n, loop.offset));
 }
 
 

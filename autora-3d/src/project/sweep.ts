@@ -17,6 +17,8 @@ const GROUND = -1;
 /** How far apart two places of a sweep are: degrees round a hinge, and parts of a slide. */
 const TURN = 3;
 const SLIDES = 60;
+/** Places a train of gears is looked at in one turn of its slowest wheel: no number of teeth goes into it evenly, so each is met at another point of its mesh. */
+const MESHES = 397;
 const unit = (j: Joint) => (j.kind === 'slider' ? ' mm' : '°');
 export const reads = (j: Joint, v: number) => `${Number(((j.start ?? 0) + v).toFixed(1))}${unit(j)}`;
 
@@ -58,6 +60,8 @@ export async function sweepOf(plan: Plan, mover: number, other: number): Promise
     if (j.kind === 'ball' && j.max === undefined) throw new DesignError(`${j.name} is a ball joint with no limit: give it one to sweep to`);
   }
   const range = (j: Joint): [number, number] => (j.kind === 'hinge' ? [j.min ?? -180, j.max ?? 180] : [j.min ?? 0, j.max ?? 0]);
+  const looped = moving.some((p) => way(node(p.a), node(p.b), p) !== null) || plan.joints.some((p) => p.joint.close);
+  if (!looped && moving.some((p) => p.joint.follows) && moving.every((p) => p.joint.kind !== 'ball')) return geared(plan, between!, (p) => way(from, node(p.a), p) !== null);
   const linked = moving.some((p) => way(node(p.a), node(p.b), p) !== null) || plan.joints.some((p) => p.joint.follows);
   if (linked) return workedThrough(plan, mover, other, range);
 
@@ -86,6 +90,45 @@ export async function sweepOf(plan: Plan, mover: number, other: number): Promise
     said.push(`${j.name} from ${reads(j, lo)} to ${reads(j, hi)}`);
   }
   return { stops, said: list(said) + (moving.length > 1 ? ', one at a time' : '') };
+}
+
+/** Where the joint puts what it moves (its `a`) at a reading, in the model's own numbers. */
+function turnedBy(j: Joint, v: number): THREE.Matrix4 {
+  const axis = new THREE.Vector3(...j.axis).normalize();
+  if (j.kind === 'slider') return new THREE.Matrix4().makeTranslation(axis.multiplyScalar(v));
+  const [x, y, z] = j.at;
+  return new THREE.Matrix4().makeTranslation(x, y, z).multiply(new THREE.Matrix4().makeRotationAxis(axis, (v * Math.PI) / 180)).multiply(new THREE.Matrix4().makeTranslation(-x, -y, -z));
+}
+
+/** Joints that only follow one another by a ratio (a train of gears) are worked out, not simulated, and go on until the slowest has been all the way round. */
+function geared(plan: Plan, path: PlannedJoint[], moves: (p: PlannedJoint) => boolean): { stops: Stop[]; said: string } {
+  const byId = new Map(plan.joints.map((p) => [p.joint.id, p.joint]));
+  /** The joint it all goes by, and how far this one goes for each one of that. */
+  const lead = (j: Joint, ratio = 1, seen = 0): { of: Joint; ratio: number } => {
+    const up = j.follows && seen < 50 ? byId.get(j.follows.joint) : undefined;
+    return up ? lead(up, ratio * j.follows!.ratio, seen + 1) : { of: j, ratio };
+  };
+  const all = path.map((p) => ({ joint: p.joint, side: moves(p), ...(p.joint.kind === 'fixed' ? { of: p.joint, ratio: 0 } : lead(p.joint)) }));
+  const stops: Stop[] = [];
+  const said: string[] = [];
+  for (const of of new Set(all.filter((x) => x.ratio).map((x) => x.of))) {
+    const going = all.filter((x) => x.of === of && x.ratio);
+    const slow = going.reduce((a, b) => (Math.abs(b.ratio) < Math.abs(a.ratio) ? b : a));
+    const turn = 360 / Math.abs(slow.ratio);
+    const [lo, hi] = of.kind === 'slider' ? [of.min ?? 0, of.max ?? 0] : [of.min ?? (of.max === undefined ? 0 : of.max - turn), of.max ?? (of.min ?? 0) + turn];
+    for (let i = 0; i <= MESHES; i++) {
+      const v = lo + ((hi - lo) * i) / MESHES;
+      // From the still part outwards, each joint carries what is beyond it.
+      const moved = all.reduceRight((m, x) => {
+        const t = turnedBy(x.joint, x.of === of ? v * x.ratio : 0);
+        return m.multiply(x.side ? t : t.invert());
+      }, new THREE.Matrix4());
+      stops.push({ joint: slow.joint, reading: v * slow.ratio, moved });
+    }
+    const ends = [lo * slow.ratio, hi * slow.ratio].sort((a, b) => a - b);
+    said.push(`${slow.joint.name} from ${reads(slow.joint, ends[0])} to ${reads(slow.joint, ends[1])}`);
+  }
+  return { stops, said: `${list(said)}, with what is linked going along` };
 }
 
 /** The scene's y-up numbers from the model's z-up ones. */
