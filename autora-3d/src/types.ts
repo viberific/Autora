@@ -192,6 +192,14 @@ export interface Physical {
   bounce?: number;
   /** Bolted to the world: it never moves. */
   fixed?: boolean;
+  /** Air: whether this shape is a wing (makes lift), or only drags. Absent: it is one when it is flat enough. */
+  wing?: boolean;
+  /** Air: its reference (wing) area, cm², instead of the measured planform. */
+  area?: number;
+  /** Air: its most lift coefficient, instead of a flat wing's 1.2. */
+  cl?: number;
+  /** Air: its drag coefficient with no lift, instead of 0.04. */
+  cd?: number;
 }
 
 /** hinge: turns about its axis; slider: runs along it; ball: turns every way about its point; fixed: does not move at all. */

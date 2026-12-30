@@ -7,6 +7,7 @@ import type { MainModule, MjData, MjModel } from '@mujoco/mujoco';
 import * as THREE from 'three';
 import type { Joint } from '../types';
 import type { Plan, PlannedJoint } from './plan';
+import { AIR, aeroOf, airOn, type Aero, type Flying } from './aero';
 import type { V3 } from './solid';
 
 /**
@@ -46,6 +47,10 @@ export interface WorldOptions {
    * They are hung in the tree, never closing a loop, so they can be driven. A drive starts off: `drive()` takes hold.
    */
   drives?: { joint: string; most: number; pace?: number }[];
+  /** Air: lift and drag on every part that moves, as a wing (or a blunt body) in still air. Off unless asked for. */
+  air?: boolean;
+  /** kg/m³, instead of the sea-level 1.225. */
+  airDensity?: number;
 }
 
 export const EARTH = 9.81;
@@ -108,6 +113,10 @@ export class World {
   private eqStride = 0;
   /** Which part each engine body is (-1: the world). */
   private partOfBody: number[] = [];
+  /** Air: each moving part's wing, and how it has flown so far. Empty when there is no air. */
+  readonly flying: Flying[] = [];
+  private airDensity = AIR;
+  private airForce = { force: new THREE.Vector3(), torque: new THREE.Vector3() };
 
   constructor(plan: Plan, options: WorldOptions = {}) {
     if (!mj) throw new PhysicsError('The physics engine is not running yet.');
@@ -142,6 +151,11 @@ export class World {
     const [ref, owner] = [this.m.geom_solref, this.m.geom_bodyid];
     for (let i = 0; i < this.m.ngeom; i++) if (ref[i * 2 + 1] < 0.999) this.springy.push({ geom: i, body: owner[i], ref: [ref[i * 2], ref[i * 2 + 1]], on: true });
     this.heft = plan.parts.map((_, i) => plan.parts.reduce((sum, p, k) => sum + (this.root[k] === this.root[i] && !p.fixed ? p.mass : 0), 0));
+    this.airDensity = options.airDensity ?? AIR;
+    if (options.air) plan.parts.forEach((p, i) => {
+      const aero = p.fixed ? null : aeroOf(p);
+      if (aero) this.flying.push({ part: i, aero, from: [...p.centre] as V3, distance: 0, drop: 0, peakSpeed: 0, lifted: false, sink: 0 });
+    });
     this.setMotors(options.motors !== false);
     this.ease();
   }
@@ -305,6 +319,7 @@ export class World {
       if (this.loads.length) this.press();
       if (this.balanced >= 0) this.balance(this.balanced);
       if (this.springy.length) this.deaden();
+      if (this.flying.length) this.blow();
       if (this.driven.size) this.steer();
       const before = this.d.time;
       mj!.mj_step(this.m, this.d);
@@ -319,6 +334,50 @@ export class World {
     const v = this.d.cvel as ArrayLike<number>;
     for (const b of this.body) for (let k = 0; k < 6; k++) fastest = Math.max(fastest, Math.abs(v[b * 6 + k]) * (k < 3 ? this.size : 1));
     this.quiet = fastest < this.size * 0.01 + 0.0005 ? this.quiet + steps * STEP : 0;
+    if (this.flying.length) this.record();
+    }
+
+    /** The air on every moving part, this step: lift and drag from its speed through the air, and the tail's turn. */
+    private blow() {
+    const [v, q] = [this.d.cvel, this.d.xquat];
+    const vel = new THREE.Vector3();
+    const spin = new THREE.Vector3();
+    const quat = new THREE.Quaternion();
+    for (const f of this.flying) {
+      const b = this.body[f.part];
+      vel.set(v[b * 6 + 3], v[b * 6 + 4], v[b * 6 + 5]);
+      spin.set(v[b * 6], v[b * 6 + 1], v[b * 6 + 2]);
+      quat.set(q[b * 4 + 1], q[b * 4 + 2], q[b * 4 + 3], q[b * 4]);
+      airOn(f.aero, vel, spin, quat, this.airDensity, this.airForce);
+      // MuJoCo takes the force about the body's own middle, in the world's numbers (m, kg, s).
+      this.apply(b, this.airForce.force, this.airForce.torque);
+    }
+    }
+
+    /** How each flying part has done: how far it has been, how far it came down, its fastest, and whether lift held it up. */
+    private record() {
+    const [p, v] = [this.d.xpos, this.d.cvel];
+    for (const f of this.flying) {
+      const b = this.body[f.part];
+      const at: V3 = [p[b * 3] / MM, p[b * 3 + 1] / MM, p[b * 3 + 2] / MM];
+      const dx = at[0] - f.from[0];
+      const dy = at[1] - f.from[1];
+      f.distance = Math.max(f.distance, Math.hypot(dx, dy));
+      f.drop = Math.max(f.drop, f.from[2] - at[2]);
+      const vz = v[b * 6 + 5];
+      const speed = Math.hypot(v[b * 6 + 3], v[b * 6 + 4], vz);
+      f.peakSpeed = Math.max(f.peakSpeed, speed);
+      f.sink = Math.max(0, -vz);
+      const weight = this.plan.parts[f.part].mass * EARTH;
+      // Lift carrying its weight: the air's upward push is at least what it weighs.
+      const up = this.airForce.force.z;
+      if (up >= weight * 0.95 && speed > 0.05) f.lifted = true;
+    }
+    }
+
+  /** Whether the air is blowing on this world. */
+  get hasAir() {
+    return this.flying.length > 0;
   }
 
   /** Whether everything has come to rest. */

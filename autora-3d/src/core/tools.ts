@@ -507,6 +507,10 @@ export const TOOL_SPECS: ToolSpec[] = [
         friction: { type: 'number', description: 'Grip, 0 (ice) to 1.5 (rubber on rubber), instead of the material\'s.' },
         bounce: { type: 'number', description: '0 (dead) to 0.95, instead of the material\'s.' },
         fixed: { type: 'boolean', description: 'Bolted to the world: it never moves. For a base, a wall, a workbench.' },
+        wing: { type: 'boolean', description: 'Air: whether it makes lift as a wing, or only drags. Absent: it is one when it is flat enough (thinnest side under half its middle side).' },
+        area: { type: 'number', description: 'Air: its reference (wing) area, cm², instead of the measured planform.' },
+        cl: { type: 'number', description: 'Air: its most lift coefficient, instead of a flat wing\'s 1.2.' },
+        cd: { type: 'number', description: 'Air: its drag coefficient with no lift, instead of 0.04.' },
         reset: { type: 'boolean' },
       },
       ['ids']
@@ -551,13 +555,15 @@ export const TOOL_SPECS: ToolSpec[] = [
   {
     name: 'physics_try',
     description:
-      'Let go of the model for some seconds with real weight, grip and joints, and report what happened: whether it settled, how far each piece moved, turned or tipped over, how far each joint went, and which of your checks passed. Nothing in the model changes. Try it standing first, then with what it is for: a load on the shelf, a push, a tilted table, its motors running. Give expect so the answer is a plain pass or fail. It is a good estimate, not a safety test; whether a part would break is for physics_load to say.',
+      'Let go of the model for some seconds with real weight, grip and joints, and report what happened: whether it settled, how far each piece moved, turned or tipped over, how far each joint went, and which of your checks passed. With air: true, still air blows on it too: lift and drag from each part\'s wing (measured from its shape, or set with physics_set), with a tail that turns it to face the airflow. Nothing in the model changes. Try it standing first, then with what it is for: a load on the shelf, a push, a tilted table, its motors running; a wing with air: true and a push to throw it. Give expect so the answer is a plain pass or fail. It is a good estimate, not a safety test; whether a part would break is for physics_load to say.',
     inputSchema: obj({
       seconds: { type: 'number', description: 'How long, 0.1 to 20 (default 3).' },
       gravity: { type: 'number', description: 'm/s²: the Earth 9.81 (default), the Moon 1.62, 0 for none.' },
       tilt: { type: 'object', description: 'The ground leans this many degrees, down towards a side.', properties: { degrees: { type: 'number' }, towards: { type: 'number', description: 'Degrees round from x: 0 right, 90 away, 180 left, 270 to the front.' } }, required: ['degrees'] },
       drop: { type: 'number', description: 'Everything loose starts this many mm off the ground.' },
       motors: { type: 'boolean', description: 'Whether motors run (default true).' },
+      air: { type: 'boolean', description: 'Still air blows on the model: lift and drag on each part. Off by default.' },
+      airDensity: { type: 'number', description: 'kg/m³, instead of sea level\'s 1.225.' },
       upright: { type: 'boolean', description: 'Something holds it from falling over, as a rider holds a bicycle.' },
       loads: { type: 'array', description: 'Weights set on top of shapes.', items: obj({ on: { type: 'string' }, kg: { type: 'number' } }, ['on', 'kg']) },
       pushes: { type: 'array', description: 'Pushes on shapes, through their middle.', items: obj({ on: { type: 'string' }, newtons: { type: 'number' }, towards: { description: 'Degrees round from x (0 right, 90 away, 180 left, 270 to the front), or "up" or "down".', oneOf: [{ type: 'number' }, { type: 'string', enum: ['up', 'down'] }] }, from: { type: 'number', description: 'Seconds after the start (default 0).' }, seconds: { type: 'number', description: 'For how long (default 0.5).' } }, ['on', 'newtons', 'towards']) },

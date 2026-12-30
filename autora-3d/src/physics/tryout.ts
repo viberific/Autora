@@ -13,7 +13,7 @@ import type { V3 } from './solid';
 import { EARTH, PhysicsError, World, initPhysics, type WorldOptions } from './world';
 
 /** A model tried out with nobody watching: let it go for some seconds and say, in plain figures, what it did. */
-export interface TryArgs extends Pick<WorldOptions, 'gravity' | 'tilt' | 'drop' | 'motors'> {
+export interface TryArgs extends Pick<WorldOptions, 'gravity' | 'tilt' | 'drop' | 'motors' | 'air' | 'airDensity'> {
   seconds?: number;
   /** Held from falling over, as a rider holds a bicycle. */
   upright?: boolean;
@@ -55,6 +55,8 @@ export async function tryOut(doc: Doc, a: TryArgs) {
   const gravity = number(a.gravity, 'gravity', 0, 100) ?? EARTH;
   const drop = number(a.drop, 'drop', 0, 5000) ?? 0;
   const tilt = a.tilt ? { degrees: number(a.tilt.degrees, 'tilt.degrees', 0, 80) ?? 0, towards: number(a.tilt.towards, 'tilt.towards', -360, 360) ?? 0 } : undefined;
+  const air = a.air === true;
+  const airDensity = number(a.airDensity, 'airDensity (kg/m³)', 0, 10);
   const plan = planOf(doc);
   const about = aboutOf(plan, doc.groups);
   if (!plan.parts.length) return fail('There is nothing visible to try.', 'Add a shape first.');
@@ -95,7 +97,7 @@ export async function tryOut(doc: Doc, a: TryArgs) {
   await initPhysics();
   let world: World;
   try {
-    world = new World(plan, { gravity, tilt, drop, motors: a.motors });
+    world = new World(plan, { gravity, tilt, drop, motors: a.motors, air, airDensity });
   } catch (e) {
     if (e instanceof PhysicsError) return fail(e.message);
     throw e;
@@ -133,11 +135,30 @@ export async function tryOut(doc: Doc, a: TryArgs) {
       const { at } = world.pose(i);
       const far = p.fixed ? 0 : gone(world, plan, i, m);
       const tip = p.fixed ? { up: 0, all: 0 } : lean(i);
+      const fly = world.flying.find((f) => f.part === i);
       return {
         name: p.name,
         shapes: p.bodies.slice(0, 8).map((b) => b.id),
         ...(p.bodies.length > 8 ? { andMore: p.bodies.length - 8 } : {}),
         kg: kilos(p.mass),
+        ...(fly
+          ? {
+              air: {
+                wing: fly.aero.wing,
+                area: Number((fly.aero.area / 100).toPrecision(3)),
+                span: Number(fly.aero.span.toPrecision(3)),
+                cl: fly.aero.clMax,
+                cd: fly.aero.cd0,
+                from: fly.aero.from,
+                distance: r1(fly.distance),
+                drop: r1(fly.drop),
+                glideRatio: fly.drop > 1 ? Number((fly.distance / fly.drop).toPrecision(3)) : null,
+                sinkRate: Number(fly.sink.toPrecision(3)),
+                peakSpeed: Number(fly.peakSpeed.toPrecision(3)),
+                glided: fly.lifted && fly.drop > 0.5 && fly.distance > fly.drop,
+              },
+            }
+          : {}),
         ...(p.fixed
           ? { fixed: true }
           : { moved: r1(far), ...(most[i] > far + 1 ? { furthest: r1(most[i]) } : {}), turned: r1(tip.all), tipped: tip.up > 15, end: { x: r1(at[0]), y: r1(at[1]), z: r1(at[2]) } }),
@@ -159,6 +180,7 @@ export async function tryOut(doc: Doc, a: TryArgs) {
     return {
       seconds: r1(world.time),
       settled: settled === null ? 'still moving at the end' : `at rest after ${r1(settled)} s`,
+      ...(air ? { air: `Still air at ${airDensity ?? 1.225} kg/m³. Lift and drag from handbook figures: an estimate to watch and compare, not a wind tunnel.` } : {}),
       ...(checks.length ? { passed: `${checks.filter((c) => c.pass).length} of ${checks.length}`, checks } : {}),
       parts,
       ...(plan.joints.length
@@ -172,7 +194,7 @@ export async function tryOut(doc: Doc, a: TryArgs) {
       ...(plan.stuck.length ? { takenAsOnePiece: plan.stuck.slice(0, 12).map((s) => `${s.a} and ${s.b} overlap`) } : {}),
       ...(about.balances ? { balance: a.upright ? 'It was held upright, as a rider would.' : 'It stands on wheels in one line, so nothing but a rider keeps it up: give upright: true to try how it goes with one.' } : {}),
       ...(world.notes.length || world.broke || world.time < seconds - 0.05 ? { notes: [...world.notes, ...(world.broke ? ['It flew apart: something is forced into the same place as something else, or a motor is far too strong. What came before that is above.'] : world.time < seconds - 0.05 ? ['Too much is touching to work all of it out in time; it was stopped early.'] : [])] } : {}),
-      estimate: 'Rigid shapes with handbook weights and grip: good for whether it stands, swings and clears, not a safety test. Nothing in the model was changed.',
+      estimate: air ? 'Rigid shapes with handbook weights, grip and a flat-plate wing: good for whether it stands, swings and glides, not a safety test or a wind tunnel. Nothing in the model was changed.' : 'Rigid shapes with handbook weights and grip: good for whether it stands, swings and clears, not a safety test. Nothing in the model was changed.',
     };
   } finally {
     world.dispose();

@@ -71,6 +71,22 @@ export const cadPhysicsSPECS: ToolSpec[] = [
           "type": "boolean",
           "description": "Bolted to the world: it never moves. For a base, a wall, a workbench."
         },
+        "wing": {
+          "type": "boolean",
+          "description": "Air: whether it makes lift as a wing, or only drags. Absent: it is one when it is flat enough (thinnest side under half its middle side)."
+        },
+        "area": {
+          "type": "number",
+          "description": "Air: its reference (wing) area, cm², instead of the measured planform."
+        },
+        "cl": {
+          "type": "number",
+          "description": "Air: its most lift coefficient, instead of a flat wing's 1.2."
+        },
+        "cd": {
+          "type": "number",
+          "description": "Air: its drag coefficient with no lift, instead of 0.04."
+        },
         "reset": {
           "type": "boolean"
         }
@@ -276,7 +292,7 @@ export const cadPhysicsSPECS: ToolSpec[] = [
   {
     "name": "cad_physics_try",
     "group": "files",
-    "description": "Let go of the model for some seconds with real weight, grip and joints, and report what happened: whether it settled, how far each piece moved, turned or tipped over, how far each joint went, and which of your checks passed. Nothing in the model changes. Try it standing first, then with what it is for: a load on the shelf, a push, a tilted table, its motors running. Give expect so the answer is a plain pass or fail. It is a good estimate, not a safety test; whether a part would break is for cad_physics_load to say.",
+    "description": "Let go of the model for some seconds with real weight, grip and joints, and report what happened: whether it settled, how far each piece moved, turned or tipped over, how far each joint went, and which of your checks passed. With air: true, still air blows on it too: lift and drag from each part's wing (measured from its shape, or set with cad_physics_set), with a tail that turns it to face the airflow. Nothing in the model changes. Try it standing first, then with what it is for: a load on the shelf, a push, a tilted table, its motors running; a wing with air: true and a push to throw it. Give expect so the answer is a plain pass or fail. It is a good estimate, not a safety test; whether a part would break is for cad_physics_load to say.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -311,6 +327,14 @@ export const cadPhysicsSPECS: ToolSpec[] = [
         "motors": {
           "type": "boolean",
           "description": "Whether motors run (default true)."
+        },
+        "air": {
+          "type": "boolean",
+          "description": "Still air blows on the model: lift and drag on each part. Off by default."
+        },
+        "airDensity": {
+          "type": "number",
+          "description": "kg/m³, instead of sea level's 1.225."
         },
         "upright": {
           "type": "boolean",

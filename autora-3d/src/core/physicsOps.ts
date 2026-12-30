@@ -7,6 +7,7 @@ import type { Body3D, Joint, JointKind, NamedFrame, Physical } from '../types';
 import { JOINT_KINDS, stance } from '../physics/joints';
 import { MATTER, matterById, matterOf } from '../physics/matter';
 import { planOf, spotFor } from '../physics/plan';
+import { aeroOf } from '../physics/aero';
 import type { Doc, IdGen } from './doc';
 import { fail } from './errors';
 import { editable, need, type OpResult } from './ops';
@@ -37,6 +38,7 @@ export function physicsGet(doc: Doc) {
       madeOf: [...new Set(p.pieces.map((x) => x.matter.id))].join(', '),
       kg: Number(p.mass.toPrecision(3)),
       balance: point(p.centre),
+      ...(p.fixed ? {} : (() => { const a = aeroOf(p); return a ? { wing: a.wing, area: Number((a.area / 100).toPrecision(3)), span: Number(a.span.toPrecision(3)), cl: a.clMax, cd: a.cd0, aeroFrom: a.from } : {}; })()),
       ...(p.fixed ? { fixed: true } : {}),
     })),
     joints: (doc.joints ?? []).map((j) => jointView(doc, j)),
@@ -52,7 +54,7 @@ export interface PhysicsArgs extends Omit<Physical, 'madeOf'> {
   reset?: boolean;
 }
 
-export function setPhysics(doc: Doc, a: PhysicsArgs): OpResult<{ ids: string[]; madeOf: string; density: number; friction: number; bounce: number; fixed: boolean }> {
+export function setPhysics(doc: Doc, a: PhysicsArgs): OpResult<{ ids: string[]; madeOf: string; density: number; friction: number; bounce: number; fixed: boolean; wing?: boolean; area?: number; cl?: number; cd?: number }> {
   if (!Array.isArray(a.ids) || !a.ids.length) return fail('ids must be a non-empty list of shape ids.');
   const members = a.ids.flatMap((id) => doc.groups.find((g) => g.id === id)?.bodyIds ?? [id]);
   const bodies = [...new Set(members)].map((id) => editable(doc, id));
@@ -62,20 +64,25 @@ export function setPhysics(doc: Doc, a: PhysicsArgs): OpResult<{ ids: string[]; 
   if (a.friction !== undefined) change.friction = num(a.friction, 'friction', 0, 1.5);
   if (a.bounce !== undefined) change.bounce = num(a.bounce, 'bounce', 0, 0.95);
   if (a.fixed !== undefined) change.fixed = a.fixed === true;
-  if (!a.reset && !Object.keys(change).length) return fail('Say what to change: madeOf, density, friction, bounce or fixed.');
+  if (a.wing !== undefined) change.wing = a.wing === true;
+  if (a.area !== undefined) change.area = num(a.area, 'area (cm²)', 0.001, 1e7);
+  if (a.cl !== undefined) change.cl = num(a.cl, 'cl (most lift coefficient)', 0, 3);
+  if (a.cd !== undefined) change.cd = num(a.cd, 'cd (drag coefficient)', 0, 5);
+  if (!a.reset && !Object.keys(change).length) return fail('Say what to change: madeOf, density, friction, bounce, fixed, wing, area, cl or cd.');
   const picked = new Set(bodies.map((b) => b.id));
   const apply = (b: Body3D): Body3D => {
     // A new material brings its own figures; the ones set by hand belonged to the old one.
     const { density: _d, friction: _f, bounce: _b, ...kept } = b.physical ?? {};
     const next: Physical = { ...(a.reset ? {} : change.madeOf ? kept : b.physical), ...change };
     if (!next.fixed) delete next.fixed;
+    if (!next.wing) delete next.wing;
     const { physical: _old, ...plain } = b;
     return Object.keys(next).length ? { ...plain, physical: next } : plain;
   };
   const next: Doc = { ...doc, bodies: doc.bodies.map((b) => (picked.has(b.id) ? apply(b) : b)) };
   const first = next.bodies.find((b) => b.id === bodies[0].id)!;
   const m = matterOf(first);
-  return { doc: next, result: { ids: [...picked], madeOf: m.id, density: m.density, friction: m.friction, bounce: m.bounce, fixed: !!first.physical?.fixed } };
+  return { doc: next, result: { ids: [...picked], madeOf: m.id, density: m.density, friction: m.friction, bounce: m.bounce, fixed: !!first.physical?.fixed, ...(first.physical?.wing !== undefined ? { wing: first.physical.wing } : {}), ...(first.physical?.area !== undefined ? { area: first.physical.area } : {}), ...(first.physical?.cl !== undefined ? { cl: first.physical.cl } : {}), ...(first.physical?.cd !== undefined ? { cd: first.physical.cd } : {}) } };
 }
 
 export interface JointArgs {
