@@ -220,6 +220,8 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.544: The 3D window's Try it now reads a wing's span across the airflow (so a dart's glide ratio is honest); on a phone, a long hold on the chat opens the menu without raising the keyboard and the menu card sits over the chat card; and temperature is a material property with a 20 C ambient default.
+
   0.9.543: The 3D window's Try it now has air. Lift and drag act on a wing, measured from its shape or
   set by hand, with a launch direction to throw it and a glide readout (ratio, best glide, sink, range).
 
