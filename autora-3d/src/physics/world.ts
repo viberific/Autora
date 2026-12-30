@@ -154,7 +154,7 @@ export class World {
     this.airDensity = options.airDensity ?? AIR;
     if (options.air) plan.parts.forEach((p, i) => {
       const aero = p.fixed ? null : aeroOf(p);
-      if (aero) this.flying.push({ part: i, aero, from: [...p.centre] as V3, distance: 0, drop: 0, peakSpeed: 0, lifted: false, sink: 0 });
+      if (aero) this.flying.push({ part: i, aero, from: [...p.centre] as V3, top: p.centre[2], distance: 0, drop: 0, peakSpeed: 0, lifted: false, sink: 0 });
     });
     this.setMotors(options.motors !== false);
     this.ease();
@@ -363,7 +363,9 @@ export class World {
       const dx = at[0] - f.from[0];
       const dy = at[1] - f.from[1];
       f.distance = Math.max(f.distance, Math.hypot(dx, dy));
-      f.drop = Math.max(f.drop, f.from[2] - at[2]);
+      // How far it has come down from the highest it has been.
+      f.top = Math.max(f.top, at[2]);
+      f.drop = Math.max(f.drop, f.top - at[2]);
       const vz = v[b * 6 + 5];
       const speed = Math.hypot(v[b * 6 + 3], v[b * 6 + 4], vz);
       f.peakSpeed = Math.max(f.peakSpeed, speed);

@@ -186,8 +186,9 @@ export function airOn(aero: Aero, vel: THREE.Vector3, spin: THREE.Vector3, quat:
 export interface Flying {
   part: number;
   aero: Aero;
-  /** Where it started (mm) and how far it has been. */
+  /** Where it started (mm), its highest point, and how far it has been. */
   from: V3;
+  top: number;
   distance: number;
   drop: number;
   peakSpeed: number;

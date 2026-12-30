@@ -155,7 +155,7 @@ export async function tryOut(doc: Doc, a: TryArgs) {
                 glideRatio: fly.drop > 1 ? Number((fly.distance / fly.drop).toPrecision(3)) : null,
                 sinkRate: Number(fly.sink.toPrecision(3)),
                 peakSpeed: Number(fly.peakSpeed.toPrecision(3)),
-                glided: fly.lifted && fly.drop > 0.5 && fly.distance > fly.drop,
+                glided: fly.lifted && fly.distance > Math.max(fly.drop, 1),
               },
             }
           : {}),
