@@ -220,6 +220,9 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.543: The 3D window's Try it now has air. Lift and drag act on a wing, measured from its shape or
+  set by hand, with a launch direction to throw it and a glide readout (ratio, best glide, sink, range).
+
   0.9.542: The 3D window's render now comes back as a picture the agent can actually look at.
 
   cad_render returns the rendered PNG to the agent, one image per named view (front, right, top, corner),
