@@ -1,3 +1,11 @@
+/* Neither is inherited. Written on an element whose children read nothing of it, a custom property that is inherited still has every
+   one of them styled again: for the conversation that is every message, on a frame of its move (sheetMotion.ts). */
+@property --flow-sheet-h { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --flow-history-height { syntax: "<length>"; inherits: false; initial-value: 400px; }
+@property --flow-glide-h { syntax: "*"; inherits: false; }
+/* A full sheet's top inset, in px for the script that moves it. */
+@property --flow-full-top { syntax: "<length>"; inherits: false; initial-value: 6px; }
+
 /* The conversation. On a desktop it is set into the left of the page (docs/PANACEA-SPEC.md, S-C3d): a column from the header to the
    foot, at its own width whatever has been said in it, whose right edge pulls (ResizeHandle, lib/panes.ts); the canvas is everything
    beside it. On a phone it is a glass sheet over the foot of the canvas (below). */
@@ -154,9 +162,16 @@
   bottom: 100%;
   left: 0;
   right: 0;
-  height: var(--flow-history-height, 50dvh);
-  visibility: hidden;
-  pointer-events: none;
+  height: var(--flow-history-height);
+  content-visibility: hidden;
+}
+
+/* Inherited, so every message is styled again for it: only where there is no other way. */
+@supports not (content-visibility: hidden) {
+  .conversation-flow.is-collapsed .conversation-flow__conversation {
+    visibility: hidden;
+    pointer-events: none;
+  }
 }
 
 /* The phone sheet's handle (shown only on a phone, below). */
@@ -248,8 +263,6 @@
   box-shadow: var(--glass-shine);
   align-self: flex-start;
   min-width: 0;
-  -webkit-mask-image: var(--flow-edge-mask, none);
-  mask-image: var(--flow-edge-mask, none);
 }
 
 /* How a bubble arrives. What was said before is simply there; only the newest exchange moves, so opening a chat does
@@ -407,6 +420,7 @@
     left: 8px;
     right: 8px;
     bottom: calc(8px + env(safe-area-inset-bottom));
+    --flow-full-top: calc(6px + env(safe-area-inset-top, 0px));
     height: 55%;
     min-height: min(calc(100% - 16px), 320px);
     border: 1px solid var(--glass-line);
@@ -454,10 +468,25 @@
     border-radius: var(--r-lg);
   }
 
-  /* Full: a card floating over the board, a sliver of the work showing round every edge (the same frame a
-     maximised tool gets: Focus). The card itself is solid, so nothing shows through the words. */
+  /* The messages run out under the top edge rather than being cut by it: the ground they lie on, laid over them. Not a mask on the
+     bubbles there: a mask takes a bubble's own shadow with it, so the shadow came and went as the sheet was pulled. (On a desktop
+     that edge is behind the header.) */
+  .conversation-flow.is-sheet:not(.is-empty) .conversation-flow__conversation::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 1;
+    height: 28px;
+    border-radius: inherit;
+    background: linear-gradient(var(--flow-ground, var(--s1)), transparent);
+    pointer-events: none;
+  }
+
+  /* Full: a card floating over the board, a sliver of the work showing round every edge. Its sides and foot are where a half
+     sheet's are: a width of its own had every line of the thread wrapped again, and moved, as it opened. The card itself is
+     solid, so nothing shows through the words. */
   .conversation-flow.is-sheet.is-full {
-    inset: calc(6px + env(safe-area-inset-top, 0px)) 6px calc(6px + env(safe-area-inset-bottom, 0px)) 6px;
+    top: var(--flow-full-top);
     height: auto;
     min-height: 0;
     border: 1px solid var(--glass-line);
@@ -545,58 +574,39 @@
     margin-inline: 0;
   }
 
-  /* While it moves the sheet clips what does not fit yet, may be shorter than its resting minimum, and keeps the
-     conversation drawn so it slides away rather than vanishing. `overflow: hidden` on the sheet does NOT clip its own
-     box-shadow (only `clip-path` does), so the shadow survives the move. */
-  /* While it moves the sheet clips nothing: `overflow: hidden` on an animating box clips its own box-shadow on a
-     composited layer (a phone's GPU), which is the shadow that vanished mid-move. The column inside clips the
-     conversation instead (below), and the sheet keeps its shadow the whole way. */
-  .conversation-flow[data-gliding] {
-    min-height: 0;
-    overflow: visible;
-  }
-
-  /* While it moves it is as tall as ConversationFlow says, measured up from its foot (a full sheet is otherwise
-     held by its top edge too). The canvas under it holds still throughout. */
+  /* While it moves (sheetMotion.ts) the sheet is as tall as it is told, up from its foot. Nothing clips but the message list's own
+     box, which is where the list is cut at rest too: clipped by the sheet or its column, the sheet's shadow or the message box's
+     went for as long as it moved. */
   .conversation-flow.is-sheet[data-gliding] {
     top: auto;
-  }
-
-  /* The column is taken out of flow at the tall height for the whole move, so the sheet's animated height does not
-     re-lay out the thread on every frame. Measured on a 24-message, 9-step thread: 265-286ms of style recalc per move
-     with the column in flow against 14ms with it out of flow — the dropped frames. It is anchored to the foot and the
-     sheet clips it, so the newest message stays on screen and the message box stays put. */
-  .conversation-flow.is-sheet[data-gliding] > .conversation-flow__column {
-    position: absolute;
-    inset: 0;
-    justify-content: flex-end;
-    /* The column clips the pinned conversation, not the sheet: a clip on the sheet cuts its shadow. */
-    overflow: hidden;
+    min-height: 0;
   }
 
   .conversation-flow.is-sheet[data-gliding] .conversation-flow__conversation {
-    flex: 0 0 var(--flow-glide-h, auto);
-    height: var(--flow-glide-h, auto);
-    justify-content: flex-end;
-  }
-
-  .conversation-flow.is-sheet[data-gliding] .conversation-flow__conversation > * {
+    position: relative;
+    inset: auto;
     flex: 1 1 0;
-    min-height: 0;
-  }
-
-  /* The message box never gives way during a move: the pinned list is what the shrinking sheet clips, so the box stays
-     where the thumb is instead of being squeezed out of the sheet as it closes. */
-  .conversation-flow.is-sheet[data-gliding] .conversation-flow__entry-area {
-    flex: 0 0 auto;
-  }
-
-  .conversation-flow.is-sheet.is-collapsed[data-gliding] .conversation-flow__conversation {
-    position: static;
-    flex: 1 1 0;
-    min-height: 0;
     height: auto;
+    justify-content: flex-end;
+    overflow: hidden;
+    overflow: clip;
+    content-visibility: visible;
     visibility: visible;
+  }
+
+  /* The list keeps one height for the whole move, held at its foot, and a layer of its own, so a frame neither lays it out nor
+     draws it again. (Named, not `> *`: a rule that could be anything's has every message styled again when data-gliding comes.) */
+  .conversation-flow.is-sheet[data-gliding] .conversation-flow__conversation > .thread-wrap {
+    flex: 0 0 var(--flow-glide-h, 100%);
+    min-height: 0;
+    will-change: transform;
+    contain: layout paint;
+  }
+
+  /* The steps come out from behind the bubbles, not over them. */
+  .conversation-flow.is-sheet[data-gliding] .flow-detail {
+    position: relative;
+    z-index: -1;
   }
 
   /* The sheet is a fixed-height column, so what is typed must give way, not push. Every box between the
@@ -604,8 +614,15 @@
      itself; the message list is already at flex-basis 0, so it gives its room up first. The send row never
      shrinks and so can never be pushed past the sheet's edge. */
   .conversation-flow__entry-area {
+    position: relative;
     flex: 0 1 auto;
     min-height: 0;
+  }
+
+  /* Except while the sheet moves: the message box stays where the thumb is. */
+  .conversation-flow.is-sheet[data-gliding] .conversation-flow__entry-area {
+    display: flex;
+    flex-shrink: 0;
   }
 
   .conversation-flow__entry,
@@ -729,52 +746,58 @@
     font-size: var(--fs-2xs);
   }
 
-  /* The sheet opens in three views that run into one another (ConversationFlow sets --flow-p and --flow-q on the
-     root as it moves): canvas only is the preview; half is the conversation alone, newest at the bottom; full adds
-     the steps and memory notes behind it. The list stays on the newest message throughout. */
-  .conversation-flow.is-sheet .conversation-flow__preview {
-    display: none;
-  }
+  /* The sheet opens in three views that run into one another: canvas only is the preview; half is the conversation alone, newest at
+     the bottom; full adds the steps and memory notes behind it. The list stays on the newest message throughout. */
 
-  .conversation-flow.is-sheet.is-collapsed .conversation-flow__preview,
+  /* Folded, the preview is a row over the message box. Otherwise it lies in that same place taking no room, so it can cross over
+     with the messages, and be measured, without anything moving for it. */
+  .conversation-flow.is-sheet:not(.is-collapsed) .conversation-flow__preview,
   .conversation-flow.is-sheet[data-gliding] .conversation-flow__preview {
-    display: flex;
-    max-height: calc((1 - var(--flow-p, 0)) * 96px);
-    opacity: calc(1 - var(--flow-p, 0) * 1.8);
-    overflow: hidden;
+    position: absolute;
+    right: 0;
+    bottom: 100%;
+    left: 0;
   }
 
-  /* While the sheet moves the preview takes room only as it shows. Its 44px floor (a tap target at rest) outranks the
-     max-height above, so it kept an empty, see-through 44px box under the newest message for as long as a finger
-     dragged the sheet, gone only on letting go. Floor and padding shrink with --flow-p too: open past a little, none. */
+  .conversation-flow.is-sheet:not(.is-collapsed, [data-gliding]) .conversation-flow__preview {
+    visibility: hidden;
+    opacity: 0;
+  }
+
   .conversation-flow.is-sheet[data-gliding] .conversation-flow__preview {
-    min-height: calc((1 - var(--flow-p, 0)) * 44px);
-    padding-block: calc((1 - var(--flow-p, 0)) * 2px);
+    pointer-events: none;
+    will-change: opacity;
   }
-
-  /* The steps keep sliding out from behind the bubbles while the sheet moves: their height and the gap above them
-     follow --flow-q, as they do at rest. Pinning them to a fixed 90px with no cancelled gap (0.9.532) left a 90px
-     empty band for every hidden step, which is the gap that opened between bubbles on expanding (2026-12-28). */
 
   .conversation-flow.is-sheet .flow-detail {
     overflow: hidden;
-    max-height: calc(var(--flow-q, 0) * 90px);
-    opacity: var(--flow-q, 0);
-    /* Cancels the flex gap the hidden step would otherwise keep open. */
-    margin-top: calc((var(--flow-q, 0) - 1) * 10px) !important;
+    margin-top: 0 !important;
   }
 
-  .conversation-flow.is-sheet.is-full:not([data-gliding]) .flow-detail {
-    max-height: none;
-  }
-
-  /* The mode chip is a bubble like any other, so it keeps the same room above it as the bubbles do (14px), and never
-     the cancelled gap the hidden steps use while the sheet is closed. Mid-turn the 10px column gap is already there. */
+  /* The mode chip is a bubble like any other, so it keeps the same room above it as the bubbles do (14px). Mid-turn the 10px column
+     gap is already there. */
   .conversation-flow.is-sheet .flow-detail:has(> .mode-chip) {
-    margin-top: calc(var(--flow-q, 0) * 4px) !important;
+    margin-top: 4px !important;
   }
   .conversation-flow.is-sheet .turn > .msg + .work > .flow-detail:has(> .mode-chip):first-child {
-    margin-top: calc(var(--flow-q, 0) * 14px) !important;
+    margin-top: 14px !important;
+  }
+
+  /* Put away unless the sheet is full or on its way there (data-steps, sheetMotion.ts). The margin cancels the flex gap a hidden step
+     would otherwise keep open; a chip has none to cancel. */
+  .conversation-flow.is-sheet .conversation-flow__conversation:not([data-steps]) .flow-detail {
+    max-height: 0;
+    opacity: 0;
+    margin-top: -10px !important;
+  }
+  .conversation-flow.is-sheet .conversation-flow__conversation:not([data-steps]) .flow-detail:has(> .mode-chip) {
+    margin-top: 0 !important;
+  }
+
+  /* A note's pulse is for being seen: it does not run on while the note is put away, or take frames from a move. */
+  .conversation-flow.is-sheet .conversation-flow__conversation:not([data-steps]) .mem-pulse-dot::after,
+  .conversation-flow.is-sheet[data-gliding] .mem-pulse-dot::after {
+    animation-play-state: paused;
   }
 
   /* Short conversations sit at the bottom of the sheet at every height, beside the message box. */
@@ -810,6 +833,7 @@
     padding: 0;
     border: 0;
     border-radius: 0;
+    --flow-ground: var(--tier-2);
     background: var(--tier-2);
     box-shadow: var(--shine), 1px 0 0 var(--border);
   }

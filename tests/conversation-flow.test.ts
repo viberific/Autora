@@ -146,26 +146,24 @@ test("a retracted phone sheet previews the last two things said and opens on a t
   assert.doesNotMatch(phone, /memory notes hidden/);
   const css = fs.readFileSync(new URL("../src/components/panacea/ConversationFlow.css", import.meta.url), "utf8");
   assert.match(css, /\.conversation-flow__preview\s*\{[^}]*min-height: 44px;/);
-  // The three views run into one another: the preview by --flow-p, the steps by --flow-q.
-  assert.match(css, /\.conversation-flow__preview\s*\{[^}]*\n\s*\}[\s\S]*opacity: calc\(1 - var\(--flow-p, 0\) \* 1\.8\)/);
-  /* While the sheet moves, the preview takes room only as it shows: its 44px floor shrinks with --flow-p too. A floor that
-     stayed (min-height outranks max-height) left an empty 44px box under the newest message for as long as a finger
-     dragged the sheet, gone only on letting go. */
-  const gliding = [...css.matchAll(/\.conversation-flow\.is-sheet\[data-gliding\] \.conversation-flow__preview\s*\{([^}]*)\}/g)].map((m) => m[1]).join("\n");
-  assert.match(gliding, /min-height: calc\(\(1 - var\(--flow-p, 0\)\) \* 44px\);/, "the preview's floor shrinks while the sheet moves");
-  assert.match(gliding, /padding-block: calc\(\(1 - var\(--flow-p, 0\)\) \* 2px\);/, "and its padding with it");
-  assert.match(css, /\.flow-detail\s*\{[^}]*max-height: calc\(var\(--flow-q, 0\) \* 90px\);[^}]*opacity: var\(--flow-q, 0\)/);
+  /* The three views run into one another without anything being laid out for it: open or moving, the preview lies in its place over
+     the message box taking no room (a floor of its own once left an empty 44px box under the newest message). */
+  assert.match(css, /\.conversation-flow\.is-sheet\[data-gliding\] \.conversation-flow__preview\s*\{[^}]*position: absolute;[^}]*bottom: 100%;/);
+  assert.match(css, /:not\(\[data-steps\]\) \.flow-detail\s*\{[^}]*max-height: 0;[^}]*opacity: 0;/, "the steps are put away unless the sheet is full");
   assert.match(css, /\.conversation-flow__entry \.composer textarea\s*\{[^}]*flex: 1 1 auto;[^}]*max-height: min\(18dvh, 160px\);/);
 });
 
-test("a move that settles without changing level still puts the strip back at rest", () => {
-  /* --flow-p is written per frame while the sheet moves; the collapsed strip's opacity is 1 - --flow-p * 1.8. A move
-     that ended at the same level (a drag back, or a glide the guard settled) left the last frame's value in place and
-     the strip showed empty glass (Brian, 2026-12-29). stopMoving must write the rest state, not only a level change. */
-  const src = fs.readFileSync(new URL("../src/components/panacea/ConversationFlow.tsx", import.meta.url), "utf8");
-  const stop = src.slice(src.indexOf("const stopMoving = (root: HTMLElement) => {"));
-  const body = stop.slice(0, stop.indexOf("\n  };"));
-  assert.match(body, /paintDone\(root\)/, "stopMoving writes the rest state");
+test("nothing a move writes is inherited: a frame styles the sheet, not every message in it", () => {
+  /* A custom property written on the sheet's root had all 1,600 elements of a chat styled again, three times a move: a glide got two
+     frames on a phone. The few that are left are registered as not inherited, and `> *` would undo it (it can be anything's). */
+  const css = fs.readFileSync(new URL("../src/components/panacea/ConversationFlow.css", import.meta.url), "utf8");
+  const motion = fs.readFileSync(new URL("../src/components/panacea/sheetMotion.ts", import.meta.url), "utf8");
+  const written = new Set([...motion.matchAll(/setProperty\("(--[\w-]+)"/g)].map((m) => m[1]));
+  assert.ok(written.size >= 3);
+  for (const name of written) assert.match(css, new RegExp(`@property ${name} \\{[^}]*inherits: false;`), `${name} is not inherited`);
+  assert.doesNotMatch(motion, /root(?:\.parentElement)?!?\.style\.setProperty\("--/, "and none is written on the sheet or its parent");
+  assert.doesNotMatch(css, /\[data-gliding\][^{},]*> \*/);
+  assert.match(css, /\.conversation-flow\.is-collapsed \.conversation-flow__conversation\s*\{[^}]*content-visibility: hidden;/);
 });
 
 test("on a desktop it is a column of the page beside the canvas, keeps the history mounted, and speaks the tokens", () => {
@@ -200,8 +198,9 @@ test("on a desktop it is a column of the page beside the canvas, keeps the histo
   assert.match(css, /\.conversation-flow__preview-line\s*\{[^}]*overflow: hidden;[^}]*text-overflow: ellipsis;/);
   // Only position, transform and opacity move: no transition or animation names the window's width or height.
   for (const found of css.matchAll(/(?:^|\n)\s*(?:transition|animation):[^;]*/g)) assert.doesNotMatch(found[0], /width|height|flex/);
-  assert.match(css, /\.conversation-flow \.msg\s*\{[^}]*mask-image: var\(--flow-edge-mask, none\);/);
-  assert.doesNotMatch(css, /conversation-flow__conversation::before|scrim|linear-gradient/);
+  // The top edge fades by the ground laid over it: a mask on a bubble takes the bubble's shadow with it.
+  assert.doesNotMatch(css, /mask-image|clip-path/);
+  assert.match(css, /__conversation::before\s*\{[^}]*linear-gradient\(var\(--flow-ground, var\(--s1\)\), transparent\);[^}]*pointer-events: none;/);
   assert.match(css, /\.conversation-flow\.is-collapsed \.conversation-flow__conversation\s*\{[^}]*visibility: hidden;/);
   assert.match(css, /\.conversation-flow\.is-collapsed \.conversation-flow__conversation\s*\{[^}]*height: var\(--flow-history-height/);
   assert.doesNotMatch(css, /\.conversation-flow\.is-collapsed[^}]*display: none/);

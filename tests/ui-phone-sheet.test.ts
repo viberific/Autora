@@ -183,39 +183,85 @@ async function main() {
       assert.ok((await gapNow()) <= 2, "followed to the newest");
     });
 
-    await test("expanding, the top fade follows the list while the finger is still down: words are not hidden until let go", async () => {
-      /* The mask is computed from the list's top edge. Left where it was computed, it covered the words a drag had just
-         brought into view until the finger let go. */
-      const maskGap = () => page.evaluate(() => {
-        const list = document.querySelector<HTMLElement>(".conversation-flow .thread")!;
-        const lr = list.getBoundingClientRect();
-        const msgs = [...document.querySelectorAll<HTMLElement>(".conversation-flow .msg")];
-        const top = msgs.find((m) => { const b = m.getBoundingClientRect(); return b.bottom > lr.top + 2 && b.top < lr.bottom; });
-        if (!top) return null;
-        const b = top.getBoundingClientRect();
-        const mt = /transparent (\d+(?:\.\d+)?)px/.exec(top.style.getPropertyValue("--flow-edge-mask"));
-        if (!mt) return null;
-        return Math.round(Number(mt[1]) - Math.max(0, lr.top - b.top));
-      });
-      // Retract to the strip first, then pull back up.
-      const box = await sheet();
-      await pull(cdp, box.x + 40, box.y + 20, box.y + 320);
-      await sleep(900);
-      const low = await sheet();
-      const x = low.x + 40, from = low.y + 20;
-      const at = (y: number) => [{ x, y, radiusX: 4, radiusY: 4, force: 1, id: 1 }];
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(from) });
-      const gaps: number[] = [];
-      for (const dy of [-70, -140, -210]) {
-        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(from + dy) });
-        await sleep(160);
-        const g = await maskGap();
-        if (g !== null) gaps.push(g);
+    /** Records the sheet on every frame of a move and at rest around it, until stopped. */
+    const watchSheet = async () => {
+      await page.evaluate(`(() => {
+        window.seen = []; window.seenStop = false;
+        const q = (s) => document.querySelector(".conversation-flow" + s);
+        const tick = () => {
+          const box = (el) => el.getBoundingClientRect();
+          const sheet = box(q("")), list = box(q("__conversation")), entry = box(q("__entry"));
+          const bubbles = [...document.querySelectorAll(".conversation-flow .msg")], last = bubbles[bubbles.length - 1];
+          window.seen.push({
+            gliding: q("").hasAttribute("data-gliding"), collapsed: q("").classList.contains("is-collapsed"),
+            h: sheet.height, top: sheet.top, foot: sheet.bottom, listTop: list.top, listFoot: list.bottom, entryTop: entry.top, last: box(last).bottom,
+            shadows: [q(""), q(" .composer-box"), last].map((el) => getComputedStyle(el).boxShadow).join("|"),
+            cut: [q(""), q("__column"), q("__entry-area"), q("__entry"), last].some((el) => { const c = getComputedStyle(el); return c.overflow !== "visible" || c.clipPath !== "none" || c.maskImage !== "none"; }),
+            words: Number(getComputedStyle(q("__conversation")).opacity),
+          });
+          if (!window.seenStop) requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      })()`);
+      return () => page.evaluate("window.seenStop = true, window.seen") as Promise<{
+        gliding: boolean; collapsed: boolean; h: number; top: number; foot: number; listTop: number; listFoot: number; entryTop: number; last: number;
+        shadows: string; cut: boolean; words: number;
+      }[]>;
+    };
+    const press = async (key: string) => {
+      await page.evaluate(() => document.querySelector<HTMLElement>(".conversation-flow__handle")!.focus({ preventScroll: true }));
+      await page.keyboard.press(key);
+    };
+
+    await test("through every height and back, nothing pops: shadows, message box, messages and the last frame (2026-12-30)", async () => {
+      /* The top bubble was masked at rest and not while the sheet moved, and the column was clipped only while it moved: a mask and
+         a clip each take a shadow with them, so shadows came and went with every pull. Folding ran past the strip and sprang back,
+         as the strip was measured without its preview. */
+      for (const move of ["End", "ArrowDown", "Home", "tap", "End", "Home", "ArrowUp"]) {
+        const stop = await watchSheet();
+        if (move === "tap") await page.locator(".conversation-flow__preview").tap(); else await press(move);
+        await sleep(1000);
+        const seen = await stop(), moving = seen.filter((f) => f.gliding), rest = seen[seen.length - 1];
+        assert.ok(moving.length > 5 && !rest.gliding, `${move}: it moved, and settled (${moving.length} frames)`);
+        for (const f of moving) {
+          assert.equal(f.shadows, rest.shadows, `${move}: the shadows are the resting ones`);
+          assert.ok(!f.cut, `${move}: nothing clips or masks what casts them`);
+          assert.ok(Math.abs(f.foot - rest.foot) < 1 && Math.abs(f.entryTop - rest.entryTop) < 1, `${move}: the foot and the message box hold still (${f.entryTop} / ${rest.entryTop})`);
+          assert.ok(f.listTop >= f.top && f.listFoot <= f.entryTop + 1, `${move}: the messages are inside the sheet (${JSON.stringify(f)})`);
+          if (f.words > 0.05) assert.ok(f.last <= f.entryTop && f.entryTop - f.last < 40, `${move}: the newest stands on the message box (${f.last} / ${f.entryTop})`);
+        }
+        const heights = seen.map((f) => f.h), low = Math.min(heights[0], rest.h), high = Math.max(heights[0], rest.h);
+        assert.ok(heights.every((h) => h >= low - 1 && h <= high + 1), `${move}: never past where it is going (${low}-${high}: ${Math.min(...heights)}-${Math.max(...heights)})`);
+        assert.ok(Math.abs(moving[moving.length - 1].h - rest.h) < 8, `${move}: it lands where it rests (${moving[moving.length - 1].h} / ${rest.h})`);
       }
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    });
+
+    await test("a glide cut short goes on from where it is", async () => {
+      const stop = await watchSheet();
+      await press("End");
+      await sleep(200);
+      await press("Home");
+      await sleep(1000);
+      const seen = await stop();
+      await press("ArrowUp");
       await sleep(900);
-      assert.ok(gaps.length > 0, "the top message was measurable mid-drag");
-      for (const g of gaps) assert.ok(Math.abs(g) <= 3, `the fade tracks the list while the finger is down (off by ${gaps.join(", ")}px)`);
+      assert.ok(seen[seen.length - 1].collapsed, "folded");
+      const steps = seen.slice(1).map((f, i) => Math.abs(f.h - seen[i].h));
+      assert.ok(Math.max(...steps) < 260, `no jump between two frames (${Math.round(Math.max(...steps))}px)`);
+    });
+
+    await test("on a slow phone a glide is seen to move, not only to arrive", async () => {
+      /* Every message was styled again three times a move, which held a glide to 2 frames under this throttle. */
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+      try {
+        for (const key of ["End", "ArrowDown"]) {
+          const stop = await watchSheet();
+          await press(key);
+          await sleep(1500);
+          const heights = new Set((await stop()).map((f) => Math.round(f.h)));
+          assert.ok(heights.size >= 6, `${key}: ${heights.size} heights on the way`);
+        }
+      } finally { await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 }); }
     });
 
     await test("held mid-drag, the messages stay on screen and the message box does not move (Brian, 2026-12-27)", async () => {
@@ -344,7 +390,7 @@ async function main() {
             const fr = flow.getBoundingClientRect();
             const entry = flow.querySelector(".conversation-flow__entry-area").getBoundingClientRect().height;
             /* How much of the sheet's visible height the message list actually covers, mid-move: the sheet less the
-               message box it never gives way to. */
+               message box it never gives way to (and 26px of padding, gap and hairline, as at rest). */
             out.push({ sheet: Math.round(fr.height), list: Math.round(lr.height), room: Math.round(fr.height - entry) });
           }
           if (n++ < 90) requestAnimationFrame(tick); else res(out);
@@ -356,7 +402,7 @@ async function main() {
       const sliding = frames.filter((s) => s.sheet > 0);
       assert.ok(sliding.length >= 3, `sampled while it moved (${sliding.length} frames)`);
       /* The list must fill the room the sheet has above its message box at every frame: no empty glass above the bubbles. */
-      const short = sliding.filter((s) => s.list < s.room - 8);
+      const short = sliding.filter((s) => s.list < s.room - 34);
       assert.equal(short.length, 0, `the list fills the sheet while it opens (${short.length} frames short: ${JSON.stringify(short.slice(0, 3))})`);
     });
 
