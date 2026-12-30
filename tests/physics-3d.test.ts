@@ -286,6 +286,29 @@ await test("air: a thin wing glides, and the same model with no air asked for be
   assert.equal(none.parts[0].end.x, 0);
 });
 
+await test("air: a swept dart's span is its wingspan, not its nose-to-tail length", async () => {
+  const { run } = model();
+  // A paper dart: 145.6 mm across, 179.2 mm nose to tail, tapering to a 13 mm nose. The long side runs nose to tail,
+  // so the span is the shorter one; taking the longer one made the aspect ratio and the glide read high.
+  const dart = (await run("shape_draw", { form: "polygon", points: [
+    { x: -72.8, y: -84 }, { x: 72.8, y: -84 }, { x: 72.8, y: -61.6 }, { x: 6.5, y: 95.2 }, { x: -6.5, y: 95.2 }, { x: -72.8, y: -61.6 },
+  ], height: 3 })).id;
+  await run("physics_set", { ids: [dart], madeOf: "foam", wing: true, cl: 1.2, cl0: 0.1, cd: 0.04 });
+  const got = (await run("physics_get")).parts[0];
+  near(got.area, 157, 1, "planform area, cm²");
+  near(got.span, 145.6, 1, "span, mm: the wingspan, not the 179.2 mm nose-to-tail length");
+  near((got.span * got.span) / (got.area * 100), 1.35, 0.05, "aspect ratio (span² / area, both in mm)");
+  // The glide follows: with the true span the best lift over drag is about 4.6, not the 5.66 the long side gave.
+  const r = await run("physics_try", { seconds: 6, air: true, launch: { speed: 6, towards: 90, climb: 5 } });
+  const glide = r.parts[0].air.glide;
+  near(glide.bestLiftToDrag, 4.6, 0.15, "best lift over drag");
+  // A conventional wing (span longer than chord, both tips square) keeps its span.
+  const wing = (await run("shape_add", { kind: "box", name: "Wing", x: 0, y: 300, elevation: 300, width: 300, depth: 100, height: 3 })).id;
+  await run("physics_set", { ids: [wing], madeOf: "cardboard" });
+  const w = (await run("physics_get")).parts.find((p: any) => p.shapes.includes(wing));
+  assert.equal(w.span, 300, "a 300 x 100 wing spans 300 mm");
+});
+
 await test("air: a material gives its own lift and drag, and a shape can override them", async () => {
   const { run } = model();
   const wing = (await run("shape_add", { kind: "box", name: "Wing", x: 0, y: 0, elevation: 300, width: 300, depth: 100, height: 3 })).id;

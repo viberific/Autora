@@ -66,6 +66,8 @@ export const CD0 = 0.04;
 /** A blunt body's drag coefficient, and how flat a part must be to count as a wing by itself. */
 export const BLUNT_CD = 1.0;
 const WING_RATIO = 0.5;
+/** How narrow an end of the longer side must be to read as a nose (a point) rather than a wing tip: a quarter of the width. */
+const NOSE_RATIO = 0.25;
 /** How well a wing's span makes its lift (0 to 1): a flat plate's is about 0.8. */
 const SPAN_EFFICIENCY = 0.8;
 /** How hard the tail weathercocks the wing to face the airflow, and how much turning it damps. */
@@ -89,6 +91,27 @@ export function planform(soup: Float64Array, closed = true): Aero | null {
   // The thinnest way it is: that is the way the air sees it face on.
   const thin = size.indexOf(Math.min(...size));
   const [u, v] = [0, 1, 2].filter((k) => k !== thin);
+  // The span is the extent across the airflow, which is across the nose-to-tail axis -- not simply the longer side.
+  // The planform alone cannot see which way the part will be thrown, so it reads the shape: a planform that comes to a
+  // point at one end of its longer side is a dart or a delta, and that side runs nose to tail (179 mm on a paper dart
+  // against a 146 mm span); a wing whose longer side is wide at both ends has its span along that side (a 300 x 100 wing).
+  // Both ends pointed (a delta seen spanwise) is read the same way as a square wing: the longer side is the span.
+  const long = size[u] >= size[v] ? u : v;
+  const short = long === u ? v : u;
+  // The width at each end of the longer side, against the widest it gets across: a nose is a point, a wing tip is not.
+  const tip = [[Infinity, -Infinity], [Infinity, -Infinity]];
+  const near = 0.02 * size[long];
+  for (let i = 0; i < soup.length; i += 3) {
+    const along = soup[i + long];
+    const across = soup[i + short];
+    const end = along - min[long] <= near ? 0 : max[long] - along <= near ? 1 : -1;
+    if (end < 0) continue;
+    tip[end][0] = Math.min(tip[end][0], across);
+    tip[end][1] = Math.max(tip[end][1], across);
+  }
+  const ends = tip.map(([lo, hi]) => (Number.isFinite(lo) ? (hi - lo) / Math.max(1e-9, size[short]) : 1));
+  const pointed = ends.filter((w) => w < NOSE_RATIO).length;
+  const span = pointed === 1 ? size[short] : size[long];
   let area = 0;
   const centre: V3 = [0, 0, 0];
   for (let t = 0; t + 8 < soup.length; t += 9) {
@@ -122,7 +145,7 @@ export function planform(soup: Float64Array, closed = true): Aero | null {
   if (closed) area /= 2;
   const normal: V3 = [0, 0, 0];
   normal[thin] = 1;
-  return { area, span: Math.max(size[u], size[v]), normal, centre, wing: size[thin] < WING_RATIO * Math.min(size[u], size[v]), from: 'auto', clMax: CL_MAX, cl0: CL0, cd0: CD0 };
+  return { area, span, normal, centre, wing: size[thin] < WING_RATIO * Math.min(size[u], size[v]), from: 'auto', clMax: CL_MAX, cl0: CL0, cd0: CD0 };
 }
 
 /** How wide it is for its area: 1 is a square, 6 a long narrow wing, 0 a strip. */
