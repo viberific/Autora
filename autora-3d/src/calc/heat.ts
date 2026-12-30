@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { tyreStiffness, tyreUnder } from '../physics/tyre';
 import { C0, OUTSIDE, runSteady, type CylinderSpec } from '../physics/gas';
 import { ROOM_C, strengthLeft, type Matter } from '../physics/matter';
 import { figure } from '../project/quantity';
@@ -116,6 +117,20 @@ export const HEAT: Record<string, Calc> = {
       const [m, dt] = [g.m('material'), g.n('rise')];
       const stress = m.stiff * m.expand * 1e-6 * dt;
       return { gives: [['stress', stress, 'MPa'], ['it would have grown', m.expand * dt * 1e-3, 'mm a metre']], checks: [safe('held', hotStrength(m, ROOM_C + dt) / Math.max(1e-9, stress), g.n('safety'))], assumes: ['Held perfectly stiffly at both ends; a slot or a bend lets it go.', YIELD] };
+    },
+  },
+  tyre: {
+    about: 'A tyre blown up: how far it goes down, the patch it stands on, the pressure it wants, the pull in its casing',
+    needs: { load: { what: 'weight on this one tyre', unit: 'N' }, pressure: { what: 'air in it over the air outside (psi, bar, kPa)', unit: 'bar' }, diameter: len('across the tyre'), width: len('width of the tyre'), sag: { what: 'most it should go down, of its width', or: 0.15 } },
+    work: (g) => {
+      const [F, p, R, w, most] = [g.n('load'), g.n('pressure'), g.n('diameter') / 2, g.n('width'), g.n('sag')];
+      const t = tyreUnder(p, R, w, F);
+      const least = (p * t.share) / most;
+      return {
+        gives: [['goes down', t.sag, 'mm'], ['of its width', t.share * 100, '%'], ['patch on the road', t.patch / 100, 'cm²'], ['patch is long', t.long, 'mm'], ['stiffness', tyreStiffness(p, R, w), 'N/mm'], ['pressure', p * 14.5038, 'psi'], ['least pressure for this load', least, 'bar'], ['least pressure for this load, in psi', least * 14.5038, 'psi'], ['pull in the casing', (p * 0.1 * w) / 2, 'N/mm']],
+        checks: [under('goes down, of its width', t.share * 100, most * 100, ' %')],
+        assumes: ['A plain casing: about a third out either way. Never blow a tyre up past the figure on its side wall, whatever this says.', 'Pressure rises by about a third of a hundredth for each °C it warms.'],
+      };
     },
   },
   pipe_flow: {

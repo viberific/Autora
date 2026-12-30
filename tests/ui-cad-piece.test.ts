@@ -505,6 +505,45 @@ async function main() {
       await waitFor("the model to be back", async () => (await doc()).bodies.length === before);
       assert.equal(await f.getByRole("alertdialog").count(), 0);
     });
+    await test("Try it: a tap on a part that turns opens its menu, it runs and stops, and somebody stands beside it and lends their eyes", async () => {
+      type Tried = { trying: boolean; joints?: Array<{ name: string; speed?: number; at?: number }>; person?: { posture: string; says: string; eyes: boolean } };
+      const ask = async (name: string, args: unknown = {}) => f.evaluate(async ([n, a]) => {
+        const r = await (window as unknown as { craft3d: { execute: (n: string, a: unknown) => Promise<{ ok: boolean; error?: string; result: unknown }> } }).craft3d.execute(n as string, a);
+        return r;
+      }, [name, args] as const);
+      const tried = async () => (await ask("ui_try")).result as Tried;
+      await ask("doc_clear");
+      const ids: Record<string, string> = {};
+      const made = async (args: { name: string; [more: string]: unknown }) => { const r = await ask("shape_add", args); assert.ok(r.ok, r.error); ids[args.name] = (r.result as { id: string }).id; };
+      await made({ kind: "cylinder", name: "post", x: 0, y: 0, width: 40, depth: 40, height: 60 });
+      await made({ kind: "cylinder", name: "table", x: 0, y: 0, elevation: 62, width: 300, depth: 300, height: 40 });
+      for (const [name, args] of [["physics_set", { ids: [ids.post], fixed: true }], ["joint_set", { a: ids.table, b: ids.post, kind: "hinge", at: { x: 0, y: 0, z: 62 }, axis: "z" }], ["ui_view", { view: "iso" }]] as const) { const r = await ask(name, args); assert.ok(r.ok, `${name}: ${r.error}`); }
+      await waitFor("the model to be kept", async () => { const b = (await doc()).bodies; return b.length === 2 && b[0]!.name === "post"; });
+      const kept = JSON.stringify((await doc()).bodies);
+      assert.ok((await ask("ui_try", { on: true })).ok);
+      await waitFor("it to come alive", async () => !!(await tried() as { parts?: unknown }).parts);
+      await sleep(900);
+      const tap = async () => { const c = await canvasCentre(f); await page.mouse.click(c.x, c.y); await menu.waitFor({ timeout: 5_000 }); };
+      const press = async (row: string) => { await menu.locator(`.pa-board-menu-icons > button[data-icon="${row}"]`).click({ timeout: 5_000 }); await shut(); };
+      await tap();
+      await press("Turn it over");
+      const turned = async () => JSON.stringify((await tried()).joints);
+      const before = await turned();
+      await waitFor("the table to turn", async () => (await turned()) !== before);
+      await tap();
+      await press("Stand someone beside it");
+      await waitFor("somebody beside it", async () => (await tried()).person?.posture === "stands");
+      await shot(page, "7-person");
+      // The view has made room for them, so the middle may be bare: the menu has it there too.
+      const c = await canvasCentre(f);
+      await page.mouse.click(c.x, c.y, { button: "right" });
+      await menu.waitFor({ timeout: 5_000 });
+      await press("Look through their eyes");
+      await waitFor("their eyes", async () => !!(await tried()).person?.eyes);
+      await ask("ui_try", { person: "none", on: false });
+      await waitFor("it to stop", async () => !(await tried() as { parts?: unknown }).parts);
+      assert.equal(JSON.stringify((await doc()).bodies), kept, "the model is as it was");
+    });
     await page.close();
 
     await test("on a phone it is a piece too, and a finger held still on the shape opens its menu (S-X7, MD-8)", async () => {

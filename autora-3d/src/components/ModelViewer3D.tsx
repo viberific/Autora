@@ -105,6 +105,8 @@ export interface ViewerApi {
   view(view: CubeFace | 'fit'): void;
   /** A PNG of the current view, as a data URL. */
   screenshot(): string;
+  /** Goes in close on these shapes, where they are now. */
+  closer(ids: string[]): void;
   /** Which way the eye is from what it looks at, as the model counts: x right, y away, z up. */
   eye(): [number, number, number];
   /**
@@ -667,6 +669,8 @@ export default function ModelViewer3D({
   const sizeToRef = useRef<(box?: THREE.Box3) => void>(() => {});
   const placeRef = useRef<(o: PlaceOptions | null) => void>(() => {});
   const placeKindRef = useRef<PlaceKind | null>(null);
+  /** The room somebody trying it takes up, beside the model's own. */
+  const roomRef = useRef<THREE.Box3 | null>(null);
   const followRef = useRef<(by: THREE.Vector3) => void>(() => {});
   /** The room it takes while it is taken apart. */
   const partedBox = useRef<THREE.Box3 | null>(null);
@@ -846,6 +850,8 @@ export default function ModelViewer3D({
       grown = clamp(reach / 380, 1, 200);
       fog.near = 900 * grown;
       fog.far = 2800 * grown;
+      // Somebody beside a small thing is seen from further off than a workbench is clear for.
+      if (place && roomRef.current && place.fog.near < fog.near) [place.fog.near, place.fog.far] = [fog.near, Math.max(place.fog.far, fog.far)];
       camera.near = clamp(grown, 1, 20);
       camera.far = Math.max(4000 * grown, place?.far ?? 0);
       camera.updateProjectionMatrix();
@@ -916,7 +922,7 @@ export default function ModelViewer3D({
     };
     /** The box round everything that is shown, in the scene. */
     const modelBox = () => {
-      const box = new THREE.Box3();
+      const box = roomRef.current?.clone() ?? new THREE.Box3();
       live.current.bodies.forEach((b) => {
         if (!b.visible) return;
         const lo = b.elevation ?? 0;
@@ -2414,6 +2420,11 @@ export default function ModelViewer3D({
           finish.now(seen());
           return renderer.domElement.toDataURL('image/png');
         },
+        closer: (ids) => {
+          const box = new THREE.Box3();
+          for (const id of ids) { const e = entriesRef.current.get(id); if (e) box.expandByObject(e.root); }
+          if (!box.isEmpty()) frameView('keep', false, undefined, { center: box.getCenter(new THREE.Vector3()), radius: Math.max(box.getBoundingSphere(new THREE.Sphere()).radius, 10) });
+        },
         eye: () => {
           const d = camera.position.clone().sub(controlsRef.current?.target ?? middle).normalize();
           return [d.x, -d.z, d.y];
@@ -3231,6 +3242,15 @@ export default function ModelViewer3D({
       onEnd: (why?: string) => live.current.onTryEnd?.(why),
       accent: accentLight,
       onFollow: (by: THREE.Vector3) => followRef.current(by),
+      onRoom: (box: THREE.Box3 | null) => {
+        roomRef.current = box;
+        sizeToRef.current();
+        if (!box) return;
+        const [lo, hi] = [box.min, box.max];
+        const seen = [lo, hi, new THREE.Vector3(lo.x, hi.y, lo.z), new THREE.Vector3(hi.x, hi.y, lo.z)].every((p) => { const v = p.clone().project(api.camera); return Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.95; });
+        if (!seen) frameViewRef.current('keep');
+      },
+      onTap: (x: number, y: number) => live.current.onMenu?.(x, y),
       onFrame: (box: THREE.Box3 | null) => {
         partedBox.current = box;
         sizeToRef.current(box ?? undefined);
@@ -3245,6 +3265,7 @@ export default function ModelViewer3D({
     tryRef.current = view;
     return () => {
       tryRef.current = null;
+      roomRef.current = null;
       homingRef.current = view;
       view.leave();
     };

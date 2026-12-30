@@ -73,6 +73,8 @@ export interface PartFile {
   /** How it grips and bounces, over its material's: oiled metal grips at about 0.05. */
   friction?: number;
   bounce?: number;
+  /** The air in the part's tyre (its shape named tyre or tire): "80 psi". */
+  pressure?: number | string;
   qty?: number;
   bought?: boolean;
   designation?: string;
@@ -424,6 +426,11 @@ export function compile(files: Files, options: CompileOptions = {}): Compiled {
       b.doc = { ...b.doc, bodies: b.doc.bodies.map((x) => { const own = was.get(x.id)!; return plain.includes(x.id) && x.color !== own && (!pf.material || given.has(own.toLowerCase())) ? { ...x, color: own } : x; }) };
     }
     if (pf.friction !== undefined || pf.bounce !== undefined) tool(b, file, 'physics_set', { ids: shapes, ...(pf.friction !== undefined ? { friction: pf.friction } : {}), ...(pf.bounce !== undefined ? { bounce: pf.bounce } : {}) });
+    if (pf.pressure !== undefined) {
+      const blown = shapes.filter((id) => /\bt[yi]re/i.test(b.doc.bodies.find((x) => x.id === id)!.name));
+      if (!blown.length) throw new DesignError(`${file}: pressure is for a tyre, and no shape here has tyre in its name.`);
+      tool(b, file, 'physics_set', { ids: blown, pressure: String(pf.pressure) });
+    }
     if (pf.fixed) tool(b, file, 'physics_set', { ids: shapes, fixed: true });
     if (pf.mass !== undefined) {
       const kg = amount(pf.mass, 'kg', `${file} mass`, scope);

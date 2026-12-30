@@ -48,6 +48,10 @@ export const cadPhysicsSPECS: ToolSpec[] = [
           "type": "number",
           "description": "0 (dead) to 0.95, instead of the material's."
         },
+        "pressure": {
+          "type": "string",
+          "description": "The air in a tyre (one round shape), such as \"80 psi\" or \"2.2 bar\": it then squashes and springs under the weight on it when tried. \"0\" is a solid tyre. How much it wants: cad_design_calculate tyre."
+        },
         "fixed": {
           "type": "boolean",
           "description": "Bolted to the world: it never moves. For a base, a wall, a workbench."

@@ -14,7 +14,7 @@ idler grazes the cam ring's teeth by 6 mm³ (its gears were drawn by hand, befor
 | What had to be done by hand | Now |
 |---|---|
 | Looking up melting points, hot strength, fatigue | 95 materials by grade, with everyday names (`physics/materials.ts`), all in `design_calculate {what: "material"}` |
-| Every sum: wall for a pressure, gears, springs, shafts, bolts, bearings, fits, cams, fins, engine size, cycle and loads | 35 sums in `design_calculate`, each with its limits and what it assumes |
+| Every sum: wall for a pressure, gears, springs, shafts, bolts, bearings, fits, cams, fins, engine size, cycle and loads, tyre pressure | 36 sums in `design_calculate`, each with its limits and what it assumes |
 | Involute teeth and which way to turn them so they mesh | `make: "gear"` with `meshes`; a wrong distance is refused with the right one |
 | Cams, rods with eyes, counterweights, turned parts, coil springs, bolts, bent pipes and rings, rings of parts | the other ready-made shapes, along any axis, `around` and `along` |
 | Slanting and horizontal parts written as triangle lists | any `axis`, or `from` and `to` |
@@ -39,14 +39,14 @@ ground flew off; gears set wrong became one lump; an electric motor left on the 
    fatigue in a saved test, only in the sum.
 4. **Forces inside the linkage.** Bearing loads are not reported, and those at a pin that closes a loop are estimates.
 5. **Springs are drawn stiff.** The coil does not shorten on screen while the joint it stands for moves.
-6. **Belts, chains, rope, oil and water, soft parts.** Only as sums, or as a `ratio` between joints. 3D Builds simulates liquids, air, soft bodies and magnets.
+6. **Belts, chains, rope, oil and water (lubrication too), soft parts.** Only as sums (a pipe's flow and pump, an oil film in a bush, cooling fins), or as a `ratio` between joints. 3D Builds simulates liquids, air, soft bodies and magnets.
 7. **Touching costs too much.** Cams and tappets touch as many-sided shapes, and each corner loses a little. The radial's 20 cam followers and rockers take
    about 13 kW at 1,480 rpm where the usual rule for an engine that size gives about 7 for everything that rubs. Power at the shaft reads low.
 8. **Speed.** The radial takes 26 s to compile and about 50 s for each second of running; the example engine 1 s and about 8 s.
-9. **In the window.** Try it plays a model with its motors, but not a scene: a person cannot watch the gas run it, or see a graph of pressure or speed.
+9. **In the window.** Try it plays a model with its motors, and turns over one that has none, but does not play a scene: a person cannot watch the gas run it, or see a graph of pressure or speed.
 10. **Making it.** No bought parts to pick (bearings, plugs, rings by number), no drawings with tolerances, no laser or mill files. 3D Builds makes cut files, build steps and
    costs.
-11. **Electronics, optics, control.** Nothing. 3D Builds has boards, wiring and light.
+11. **Electronics, optics, control.** Only a motor's speed and strength, and the loss and heat in a wire: no batteries, circuits or switches. 3D Builds has boards, wiring and light.
 
 ## What is an estimate
 

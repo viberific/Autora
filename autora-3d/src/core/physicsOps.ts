@@ -9,6 +9,9 @@ import { JOINT_KINDS, stance } from '../physics/joints';
 import { MATTER, matterNamed, matterOf } from '../physics/matter';
 import { planOf, spotFor } from '../physics/plan';
 import { aeroOf } from '../physics/aero';
+import { solidOf } from '../physics/solid';
+import { drumsOf } from '../physics/tyre';
+import { amount, figure } from '../project/quantity';
 import type { Doc, IdGen } from './doc';
 import { fail } from './errors';
 import { editable, need, type OpResult } from './ops';
@@ -49,13 +52,15 @@ export function physicsGet(doc: Doc) {
   };
 }
 
-export interface PhysicsArgs extends Omit<Physical, 'madeOf'> {
+export interface PhysicsArgs extends Omit<Physical, 'madeOf' | 'pressure'> {
+  /** A tyre's: bar, or with its unit ("80 psi"); 0 takes the air out of it. */
+  pressure?: number | string;
   ids: string[];
   madeOf?: string;
   reset?: boolean;
 }
 
-export function setPhysics(doc: Doc, a: PhysicsArgs): OpResult<{ ids: string[]; madeOf: string; density: number; friction: number; bounce: number; fixed: boolean; wing?: boolean; area?: number; cl?: number; cd?: number }> {
+export function setPhysics(doc: Doc, a: PhysicsArgs): OpResult<{ ids: string[]; madeOf: string; density: number; friction: number; bounce: number; fixed: boolean; pressure?: string; wing?: boolean; area?: number; cl?: number; cd?: number }> {
   if (!Array.isArray(a.ids) || !a.ids.length) return fail('ids must be a non-empty list of shape ids.');
   const members = a.ids.flatMap((id) => doc.groups.find((g) => g.id === id)?.bodyIds ?? [id]);
   const bodies = [...new Set(members)].map((id) => editable(doc, id));
@@ -64,19 +69,26 @@ export function setPhysics(doc: Doc, a: PhysicsArgs): OpResult<{ ids: string[]; 
   if (a.density !== undefined) change.density = num(a.density, 'density (kg/m³)', 1, 25000);
   if (a.friction !== undefined) change.friction = num(a.friction, 'friction', 0, 1.5);
   if (a.bounce !== undefined) change.bounce = num(a.bounce, 'bounce', 0, 0.95);
+  if (a.pressure !== undefined) {
+    let bar: number;
+    try { bar = amount(a.pressure, 'bar', 'pressure'); } catch (e) { return fail(e instanceof Error ? e.message : String(e), 'Such as "80 psi" or "5.5 bar".'); }
+    change.pressure = num(bar, 'pressure (bar)', 0, 25);
+    for (const b of bodies) { const s = solidOf(b); if (!s || !drumsOf(s.soup, s.box.min, s.box.max)) return fail(`${b.name} is not a round tyre, so it takes no pressure.`, 'Give it to the tyre alone: one round shape lined up with x, y or z. For a tank or a pipe, see design_calculate pressure_wall.'); }
+  }
   if (a.fixed !== undefined) change.fixed = a.fixed === true;
   if (a.wing !== undefined) change.wing = a.wing === true;
   if (a.area !== undefined) change.area = num(a.area, 'area (cm²)', 0.001, 1e7);
   if (a.cl !== undefined) change.cl = num(a.cl, 'cl (most lift coefficient)', 0, 3);
   if (a.cl0 !== undefined) change.cl0 = num(a.cl0, 'cl0 (lift coefficient at zero angle)', -1, 1);
   if (a.cd !== undefined) change.cd = num(a.cd, 'cd (drag coefficient)', 0, 5);
-  if (!a.reset && !Object.keys(change).length) return fail('Say what to change: madeOf, density, friction, bounce, fixed, wing, area, cl, cl0 or cd.');
+  if (!a.reset && !Object.keys(change).length) return fail('Say what to change: madeOf, density, friction, bounce, pressure, fixed, wing, area, cl, cl0 or cd.');
   const picked = new Set(bodies.map((b) => b.id));
   const apply = (b: Body3D): Body3D => {
     // A new material brings its own figures; the ones set by hand belonged to the old one.
     const { density: _d, friction: _f, bounce: _b, cl: _cl, cl0: _cl0, cd: _cd, ...kept } = b.physical ?? {};
     const next: Physical = { ...(a.reset ? {} : change.madeOf ? kept : b.physical), ...change };
     if (!next.fixed) delete next.fixed;
+    if (!next.pressure) delete next.pressure;
     if (next.wing === undefined) delete next.wing;
     const { physical: _old, ...plain } = b;
     // Said to be of a material, it looks like it too, unless a finish was chosen for it. A colour nobody picked goes with it.
@@ -89,7 +101,7 @@ export function setPhysics(doc: Doc, a: PhysicsArgs): OpResult<{ ids: string[]; 
   const next: Doc = { ...doc, bodies: doc.bodies.map((b) => (picked.has(b.id) ? apply(b) : b)) };
   const first = next.bodies.find((b) => b.id === bodies[0].id)!;
   const m = matterOf(first);
-  return { doc: next, result: { ids: [...picked], madeOf: m.id, density: m.density, friction: m.friction, bounce: m.bounce, fixed: !!first.physical?.fixed, ...(first.physical?.wing !== undefined ? { wing: first.physical.wing } : {}), ...(first.physical?.area !== undefined ? { area: first.physical.area } : {}), ...(first.physical?.cl !== undefined ? { cl: first.physical.cl } : {}), ...(first.physical?.cl0 !== undefined ? { cl0: first.physical.cl0 } : {}), ...(first.physical?.cd !== undefined ? { cd: first.physical.cd } : {}) } };
+  return { doc: next, result: { ids: [...picked], madeOf: m.id, density: m.density, friction: m.friction, bounce: m.bounce, fixed: !!first.physical?.fixed, ...(first.physical?.pressure ? { pressure: `${figure(first.physical.pressure)} bar (${Math.round(first.physical.pressure * 14.5038)} psi)` } : {}), ...(first.physical?.wing !== undefined ? { wing: first.physical.wing } : {}), ...(first.physical?.area !== undefined ? { area: first.physical.area } : {}), ...(first.physical?.cl !== undefined ? { cl: first.physical.cl } : {}), ...(first.physical?.cl0 !== undefined ? { cl0: first.physical.cl0 } : {}), ...(first.physical?.cd !== undefined ? { cd: first.physical.cd } : {}) } };
 }
 
 export interface JointArgs {

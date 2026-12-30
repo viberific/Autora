@@ -2504,6 +2504,11 @@ export const cadSPECS: ToolSpec[] = [
             "enum": ["front", "back", "left", "right", "top", "corner"]
           },
           "description": "The angles to render, one picture each (default corner, once)."
+        },
+        "person": {
+          "type": "string",
+          "enum": ["adult", "child"],
+          "description": "Puts somebody in its seat, drawn in grey (beside it when it has no shape named seat, saddle, chair or cockpit), and says whether they reach what is named handlebar, grip, steering wheel, stick or pedal."
         }
       },
       "required": []

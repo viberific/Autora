@@ -699,6 +699,17 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   metres; `selectedBodyIds` may name a shape that has just gone (an undo), so a menu panel asks about `selected`. The engine is an
   estimate for stiff solids: it never says a thing is strong (that is the strength test, below). Tests: `tests/physics-3d.test.ts`, `tests/cad.test.ts`,
   `tests/ui-cad-piece.test.ts`.
+  **Playing with it** (`physics/runs.ts`, `person.ts`, `body.ts`, `components/figure.ts`, in `tryView.ts`): a tap on a part `whatRuns`
+  finds a drive for opens the ordinary right-click menu (nothing else appears); `World.spin` turns a joint that has no motor. `personFor`
+  finds a seat, holds and pedals by name (`SEATS`, `HOLDS`, `STEPS`; a valve seat is no chair), `poseOf` works out the pose each frame, and
+  `body.ts` bends the body, one skin in `bodyMesh.ts` ("Human Figure T-Pose" from mint.gg, CC0, chosen by the person; 19,192
+  triangles). The agent sees the same person with `render {person}`. On a mechanism of over 2,000 pieces the window's `World` is `light`:
+  pairs in a closed ring of joints, or that follow one another (`guided`), are not tested for contact, which is most of the work (the
+  radial engine: 230 ms to 66 ms for 10 ms of motion, the same angle to every digit). `physics_try` never is. Tests: `tests/play-3d.test.ts`.
+  **Tyres** (`physics/tyre.ts`): `drumsOf` turns a round lined up with x, y or z into stacked cylinders, so a wheel rolls on its true round
+  (MuJoCo cuts a hull to 64 corners, which sank it by millimetres). `physical.pressure` (bar) makes its contact as soft as
+  `tyreStiffness` says, by its share of the model's weight; somebody in the seat is drawn, not weighed. Overlays on the ground in
+  `places.ts` keep a `polygonOffset` factor of 1.5 at most: more paints the road over what stands on it. The sum: `design_calculate tyre`.
   **Looking inside, and where it is tried** (`autora-3d/patches/apart.patch`, applied after the strength patch): `aboutOf`
   (`physics/about.ts`) tells from the plan what the wheels are, which way they roll, whether it needs balancing, which part a rider
   would hold (`body`; never a wheel, which would then not turn) and where it would be at home; `createPlace` (`components/places.ts`)

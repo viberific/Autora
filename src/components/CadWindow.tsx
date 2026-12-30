@@ -93,7 +93,10 @@ const quickIcon = (id: string, on = false): ReactNode => {
     case "try": return on ? <IconStop size={16} /> : <IconPlay size={16} />;
     case "strength": return on ? <IconStop size={16} /> : <IconArrowDown size={16} />;
     case "apart": return on ? <IconStop size={16} /> : <IconLayers size={16} />;
-    case "xray": return <IconEye size={16} />;
+    case "run": return on ? <IconStop size={16} /> : <IconPlay size={16} />;
+    case "person": return <IconUser size={16} />;
+    case "eyes": case "xray": return <IconEye size={16} />;
+    case "closer": return <IconMaximize size={16} />;
     case "again": return <IconRepeat size={16} />;
     case "draw": return <IconEdit size={16} />;
     case "move": return <IconMousePointer size={16} />;
@@ -145,9 +148,9 @@ function themeNow(): Record<string, string> {
  *   frame -> here   menu, menu-update (its entries, panels and icons), status (what is picked, for the menu's label)
  *   here -> frame   tool (an entry picked), set (a control changed), menu-at (open it), menu-closed
  */
-/** 3D's ten defaults for the row along its menu's top (S-M2a), in their fixed order: Try it (Stop and Start over while it runs,
+/** 3D's ten defaults for the row along its menu's top (S-M2a), in their fixed order: Try it (Stop, what the tapped part can do, somebody in it and Start over while it runs,
     when the rest does not apply; Stop testing and the load's settings while its strength is tested; Put back together while it is taken apart), start a shape, draw, See through, Take apart, then what a picked shape needs. Save, Undo and Redo follow (lastIcons). */
-const CAD_DEFAULTS = ["try", "again", "strength", "panel:strength", "shape:box", "draw", "xray", "apart", "panel:apart", "move", "panel:size", "panel:material", "group", "delete"];
+const CAD_DEFAULTS = ["try", "run", "person", "eyes", "closer", "again", "strength", "panel:strength", "shape:box", "draw", "xray", "apart", "panel:apart", "move", "panel:size", "panel:material", "group", "delete"];
 
 export function CadWindow({ sessionId, phone }: { sessionId: string; phone: boolean }) {
   const cad = useCadState();

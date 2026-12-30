@@ -190,6 +190,8 @@ export interface Physical {
   friction?: number;
   /** 0 (dead) to 0.95, instead of its material's. */
   bounce?: number;
+  /** A tyre: the air in it over the air outside, bar. It then gives under a load as that air lets it. */
+  pressure?: number;
   /** Bolted to the world: it never moves. */
   fixed?: boolean;
   /** Air: whether this shape is a wing (makes lift), or only drags. Absent: it is one when it is flat enough. */

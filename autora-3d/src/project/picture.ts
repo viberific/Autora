@@ -5,6 +5,11 @@
 
 import * as THREE from 'three';
 import type { Doc } from '../core/doc';
+import { aboutOf } from '../physics/about';
+import { bent, bodySkin } from '../physics/body';
+import { fitText, personFor, poseOf, type PersonSize } from '../physics/person';
+import { planOf } from '../physics/plan';
+import { solidOf } from '../physics/solid';
 import { buildBodyGeometry } from '../utils/bodyGeometry';
 import { frameMatrix } from '../utils/frame';
 import { BOARDS, LAMP, ROOM, STUDIO_EXPOSURE } from '../utils/studio';
@@ -28,6 +33,8 @@ export interface PictureOptions {
   background?: number;
   /** For a picture to keep: edges smoothed from nine spots and not four, and four times the directions of light and shade. */
   fine?: boolean;
+  /** Somebody using it: in its seat, or beside it when it has none. */
+  person?: PersonSize;
 }
 
 /** The named camera angles, as a direction from the model to the eye (x right, y away from the front, z up). */
@@ -128,6 +135,8 @@ function see(table: Float32Array, x: number, y: number, z: number, much: number,
 interface Skin {
   s: ResolvedSurface;
   colour: V3;
+  /** How much it hides of what is behind it, whatever it is made of (somebody using the model). */
+  veil?: number;
   pattern?: { size: number; colour: Float32Array; repeat: number };
 }
 interface Mesh {
@@ -165,6 +174,40 @@ function* meshesOf(doc: Doc): Generator<number, { meshes: Mesh[]; skins: Skin[] 
   }
   return { meshes, skins };
 }
+
+/** Somebody using the model as it is drawn, and how it fits them. */
+export function personIn(doc: Doc, size: PersonSize): { at: Float32Array; facing: Float32Array; says: string } | null {
+  if (!doc.bodies.some((b) => b.visible)) return null;
+  const plan = planOf(doc);
+  /** How high the first thing under a spot is. */
+  const under = (from: THREE.Vector3, only?: string) => {
+    let top: number | null = null;
+    for (const b of doc.bodies) {
+      const s = b.visible && (!only || b.id === only) ? solidOf(b) : null;
+      if (!s || from.x < s.box.min[0] || from.x > s.box.max[0] || -from.z < s.box.min[1] || -from.z > s.box.max[1]) continue;
+      const [t, x, y] = [s.soup, from.x, -from.z];
+      for (let i = 0; i < t.length; i += 9) {
+        const d = (t[i + 4] - t[i + 7]) * (t[i] - t[i + 6]) + (t[i + 6] - t[i + 3]) * (t[i + 1] - t[i + 7]);
+        if (Math.abs(d) < 1e-9) continue;
+        const u = ((t[i + 4] - t[i + 7]) * (x - t[i + 6]) + (t[i + 6] - t[i + 3]) * (y - t[i + 7])) / d;
+        const v = ((t[i + 7] - t[i + 1]) * (x - t[i + 6]) + (t[i] - t[i + 6]) * (y - t[i + 7])) / d;
+        if (u < 0 || v < 0 || u + v > 1) continue;
+        const z = u * t[i + 2] + v * t[i + 5] + (1 - u - v) * t[i + 8];
+        if (z <= from.y && (top === null || z > top)) top = z;
+      }
+    }
+    return top;
+  };
+  const about = aboutOf(plan, doc.groups);
+  const who = personFor(plan, null, size, under, { count: about.wheels.length, heading: about.heading, balances: about.balances });
+  const pose = poseOf(who, () => new THREE.Matrix4());
+  const skin = bodySkin();
+  const [spots, ways] = [new Float32Array(skin.at.length), new Float32Array(skin.at.length)];
+  bent(pose.frames, spots, ways);
+  const corners = (at: (v: number, k: number) => number) => Float32Array.from({ length: skin.order.length * 3 }, (_, i) => at(skin.order[Math.floor(i / 3)], i % 3));
+  return { at: corners((c, k) => spots[c * 3 + k]), facing: corners((c, k) => ways[c * 3 + k]), says: fitText(who, pose.short) };
+}
+
 /** A little under the window's, which has no pale floor to light it from below. */
 const EXPOSURE = STUDIO_EXPOSURE * 0.88;
 const LINEAR = Float32Array.from({ length: 256 }, (_, i) => { const v = i / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
@@ -300,6 +343,12 @@ export function* renderSteps(doc: Doc, opts: PictureOptions = {}): Generator<num
   const height = Math.max(16, Math.min(opts.fine ? 4096 : 2048, Math.round(opts.height ?? 540)));
   const pixels = new Uint8Array(width * height * 4);
   const { meshes, skins } = yield* meshesOf(doc);
+  const sitting = opts.person && personIn(doc, opts.person);
+  if (sitting) {
+    const s: ResolvedSurface = resolveSurface({ color: '#8a919c', materialType: 'matte' } as Doc['bodies'][number]);
+    skins.push({ s, colour: linear(s.color), veil: 0.6 });
+    meshes.push({ at: sitting.at, facing: sitting.facing, skin: skins.length - 1 });
+  }
   const side = opts.fine ? 3 : 2;
   const [W, H] = [width * side, height * side];
   yield 0.05;
@@ -344,10 +393,10 @@ export function* renderSteps(doc: Doc, opts: PictureOptions = {}): Generator<num
   // First who is seen at each spot: the triangle, and how near. Glass is kept apart, its nearest face alone.
   const near = new Float32Array(W * H).fill(-Infinity);
   const who = new Int32Array(W * H).fill(-1);
-  const glass = skins.some((s) => s.s.opacity * (1 - s.s.transmission * 0.75) < 1) ? { near: new Float32Array(W * H).fill(-Infinity), who: new Int32Array(W * H).fill(-1) } : null;
+  const clear = skins.map((s) => s.veil ?? s.s.opacity * (1 - s.s.transmission * 0.75));
+  const glass = clear.some((c) => c < 1) ? { near: new Float32Array(W * H).fill(-Infinity), who: new Int32Array(W * H).fill(-1) } : null;
   const starts: number[] = [];
   let count = 0;
-  const clear = skins.map((s) => s.s.opacity * (1 - s.s.transmission * 0.75));
   placed.forEach((p, n) => {
     starts.push(count);
     const into = clear[meshes[n].skin] < 1 ? glass! : { near, who };
@@ -544,7 +593,7 @@ export function* renderSteps(doc: Doc, opts: PictureOptions = {}): Generator<num
       shine(tri, sx, sy, turn, every);
       let n = starts.length - 1;
       while (starts[n] > tri) n--;
-      const much = Math.max(0.1, clear[meshes[n].skin] * 0.35);
+      const much = skins[meshes[n].skin].veil ?? Math.max(0.1, clear[meshes[n].skin] * 0.35);
       out[0] = r * (1 - much) + out[0] * EXPOSURE * much; out[1] = g * (1 - much) + out[1] * EXPOSURE * much; out[2] = b * (1 - much) + out[2] * EXPOSURE * much;
     }
     if (plain && who[at] < 0 && !through) for (let c = 0; c < 3; c++) shown[c] = curve(out[c]);

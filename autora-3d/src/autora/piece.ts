@@ -37,6 +37,7 @@ import type { JointArgs, PhysicsArgs } from '../core/physicsOps';
 import type { Joint, JointKind } from '../types';
 import { MATTER, matterOf, type Matter } from '../physics/matter';
 import { solidOf } from '../physics/solid';
+import { couldBeTyre, drumsOf, tyreUnder } from '../physics/tyre';
 import { groupChain } from '../utils/groups';
 import type { Desk } from './useDesk';
 
@@ -151,6 +152,14 @@ function flightText(f: TryFlight): string {
 
 /** What the model does when it is tried, and how its parts are joined. */
 export interface Motion {
+  /** What the picked part runs on while it is tried: its motor, or the shaft it turns. */
+  runs: { id: string; name: string; motor: boolean; on: boolean } | null;
+  /** The model has a seat. */
+  seated: boolean | null;
+  /** How the person in it fits, in a sentence. */
+  fit: () => string | null;
+  /** Goes in close on what is picked. */
+  onCloser: () => void;
 trying: boolean;
 options: TryOptions;
 /** While it is tried in air: how each part has flown so far. */
@@ -253,7 +262,14 @@ export function describePiece(p: PieceState): PieceModel {
     if (t.parting) entry('', 'apart', 'Put back together', t.onApart, { on: true });
     if (!t.testing && !t.parting) entry('', 'try', t.trying ? 'Stop' : 'Try it', t.onTry, { on: t.trying });
     if (!t.trying && !t.parting) entry('', 'strength', t.testing ? 'Stop testing' : 'Test its strength', t.onTest, { on: t.testing });
-    if (t.trying) entry('', 'again', 'Start over', t.onAgain);
+    if (t.trying) {
+      const { runs, options: o } = t;
+      if (runs) entry('', 'run', runs.on ? (runs.motor ? 'Stop its motor' : 'Stop turning it') : runs.motor ? 'Run its motor' : 'Turn it over', () => t.onOptions({ run: { ...o.run, [runs.id]: !runs.on } }), { on: runs.on });
+      entry('', 'person', o.person ? 'Take the person out' : t.seated ? 'Put someone in the seat' : 'Stand someone beside it', () => t.onOptions(o.person ? { person: null, eyes: false } : { person: { shape: p.selected[0]?.id ?? null, size: 'adult' } }), { on: !!o.person });
+      if (o.person) entry('', 'eyes', o.eyes ? 'Look from outside' : 'Look through their eyes', () => t.onOptions({ eyes: !o.eyes }), { on: o.eyes });
+      if (n) entry('', 'closer', 'Go in closer', t.onCloser);
+      entry('', 'again', 'Start over', t.onAgain);
+    }
   }
 
   // ---- Add -------------------------------------------------------------------------------------------------------------
@@ -577,6 +593,13 @@ export function describePiece(p: PieceState): PieceModel {
       c.push({ kind: 'toggle', id: 'upright', label: 'Held upright', value: t.options.upright ?? true, hint: 'As a rider would. Off, it falls over, as it does by itself' });
       on('upright', (v) => t.onOptions({ upright: !!v }));
     }
+    if (t.trying && t.options.person) {
+      const { person } = t.options;
+      c.push({ kind: 'choice', id: 'size', label: 'Who', value: person.size, options: [{ value: 'adult', label: 'A grown-up', hint: '175 cm' }, { value: 'child', label: 'A child', hint: '126 cm' }] });
+      on('size', (v) => t.onOptions({ person: { ...person, size: v === 'child' ? 'child' : 'adult' } }));
+      const says = t.fit();
+      if (says) c.push({ kind: 'note', text: says });
+    }
     c.push({ kind: 'toggle', id: 'slow', label: 'Slow motion', value: t.options.slow });
     on('slow', (v) => t.onOptions({ slow: !!v }));
     c.push({ kind: 'toggle', id: 'air', label: 'Air', value: t.options.air, hint: 'Still air: lift and drag on each part, so a wing glides' });
@@ -636,6 +659,15 @@ const kind = all((i) => kindOf(m[i]));
     on('friction', (v) => t.onPhysical({ ids, friction: num(v) }));
     c.push({ kind: 'slider', id: 'bounce', label: 'Bounce', value: m[0].bounce, min: 0, max: 0.95, step: 0.01 });
     on('bounce', (v) => t.onPhysical({ ids, bounce: num(v) }));
+    // Only a round of rubber, or what has air in it already, is asked for a pressure.
+    const tyres = p.selected.map((x, i) => { const s = couldBeTyre(m[i], x.physical?.pressure) ? solidOf(x) : null; return s && drumsOf(s.soup, s.box.min, s.box.max); });
+    if (tyres.every(Boolean)) {
+      const psi = Math.round((p.selected[0].physical?.pressure ?? 0) * 14.5038);
+      c.push({ kind: 'slider', id: 'pressure', label: 'Air pressure', value: psi, min: 0, max: 150, step: 1, unit: 'psi' });
+      on('pressure', (v) => t.onPhysical({ ids, pressure: num(v) / 14.5038 }));
+      const round = tyres[0]!;
+      if (psi) c.push({ kind: 'note', text: `${(psi / 14.5038).toFixed(1)} bar. Goes down about ${tyreUnder(psi / 14.5038, round[0].radius, 2 * Math.max(...round.map((d) => d.half)), 50 * 9.81).sag.toFixed(1)} mm under 50 kg.` });
+    }
     c.push({ kind: 'number', id: 'density', label: 'Density', value: m[0].density, min: 1, max: 25000, unit: 'kg/m³' });
     on('density', (v) => t.onPhysical({ ids, density: num(v, m[0].density) }));
     c.push({ kind: 'note', text: `Softens at ${m[0].softenC} °C (room temperature is 20 °C). Try it at a temperature in Try it.` });

@@ -485,7 +485,7 @@ export async function runCadTool(
     }
     if (name === "scene_view") return { ok: true, summary: asAgentSees(lookText(res.result as { text?: string; findings?: string[] })), preview: stepDone(name) };
     if (name === "render") {
-      const r = res.result as { width?: number; height?: number; pictures?: Array<{ view?: string; data?: string }> };
+      const r = res.result as { width?: number; height?: number; person?: string; pictures?: Array<{ view?: string; data?: string }> };
       const shots = r.pictures ?? [];
       const images: ChatImage[] = [];
       const saved: string[] = [];
@@ -505,7 +505,7 @@ export async function runCadTool(
         : "The picture comes back to you with this reply: look at it to judge the form, silhouette and proportions, and use cad_scene_view for exact measurements.";
       return {
         ok: true,
-        summary: `${what}, saved for the person as ${saved.join(", ")}. ${back}`,
+        summary: `${what}, saved for the person as ${saved.join(", ")}.${r.person ? ` Somebody using it: ${r.person}` : ""} ${back}`,
         preview: saved.length === 1 ? saved[0].split(" (")[0] : `${saved.length} pictures`,
         ...(images.length ? { images } : {}),
       };

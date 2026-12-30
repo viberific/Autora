@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { drumsOf } from './tyre';
 import * as THREE from 'three';
 import type { Body3D, Point2D } from '../types';
 import { buildBodyGeometry } from '../utils/bodyGeometry';
@@ -157,6 +158,11 @@ function piecesOf(body: Body3D, soup: Float64Array, min: V3, max: V3, volume: nu
     // The mesh keeps its triangles when the shape is only moved up or down, so its pieces are kept with it.
     let kept = splits.get(body.mesh);
     if (!kept) splits.set(body.mesh, (kept = { hulls: convexSplit(soup), at }));
+    // A wheel's own round is exact where it rolls. One that is a ring stays a ring in pieces, unless it is a tyre, whose wheel fills it.
+    if (kept.hulls && (body.physical?.pressure !== undefined || kept.hulls.length <= 2)) {
+      const drums = drumsOf(soup, min, max);
+      if (drums) return { pieces: drums.map((d) => ({ kind: 'cylinder', ...d })) };
+    }
     if (!kept.hulls) return { pieces: [{ kind: 'hull', points: distinct(soup) }], open: true };
     const shift = at.map((v, k) => v - kept.at[k]);
     return { pieces: kept.hulls.map((h) => ({ kind: 'hull', points: h.map((v, i) => v + shift[i % 3]) })) };

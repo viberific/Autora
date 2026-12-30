@@ -45,6 +45,8 @@ import type { ApartOptions } from './components/apartView';
 import type { TryOptions } from './components/tryView';
 import { aboutOf } from './physics/about';
 import { planOf } from './physics/plan';
+import { seatOf } from './physics/person';
+import { whatRuns } from './physics/runs';
 import { moveBoneHead } from './utils/rig';
 import { defaultSession } from './utils/repeat';
 import { thumbnailUrl } from './utils/thumbnail';
@@ -252,7 +254,7 @@ export default function App() {
 
   /** Try it: the model is alive on the canvas. Nothing of it is kept; how it is tried is remembered while the page is open. */
   const [trying, setTrying] = useState(false);
-  const [tryOptions, setTryOptions] = useState<TryOptions>({ gravity: 'earth', motors: true, slow: false, again: 0, place: 'auto', upright: null, air: false, ambientC: 20 });
+  const [tryOptions, setTryOptions] = useState<TryOptions>({ gravity: 'earth', motors: true, slow: false, again: 0, place: 'auto', upright: null, air: false, ambientC: 20, run: {}, person: null, eyes: false });
   const tryout = useMemo(() => (trying ? tryOptions : null), [trying, tryOptions]);
   /** A strength test: a load on the model, and what came of it. The load starts afresh each time; how it is held is remembered. */
   const [testing, setTesting] = useState(false);
@@ -274,10 +276,19 @@ export default function App() {
   const [apartOptions, setApartOptions] = useState<ApartOptions>({ amount: 1, into: 'parts' });
   const apart = useMemo(() => (parting ? apartOptions : null), [parting, apartOptions]);
   /** Wheels in one line: it is held upright, and the menu can let go of it. */
-  const balances = useMemo(() => {
-    if (!trying) return false;
-    try { return aboutOf(planOf(doc), doc.groups).balances; } catch { return false; }
+  const tryPlan = useMemo(() => {
+    if (!trying) return null;
+    try { return planOf(doc); } catch { return null; }
   }, [trying, doc]);
+  const balances = useMemo(() => !!tryPlan && aboutOf(tryPlan, doc.groups).balances, [tryPlan, doc.groups]);
+  /** What tapping the picked part can do: run (or stop) it, and be sat on. */
+  const runs = useMemo(() => {
+    const part = tryPlan?.partOf.get(selectedBodyId ?? '') ?? -1;
+    const p = tryPlan && whatRuns(tryPlan, part);
+    if (!p) return null;
+    const { joint } = p;
+    return { id: joint.id, name: joint.name, motor: !!joint.motor, on: tryOptions.run[joint.id] ?? (!!joint.motor && tryOptions.motors) };
+  }, [tryPlan, selectedBodyId, tryOptions.run, tryOptions.motors]);
   /** The joint being set in the menu. */
   const [jointId, setJointId] = useState<string | null>(null);
   const told = useRef(false);
@@ -398,6 +409,15 @@ export default function App() {
         const around = args.around;
         if (typeof around === 'string') setTryOptions((o) => ({ ...o, place: around as TryOptions['place'] }));
         if (args.on !== undefined && !!args.on !== trying) toggleTry();
+        if (args.person === 'adult' || args.person === 'child') { const size = args.person; setTryOptions((o) => ({ ...o, person: { shape: selectedBodyId, size } })); }
+        else if (args.person === 'none') setTryOptions((o) => ({ ...o, person: null, eyes: false }));
+        if (args.eyes !== undefined) setTryOptions((o) => ({ ...o, eyes: !!args.eyes }));
+        if (typeof args.run === 'string') {
+          const turns = tryPlan && whatRuns(tryPlan, tryPlan.partOf.get(args.run) ?? -1);
+          if (!turns) throw new AgentError('That shape has nothing to run: no motor, and no shaft it turns.', 'Start with on: true, and give the id of a shape on a wheel, a crank or a motor.');
+          const { id, motor } = turns.joint;
+          setTryOptions((o) => ({ ...o, run: { ...o.run, [id]: !(o.run[id] ?? (!!motor && o.motors)) } }));
+        }
         return { trying: args.on === undefined ? trying : !!args.on, around: api?.place() ?? null, ...(api?.tried() ?? {}) };
       }
       if (name === 'ui_strength') {
@@ -948,11 +968,12 @@ export default function App() {
       return;
     }
     if (!handsOff()) return;
+    setTryOptions((o) => ({ ...o, run: {}, person: null, eyes: false }));
     setTrying(true);
     if (!told.current) notify(phone ? 'Drag any part. Stop, in the menu, puts everything back.' : 'Drag any part. Esc puts everything back.');
     told.current = true;
   };
-  const tryAgain = () => setTryOptions((o) => ({ ...o, again: o.again + 1 }));
+  const tryAgain = () => setTryOptions((o) => ({ ...o, run: {}, again: o.again + 1 }));
 
   const doUndo = () => {
     if (!history.undo()) notify('Nothing to undo.');
@@ -1337,7 +1358,11 @@ export default function App() {
       flying: tryFlying,
       onTry: toggleTry,
       onAgain: tryAgain,
-      onOptions: (patch) => setTryOptions((o) => ({ ...o, ...patch })),
+      onOptions: (patch) => setTryOptions((o) => ({ ...o, ...patch, ...(patch.motors !== undefined ? { run: {} } : {}) })),
+      runs,
+      seated: tryPlan && (seatOf(tryPlan, selectedBodyId) !== null),
+      fit: () => (viewerApi.current?.tried() as { person?: { says: string } } | null)?.person?.says ?? null,
+      onCloser: () => viewerApi.current?.closer(selectedBodyIds),
       balances,
       parting,
       apart: apartOptions,

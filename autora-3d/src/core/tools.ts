@@ -10,6 +10,7 @@ import { fail } from './errors';
 import { AgentError } from './errors';
 import { thumbnailSvg } from '../utils/thumbnail';
 import { makePNG, PICTURE_VIEWS } from '../project/png';
+import { personIn } from '../project/picture';
 import { toBase64 } from '../utils/serialize';
 import { lookAt, VIEW_NAMES, type RegionBox, type ViewName } from '../utils/look';
 import { PLANS, STYLES } from '../utils/figures';
@@ -507,6 +508,7 @@ export const TOOL_SPECS: ToolSpec[] = [
         density: { type: 'number', description: 'kg/m³, instead of the material\'s.' },
         friction: { type: 'number', description: 'Grip, 0 (ice) to 1.5 (rubber on rubber), instead of the material\'s.' },
         bounce: { type: 'number', description: '0 (dead) to 0.95, instead of the material\'s.' },
+        pressure: { type: 'string', description: 'The air in a tyre (one round shape), such as "80 psi" or "2.2 bar": it then squashes and springs under the weight on it when tried. "0" is a solid tyre. How much it wants: design_calculate tyre.' },
         fixed: { type: 'boolean', description: 'Bolted to the world: it never moves. For a base, a wall, a workbench.' },
         wing: { type: 'boolean', description: 'Air: whether it makes lift as a wing, or only drags. Absent: it is one when it is flat enough (thinnest side under half its middle side).' },
         area: { type: 'number', description: 'Air: its reference (wing) area, cm², instead of the measured planform.' },
@@ -657,7 +659,7 @@ export const TOOL_SPECS: ToolSpec[] = [
   {
     name: 'render',
     description: 'A shaded PNG picture of the model that comes back to you as a picture: LOOK at it to judge the form -- shape, silhouette, proportions, what is missing -- rather than reading only the text view. width and height in pixels (default 720 x 540). views renders several angles in one call, one picture each in the same reply: front, back, left, right, top, corner (three-quarter, the default). from is a single camera direction instead ([x, y, z] from the model to the eye). It is also saved as an artifact for the person to open from the thread.',
-    inputSchema: obj({ width: { type: 'number' }, height: { type: 'number' }, name: { type: 'string', description: 'File name, without or with the extension.' }, from: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'Direction from the model to the eye, e.g. [1, -1, 0.6].' }, views: { type: 'array', items: { type: 'string', enum: ['front', 'back', 'left', 'right', 'top', 'corner'] }, description: 'The angles to render, one picture each (default corner, once).' } }),
+    inputSchema: obj({ width: { type: 'number' }, height: { type: 'number' }, name: { type: 'string', description: 'File name, without or with the extension.' }, from: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'Direction from the model to the eye, e.g. [1, -1, 0.6].' }, views: { type: 'array', items: { type: 'string', enum: ['front', 'back', 'left', 'right', 'top', 'corner'] }, description: 'The angles to render, one picture each (default corner, once).' }, person: { type: 'string', enum: ['adult', 'child'], description: 'Puts somebody in its seat, drawn in grey (beside it when it has no shape named seat, saddle, chair or cockpit), and says whether they reach what is named handlebar, grip, steering wheel, stick or pedal.' } }),
     readOnly: true,
   },
   {
@@ -680,6 +682,9 @@ export const TOOL_SPECS: ToolSpec[] = [
     inputSchema: obj({
       on: { type: 'boolean', description: 'Leave out to only look' },
       around: { type: 'string', enum: ['auto', 'road', 'room', 'bench', 'park', 'moon', 'space', 'none'], description: 'What is drawn round it; "auto" suits it to the model.' },
+      run: { type: 'string', description: 'Id of a shape: runs what drives it (its motor, or the shaft it turns), or stops it.' },
+      person: { type: 'string', enum: ['adult', 'child', 'none'], description: 'Puts somebody in its seat (beside it when it has none), and says how they fit.' },
+      eyes: { type: 'boolean', description: 'Looks through their eyes.' },
     }),
     uiOnly: true,
   },
@@ -734,11 +739,12 @@ export function runDocTool(ctx: ToolContext, name: string, rawArgs: unknown): To
       const shots: Array<{ view: string; from?: [number, number, number] }> = named.length
         ? named.map((view) => ({ view, from: PICTURE_VIEWS[view] }))
         : [{ view: from ? 'custom' : 'corner', ...(from ? { from } : {}) }];
+      const person = a.person === 'adult' || a.person === 'child' ? a.person : undefined;
       const pictures = shots.map((s) => {
-        const png = makePNG(doc, { width: w, height: h, ...(s.from ? { from: s.from } : {}) });
+        const png = makePNG(doc, { width: w, height: h, ...(s.from ? { from: s.from } : {}), ...(person ? { person } : {}) });
         return { view: s.view, bytes: png.length, data: toBase64(png) };
       });
-      return { doc, result: { format: 'png', filename: 'model.png', encoding: 'base64', width: w, height: h, pictures } };
+      return { doc, result: { format: 'png', filename: 'model.png', encoding: 'base64', width: w, height: h, ...(person ? { person: personIn(doc, person)?.says } : {}), pictures } };
     }
     case 'scene_view': {
       const wanted = Array.isArray(a.ids) ? a.ids.map((id: string) => ops.need(doc, id)) : doc.bodies.filter((b) => b.visible);

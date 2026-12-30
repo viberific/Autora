@@ -281,7 +281,7 @@ export function createPlace(scene: THREE.Scene, camera: THREE.Camera, o: PlaceOp
     keep(texture);
     texture.repeat.set(w / tile, d / tile);
     const m = paint('#ffffff', { map: texture, ...extra });
-    if (order) { m.polygonOffset = true; m.polygonOffsetFactor = m.polygonOffsetUnits = -order * 4; }
+    if (order) { m.polygonOffset = true; m.polygonOffsetFactor = m.polygonOffsetUnits = -order * 0.5; }
     const x = mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), m, ground);
     x.position.y = lift;
     x.receiveShadow = true;
@@ -320,7 +320,7 @@ export function createPlace(scene: THREE.Scene, camera: THREE.Camera, o: PlaceOp
       g.fillStyle = s;
       g.fillRect(0, 0, w, h);
     }, false));
-    const shade = new THREE.InstancedMesh(keep(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), keep(new THREE.MeshBasicMaterial({ map: spot, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -12, polygonOffsetUnits: -12 })), places.length);
+    const shade = new THREE.InstancedMesh(keep(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), keep(new THREE.MeshBasicMaterial({ map: spot, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1.5, polygonOffsetUnits: -1.5 })), places.length);
     shade.renderOrder = -6;
     places.forEach((p, i) => shade.setMatrixAt(i, m.makeScale(p.tall * 0.85, 1, p.tall * 0.85).setPosition(p.x, 0, p.z)));
     for (const x of [trunks, crowns, shade]) { x.raycast = () => {}; x.castShadow = false; x.frustumCulled = false; used.push(x); into.add(x); }
@@ -364,7 +364,7 @@ export function createPlace(scene: THREE.Scene, camera: THREE.Camera, o: PlaceOp
     const length = until * 2.2;
     const road = flat(tar, 2 * M, { roughness: 0.95 }, length, wide, 0, 1);
     along.add(road);
-    const line = paint(hour === 'day' ? '#f3f1ea' : '#b9b5ae', { roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 });
+    const line = paint(hour === 'day' ? '#f3f1ea' : '#b9b5ae', { roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
     const bar = (w: number, d: number, z: number, x = 0) => {
       const b = mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), line, along);
       b.position.set(x, 0, z);

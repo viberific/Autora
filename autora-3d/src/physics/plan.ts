@@ -26,7 +26,8 @@ export interface Part {
   centre: V3;
   /** Inertia about its centre, kg·mm²: xx, yy, zz, xy, xz, yz. */
   inertia: [number, number, number, number, number, number];
-  pieces: { piece: Piece; matter: Matter }[];
+  /** `pressure`: of the tyre this is, bar. */
+  pieces: { piece: Piece; matter: Matter; pressure?: number }[];
   box: { min: V3; max: V3 };
 }
 
@@ -232,7 +233,7 @@ function partFrom(bodies: Body3D[], solids: Map<string, Solid>, fixed: boolean, 
       box.min[k] = Math.min(box.min[k], s.box.min[k]);
       box.max[k] = Math.max(box.max[k], s.box.max[k]);
     }
-    return { s, matter, kg, touch: discs.has(b.id) ? [discs.get(b.id)!] : s.pieces };
+    return { s, matter, kg, pressure: b.physical?.pressure, touch: discs.has(b.id) ? [discs.get(b.id)!] : s.pieces };
   });
   for (let k = 0; k < 3; k++) centre[k] /= mass;
   const inertia: Part['inertia'] = [0, 0, 0, 0, 0, 0];
@@ -244,7 +245,7 @@ function partFrom(bodies: Body3D[], solids: Map<string, Solid>, fixed: boolean, 
   // Named after the group it is, or its biggest shape.
   const same = groups.find((g) => g.bodyIds.length === bodies.length && bodies.every((b) => g.bodyIds.includes(b.id)));
   const biggest = bodies.reduce((a, b) => (solids.get(b.id)!.volume > solids.get(a.id)!.volume ? b : a));
-  return { bodies, name: same?.name ?? biggest.name, fixed, mass, centre, inertia, box, pieces: each.flatMap(({ touch, matter }) => touch.map((piece) => ({ piece, matter }))) };
+  return { bodies, name: same?.name ?? biggest.name, fixed, mass, centre, inertia, box, pieces: each.flatMap(({ touch, matter, pressure }) => touch.map((piece) => ({ piece, matter, ...(pressure !== undefined ? { pressure } : {}) }))) };
 }
 
 /**

@@ -10,6 +10,9 @@ import { EARTH, PhysicsError, World, initPhysics } from '../physics/world';
 import { aboutOf, type PlaceKind } from '../physics/about';
 import { planOf, type Plan } from '../physics/plan';
 import { solidOf, type V3 } from '../physics/solid';
+import { fitText, personFor, poseOf, seatOf, type Person, type PersonSize, type Pose } from '../physics/person';
+import { TURN_OVER, whatRuns } from '../physics/runs';
+import { createFigure } from './figure';
 import { frameMatrix } from '../utils/frame';
 
 /**
@@ -32,6 +35,12 @@ export interface TryOptions {
   air: boolean;
   /** The temperature it is tried at, °C: room temperature (20) unless changed. */
   ambientC: number;
+  /** Joints told to run or stop by themselves, whatever the motors as a whole do. */
+  run: Record<string, boolean>;
+  /** Somebody using it: on this shape if it is a seat, else on the seat the model has. */
+  person: { shape: string | null; size: PersonSize } | null;
+  /** Seen through their eyes. */
+  eyes: boolean;
 }
 
 export interface TryHost {
@@ -49,6 +58,10 @@ export interface TryHost {
   accent: () => string;
   /** The view goes along by this much (in the scene), with its light and its ground. */
   onFollow: (by: THREE.Vector3) => void;
+  /** Somebody is in it now, this big (null: nobody): the light and the view make room for them. */
+  onRoom: (box: THREE.Box3 | null) => void;
+  /** A part that has something to do was tapped: its menu opens there. */
+  onTap: (x: number, y: number) => void;
 }
 
 export type TryView = ReturnType<typeof createTryView>;
@@ -129,6 +142,10 @@ export function createTryView(host: TryHost, options: TryOptions) {
   let following = false;
   const followed = new THREE.Vector3();
 
+  // ---- Somebody using it -------------------------------------------------------------------------------------------------
+  let person: { who: Person; figure: ReturnType<typeof createFigure>; short: Pose['short'] } | null = null;
+  /** Looking through their eyes: where the eye was last, and the view to go back to. */
+  let inside: { eye: THREE.Vector3; look: THREE.Vector3; was: { at: THREE.Vector3; target: THREE.Vector3; near: number; fov: number; closest: number } } | null = null;
   const raycaster = new THREE.Raycaster();
   const ray = (x: number, y: number) => {
     const r = dom.getBoundingClientRect();
@@ -203,15 +220,100 @@ export function createTryView(host: TryHost, options: TryOptions) {
     return out;
   };
 
+  /** How high what is under a spot is, as it is drawn; one shape's own top with `only`. */
+  const heightAt = (from: THREE.Vector3, only?: string): number | null => {
+    const down = new THREE.Raycaster(from, new THREE.Vector3(0, -1, 0));
+    const roots = [...host.entries()].filter(([id]) => (only ? id === only : true)).map(([, e]) => e.root);
+    const hit = down.intersectObjects(roots, true).find((h) => h.object instanceof THREE.Mesh);
+    return hit ? hit.point.y : null;
+  };
+  /** Puts somebody in, or takes them out. Worked out where things are drawn, then they go along. */
+  const seat = () => {
+    person?.figure.dispose();
+    person = null;
+    if (!world || !opts.person) {
+      host.onRoom(null);
+      return lookOut();
+    }
+    const back = [...host.entries().values()].map(({ body, root }) => {
+      const now = root.matrix.clone();
+      root.matrix.copy(body.frame ? frameMatrix(body.frame) : new THREE.Matrix4());
+      root.updateMatrixWorld(true);
+      return () => { root.matrix.copy(now); root.updateMatrixWorld(true); };
+    });
+    const about = aboutOf(plan());
+    const who = personFor(plan(), opts.person.shape, opts.person.size, heightAt, { count: about.wheels.length, heading: about.heading, balances: about.balances });
+    back.forEach((put) => put());
+    person = { who, figure: createFigure(scene), short: { hands: 0, feet: 0 } };
+    stand();
+    if (!inside) host.onRoom(person.figure.box());
+    lookIn();
+  };
+  const partAt = (part: number) => (part < 0 ? new THREE.Matrix4() : world!.moved(part, new THREE.Matrix4()));
+  /** They go where what they sit on, hold and tread has gone, and the view with them when it is theirs. */
+  const stand = () => {
+    if (!person || !world) return;
+    const pose = poseOf(person.who, partAt);
+    // The worst of it so far: a leg is short of a pedal at the bottom of its turn, not at the top.
+    person.short = { hands: Math.max(person.short.hands, pose.short.hands), feet: Math.max(person.short.feet, pose.short.feet) };
+    person.figure.show(pose, !!inside);
+    if (!inside) return;
+    const by = pose.eyes.clone().sub(inside.eye);
+    const turn = new THREE.Quaternion().setFromUnitVectors(inside.look, pose.look);
+    const ahead = controls.target.clone().sub(camera.position).applyQuaternion(turn);
+    camera.position.add(by);
+    controls.target.copy(camera.position).add(ahead);
+    inside.eye.copy(pose.eyes);
+    inside.look.copy(pose.look);
+  };
+  const lookIn = () => {
+    if (!opts.eyes || !person || !world) return lookOut();
+    if (inside) return;
+    const pose = poseOf(person.who, partAt);
+    inside = { eye: pose.eyes.clone(), look: pose.look.clone(), was: { at: camera.position.clone(), target: controls.target.clone(), near: camera.near, fov: camera.fov, closest: controls.minDistance } };
+    const s = person.who.scale;
+    camera.near = 15 * s;
+    camera.fov = 72;
+    camera.updateProjectionMatrix();
+    controls.minDistance = 1 * s;
+    camera.position.copy(pose.eyes);
+    // Close ahead, so that dragging turns their head rather than walking round something.
+    controls.target.copy(pose.eyes).addScaledVector(pose.gaze, 60 * s);
+    person.figure.show(pose, true);
+  };
+  const lookOut = () => {
+    if (!inside) return;
+    const { was } = inside;
+    inside = null;
+    camera.position.copy(was.at);
+    controls.target.copy(was.target);
+    camera.near = was.near;
+    camera.fov = was.fov;
+    controls.minDistance = was.closest;
+    camera.updateProjectionMatrix();
+    if (person && world) stand();
+  };
+  /** Parts told to run, or to stop, by themselves. */
+  const runs = (before: Record<string, boolean> = {}) => {
+    for (const id of new Set([...Object.keys(before), ...Object.keys(opts.run)])) {
+      if (before[id] === opts.run[id]) continue;
+      const j = plan().joints.find((p) => p.joint.id === id)?.joint;
+      if (j?.motor) world!.setMotors(opts.run[id] ?? opts.motors, id);
+      else if (j) world!.spin(id, opts.run[id] ? TURN_OVER : null);
+    }
+  };
+
   const begin = async () => {
     try {
       await initPhysics();
       // Working out a big model takes a moment: whatever was pressed to get here is drawn first.
       await new Promise((go) => requestAnimationFrame(go));
       if (gone) return;
-      world = new World(planOf(host.model()), { gravity: GRAVITY[opts.gravity], motors: opts.motors, air: opts.air, ambientC: opts.ambientC });
+      world = new World(planOf(host.model()), { gravity: GRAVITY[opts.gravity], motors: opts.motors, light: true, air: opts.air, ambientC: opts.ambientC });
       ({ balances, body: lead } = aboutOf(plan()));
       hold();
+      runs();
+      seat();
       last = performance.now();
       api.invalidate();
     } catch (e) {
@@ -360,7 +462,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
 
   /** Keeps something that rolls or slides away in sight. Not while the hand is on it: then the view stays still. */
   const follow = (seconds: number) => {
-    if (lead < 0 || !world || grab) return;
+    if (lead < 0 || !world || grab || inside) return;
     const [at, home] = [world.pose(lead).at, plan().parts[lead].centre];
     const off = new THREE.Vector3(at[0] - home[0], 0, home[1] - at[1]).sub(followed);
     const { min, max } = plan().parts[lead].box;
@@ -378,6 +480,9 @@ export function createTryView(host: TryHost, options: TryOptions) {
   const hold = () => world?.setUpright(opts.upright ?? balances ? lead : -1);
 
   const finish = () => {
+    lookOut();
+    person?.figure.dispose();
+    person = null;
     if (followed.lengthSq()) host.onFollow(followed.clone().negate());
     followed.set(0, 0, 0);
     leaving?.from.forEach(({ root, home }) => {
@@ -404,19 +509,27 @@ export function createTryView(host: TryHost, options: TryOptions) {
       if (world && next.gravity !== opts.gravity) world.setGravity(GRAVITY[next.gravity]);
       if (world && next.motors !== opts.motors) world.setMotors(next.motors);
       if (world && next.upright !== opts.upright) { opts = next; hold(); }
+      const was = opts;
       opts = next;
+      if (!world) return;
+      if (next.run !== was.run) runs(was.run);
+      if (next.person !== was.person) seat();
+      else if (next.eyes !== was.eyes) lookIn();
+      api.invalidate();
     },
 
     /** The model changed while it was running. Only what things are made of, or how a joint is set: it goes on. Else it is over. */
     changed() {
       if (!world || gone) return;
       try {
-        const next = new World(planOf(host.model()), { gravity: GRAVITY[opts.gravity], motors: opts.motors, air: opts.air, ambientC: opts.ambientC });
+        const next = new World(planOf(host.model()), { gravity: GRAVITY[opts.gravity], motors: opts.motors, light: true, air: opts.air, ambientC: opts.ambientC });
         if (next.adopt(world)) {
           drop();
           world.dispose();
           world = next;
           hold();
+          runs();
+          seat();
           this.redraw();
           return;
         }
@@ -462,14 +575,16 @@ export function createTryView(host: TryHost, options: TryOptions) {
         return true;
       }
       if (!world || gone || over) return false;
-      const seconds = Math.min(0.05, (now - last) / 1000) * (opts.slow ? SLOW : 1);
+      // A big model takes long to draw as well: what it does may then have more of the time too, or it would hardly move.
+      const took = now - last;
+      const seconds = Math.min(0.05, took / 1000) * (opts.slow ? SLOW : 1);
       last = now;
       if (grab?.holds && grab.carry === null && now - grab.since > TAP_MS) take(grab);
       if (world.still && !(grab && grab.carry !== null)) return false;
       if (grab && grab.carry !== null) aim(grab, seconds);
       const began = performance.now();
       for (owed += seconds; owed >= 0.001; ) {
-        if (performance.now() - began > BUDGET_MS) {
+        if (performance.now() - began > Math.max(BUDGET_MS, Math.min(28, took * 0.45))) {
           owed = 0;
           break;
         }
@@ -482,6 +597,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
         return true;
       }
       show();
+      stand();
       follow(seconds);
       return true;
     },
@@ -528,7 +644,11 @@ export function createTryView(host: TryHost, options: TryOptions) {
       const tapped = g.carry === null && Math.hypot(e.clientX - g.downX, e.clientY - g.downY) <= TAP_PX;
       if (dom.hasPointerCapture(e.pointerId)) dom.releasePointerCapture(e.pointerId);
       drop();
-      if (tapped) this.pick(g.part, g.shape, e.shiftKey || e.metaKey || e.ctrlKey || host.several());
+      if (!tapped) return true;
+      const extend = e.shiftKey || e.metaKey || e.ctrlKey || host.several();
+      this.pick(g.part, g.shape, extend);
+      // Something that runs, or is sat on, is asked what to do.
+      if (!extend && (whatRuns(plan(), g.part) || seatOf(plan(), g.shape) === g.shape)) host.onTap(e.clientX, e.clientY);
       return true;
     },
 
@@ -571,8 +691,8 @@ export function createTryView(host: TryHost, options: TryOptions) {
       host.onHover(part < 0 ? [] : shapesOf(part));
       dom.style.cursor = !hit ? 'default' : plan().parts[part].fixed ? 'pointer' : 'grab';
       if (!hit) return 'Drag a part to move it · drag empty space to turn the view · Esc stops';
-      if (plan().parts[part].fixed) return 'Bolted in place · click to pick it';
-      return world.carries(part) ? 'Drag to pick it up, let go to drop it · scroll while holding to lift it · Shift-drag pulls it' : 'Drag to pull it along its joint · click to pick it';
+      if (plan().parts[part].fixed) return 'Bolted in place · click for what it does';
+      return world.carries(part) ? 'Drag to pick it up, let go to drop it · scroll while holding to lift it · Shift-drag pulls it' : 'Drag to pull it along its joint · click for what it does';
     },
 
     /** Over: everything goes back to where it is drawn, quickly but in sight (at once when motion is not wanted, or `now`). */
@@ -581,6 +701,9 @@ export function createTryView(host: TryHost, options: TryOptions) {
       if (!gone) {
         gone = true;
         drop();
+        lookOut();
+        person?.figure.dispose();
+        person = null;
         host.onHover([]);
         if (world) {
           const entries = host.entries();
@@ -609,7 +732,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
     /** For tests and the agent's eyes: where a shape's part is now (mm) and how far each joint has gone. */
     state() {
       if (!world) return null;
-      return { time: world.time, still: world.still, parts: plan().parts.map((p, i) => ({ name: p.name, at: world!.pose(i).at, shapes: p.bodies.map((b) => b.id) })), joints: plan().joints.map((j) => ({ id: j.joint.id, value: world!.joint(j.joint.id) })), ...(world.flying.length ? { flying: world.flying.map((f) => ({ name: plan().parts[f.part].name, wing: f.aero.wing, area: Number((f.aero.area / 100).toPrecision(3)), span: Number(f.aero.span.toPrecision(3)), from: f.aero.from, distance: Math.round(f.distance), drop: Math.round(f.drop), sinkRate: Number(f.sink.toPrecision(3)) || 0, peakSpeed: Number(f.peakSpeed.toPrecision(3)) || 0, lifted: f.lifted, liftShare: Number(f.liftShare.toPrecision(2)) || 0, glided: f.aero.wing && f.liftShare >= 0.5 && f.distance > Math.max(f.drop, 1) })) } : {}) };
+      return { ...(person ? { person: { posture: person.who.posture, on: person.who.seat.name, says: fitText(person.who, person.short), eyes: !!inside } } : {}), time: world.time, still: world.still, parts: plan().parts.map((p, i) => ({ name: p.name, at: world!.pose(i).at, shapes: p.bodies.map((b) => b.id) })), joints: plan().joints.map((j) => ({ id: j.joint.id, value: world!.joint(j.joint.id) })), ...(world.flying.length ? { flying: world.flying.map((f) => ({ name: plan().parts[f.part].name, wing: f.aero.wing, area: Number((f.aero.area / 100).toPrecision(3)), span: Number(f.aero.span.toPrecision(3)), from: f.aero.from, distance: Math.round(f.distance), drop: Math.round(f.drop), sinkRate: Number(f.sink.toPrecision(3)) || 0, peakSpeed: Number(f.peakSpeed.toPrecision(3)) || 0, lifted: f.lifted, liftShare: Number(f.liftShare.toPrecision(2)) || 0, glided: f.aero.wing && f.liftShare >= 0.5 && f.distance > Math.max(f.drop, 1) })) } : {}) };
     },
   };
 }
