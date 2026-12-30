@@ -52,14 +52,14 @@ import { LearnedCell } from "./LearnedCell";
 import { NAME, Stage, StageStub } from "./Stage";
 import { busiestSurface, cellKey, newestSurface, pickSurfaces, type Surface, type SurfaceKind } from "../lib/stage";
 import { usePhone } from "../lib/screen";
+import { useTapOnBlank, useThreadTouch } from "../lib/threadTouch";
+import { useHoldMenu } from "./ChatMenu";
 
 /** How long the content must hold its size before a conversation being opened is shown, and the longest it is hidden. */
 const LAND_QUIET_MS = 120;
 const LAND_MAX_MS = 900;
 /** Within this many pixels of the bottom counts as "watching the live edge". */
 const STICK_ZONE = 80;
-/** How long a touch counts as still on the thread after the finger has gone. */
-const TOUCH_TAIL_MS = 260;
 
 /** What the working line wears while the agent is busy: a brain while it is
     thinking, a wrench while it is doing. One glyph per phase, so a new phase
@@ -381,29 +381,11 @@ export const Thread = memo(function Thread({
    * tail is the reader's too. One catch-up at the end: if the thread is still
    * following, it lands on the live edge where it would have been.
    */
-  const finger = useRef(false);
-  const fingerTimer = useRef<number | null>(null);
+  const { finger, touchStart, touchEnd } = useThreadTouch(stuckRef, toBottom);
+  useTapOnBlank(scrollerRef, () => work.onFocusComposer?.(), buckets.length > 0);
+  /* A tap on the blank of the chat (the empty glass of a reply, the space between messages) brings the keyboard up. A
+     hold on a message opens its menu instead, and never focuses anything: see ChatMenu.tsx. */
 
-  const touchStart = useCallback(() => {
-    if (fingerTimer.current !== null) {
-      window.clearTimeout(fingerTimer.current);
-      fingerTimer.current = null;
-    }
-    finger.current = true;
-  }, []);
-
-  const touchEnd = useCallback(() => {
-    if (fingerTimer.current !== null) window.clearTimeout(fingerTimer.current);
-    fingerTimer.current = window.setTimeout(() => {
-      fingerTimer.current = null;
-      finger.current = false;
-      if (stuckRef.current) toBottom("auto");
-    }, TOUCH_TAIL_MS);
-  }, [toBottom]);
-
-  useEffect(() => () => {
-    if (fingerTimer.current !== null) window.clearTimeout(fingerTimer.current);
-  }, []);
 
   // Layout effect so the jump happens in the same frame the content grows --
   // in a plain effect the reader sees one frame at the old offset.
@@ -660,6 +642,8 @@ type WorkState = {
       a card that reads its state from the server is told when it is looked at
       again rather than finding out only on a reload. */
   showing: boolean;
+  /** A tap on the blank of the chat brings the keyboard up: the message box takes focus. */
+  onFocusComposer?: () => void;
 };
 
 /* TurnBucket, CellView and Reply are memoised, and that is what keeps a long
@@ -1546,10 +1530,26 @@ const Reply = memo(function Reply({
       ? "Unmute this reply"
       : "Mute this reply"
     : "Read this reply aloud";
+  const copy = useCallback(() => {
+    // The whole of it: the line that was said and the writing folded under it.
+    void copyText(detail ? `${text.trimEnd()}\n\n${detail}` : text).then((ok) => {
+      if (!ok) return;
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    });
+  }, [detail, text]);
+  /* A finger held on the reply opens this menu where it is, without the keyboard (ChatMenu.tsx). */
+  const hold = useHoldMenu("This reply", () => [
+    ...(text && !working ? [{ label: "Copy", icon: <IconCopy size={15} />, act: copy }] : []),
+    ...(text && !working && onSpeak ? [{ label: spokenLabel, icon: mine?.muted ? <IconSpeakerOff size={15} /> : <IconSpeaker size={15} />, act: () => onSpeak(text) }] : []),
+    ...(rateable ? [{ label: rating?.up === true ? "Take back the thumbs up" : "This reply worked", icon: <IconThumbUp size={15} />, act: () => onRate!(turn!, reply!, rating?.up === true ? null : true), on: rating?.up === true }] : []),
+    ...(rateable ? [{ label: "Something was wrong", icon: <IconThumbDown size={15} />, act: () => { onRate!(turn!, reply!, false); setWhyOpen(true); }, on: rating?.up === false }] : []),
+  ]);
   if (!text && !detail && !thinking && memories.length === 0) return null;
 
   return (
-    <div className={`msg agent ${working ? "is-working" : ""}`.trim()}>
+    <div className={`msg agent ${working ? "is-working" : ""}`.trim()} data-seq={reply}
+      onPointerDown={hold.onPointerDown} onClickCapture={hold.onClickCapture} onContextMenu={hold.onContextMenu}>
       {/* 27 boxes is a 11.9 x 10.6 triangle: the mark fills 14.04 of its own
           32-unit box, and the man opposite it (IconUser, a 14px glyph) has ink
           9.2 x 10.2 -- so this is a hair the bigger of the two, not the
@@ -1571,14 +1571,7 @@ const Reply = memo(function Reply({
             <button
               type="button"
               className={`msg-tool ${copied ? "is-copied" : ""}`.trim()}
-              onClick={() => {
-                // The whole of it: the line that was said and the writing folded under it.
-                void copyText(detail ? `${text.trimEnd()}\n\n${detail}` : text).then((ok) => {
-                  if (!ok) return;
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 1600);
-                });
-              }}
+              onClick={copy}
               title={copied ? "Copied" : "Copy this reply"}
               aria-label={copied ? "Copied" : "Copy this reply"}
             >
@@ -1689,6 +1682,7 @@ const Reply = memo(function Reply({
           </button>
         )}
       </div>
+      {hold.node}
     </div>
   );
 });

@@ -344,6 +344,8 @@ export function App() {
       box.setSelectionRange(at, at);
     }, 0);
   }, []);
+  /** A tap on the blank of the chat on a phone: the message box takes focus, and the keyboard comes up. */
+  const focusComposer = useCallback(() => composerRef.current?.focus(), []);
   // The frames' pins kept on the server (MN-2): a browser that has not seen them starts with them.
   useEffect(() => { void pullFrameStore(); }, []);
   // New's Apps, Table and Web page (lib/panacea/newWork.ts) start a sentence to Autora here, for the person to finish.
@@ -2273,6 +2275,8 @@ export function App() {
             // The thread stays mounted under the other pages: told which of them is
             // on screen, so a row that was answered elsewhere catches up.
             showing={page === "chat" && (!phoneLayout || !chatCollapsed || requiresInput)}
+            // A tap on the blank of the chat on a phone brings the keyboard up: the message box takes focus.
+            onFocusComposer={focusComposer}
             // Anything pinned to the corners of the conversation. Empty
             // unless it is asked for in Settings -> Appearance.
           />

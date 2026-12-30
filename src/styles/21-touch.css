@@ -502,3 +502,25 @@ select.flow-blank { cursor: pointer; font-weight: 600; padding-right: 8px; }
   .flow-step, .flow-when, .flow-picker, .flow-values { animation: none; }
   .flow-chip:hover, .flow-template:hover { transform: none; }
 }
+
+/* The chat's own menu card (ChatMenu.tsx): a finger held on a reply or on what you said. It is raised into the browser's
+   top layer (lib/topLayer.ts), so it stands over the conversation's sheet whatever the sheet's own stacking is, and it
+   never takes focus: the keyboard stays down until the blank is tapped. The same glass as the board's menu (18-panacea). */
+.chat-menu {
+  position: absolute; z-index: var(--z-menu);
+  display: flex; flex-direction: column; gap: 2px; min-width: 176px; max-width: 248px; padding: 4px;
+  background: var(--solid-2); border: 1px solid var(--border-strong); border-radius: var(--r);
+  box-shadow: var(--glass-shadow); animation: paArrive var(--dur-2) var(--ease) both;
+}
+.chat-menu[popover] { position: fixed; right: auto; bottom: auto; }
+.chat-menu-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 10px;
+  border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text);
+  font: inherit; font-size: var(--fs-base); text-align: left; cursor: pointer;
+  transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+.chat-menu-row > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-menu-row:is(:hover, :focus-visible) { background: var(--s3); }
+.chat-menu-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.chat-menu-row.is-on { color: var(--accent-light); }
+@media (prefers-reduced-motion: reduce) { .chat-menu { animation: none; } }
