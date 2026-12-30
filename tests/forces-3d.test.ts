@@ -99,7 +99,6 @@ const session = async (files?: Record<string, unknown>) => {
   const call = async (name: string, args: unknown = {}) => {
     const r = await s.execute(name, args as Record<string, unknown>);
     assert.ok(r.ok, `${name}: ${r.error} ${r.hint ?? ""}`);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     return r.result as any;
   };
   if (files) await call("design_set", { files });

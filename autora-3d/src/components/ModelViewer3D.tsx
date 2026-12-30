@@ -3418,6 +3418,28 @@ export default function ModelViewer3D({
     invalidateRef.current();
   }, [repeat, bodies, isSceneReady, tint]);
 
+  const tagHold = useRef({ timer: 0, x: 0, y: 0, fired: false });
+  const tagMenu = useMemo(() => {
+    const drop = () => window.clearTimeout(tagHold.current.timer);
+    return {
+      onContextMenu: (e: React.MouseEvent) => {
+        if (e.target instanceof HTMLInputElement) return;
+        e.preventDefault();
+        live.current.onMenu?.(e.clientX, e.clientY);
+      },
+      onPointerDownCapture: (e: React.PointerEvent) => {
+        drop();
+        if (e.pointerType !== 'touch' || e.target instanceof HTMLInputElement) return;
+        const [x, y] = [e.clientX, e.clientY];
+        tagHold.current = { x, y, fired: false, timer: window.setTimeout(() => { tagHold.current.fired = true; live.current.onMenu?.(x, y); }, MENU_HOLD_MS) };
+      },
+      onPointerMoveCapture: (e: React.PointerEvent) => { if (Math.hypot(e.clientX - tagHold.current.x, e.clientY - tagHold.current.y) > GIZMO_HOLD_SLOP_PX) drop(); },
+      onPointerUpCapture: drop,
+      onPointerCancelCapture: drop,
+      // Letting go after the menu came is not a tap on what the finger rested on.
+      onClickCapture: (e: React.MouseEvent) => { if (tagHold.current.fired) { tagHold.current.fired = false; e.stopPropagation(); e.preventDefault(); } },
+    };
+  }, []);
   useEffect(() => setPickerOpen(false), [selectedEdges]);
 
   // Tapping a face shows its number; so does editing it by any other route.
@@ -3543,12 +3565,12 @@ export default function ModelViewer3D({
         </AnimatePresence>
       </div>
 
-      {/* In a piece the menu opens here too: this stands over the shape it is about, and would swallow the right-click. */}
+      {/* In a piece the menu opens here too: this stands over the shape it is about, and would swallow the right-click or the held finger. */}
       <div
         ref={panelRef}
         className="absolute left-0 top-0 z-20 will-change-transform"
         style={{ visibility: 'hidden' }}
-        onContextMenu={piece ? (e) => { if (e.target instanceof HTMLInputElement) return; e.preventDefault(); onMenu?.(e.clientX, e.clientY); } : undefined}
+{...(piece ? tagMenu : {})}
       >
         <AnimatePresence mode="wait">
           {readout && selectedFace && !pickerOpen && (
