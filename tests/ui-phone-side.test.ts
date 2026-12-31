@@ -153,8 +153,11 @@ async function main() {
       await until("one under the other", async () => ((await share()) === "stacked" ? "" : String(await share())));
       await fold();
       await until("side by side", async () => ((await share()) === "beside" ? "" : String(await share())));
-      const parts = await editor.locator("[data-autora-phone]").evaluate((el) => [...el.children].filter((c) => !c.hasAttribute("data-autora-export")).map((c) => { const r = c.getBoundingClientRect(); return { left: r.left, right: r.right, h: r.height }; }));
-      assert.ok(parts.length === 2 && parts[1]!.left >= parts[0]!.right && parts.every((p) => p.h > 200), JSON.stringify(parts));
+      // The card glides to its new size, and the editor says how it shares its room on the way: the sizes are read once it is there.
+      await until("the timeline beside the picture, each with the card's height", async () => {
+        const parts = await editor.locator("[data-autora-phone]").evaluate((el) => [...el.children].filter((c) => !c.hasAttribute("data-autora-export")).map((c) => { const r = c.getBoundingClientRect(); return { left: r.left, right: r.right, h: r.height }; }));
+        return parts.length === 2 && parts[1]!.left >= parts[0]!.right && parts.every((p) => p.h > 200) ? "" : JSON.stringify(parts);
+      });
     });
 
     await test("a tablet whose keyboard leaves it as low as a phone is still a tablet", async () => {

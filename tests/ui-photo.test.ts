@@ -405,7 +405,7 @@ async function main() {
         return (await whitePixels(phone, b)) > 2000;
       });
       await sleep(1500); // the piece has glided to its place
-      const box = (await iframe.boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height / 2;
+      let box = (await iframe.boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height / 2;
       const was = await rev();
       await touch("touchStart", [[x - 40, y]]);
       await waitFor("the menu, with the finger still down", async () => (await menu.count()) > 0, 4_000);
@@ -414,7 +414,9 @@ async function main() {
       assert.equal(await menu.count(), 1, "it stays when the finger is lifted");
       await phone.touchscreen.tap(20, box.y + 12);
       await menu.waitFor({ state: "detached", timeout: 3_000 });
-      await sleep(600);
+      // The tap reached for the work, so the conversation folds and the picture has more room: measured once it has it.
+      await sleep(1500);
+      box = (await iframe.boundingBox())!; x = box.x + box.width / 2; y = box.y + box.height / 2;
       const small = await whitePixels(phone, box);
       await touch("touchStart", [[x - 30, y]]);
       await sleep(60);
@@ -451,8 +453,8 @@ async function main() {
         return (await whitePixels(phone, (await iframe.boundingBox())!)) > 2000;
       });
       await sleep(1500);
-      const box = (await iframe.boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height * 0.6;
-      const clear = await whitePixels(phone, box);
+      let box = (await iframe.boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height * 0.6;
+      let clear = await whitePixels(phone, box);
       await touch("touchStart", [[x, y]]);
       await sleep(250);
       assert.ok((await whitePixels(phone, box)) > clear * 0.9, "a finger that has only just come down is asked nothing");
@@ -460,8 +462,12 @@ async function main() {
       await touch("touchEnd", []);
       await phone.touchscreen.tap(20, box.y + 12);
       await menu.waitFor({ state: "detached", timeout: 3_000 });
-      await sleep(800);
-      assert.ok((await whitePixels(phone, box)) > clear * 0.9, "nothing is left open over the picture");
+      // The tap folds the conversation, and the picture has more room: measured again there.
+      await sleep(1500);
+      box = (await iframe.boundingBox())!; x = box.x + box.width / 2; y = box.y + box.height * 0.6;
+      const roomy = await whitePixels(phone, box);
+      assert.ok(roomy > clear * 0.9, `nothing is left open over the picture: ${clear} to ${roomy} white pixels`);
+      clear = roomy;
       await touch("touchStart", [[x - 60, y]]);
       await sleep(60);
       await touch("touchStart", [[x - 60, y], [x + 60, y]]);
