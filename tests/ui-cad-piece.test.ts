@@ -84,7 +84,8 @@ async function main() {
     };
     const shut = async () => {
       for (let i = 0; i < 3 && (await menu.count()); i++) { await page.keyboard.press("Escape"); await sleep(150); }
-      await menu.waitFor({ state: "detached", timeout: 5_000 });
+      // Trying a model starts its physics, and a slow machine answers nothing until that is done.
+      await menu.waitFor({ state: "detached", timeout: 30_000 });
     };
     const under = async (group: string): Promise<string[]> => {
       await (await groupRow(menu, new RegExp(`^${group}`))).click();

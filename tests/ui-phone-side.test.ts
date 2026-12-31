@@ -143,6 +143,25 @@ async function main() {
       await beside(MUSIC);
     });
 
+    await test("a room that was another size only between two pictures of the screen does not stay the work's", async () => {
+      // Turned and turned back before the page drew anything, as in CI on 2026-12-31: nothing says that it changed, and what was measured in between stayed.
+      await page.evaluate(() => {
+        const real = window.setTimeout, board = document.querySelector<HTMLElement>(".pa-board")!;
+        // The size it has then is only ever asked for: with no picture made of it, no ResizeObserver hears of it.
+        const between = (then: () => void) => () => {
+          const now = board.getBoundingClientRect();
+          board.getBoundingClientRect = () => new DOMRect(now.x, now.y, 300, now.height);
+          then();
+          real(() => { delete (board as Partial<HTMLElement>).getBoundingClientRect; }, 0);
+        };
+        window.setTimeout = ((then: () => void, ms?: number) => real(ms === 140 ? between(then) : then, ms)) as typeof window.setTimeout; // 140: the sheet has been still for a moment (usePhoneRoom.ts)
+        window.dispatchEvent(new Event("autora:conversation-sheet"));
+        window.setTimeout = real;
+      });
+      await sleep(400);
+      await beside(MUSIC);
+    });
+
     await test("Video keeps its timeline: beside the picture over the folded conversation, under it beside the open one", async () => {
       if (!fs.existsSync("dist/opencut-editor")) { console.log("       (skipped: the video editor is not built)"); return; }
       const v = await app.newSession("Video on its side", "build");
