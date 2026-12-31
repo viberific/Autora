@@ -12,7 +12,8 @@ import { photoGroups, type GroupName, type PhotoEntry, type PhotoRow } from "../
 import { toolChange, toolPanels, type PhotoTools } from "../lib/photoTools";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
 import { MenuControls } from "./panacea/MenuControls";
-import { IconDownload, IconEye, IconImage, IconMousePointer, IconShapes, IconSliders, IconTitle, IconBrush, IconCrop, IconEraser, IconLayers, IconSelect, IconLooks, IconMove, IconWand } from "./Icons";
+import { IconDownload, IconEye, IconImage, IconMousePointer, IconShapes, IconSliders, IconTitle, IconBrush, IconCrop, IconEraser, IconLayers, IconSelect, IconLooks } from "./Icons";
+import { IconMove, IconWand } from "./ToolIcons";
 import { beforeLeaving } from "../lib/leaving";
 import { asPage, madeElsewhere, overtaken } from "../lib/page";
 import { AWAY, useAway } from "../lib/away";

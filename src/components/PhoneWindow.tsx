@@ -7,7 +7,8 @@ import { onPieceAction, pieceAction, pieceStatusOf, setPieceStatus } from "../li
 import { useHoldToSelect } from "../lib/touchSelect";
 import { autoraGroup, fileGroup } from "./panacea/pieceMenu";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
-import { IconArrowDown, IconArrowLeft, IconArrowUp, IconGrid, IconHand, IconHouse, IconPhone } from "./Icons";
+import { IconArrowDown, IconArrowLeft, IconArrowUp, IconGrid, IconHand, IconPhone } from "./Icons";
+import { IconHouse } from "./ToolIcons";
 import { UNSENT, sendWords } from "../lib/sendWords";
 
 /**

@@ -13,8 +13,8 @@ import { autoraGroup, fileGroup, lastIcons } from "./panacea/pieceMenu";
 import { useWrites } from "../lib/useWrites";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
 import { UNSENT, sendWords } from "../lib/sendWords";
-import { IconArrowLeft, IconCode, IconCube, IconDownload, IconEye, IconImage, IconList, IconPlay, IconPlus,
-  IconSlides, IconSliders, IconStop, IconTrash, IconZap, IconGrid, IconLayers, IconMaximize, IconReload, IconSearch, IconGear, IconGame, IconWand, IconWrench } from "./Icons";
+import { IconArrowLeft, IconCode, IconCube, IconDownload, IconEye, IconImage, IconList, IconPlay, IconPlus, IconSlides, IconSliders, IconStop, IconTrash, IconZap, IconGrid, IconLayers, IconMaximize, IconReload, IconSearch, IconGear, IconGame, IconWrench } from "./Icons";
+import { IconWand } from "./ToolIcons";
 
 /** What the editor says its entries should say now (gdevelop-editor/overlay/.../Autora/rail.js, `stateOf`). */
 type GameRailState = {

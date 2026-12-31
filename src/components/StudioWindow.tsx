@@ -23,9 +23,8 @@ import { keptAs } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
 import { UNSENT, sendWords } from "../lib/sendWords";
 import { showHistory } from "../lib/pieceHistory";
-import {
-  IconCopy, IconCopyPlus, IconDownload, IconEdit, IconEraser, IconHeadphones, IconMetronome, IconMinus, IconMusic, IconPause, IconPlay, IconPlus,
-    IconRepeat, IconScissors, IconSkipBack, IconSliders, IconSpeaker, IconSpeakerOff, IconTable, IconTrash, IconX, IconEye, IconGrid, IconPaste, IconPiano, IconTimeline } from "./Icons";
+import { IconCopy, IconCopyPlus, IconDownload, IconEdit, IconEraser, IconHeadphones, IconMetronome, IconMinus, IconMusic, IconPause, IconPlay, IconPlus, IconRepeat, IconScissors, IconSkipBack, IconSliders, IconSpeaker, IconSpeakerOff, IconTable, IconTrash, IconX, IconEye, IconGrid, IconPaste, IconTimeline } from "./Icons";
+import { IconPiano } from "./ToolIcons";
 
 const timeText = (project: Project, beat: number): string => {
   const bar = Math.floor(beat / project.beatsPerBar + 1e-9);

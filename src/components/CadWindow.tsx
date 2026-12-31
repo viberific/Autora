@@ -16,13 +16,8 @@ import { schemeNow } from "../lib/scheme";
 import { fileGroup, lastIcons } from "./panacea/pieceMenu";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
 import { MenuControls, menuControls, type MenuControl } from "./panacea/MenuControls";
-import {
-  IconArrowRight, IconArrowUp, IconAtom, IconBone, IconBoxes, IconBrush, IconBulb, IconCheckList, IconCircuit, IconClock, IconCopyPlus, IconCube,
-  IconDownload, IconDraft, IconDumbbell, IconEdit, IconEye, IconFolder, IconFrame, IconGlasses, IconGrid, IconGroup, IconHand, IconImage, IconLink,
-  IconMaximize, IconMessage, IconMonitor, IconMove, IconPalette, IconPlay, IconPlus, IconPower, IconPuzzle, IconReload, IconRoller, IconRotateCcw,
-  IconRotateCw, IconRuler, IconScanEye, IconSend, IconShapes, IconSlice, IconSliders, IconStop, IconSubtract, IconTable, IconThermometer, IconTrash, IconUnite,
-  IconUser, IconWeight, IconWrench, IconZoomIn,
-} from "./Icons";
+import { IconArrowRight, IconArrowUp, IconBrush, IconBulb, IconClock, IconCopyPlus, IconCube, IconDownload, IconEdit, IconEye, IconFolder, IconFrame, IconGrid, IconHand, IconImage, IconLink, IconMaximize, IconMessage, IconMonitor, IconPalette, IconPlay, IconPlus, IconReload, IconRotateCcw, IconRotateCw, IconSend, IconShapes, IconSliders, IconStop, IconTable, IconTrash, IconUser, IconWrench } from "./Icons";
+import { IconAtom, IconBone, IconBoxes, IconCheckList, IconCircuit, IconDraft, IconDumbbell, IconGlasses, IconGroup, IconMove, IconPower, IconPuzzle, IconRoller, IconRuler, IconScanEye, IconSlice, IconSubtract, IconThermometer, IconUnite, IconWeight, IconZoomIn } from "./ToolIcons";
 import { UNSENT, sendWords } from "../lib/sendWords";
 import { showHistory } from "../lib/pieceHistory";
 
