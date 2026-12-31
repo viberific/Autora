@@ -8,7 +8,7 @@
  * width. The room is part of the lease each window keeps with the server (`LiveBrowser.setView`), so a phone that is put away
  * gives the page back to the computer it was also open on.
  */
-import { useCallback, useEffect, useState, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 
 /** A size for the page, in its own pixels. */
 type PageRoom = { w: number; h: number };
@@ -27,13 +27,17 @@ export function roomFor(w: number, h: number): PageRoom | null {
 /**
  * The room `stage` has, or null while the page keeps its usual size. `hold` keeps the last one: a page being commented on must
  * not lay itself out again because a keyboard came up. Said once the window has settled: a size for every frame of the
- * board's move would lay the page out as many times.
+ * board's move would lay the page out as many times. On a phone a menu takes the lower half of the window while it is up (S-F2a), so a
+ * hold chosen in that menu keeps the size from before the menu, not the half it had under it.
  */
 export function usePageRoom(stage: RefObject<HTMLElement>, on: boolean, hold = false): PageRoom | null {
   const [room, setRoom] = useState<PageRoom | null>(null);
+  /** The last room measured with no docked menu up. */
+  const whole = useRef<PageRoom | null>(null);
   useEffect(() => {
     const el = stage.current;
-    if (!on || !el) { setRoom(null); return; }
+    if (!on || !el) { whole.current = null; setRoom(null); return; }
+    if (hold && whole.current) { setRoom(whole.current); return; }
     let timer = 0;
     const measure = () => {
       window.clearTimeout(timer);
@@ -43,7 +47,9 @@ export function usePageRoom(stage: RefObject<HTMLElement>, on: boolean, hold = f
         const w = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
         const h = el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
         const next = roomFor(w, h);
-        if (next) setRoom((was) => (was && was.w === next.w && was.h === next.h ? was : next));
+        if (!next) return;
+        if (!document.querySelector(".pa-board-menu.is-docked")) whole.current = next;
+        setRoom((was) => (was && was.w === next.w && was.h === next.h ? was : next));
       }, 250);
     };
     measure();
