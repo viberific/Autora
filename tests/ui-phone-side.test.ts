@@ -42,10 +42,16 @@ async function main() {
       const r = el.getBoundingClientRect();
       return { left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom), h: Math.round(r.height), w: Math.round(r.width) };
     });
-    const until = async (what: string, fn: () => Promise<string>, ms = 8_000) => {
+    const until = async (what: string, fn: () => Promise<string>, ms = 20_000) => {
       let said = "";
       for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) { said = await fn().catch((e: Error) => e.message.split("\n")[0]!); if (!said) return; }
-      throw new Error(`${what}: ${said}`);
+      // Once in CI (2026-12-31) the work kept its upright size after a turn, and 1,400 turns elsewhere did not show why: what to look at if it does again.
+      const why = await page.evaluate(async () => {
+        const talk = document.querySelector<HTMLElement>(".conversation-flow"), board = document.querySelector(".pa-board")?.getBoundingClientRect();
+        const drawn = await Promise.race([new Promise((r) => { requestAnimationFrame(() => r(true)); }), new Promise((r) => { setTimeout(() => r(false), 2_000); })]);
+        return { drawn, gliding: talk ? "gliding" in talk.dataset : null, talk: talk?.className, board: board && [board.width, board.height], keyboard: document.documentElement.hasAttribute("data-keyboard") };
+      }).catch(String);
+      throw new Error(`${what}: ${said} ${JSON.stringify(why)}`);
     };
     /** The conversation at the left, the work in all that is left of the screen under the header. */
     const beside = (piece: string) => until("the work beside the conversation", async () => {

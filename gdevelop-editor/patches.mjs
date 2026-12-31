@@ -543,6 +543,19 @@ const paneShare = (beside: number): number =>
     replace: `import { type LastSelectionType } from './EditorsDisplay.flow';
 import { sceneMenu } from '../Autora/rail';`,
   },
+  // A zoom is reported a second after it, with the settings as they were then: a switch to 3D (or of the grid) made in between was undone,
+  // and the game was kept so. The zoom is written into the settings themselves, so what they are by now has both.
+  {
+    file: SRC + "SceneEditor/index.js",
+    find: `    (instancesEditorSettings: InstancesEditorSettings) => {
+      this.setInstancesEditorSettings(instancesEditorSettings);
+    },`,
+    replace: `    () => {
+      this.setInstancesEditorSettings({
+        ...this.state.instancesEditorSettings,
+      });
+    },`,
+  },
   // As long as in every other piece.
   {
     file: SRC + "InstancesEditor/LongTouchHandler.js",
