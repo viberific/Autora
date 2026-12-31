@@ -255,6 +255,7 @@ export interface ModelViewer3DProps {
 }
 
 /** How long a finger held still opens the piece's menu (as Video's and Music's do), and how far it may wander. */
+/** The phone's browser buzzes for a long press by itself, as `contextmenu` is answered: nothing here vibrates as well, which was felt twice. */
 const MENU_HOLD_MS = 450;
 const MENU_HOLD_SLOP_PX = 10;
 /** On an arrow, a dot or the ring the finger may already be pulling: much less counts as still. */
@@ -2072,7 +2073,6 @@ export default function ModelViewer3D({
             if (!at) return;
             menuHeldAt = null;
             trying.cancel();
-            navigator.vibrate?.(15);
             menuAt(at.x, at.y);
           }, MENU_HOLD_MS);
         }
@@ -2105,7 +2105,6 @@ export default function ModelViewer3D({
           longFired = true;
           candidate = null;
           controls.enabled = true;
-          navigator.vibrate?.(15);
           menuAt(menuHeldAt.x, menuHeldAt.y);
           menuHeldAt = null;
         }, MENU_HOLD_MS);
@@ -2138,7 +2137,6 @@ export default function ModelViewer3D({
           if (candidate !== pressed) return; // it turned into a drag, or the finger lifted
           longFired = true;
           setHold(null);
-          navigator.vibrate?.(15);
           if (hit.type === 'edge') {
             live.current.onSelectFace(null);
             live.current.onSelectEdges(toggleEdge(live.current.selectedEdges, hit.sel));

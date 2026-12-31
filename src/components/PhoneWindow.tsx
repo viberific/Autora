@@ -7,7 +7,7 @@ import { onPieceAction, pieceAction, pieceStatusOf, setPieceStatus } from "../li
 import { useHoldToSelect } from "../lib/touchSelect";
 import { autoraGroup, fileGroup } from "./panacea/pieceMenu";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
-import { IconArrowDown, IconArrowLeft, IconArrowUp, IconGrid, IconHand, IconPhone } from "./Icons";
+import { IconArrowDown, IconArrowLeft, IconArrowUp, IconGrid, IconHand, IconHouse, IconPhone } from "./Icons";
 import { UNSENT, sendWords } from "../lib/sendWords";
 
 /**
@@ -148,7 +148,7 @@ export function PhoneWindow({ sessionId, phone }: { sessionId: string; phone: bo
     const icons: BoardMenuIcon[] = [
       ...(live ? [
         { label: "Back", icon: <IconArrowLeft size={16} />, act: key("back"), why },
-        { label: "Home", icon: <IconPhone size={16} />, act: key("home"), why },
+        { label: "Home", icon: <IconHouse size={16} />, act: key("home"), why },
         { label: "Recents", icon: <IconGrid size={16} />, act: key("recents"), why },
         { label: "Scroll up", icon: <IconArrowUp size={16} />, act: scroll("up"), why },
         { label: "Scroll down", icon: <IconArrowDown size={16} />, act: scroll("down"), why },
@@ -159,7 +159,7 @@ export function PhoneWindow({ sessionId, phone }: { sessionId: string; phone: bo
     if (live) {
       items.push({ label: "Phone", icon: <IconPhone size={15} />, items: [
         { label: "Back", icon: <IconArrowLeft size={15} />, act: key("back") },
-        { label: "Home", icon: <IconPhone size={15} />, act: key("home") },
+        { label: "Home", icon: <IconHouse size={15} />, act: key("home") },
         { label: "Recents", icon: <IconGrid size={15} />, act: key("recents") },
         { label: "Scroll down", icon: <IconArrowDown size={15} />, act: scroll("down") },
         { label: "Scroll up", icon: <IconArrowUp size={15} />, act: scroll("up") },

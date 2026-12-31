@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { clamp, roundTo } from "../../lib/num";
+import { useScrub } from "../../lib/useScrub";
 import { Typefaces } from "./Typefaces";
 
 /**
@@ -94,10 +95,11 @@ function NumberField({ c, set }: { c: Extract<MenuControl, { kind: "number" }>; 
     const v = clamp(n, c.min ?? -Infinity, c.max ?? Infinity);
     if (v !== c.value) set(v);
   };
+  const field = useScrub({ now: () => (text.trim() && Number.isFinite(Number(text)) ? Number(text) : null), min: c.min, max: c.max, show: (v) => { typing.current = true; setText(String(v)); }, give: set, done: () => { typing.current = false; } });
   return (
     <label className="pa-field pa-stepper" data-control={c.id}>
       <span className="pa-cap">{c.label}{c.unit ? ` (${c.unit})` : ""}</span>
-      <input className="pa-input pa-menu-num" inputMode="decimal" value={text} aria-label={c.label}
+      <input ref={field} className="pa-input pa-menu-num" inputMode="decimal" value={text} aria-label={c.label}
         onFocus={() => { typing.current = true; }}
         onBlur={() => { typing.current = false; commit(); }}
         onChange={(e) => setText(e.target.value)}

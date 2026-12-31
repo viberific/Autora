@@ -31,6 +31,9 @@ export async function openAll(menu: Within): Promise<Locator> {
 /** A group's row: Autora's at the root, every other under All commands (opened on the way). */
 export async function groupRow(menu: Within, name: string | RegExp): Promise<Locator> {
   // Matched on the label alone: the row's text also holds its "›".
+  // Docked, a group is a picture that says its name.
+  const tile = pageOf(menu).locator(".pa-board-menu.is-docked .pa-board-menu-main.is-tiles").getByRole("menuitem", { name });
+  if (await tile.count()) return tile.first();
   const label = { has: pageOf(menu).locator("span", { hasText: name }) };
   const top = menu.locator(".pa-board-menu-main > button").filter(label);
   if (await top.count()) return top.first();
@@ -41,6 +44,8 @@ export async function groupRow(menu: Within, name: string | RegExp): Promise<Loc
 /** The names of a menu's groups: what All commands holds, then the root's own (Autora). */
 export async function groupNames(menu: Within): Promise<string[]> {
   const panel = await openAll(menu);
+  const tiles = pageOf(menu).locator(".pa-board-menu.is-docked .pa-board-menu-main.is-tiles > button[aria-haspopup]");
+  if (await tiles.count()) return tiles.evaluateAll((all) => all.map((e) => e.getAttribute("aria-label") ?? ""));
   const kids = (await panel.locator(":scope > button[aria-haspopup] > span").allTextContents()).map((t) => t.trim());
   if (await pageOf(menu).locator(".pa-board-menu.is-docked").count()) return kids;
   const top = (await menu.locator(".pa-board-menu-main > button[aria-haspopup] > span").allTextContents()).map((t) => t.trim());

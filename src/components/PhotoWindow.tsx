@@ -12,7 +12,7 @@ import { photoGroups, type GroupName, type PhotoEntry, type PhotoRow } from "../
 import { toolChange, toolPanels, type PhotoTools } from "../lib/photoTools";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
 import { MenuControls } from "./panacea/MenuControls";
-import { IconDownload, IconEye, IconImage, IconMousePointer, IconShapes, IconSliders, IconSparkle, IconTitle, IconZap, IconBrush, IconCrop, IconEraser, IconLayers, IconSelect } from "./Icons";
+import { IconDownload, IconEye, IconImage, IconMousePointer, IconShapes, IconSliders, IconTitle, IconBrush, IconCrop, IconEraser, IconLayers, IconSelect, IconLooks, IconMove, IconWand } from "./Icons";
 import { beforeLeaving } from "../lib/leaving";
 import { asPage, madeElsewhere, overtaken } from "../lib/page";
 import { AWAY, useAway } from "../lib/away";
@@ -45,10 +45,10 @@ type PhotoMenu = {
 const GROUP_ICON: Record<GroupName, ReactNode> = {
   "Move and select": <IconMousePointer size={15} />,
   Paint: <IconBrush size={15} />,
-  Retouch: <IconSparkle size={15} />,
+  Retouch: <IconWand size={15} />,
   "Text and shapes": <IconShapes size={15} />,
   Image: <IconImage size={15} />,
-  Filter: <IconZap size={15} />,
+  Filter: <IconLooks size={15} />,
   Layers: <IconLayers size={15} />,
   View: <IconEye size={15} />,
 };
@@ -360,7 +360,7 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
         const mine = d.tool === id && d.tools ? toolPanels(d.tools).find((p) => p.id === (id === "t:Type" ? "words" : "tool"))?.label : undefined;
         if (live.has(id)) icons.push({ label, icon, on: d.tool === id, act: mine ? () => undefined : go(id), why, ...(mine ? { opens: mine } : {}) });
       };
-      tool("t:Move", "Move", <IconMousePointer size={16} />);
+      tool("t:Move", "Move", <IconMove size={16} />);
       tool("t:RectMarquee", "Select", <IconSelect size={16} />);
       tool("t:Crop", "Crop", <IconCrop size={16} />);
       tool("t:Brush", "Brush", <IconBrush size={16} />);

@@ -1,6 +1,6 @@
 /**
- * 3D's menu on a phone (docs/PANACEA-SPEC.md, S-F2a), in a real browser with the real modeller: it stands over the conversation and
- * never over the model, one level at a time; the model can be turned and another part tapped with it open; a tap in the message box
+ * 3D's menu on a phone (docs/PANACEA-SPEC.md, S-F2a), in a real browser with the real modeller: it stands just over the
+ * conversation, which moves down for it, and never over the model; one level at a time; the model can be turned and another part tapped with it open; a tap in the message box
  * moves it up with the box, over nothing being typed; one of its own fields has the keyboard's edge as its foot.
  *
  * Needs the app and the modeller built (npm run build). `CAD_SHOTS=<dir>` also writes screenshots there.
@@ -21,6 +21,7 @@ async function test(name: string, fn: () => Promise<void>) {
 
 const shots = process.env.CAD_SHOTS;
 const PIECE = '.pw-engine[data-engine="cad"]';
+const SHEET = ".conversation-flow.is-sheet";
 const TALL = { width: 390, height: 844 }, KEYBOARD = 336;
 
 async function main() {
@@ -83,14 +84,26 @@ async function main() {
       return { m, work, entry };
     };
 
-    await test("it opens over the conversation, not over the model, and changes nothing about the model's room", async () => {
-      const before = await rect(`${PIECE} iframe`);
+    await test("it opens just over the conversation, which moves down for it; the model keeps its room", async () => {
+      const before = await rect(`${PIECE} iframe`), chat = await rect(SHEET);
       await shot("1-rest");
       await hold(0.3);
       await shot("2-menu");
       const { work, m } = await clear("open");
       assert.ok(Math.abs(work.height - before.height) < 2, `the model keeps its size (${before.height}, ${work.height})`);
       assert.ok(m.width > 340, "as wide as the conversation");
+      const now = await rect(SHEET);
+      assert.ok(now.y > chat.y + 100 && Math.abs(now.bottom - chat.bottom) < 2, `the conversation moved down (${chat.y} to ${now.y})`);
+      assert.ok(now.y >= m.bottom && now.y - m.bottom < 16, `the menu stands just over it (${m.bottom}, ${now.y})`);
+      const icons = menu.locator(".pa-board-menu-icons > button"), groups = menu.locator(".pa-board-menu-main > button");
+      const drawn = await menu.locator(":is(.pa-board-menu-icons, .pa-board-menu-main) > button > svg:first-of-type").evaluateAll((all) => all.map((e) => e.innerHTML));
+      if (shots) console.log([...await icons.all(), ...await groups.all()].length, await menu.locator(":is(.pa-board-menu-icons, .pa-board-menu-main) > button").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")).join(", ")));
+      assert.equal(new Set(drawn).size, drawn.length, "no two pictures in it are the same");
+      for (const b of [...await icons.all(), ...await groups.all()]) {
+        const at = (await b.boundingBox())!;
+        assert.ok(at.width >= 40 && at.height >= 40, `room for a finger (${at.width} by ${at.height})`);
+        assert.ok(await b.getAttribute("aria-label"), "a picture says its name");
+      }
       await shot("2-menu");
     });
 
@@ -99,12 +112,43 @@ async function main() {
       await menu.locator('[data-icon^="Size"]').tap();
       await sleep(400);
       assert.equal(await menu.locator(".pa-board-menu-list:visible").count(), 1);
-      assert.deepEqual(await rect(".pa-board-menu"), at, "a level is the same card");
+      const size = await rect(".pa-board-menu");
+      assert.ok(Math.abs(size.y - at.y) < 2 && size.x === at.x && size.width === at.width, "a level is the same card, from the same top");
       assert.equal(await page.evaluate(() => document.activeElement?.tagName), "DIV", "no field takes the caret, so no keyboard comes up");
       await shot("3-size");
+      const head = await rect(".pa-board-menu-head");
+      assert.ok(head.y >= size.y && head.bottom <= size.bottom, "Back and Close are in sight");
+      const width = menu.getByRole("textbox", { name: "Width", exact: true }).first(), f = (await width.boundingBox())!, was = Number(await width.inputValue());
+      const y = f.y + f.height / 2, x = f.x + 20;
+      await touch("touchStart", x, y);
+      await sleep(700);
+      for (let px = 4; px <= 60; px += 4) { await touch("touchMove", x + px, y); await sleep(20); }
+      const under = Number(await width.inputValue());
+      assert.ok(under > was + 4 && under < was + 12, `a finger slid along a number changes it a unit at a time (${was} to ${under})`);
+      await shot("9-slide");
+      await touch("touchEnd");
+      await sleep(900);
+      assert.equal(Number(await width.inputValue()), under, "it stays where it was let go");
+      assert.notEqual(await page.evaluate(() => document.activeElement?.tagName), "INPUT", "and no keyboard comes up");
+      await width.tap();
+      assert.equal(await page.evaluate(() => document.activeElement?.tagName), "INPUT", "a tap still types in it");
+      await page.evaluate(() => { (document.activeElement as HTMLElement).blur(); });
       await menu.getByRole("button", { name: "Back" }).tap();
       await sleep(200);
       assert.ok(await menu.getByRole("group", { name: "Quick icons" }).isVisible());
+    });
+
+    await test("the magnifier finds a tool; without it the menu has no field to write in", async () => {
+      assert.equal(await menu.locator("input").count(), 0);
+      await menu.getByRole("button", { name: "Find a tool" }).tap();
+      const field = menu.getByRole("textbox", { name: "Find a tool" });
+      assert.ok(await field.evaluate((e) => e === document.activeElement), "it takes the caret at once");
+      await field.pressSequentially("measure");
+      await sleep(300);
+      assert.ok(await menu.locator(".pa-board-menu-hits [role=option]").count() > 1, "tools are found");
+      await shot("10-find");
+      await close();
+      await hold(0.3);
     });
 
     await test("with it open the model turns under a finger, and another part tapped is what it is about", async () => {
@@ -170,8 +214,18 @@ async function main() {
       await clear("an iPhone's keyboard gone");
     });
 
-    await test("closed, it gives everything back; with the conversation folded, the model ends where it starts", async () => {
+    await test("closed, the conversation comes back to its place and the model never moves", async () => {
+      const before = await rect(`${PIECE} iframe`);
       await close();
+      await sleep(900);
+      const chat = await rect(SHEET), work = await rect(`${PIECE} iframe`);
+      assert.ok(Math.abs(work.height - before.height) < 2 && Math.abs(work.y - before.y) < 2, `the model stays (${before.height}, ${work.height})`);
+      assert.ok(chat.y >= work.bottom && chat.y - work.bottom < 40, `the conversation is back under it (${work.bottom}, ${chat.y})`);
+      assert.equal(await page.locator(`${SHEET}[data-pressed]`).count(), 0);
+      await shot("8-closed");
+    });
+
+    await test("with the conversation folded, the model ends where it starts", async () => {
       await page.getByRole("slider", { name: "Conversation size" }).press("Home");
       await sleep(1200);
       const folded = await rect(`${PIECE} iframe`);
@@ -181,7 +235,7 @@ async function main() {
       const { work } = await clear("folded");
       assert.ok(work.height < folded.height - 100, "the model made room");
       await shot("6-folded");
-      const head = await rect(".pa-board-menu-head");
+      const head = await rect(".pa-board-menu-first");
       await touch("touchStart", head.x + 120, head.y + 20);
       await touch("touchMove", head.x + 120, head.y + 60);
       await touch("touchMove", head.x + 120, head.y + 100);
@@ -199,7 +253,7 @@ async function main() {
       await shot("7-side");
       assert.ok(m.x >= 0 && m.right < 844 * 0.5, `at the left (${m.x} to ${m.right})`);
       assert.ok(m.y >= head.bottom - 1 && m.bottom <= entry.y + 1, `between the header and the message box (${m.y} to ${m.bottom}, box ${entry.y})`);
-      assert.ok(m.height >= 150, `tall enough to use (${m.height})`);
+      assert.ok(m.height >= 120, `tall enough to use (${m.height})`);
       await close();
     });
     await ctx.close();

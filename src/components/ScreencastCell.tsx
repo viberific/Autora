@@ -24,7 +24,7 @@ import { onPieceAction, setPieceStatus } from "../lib/pieceBus";
 import { UNSENT, sendWords } from "../lib/sendWords";
 import { IconArrowLeft, IconArrowRight, IconChevron, IconGlobe, IconMaximize, IconMinimize, IconMonitor,
   IconMousePointer, IconDownload, IconHand, IconList, IconMenu, IconMinus, IconPlus, IconRotateCcw, IconSearch,
-  IconStar, IconStop, IconX, IconClock, IconPlug, IconReload } from "./Icons";
+  IconStar, IconStop, IconX, IconClock, IconPlug, IconReload, IconFile, IconLink } from "./Icons";
 
 /** The viewport the browser harness captures, unless the window has given the page its own shape (then each
     frame says the size: `pageSize`). Frame pixels map 1:1 to page pixels, so a click at 640,400 is the middle of the
@@ -660,7 +660,6 @@ export function ScreencastCell({
       holdTimer.current = null;
       // The lift that ends the hold is not a tap on the page.
       pointer.current = null;
-      navigator.vibrate?.(10);
       openMenuAt(x, y);
     }, 500) };
   };
@@ -772,14 +771,14 @@ export function ScreencastCell({
     ] : [];
     const items: BoardMenuItem[] = [
       ...(canUse ? [
-        { label: "Page", icon: <IconGlobe size={15} />, items: [
+        { label: "Page", icon: <IconFile size={15} />, items: [
           { label: "Back", icon: <IconArrowLeft size={15} />, act: run(() => void send("back", {})) },
           { label: "Forward", icon: <IconArrowRight size={15} />, act: run(() => void send("forward", {})) },
           { label: "Reload", icon: <IconReload size={15} />, act: run(() => void send("reload", {})) },
           { label: "Find on page", icon: <IconSearch size={15} />, act: run(() => setPanel("find")) },
           ...(markable ? [{ label: marked ? "Remove bookmark" : "Bookmark this page", icon: <IconStar size={15} />, act: run(mark) }] : []),
         ] },
-        { label: "Address", icon: <IconGlobe size={15} />, controls: () => (
+        { label: "Address", icon: <IconLink size={15} />, controls: () => (
           <form className="app-menu-address" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); goTo(String(f.get("address") ?? "").trim()); close(); }}>
             <input name="address" defaultValue={url ?? ""} aria-label="Address" inputMode="url" enterKeyHint="go"
               autoCapitalize="off" autoCorrect="off" autoComplete="off" spellCheck={false} onFocus={(e) => e.currentTarget.select()} />

@@ -49,7 +49,7 @@ interface FrameEntry { id: string; label: string; group: string; on?: boolean; k
 /** The menu's groups, in order (docs/MEDIA-MENUS.md, Video); File is last and adds the window's own entries. */
 const GROUPS: Array<[string, ReactNode]> = [
   ["Media file", <IconImage key="m" size={15} />],
-  ["Add", <IconImage key="a" size={15} />], ["Clip", <IconScissors key="c" size={15} />], ["Timeline", <IconTimeline key="t" size={15} />], ["Scenes", <IconScenes key="s" size={15} />],
+  ["Add", <IconPlus key="a" size={15} />], ["Clip", <IconScissors key="c" size={15} />], ["Timeline", <IconTimeline key="t" size={15} />], ["Scenes", <IconScenes key="s" size={15} />],
   ["Playback", <IconPlay key="p" size={15} />], ["Projects", <IconFolder key="r" size={15} />],
 ];
 /** The icons along the menu's top, in the order they are wanted, while the work needs them (S-M2). */

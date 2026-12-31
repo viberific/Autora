@@ -579,7 +579,7 @@
   /* While it moves (sheetMotion.ts) the sheet is as tall as it is told, up from its foot. Nothing clips but the message list's own
      box, which is where the list is cut at rest too: clipped by the sheet or its column, the sheet's shadow or the message box's
      went for as long as it moved. */
-  .conversation-flow.is-sheet[data-gliding] {
+  .conversation-flow.is-sheet:is([data-gliding], [data-pressed]) {
     top: auto;
     min-height: 0;
   }

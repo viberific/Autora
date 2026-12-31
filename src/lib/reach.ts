@@ -1,3 +1,6 @@
+/** Focus moving to a frame this soon after a press on the page itself was moved by what was pressed, not by a touch in the frame. */
+const HANDED_BACK_MS = 300;
+
 /**
  * A touch on part of the page, where a frame inside it counts too. A touch inside a frame never reaches the page: what the page
  * sees is its own window losing focus to that frame. Nearly every piece on the board is a frame, so a phone's "reaching for
@@ -7,10 +10,13 @@ export function onReach(within: string, except: string | null, act: () => void, 
   const win = doc.defaultView;
   if (!win) return () => undefined;
   const counts = (el: Element | null) => Boolean(el?.closest?.(within) && !(except && el.closest(except)));
+  let pending = 0, elsewhere = -Infinity;
   const touch = (event: PointerEvent) => {
-    if (event.isTrusted && counts(event.target as Element | null)) act();
+    if (!event.isTrusted) return;
+    if (counts(event.target as Element | null)) act();
+    else elsewhere = performance.now();
   };
-  let pending = 0;
+  const lift = (event: PointerEvent) => { if (!counts(event.target as Element | null)) elsewhere = performance.now(); };
   const left = () => {
     win.clearTimeout(pending);
     // The frame has focus only once the blur is over.
@@ -20,14 +26,17 @@ export function onReach(within: string, except: string | null, act: () => void, 
          inside a frame activates the page too (user activation reaches the frame's ancestors); focus a frame moves by script
          does not. A browser that cannot say is taken at its word. */
       const touched = win.navigator.userActivation?.isActive ?? true;
-      if (frame instanceof win.HTMLIFrameElement && counts(frame) && touched) act();
+      // Nor is a frame given its focus back by a press on the page: a menu's × (a touch inside the frame is never seen here).
+      if (frame instanceof win.HTMLIFrameElement && counts(frame) && touched && performance.now() - elsewhere > HANDED_BACK_MS) act();
     }, 0);
   };
   doc.addEventListener("pointerdown", touch, true);
+  doc.addEventListener("pointerup", lift, true);
   win.addEventListener("blur", left);
   return () => {
     win.clearTimeout(pending);
     doc.removeEventListener("pointerdown", touch, true);
+    doc.removeEventListener("pointerup", lift, true);
     win.removeEventListener("blur", left);
   };
 }
@@ -41,7 +50,7 @@ const MENU_MS = 250;
  */
 export function onReached(within: string, except: string | null, act: () => void): () => void {
   let down = false, reached = false, timer = 0;
-  const settle = () => { reached = false; if (!document.querySelector(".pa-board-menu")) act(); };
+  const settle = () => { reached = false; if (!document.querySelector(".pa-board-menu, iframe[data-menu-up]")) act(); };
   const press = () => { down = true; };
   const lift = () => { down = false; if (reached) settle(); };
   window.addEventListener("pointerdown", press, true);

@@ -4,6 +4,21 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateA
     does not change size when it moves: this is how it learns the room above the sheet has. */
 export const SHEET_MOVED = "autora:conversation-sheet";
 
+/** Sent to the window when a menu docked on a phone (menuDock.ts) leaves an open conversation this much height, in pixels, or gives it all
+    back (null): the sheet glides to it (sheetMotion.ts). */
+const SHEET_ROOM = "autora:sheet-room";
+let sheetRoom: number | null = null;
+export const sheetRoomNow = (): number | null => sheetRoom;
+export function leaveSheet(room: number | null): void {
+  if (room === sheetRoom) return;
+  sheetRoom = room;
+  window.dispatchEvent(new Event(SHEET_ROOM));
+}
+export function onSheetRoom(heard: () => void): () => void {
+  window.addEventListener(SHEET_ROOM, heard);
+  return () => window.removeEventListener(SHEET_ROOM, heard);
+}
+
 /** The open heights of the phone's bottom sheet: half and full. Closed (peek) is the retracted conversation. */
 export type Sheet = "half" | "full";
 

@@ -24,14 +24,21 @@ const filled = (where: Page | Frame, card: string, rows: string) => where.evalua
   return (Math.min(foot, card.bottom) - card.top) / card.height;
 }, [card, rows]);
 
+const SHOTS = process.env.MENU_SHOTS;
+let nth = 0;
+const shot = async (page: Page, name: string) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: `${SHOTS}/${++nth}-${name.replace(/\W+/g, "-")}.png` }); } };
+
 /** One editor's menu in its frame, opened by a finger held at `at`. */
 async function framed(o: OfficePiece, at: Spot, group: string): Promise<void> {
   const panel = o.frame.locator("#autora-pmenu .pm-panel").last(), entry = o.page.locator(ENTRY), work = o.frame.locator("#root");
   await o.menu(at);
   await sleep(1200);
   const card = await box(panel), said = await box(entry);
+  await shot(o.page, group);
   assert.ok(card.y > TALL.height * 0.35, `it stands low, where the chat was (${card.y})`);
-  assert.ok(card.bottom <= said.y + 1 && said.y - card.bottom < 40, `right over the message box (${card.bottom}, ${said.y})`);
+  const chat = await box(o.page.locator(".conversation-flow.is-sheet"));
+  assert.ok(card.bottom <= chat.y + 1 && chat.y - card.bottom < 40, `just over the conversation (${card.bottom}, ${chat.y})`);
+  assert.ok(chat.y < said.y, "which is still there");
   assert.ok(card.width > 340, `as wide as the chat (${card.width})`);
   assert.ok((await box(work)).bottom <= card.y + 1, "the work ends where the menu starts");
   assert.equal(await o.frame.locator('#autora-pmenu [data-group="All commands"]').count(), 0, "no All commands to open first");
@@ -39,8 +46,8 @@ async function framed(o: OfficePiece, at: Spot, group: string): Promise<void> {
   await o.group(group);
   await sleep(200);
   const inside = await box(o.frame.locator("#autora-pmenu .pm-panel").last());
-  assert.ok(Math.abs(inside.y - card.y) < 2 && Math.abs(inside.height - card.height) < 2, "a group is the same card");
-  assert.ok(await filled(o.frame, "#autora-pmenu .pm-panel", ".pm-row") > 0.85, "and it is full");
+  assert.ok(inside.y > TALL.height * 0.35 && Math.abs(inside.x - card.x) < 2 && Math.abs(inside.width - card.width) < 2, "a group is the same card");
+  assert.ok(await filled(o.frame, "#autora-pmenu .pm-panel", ".pm-row") > 0.85, "and it is no taller than what is in it");
   await o.click("Back", '#autora-pmenu .pm-panel:last-child .pm-head [aria-label="Back"]');
   // Writing to Autora: the box goes up with the keyboard, and the menu with it.
   await entry.locator("textarea").tap();
@@ -70,7 +77,7 @@ await officeTests(async ({ app, browser, test }) => {
     await until("the chat to open", async () => !/is-collapsed/.test((await chat.getAttribute("class"))!));
     await sleep(900);
     await framed(o, await o.line(1), "Find & replace");
-    assert.match((await chat.getAttribute("class"))!, /is-collapsed/, "the chat stays folded, so the next menu moves nothing");
+    assert.doesNotMatch((await chat.getAttribute("class"))!, /is-collapsed/, "the chat only moved down for it");
     await o.page.context().close();
   });
   await test("a workbook's menu, with the picked cell in sight over it", async () => {
@@ -130,8 +137,9 @@ await officeTests(async ({ app, browser, test }) => {
     const at = await box(page.locator(".pa-surface.is-image"));
     const { menu, card } = await held(page, at.x + at.width / 2, at.y + at.height / 2);
     assert.ok((await box(page.locator(".pa-surface.is-image"))).bottom <= card.y + 1, "the picture ends above it");
-    assert.ok(await menu.locator(".pa-board-menu-icons > button > span").first().isVisible(), "the icons are named");
-    await menu.locator(".pa-board-menu-main > button", { hasText: "Light" }).tap();
+    assert.ok(await menu.locator(".pa-board-menu-icons > button > svg").first().isVisible(), "the icons are pictures");
+    await shot(page, "picture");
+    await menu.locator(".pa-board-menu-main").getByRole("menuitem", { name: "Light" }).tap();
     const tabs = menu.locator(".pa-board-menu-sections > button");
     assert.deepEqual((await tabs.allInnerTexts()).slice(0, 3), ["Light", "Colour", "Looks"]);
     assert.ok(await filled(page, ".pa-board-menu", ".pa-slider") > 0.75, "a short group leaves no hole");
@@ -145,6 +153,7 @@ await officeTests(async ({ app, browser, test }) => {
     const { page } = await piece("Canvas", "", "", null);
     await sleep(800);
     const { menu } = await held(page, 195, 240);
+    await shot(page, "canvas");
     for (const name of ["Paste", "Document", "Spreadsheet", "3D model"]) assert.ok(await menu.getByRole("menuitem", { name }).first().isVisible(), name);
     assert.ok(await filled(page, ".pa-board-menu", "button") > 0.9);
     await menu.getByRole("menuitem", { name: "Spreadsheet" }).tap();

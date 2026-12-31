@@ -70,6 +70,7 @@
 #autora-pmenu .pm-ctl.is-icons button { width: 26px; height: 26px; padding: 0; display: grid; place-items: center; }
 #autora-pmenu .pm-ctl.is-stepper button { width: 28px; padding: 0; }
 #autora-pmenu .pm-ctl-in { width: 56px; height: 26px; box-sizing: border-box; padding: 2px 6px; border: 1px solid var(--pm-line); border-radius: 6px; background: rgba(var(--autora-line-rgb, 255, 255, 255), .04); color: inherit; font: inherit; text-align: center; }
+#autora-pmenu .pm-ctl-in.is-sliding { border-color: var(--pm-accent); color: var(--pm-accent); }
 #autora-pmenu .pm-ctl-in:focus { outline: none; border-color: var(--pm-accent); }
 #autora-pmenu .pm-ctl .pm-swatch { width: 22px; height: 22px; min-height: 0; padding: 0; border-radius: 50%; border: 1px solid var(--autora-border-strong, rgba(255, 255, 255, .16)); }
 #autora-pmenu .pm-ctl .pm-swatch.is-none { background: linear-gradient(135deg, transparent 46%, var(--autora-danger, #e5484d) 46%, var(--autora-danger, #e5484d) 54%, transparent 54%); }
@@ -91,8 +92,8 @@
   #autora-pmenu .pm-ctl { gap: 8px; padding-left: 12px; }
   #autora-pmenu .pm-ctl :is(.pm-swatch, .pm-more) { width: 30px; height: 30px; }
 }
-/* Docked on a phone (S-F2a, S-F2b): one card along the foot, one level of it at a time, and no room in it left empty: icons with their
-   names, every group in sight, entries three to a row, a value beside its neighbour. */
+/* Docked on a phone (S-F2a, S-F2b): one card along the foot, one level of it at a time, no taller than what is in it: the icons and the
+   groups as pictures alone, entries three to a row, a value beside its neighbour. */
 #autora-pmenu.is-docked .pm-panel { display: flex; flex-flow: row wrap; align-content: flex-start; gap: 4px; max-width: none; padding: 0 6px 6px; animation: none; }
 #autora-pmenu.is-docked .pm-panel[data-depth="0"] { flex-flow: column nowrap; }
 #autora-pmenu.is-docked .pm-panel:not(:last-child) { visibility: hidden; }
@@ -106,18 +107,24 @@
 #autora-pmenu.is-docked .pm-launch { flex: none; margin: 0; padding: 0; border: 0; }
 #autora-pmenu.is-docked .pm-launch-in { flex: 1; min-width: 0; border-color: transparent; background: transparent; }
 #autora-pmenu.is-docked .pm-launch-in:focus { border-color: var(--pm-accent); }
-#autora-pmenu.is-docked .is-typing > :is(.pm-icons, .pm-groups) { display: none; }
-#autora-pmenu.is-docked .pm-icons { flex: 1 1 auto; grid-auto-rows: minmax(42px, 1fr); max-height: 128px; margin: 0; }
-#autora-pmenu.is-docked .pm-icons button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: auto; padding: 2px; }
-#autora-pmenu.is-docked .pm-icons svg { width: 18px; height: 18px; }
-#autora-pmenu.is-docked .pm-icons span { max-width: 100%; overflow: hidden; font-size: .84em; line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-#autora-pmenu.is-docked .pm-groups { flex: 1 1 auto; display: flex; flex-flow: row wrap; gap: 4px; }
-#autora-pmenu.is-docked .pm-groups > .pm-row { flex: 1 1 calc(33.3% - 3px); min-width: 0; min-height: 40px; }
+#autora-pmenu.is-docked .pm-panel:not(.is-finding) > .pm-launch, #autora-pmenu.is-docked .is-finding .pm-side, #autora-pmenu.is-docked .is-typing > :is(.pm-first, .pm-groups) { display: none; }
+/* The way out at the corner and the magnifier by it, beside the icons and as tall as they are. */
+#autora-pmenu.is-docked .pm-first { flex: none; display: flex; padding-top: 4px; border-bottom: 1px solid var(--pm-line); margin-bottom: 4px; }
+#autora-pmenu.is-docked .pm-first > .pm-icons { flex: 1; min-width: 0; border: 0; }
+#autora-pmenu.is-docked .pm-side { flex: none; display: flex; flex-direction: column; border-left: 1px solid var(--pm-line); margin-left: 2px; padding-left: 2px; }
+#autora-pmenu.is-docked .is-one > .pm-side { flex-direction: row-reverse; }
+#autora-pmenu.is-docked .pm-side > button { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border: 0; background: transparent; color: var(--pm-text-2); }
+#autora-pmenu.is-docked .pm-side svg { width: 18px; height: 18px; }
+#autora-pmenu.is-docked .pm-icons { flex: none; gap: 0; padding-bottom: 2px; margin: 0; }
+#autora-pmenu.is-docked .pm-icons button { height: 44px; }
+#autora-pmenu.is-docked :is(.pm-icons svg, .pm-groups > .pm-row > button:first-child > svg:first-child) { width: 22px; height: 22px; }
+#autora-pmenu.is-docked .pm-groups { flex: none; display: grid; }
+#autora-pmenu.is-docked .pm-groups > .pm-row > button:first-child { justify-content: center; height: 44px; padding: 0; border: 0; }
+#autora-pmenu.is-docked .pm-groups > .pm-row > button:first-child > span { display: none; }
 #autora-pmenu.is-docked .pm-panel > .pm-row { flex: 1 1 calc(33.3% - 3px); min-width: 0; }
 #autora-pmenu.is-docked .pm-panel.is-fonts > .pm-row { flex-basis: calc(50% - 2px); }
 #autora-pmenu.is-docked .pm-panel > h5 { flex: 1 0 100%; margin: 0; padding: 4px 8px 0; font: inherit; font-size: .84em; font-weight: 600; color: var(--pm-text-3); text-transform: uppercase; letter-spacing: .06em; }
 #autora-pmenu.is-docked .pm-row > button:first-child { min-height: 44px; gap: 6px; padding: 4px 6px; border: 1px solid var(--pm-line); border-radius: 8px; line-height: 1.2; }
-#autora-pmenu.is-docked .pm-groups .pm-row > button:first-child { min-height: 0; }
 #autora-pmenu.is-docked .pm-row span { white-space: normal; overflow-wrap: break-word; font-size: .92em; }
 #autora-pmenu.is-docked .pm-row > .pm-group:first-child > svg:last-child { display: none; }
 #autora-pmenu.is-docked:not(.is-pinning) .pm-pin, #autora-pmenu.is-docked .pm-groups .pm-pin { display: none; }
