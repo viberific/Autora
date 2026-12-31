@@ -29,7 +29,7 @@ const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 async function waitFor(what: string, ok: () => Promise<boolean>, ms = 30_000) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
-    if (await ok().catch(() => false)) return;
+    if (await (async () => ok())().catch(() => false)) return; // a frame not there yet throws before there is a promise
     await sleep(250);
   }
   throw new Error(`timed out waiting for ${what}`);
