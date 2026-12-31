@@ -67,9 +67,10 @@ async function main() {
     });
 
     await test("it says when the wheel turns", async () => {
+      // Watched from before the wheel turns: a slow machine can be late to give the page its wheel, and the word goes again by itself.
+      const said = page.waitForFunction(() => /scrolling/.test(document.getElementById("__autora_cursor")!.shadowRoot!.querySelector(".tag")!.textContent ?? ""), undefined, { timeout: 10_000 });
       await page.mouse.wheel(0, 40);
-      await page.waitForTimeout(50);
-      assert.match((await cur(".tag")).text ?? "", /scrolling/);
+      await said;
     });
 
     await test("a few words about what it is doing sit beside it, flip near the edge, and go", async () => {
