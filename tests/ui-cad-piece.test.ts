@@ -647,8 +647,8 @@ async function main() {
         const y = at.y + at.height * (0.5 - up);
         assert.equal(await phone.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.tagName, [point[0]!.x, y]), "IFRAME");
         await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...point[0]!, y }] });
-        await sleep(650);
-        assert.equal(await pmenu.count(), 1, `held ${Math.round(up * 100)}% above the middle`);
+        // While the finger is still down: a held finger opens it after half a second, and a busy page a little after that.
+        await waitFor(`the menu, held ${Math.round(up * 100)}% above the middle`, async () => (await pmenu.count()) === 1, 8_000);
         await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
       }
       assert.deepEqual((await doc()).bodies[0], height, "and nothing was pulled by it");

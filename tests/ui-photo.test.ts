@@ -390,8 +390,10 @@ async function main() {
       await ctx.close();
     });
 
-    await test("with fingers: a hold opens the menu, a tap beside it puts it away, two fingers zoom, and only one finger paints", async () => {
+    await test("with fingers: a hold opens the menu, its × puts it away, two fingers zoom, and only one finger paints", async () => {
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+      // The conversation folded to its strip, so that the first touch on the picture does not fold it and change the picture's room under the finger.
+      await ctx.addInitScript((chat) => localStorage.setItem("autora.chat.folded", chat), s);
       const phone = await ctx.newPage();
       await phone.goto(`${app.base}/?session=${s}`);
       const iframe = phone.locator("iframe[title$='in Panacea · Images']");
@@ -412,9 +414,10 @@ async function main() {
       await touch("touchEnd", []);
       await sleep(700);
       assert.equal(await menu.count(), 1, "it stays when the finger is lifted");
-      await phone.touchscreen.tap(20, box.y + 12);
+      // The picture can be worked on with the menu open (S-F2a), so the menu is put away by its own ×.
+      await menu.getByRole("button", { name: "Close the menu" }).tap();
       await menu.waitFor({ state: "detached", timeout: 3_000 });
-      // The tap reached for the work, so the conversation folds and the picture has more room: measured once it has it.
+      // Measured once the piece is at rest in the room it has without the menu.
       await sleep(1500);
       box = (await iframe.boundingBox())!; x = box.x + box.width / 2; y = box.y + box.height / 2;
       const small = await whitePixels(phone, box);
@@ -426,7 +429,7 @@ async function main() {
       await sleep(2000);
       const large = await whitePixels(phone, box);
       assert.ok(large > small * 1.5, `the picture is larger: ${small} to ${large} white pixels`);
-      assert.equal(await rev(), was, "a hold, a tap beside the menu and two fingers paint nothing");
+      assert.equal(await rev(), was, "a hold and two fingers paint nothing");
       await touch("touchStart", [[x - 50, y]]);
       for (let i = 1; i <= 10; i += 1) { await sleep(25); await touch("touchMove", [[x - 50 + i * 10, y + 20]]); }
       await touch("touchEnd", []);
@@ -442,6 +445,8 @@ async function main() {
       await app.turn(t, "retouch this photo: put the word Tide on it");
       assert.equal((await app.api("GET", `/api/photo/${t}`)).body.layers, 2);
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+      // The conversation folded to its strip, so that the first touch on the picture does not fold it and change the picture's room under the finger.
+      await ctx.addInitScript((chat) => localStorage.setItem("autora.chat.folded", chat), t);
       const phone = await ctx.newPage();
       await phone.goto(`${app.base}/?session=${t}`);
       const iframe = phone.locator("iframe[title$='in Panacea · Images']"), menu = phone.locator(".pa-board-menu");
@@ -460,9 +465,10 @@ async function main() {
       assert.ok((await whitePixels(phone, box)) > clear * 0.9, "a finger that has only just come down is asked nothing");
       await waitFor("the menu, with the finger still down", async () => (await menu.count()) > 0, 4_000);
       await touch("touchEnd", []);
-      await phone.touchscreen.tap(20, box.y + 12);
+      // The picture can be worked on with the menu open (S-F2a), so the menu is put away by its own ×.
+      await menu.getByRole("button", { name: "Close the menu" }).tap();
       await menu.waitFor({ state: "detached", timeout: 3_000 });
-      // The tap folds the conversation, and the picture has more room: measured again there.
+      // Measured again once the piece is at rest in the room it has without the menu.
       await sleep(1500);
       box = (await iframe.boundingBox())!; x = box.x + box.width / 2; y = box.y + box.height * 0.6;
       const roomy = await whitePixels(phone, box);

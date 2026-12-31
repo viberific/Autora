@@ -25,8 +25,8 @@ export function useFollowTo({ target, focus, ready, phone, boxes, filling, left,
   useEffect(() => {
     const to = target === "panacea" ? focus : target ? `engine:${target}` : null;
     /* Follow goes on a few seconds after a press, with nothing new in the piece the person has just left: on a phone, where that piece would
-       take all the room again, the canvas they asked for (Restore, The board) stays. */
-    const stays = phone && !!to && !filling.current && left.current === to;
+       take all the room again (at once, or as soon as the room next changed: a menu opened), the canvas they asked for (Restore, The board) stays. */
+    const stays = phone && !filling.current && !!left.current && (!to || left.current === to);
     if (target && !before.current && !stays) interacted.current = false;
     before.current = target ?? null;
     // Gone to once: a piece that has come since keeps the room until the agent works somewhere else.

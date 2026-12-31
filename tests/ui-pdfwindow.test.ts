@@ -83,8 +83,10 @@ async function menuAt(frame: Frame, group: string): Promise<void> {
   await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='0']", { timeout: 5_000 });
   for (const step of ["All commands", group]) {
     if (await has(`#autora-pmenu .pm-group[data-group="${step}"].open`)) continue;
+    // On a phone every group is at the root (S-F2b).
+    if (step === "All commands" && (await has(`#autora-pmenu .pm-group[data-group="${group}"]`))) continue;
     await frame.evaluate((g: string) => ([...document.querySelectorAll("#autora-pmenu .pm-group")].reverse().find((b) => (b as HTMLElement).dataset.group === g) as HTMLElement | undefined)?.click(), step);
-    await frame.waitForSelector(`#autora-pmenu .pm-group[data-group="${step}"].open`, { timeout: 5_000 });
+    await frame.waitForSelector(`#autora-pmenu .pm-group[data-group="${step}"].open`, { state: "attached", timeout: 5_000 }); // a phone's card shows the group in the place of the root
   }
 }
 const menuShut = async (frame: Frame) => {
@@ -476,10 +478,8 @@ async function main() {
       await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='0']", { timeout: 5_000 });
       await frame.evaluate(() => document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "touch" })));
       await sleep(500);
-      await tap(frame, "#autora-pmenu .pm-group[data-group='All commands']");
-      await tap(frame, "#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group='File']");
-      await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='2']", { timeout: 5_000 });
-      const file = await frame.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-panel[data-depth='2'] [data-entry]")].map((b) => `${b.getAttribute("data-entry")}=${b.textContent?.trim()}`));
+      await openPdfGroup(frame, "File");
+      const file = await frame.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-panel[data-depth='1'] [data-entry]")].map((b) => `${b.getAttribute("data-entry")}=${b.textContent?.trim()}`));
       for (const id of ["@rename", "@close"]) assert.ok(file.some((e) => e.startsWith(`${id}=`)), `${id} on a phone: ${file.join(", ")}`);
       assert.ok(file.some((e) => e.startsWith("@max=")) && file.some((e) => e.startsWith("@save=")) && file.some((e) => e.startsWith("@load=")), file.join(", "));
       await tap(frame, "#autora-pmenu [data-entry='@max']");

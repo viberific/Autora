@@ -176,11 +176,13 @@ async function main() {
       const spot = await emptySpot(page);
       await page.evaluate(({ x, y }) => { document.elementFromPoint(x, y)!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 2 })); }, spot);
       const boardMenu = page.getByRole("menu", { name: "Board", exact: true });
-      await boardMenu.getByRole("menuitem", { name: /New/ }).click();
-      // On a phone there is no room beside the list: the group opens over it, inside the screen.
-      const flowBox = (await page.getByRole("menu", { name: "New", exact: true }).getByRole("menuitem", { name: "Flowchart", exact: true }).boundingBox())!;
+      // On a phone what New holds is in the menu at once (S-F2b).
+      if (!phone) await boardMenu.getByRole("menuitem", { name: /New/ }).click();
+      const flowchart = (phone ? boardMenu : page.getByRole("menu", { name: "New", exact: true })).getByRole("menuitem", { name: "Flowchart", exact: true });
+      await flowchart.scrollIntoViewIfNeeded();
+      const flowBox = (await flowchart.boundingBox())!;
       assert.ok(flowBox.x >= 0 && flowBox.x + flowBox.width <= viewport.width, `New's list is on the screen (${flowBox.x})`);
-      await page.getByRole("menu", { name: "New", exact: true }).getByRole("menuitem", { name: "Flowchart", exact: true }).click();
+      await flowchart.click();
       type Native = { doc: { surfaces: Array<{ kind: string; board?: { diagram?: string; mode?: string } }> } };
       let native = (await app.api("GET", `/api/panacea/${session}/doc`)).body as Native;
       // The canvas is saved a moment after the edit.
