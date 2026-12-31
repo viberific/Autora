@@ -631,7 +631,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   drawn that pick, posts `menu`; while it is open each change posts `menu-update`. `CadWindow` draws it with `BoardMenu`
   (`pins="cad"`; an icon with `opens` opens a panel), its panels with `MenuControls` (which posts `set`, a file as its bytes),
   and adds File's own entries (Save, Rename, Link to…, Open a file…, Maximise, Close). The handle's name is kept by
-  `server/piecefile.ts` (the model has none). On a phone the menu is drawn over the page, since the chat's sheet covers the board.
+  `server/piecefile.ts` (the model has none). On a phone the menu, like every `BoardMenu`, is docked over the chat (S-F2a, S-F2b; placed by `panacea/menuDock.ts`): not in the top layer, so what the app opens over everything is over it too, and the piece ends at its top (`phoneRoom`, and `sheetMotion.ts` while the sheet glides). It stays through touches in the frame (`live`) and in the message box; any other press outside puts it away. Test: `tests/ui-phone-3d-menu.test.ts`.
   Modes that outlast the menu (Sculpting, a Groom brush, Show the bones) are switches in their panels. Tests:
   `tests/ui-cad-piece.test.ts`, `tests/ui-cad-parts.test.ts`. The patch is to be applied to the 3D-Modeling repository, or the
   next sync loses it.
@@ -1192,7 +1192,8 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
     as the menu's own choices (`listOf`, `choose`). Which tab is open is always read, never remembered. All of it goes through one queue (`turn`).
   - The menu itself, its panels, field, icons, pins, keys and values, is `src/frames/menu.ts` and `menu.css`: one for Documents,
     Sheets, Slides and the PDF editor. Office's pages take it as a script that `office/shims.mjs` makes of it (`window.__autoraPieceMenu`);
-    the PDF editor imports it. Change it there and both change; tests drive it through `office/shim/rail.js` (`docmenu`) and the PDF (`ui-pdfwindow`).
+    the PDF editor imports it. On a phone it is docked at the foot of its frame (`docked`, S-F2a): it cannot be drawn outside the frame, so the page is told (`menuInFrame`,
+    `panacea/menuDock.ts`), folds the chat while it is up and lets the frame end at the message box above the keyboard (`phoneRoom`); `--pm-dock` ends the work where it starts. Change it there and both change; tests drive it through `office/shim/rail.js` (`docmenu`) and the PDF (`ui-pdfwindow`).
     Its search tries the words as typed first; when they name nothing, `src/frames/words.ts` says what else they may be called (image is Picture, a
     plural, color), for this menu and the canvas's (`src/lib/panacea/menuSearch.ts`). A word only one entry goes by is its `says`, or `ALSO` in `menu-map.js`.
   - `rail.js` says what is in the menu and when it opens, keeps the piece bare (the ribbon out of sight, no status bar, side panes floating over the

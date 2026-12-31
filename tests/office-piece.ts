@@ -4,7 +4,7 @@
  */
 import fs from "node:fs";
 import { chromium, type Browser, type BrowserContextOptions, type CDPSession, type Frame, type Page } from "playwright-core";
-import { CHROME } from "./chrome";
+import { CHROME, GPU_ARGS } from "./chrome";
 import { sleep, startApp, type App } from "./e2e-harness";
 
 export async function until(what: string, fn: () => Promise<boolean>, ms = 10_000): Promise<void> {
@@ -16,14 +16,15 @@ export async function until(what: string, fn: () => Promise<boolean>, ms = 10_00
 export interface Spot { x: number; y: number }
 type Kind = "docx" | "xlsx" | "pptx";
 
-/** One test file's app and browser, and its count of what passed. `body` gets both; without a browser or the editors built, it is skipped. */
-export async function officeTests(body: (t: { app: App; browser: Browser; test: (name: string, fn: () => Promise<void>) => Promise<void> }) => Promise<void>): Promise<void> {
+/** One test file's app and browser, and its count of what passed. `body` gets both; without a browser or the editors built, it is skipped.
+    `gpu` for a file that also shows a picture, which is drawn with WebGL: a browser with no graphics chip has none unless told. */
+export async function officeTests(body: (t: { app: App; browser: Browser; test: (name: string, fn: () => Promise<void>) => Promise<void> }) => Promise<void>, { gpu = false }: { gpu?: boolean } = {}): Promise<void> {
   if (!fs.existsSync(CHROME)) { console.log("  skip  no browser here"); process.exit(0); }
   if (!["docs", "slides", "sheets"].every((a) => fs.existsSync(`dist/office/web/${a}/index.html`)) || !fs.existsSync("dist/index.html")) { console.log("  skip  the app or the Office editors are not built"); process.exit(0); }
   let passed = 0;
   const failed: string[] = [];
   const app = await startApp();
-  const browser = await chromium.launch({ executablePath: CHROME });
+  const browser = await chromium.launch({ executablePath: CHROME, args: gpu ? GPU_ARGS : [] });
   try {
     await body({ app, browser, test: async (name, fn) => {
       try { await fn(); passed += 1; console.log(`  ok  ${name}`); } catch (err) { failed.push(name); console.error(`  FAIL ${name}\n`, err); }
@@ -72,9 +73,10 @@ export class OfficePiece {
     }, [sel, words]);
   }
   async click(what: string, sel: string, words = ""): Promise<void> {
-    // In reach, and no longer moving: a panel of the menu lands where there is room for it a moment after it opens.
-    let at: Spot | null = null, last = "";
-    await until(`${what} to be there to press`, async () => { at = await this.spot(sel, words); const now = JSON.stringify(at); const still = !!at && now === last; last = now; return still; }, 6_000);
+    // In reach, and no longer moving: a panel of the menu lands where there is room for it a moment after it opens,
+    // and a phone's frame has the menu's room, or gives it back, a moment after that.
+    let at: Spot | null = null, last = "", rest = 0;
+    await until(`${what} to be there to press`, async () => { at = await this.spot(sel, words); const now = JSON.stringify(at); rest = at && now === last ? rest + 1 : 0; last = now; return rest >= (this.phone ? 4 : 1); }, 6_000);
     await (this.phone ? this.tap(at!) : this.press(at!));
   }
 
@@ -97,11 +99,13 @@ export class OfficePiece {
   async menu(at: Spot): Promise<void> {
     await (this.phone ? this.tap(at, 900) : this.press(at, "right"));
     await until("the menu", this.menuUp, 5_000);
+    // On a phone it folds an open conversation as it comes, and goes down with the foot of the frame.
+    if (this.phone) { let was = ""; await until("the menu to be at rest", async () => { await sleep(150); const now = await this.frame.evaluate(() => { const r = document.querySelector("#autora-pmenu .pm-panel")?.getBoundingClientRect(); return `${r?.top} ${r?.height}`; }), still = now === was; was = now; return still; }, 5_000); }
   }
-  /** Opens a group from the root: `group("Page", "View")` is All commands, Page, View. Autora is at the root itself. */
+  /** Opens a group from the root: `group("Page", "View")` is All commands, Page, View. Autora is at the root itself, and on a phone every group is. */
   async group(...path: string[]): Promise<void> {
-    for (const [depth, name] of (path[0] === "Autora" ? path : ["All commands", ...path]).entries()) {
-      const row = `#autora-pmenu .pm-panel[data-depth="${depth}"] > .pm-row > [data-group="${name}"]`;
+    for (const [depth, name] of (this.phone || path[0] === "Autora" ? path : ["All commands", ...path]).entries()) {
+      const row = `#autora-pmenu .pm-panel[data-depth="${depth}"] .pm-row > [data-group="${name}"]`;
       if (await this.frame.evaluate((q) => !!document.querySelector(`${q}.open`), row)) continue;
       await this.frame.evaluate((q) => document.querySelector(q)?.scrollIntoView({ block: "nearest" }), row);
       await this.click(`the group ${name}`, row);
@@ -127,8 +131,8 @@ export class OfficePiece {
     return this.frame.evaluate(() => {
       const panels = document.querySelectorAll<HTMLElement>("#autora-pmenu .pm-panel"), last = panels[panels.length - 1];
       const names = (root: ParentNode | undefined, q: string) => [...(root?.querySelectorAll<HTMLElement>(q) ?? [])].map((b) => b.dataset.group ?? b.dataset.entry!);
-      return { icons: names(document, "#autora-pmenu .pm-icons [data-entry]"), groups: names(last, ":scope > .pm-row > .pm-group[data-group]"),
-        entries: names(last, ":scope > .pm-row > [data-entry]"), pressed: names(document, "#autora-pmenu [data-entry][aria-pressed='true']") };
+      return { icons: names(document, "#autora-pmenu .pm-icons [data-entry]"), groups: names(last, ".pm-row > .pm-group[data-group]"),
+        entries: names(last, ".pm-row > [data-entry]"), pressed: names(document, "#autora-pmenu [data-entry][aria-pressed='true']") };
     });
   }
   async closeMenu(): Promise<void> {

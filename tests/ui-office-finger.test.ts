@@ -60,7 +60,8 @@ await officeTests(async ({ app, browser, test }) => {
       await sleep(250);
       assert.equal(await piece.menuUp(), true, "it is still there after the finger is lifted");
       assert.deepEqual(await laid(piece), { outside: [], low: [], keyboard: false });
-      assert.deepEqual((await piece.shown()).groups, ["All commands", "Autora"]);
+      const root = (await piece.shown()).groups;
+      assert.ok(root.includes(group) && root.includes("Autora") && !root.includes("All commands"), `every group is at the root (S-F2b): ${root.join(", ")}`);
     });
     await test(`${name}: a press held while the editor is busy is a press held, once it hears of it`, async () => {
       await piece.closeMenu();

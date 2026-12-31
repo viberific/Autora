@@ -17,6 +17,13 @@
 import { CAPABILITIES, capabilityOf } from "./capabilities";
 import { kindName, pairRows } from "../src/lib/panacea/accepts";
 
+/** What a phone changes about every piece's menu (docs/PANACEA-SPEC.md, S-F2a, S-F2b): said once in the manual of each window that has one. */
+const PHONE_MENU =
+  "  On a phone the menu stands over the chat, not at the finger, and the work stays in sight above it. There is no All commands there: the icons have their names under them, " +
+  "every group is in sight below them, and a tap on one shows its entries in the same card, with Back and × at its top and the next groups after a short one. A group of settings " +
+  "has its parts as tabs at the top. The pin at the top, pressed, makes a tap on an entry pin it. A tap in the message box moves the menu up with the box. So the way to a tool on a phone leaves out " +
+  "All commands: \"press and hold the page, Text, Highlight\".";
+
 /** The one table of what accepts what (src/lib/panacea/accepts.ts), in a sentence: read from the table, so it stays true. */
 const PAIRS_SAID = (() => {
   const rows = pairRows();
@@ -193,7 +200,7 @@ const PDF = [
     "All tools and no left panel. A tap on the page shows its handle (its name; a double-tap on the name, or Maximise in the menu, " +
     "gives it the whole screen, and Restore gives it back), and a press and hold on the page (half a second, without moving) opens " +
     "the same menu a desktop's right-click opens, described next, at the finger, as a document's does on a phone; its File group " +
-    "has Rename and Close there too. So on a phone every tool is reached through that menu, by the same path as on a desktop. A file that " +
+    "has Rename and Close there too. So on a phone every tool is reached through that menu, by the same path as on a desktop, less All commands. A file that " +
     "cannot be opened leaves the piece with its name and \"did not open\", why (damaged, or not a PDF) and Try again.",
   "  On a desktop the PDF is a piece on the board like a document: no bar, no rail, no title bar, only its handle (its name) above " +
     "the page. Everything is in its right-click menu, the same menu a document has: a right-click in the page or on the handle (or the menu key, Shift+F10) opens a " +
@@ -213,7 +220,7 @@ const PDF = [
     "A pane is called as its entry is. Merge files takes PDFs, pictures, Word files, sheets and decks, in the order they were picked, and Pages from a file takes the same: what is not a PDF yet is laid out as " +
     "its own window would, and put into a new PDF or this one. Preferences is one short page (the name on stamps, what Compress starts with, words on a scan that can be selected, one key for a tool, a form's own scripts, the panes' " +
     "language). So to send someone to a tool on a desktop: \"right-click the page, All commands, " +
-    "Pages, Merge files\" names the path, and \"right-click and type merge\" is shorter; on a phone it is the same path from a press and hold on the page.",
+    "Pages, Merge files\" names the path, and \"right-click and type merge\" is shorter; on a phone it is \"press and hold the page, Pages, Merge files\".",
   "  The pages are as wide as the piece, and follow it. Ctrl (or ⌘) with the wheel, a trackpad's pinch, Ctrl+= and Ctrl+- zoom, " +
     "Ctrl+0 goes back to the piece's width; on a phone two fingers zoom and move the page. One finger scrolls it, or draws while a tool " +
     "that is drawn (Draw, Highlight, Shapes, Text, Redact) is in hand; Note, Stamps and Sign are put down with a tap. Your change to the PDF " +
@@ -252,6 +259,7 @@ const PDF = [
     "pdf_history reads it: call it with since_revision (the revision you last saw) to learn what the person did while you were not looking, instead of guessing from the objects. " +
     "pdf_history with action revert and n takes the PDF back to just before command n (and everything after it, pages changed included); that is a new change on top, so it can be " +
     "taken back, and it shows in the log as a revert. You may revert any command, but do not undo what the person did unless they ask.",
+  PHONE_MENU,
 ].join("\n");
 
 const VIDEO = [
@@ -307,6 +315,7 @@ const VIDEO = [
     "The cut is the person's: you may take back only your own changes, and you are refused when command n, or any after it, is theirs; say what you would change and let them undo it. " +
     "The timeline from before a command is kept for the last 30 commands, and not across a restart.",
   "  Who makes it: video_edit writes \"person\" hands the cut to the person (You write): then adding, cutting, trimming, moving, deleting or pasting clips and putting words on screen are refused, and you do effects, subtitles from speech, playback and export, and suggest the rest. writes \"agent\" takes it back, only when they ask; say so.",
+  PHONE_MENU,
 ].join("\n");
 
 const STUDIO = [
@@ -373,6 +382,7 @@ const STUDIO = [
     "Music is the person's: you may take back only your own changes. If command n, or any after it, is the person's own work you are refused; say what you would change and let them undo it in the window. " +
     "The song from before a command is kept for the last 30 commands, and not across a restart.",
   "  Who makes it: studio_song writes \"person\" hands the song to the person (You write): then a melody (studio_make kind melody) and adding, replacing, clearing or removing notes are refused, and you lay down backing parts when asked, mix, quantize, transpose and humanize. writes \"agent\" takes it back, only when they ask; say so.",
+  PHONE_MENU,
 ].join("\n");
 
 const OFFICE = [
@@ -391,7 +401,7 @@ const OFFICE = [
     "top-left corner with the file's name: a click renames it (the file keeps its kind, and you are told the new name: call it by that), a double-click maximises the page and " +
     "gives it back, a drag moves it, as a drag on its outline does. \"Saving…\" or \"Not saved\" is there when there is something to say.",
   "  The right-click menu is where every tool is, the same menu in all three. A right-click in the work, or on the handle, opens it for what is under the pointer; the menu key or Shift+F10 " +
-    "opens it at the caret or the picked cell; on a phone, a press and hold. It is a small menu at the pointer, the page is not dimmed, and it goes with a press elsewhere, a scroll or Escape. " +
+    "opens it at the caret or the picked cell; on a phone, a press and hold. It is a small menu at the pointer (over the chat on a phone), the page is not dimmed, and it goes with a press elsewhere, a scroll or Escape. " +
     "Without a mouse, Tab reaches the piece like any other control; inside, Tab is the document's (a tab, the next cell), and Escape twice and then Tab goes on to what is next. From the top:",
   "  - Ask Autora, a field with the caret in it. It is also the search: typing \"table\", \"merge\" or \"landscape\" lists the commands of that name, or of what it is also called (\"image\", \"add a row\", \"spell check\"), its name in Word, Excel or PowerPoint included (\"name manager\" is All names…), and Enter runs the first; the last row " +
     "sends the words to you as a message in the chat, about what is picked (the whole file only when nothing is).",
@@ -458,6 +468,7 @@ const OFFICE = [
     "instead of guessing from the cells, the slides or the words; app says sheets, slides or pages when more than one is open. office_history with action revert and n takes the workbook, deck or document back to just before command n (and everything after it); that is a new " +
     "change on top, so it can be taken back, and it shows in the log as a revert. Sheets, Slides and Pages have no commands that are the person's alone, so you may revert any, but do not " +
     "undo what they did unless they ask.",
+  PHONE_MENU,
 ].join("\n");
 
 const CAD = [
@@ -478,7 +489,7 @@ const CAD = [
     "theirs; the geometry is yours. What the person sees: the 3D window is a Panacea piece with no window bar, top bar, tool " +
     "bar, All tools grid, parts pane, settings cards, view cube or starting text. The model floats on the board with nothing drawn round it; its " +
     "name is on the handle that shows on hover. Every tool and setting is in its right-click menu, the same menu as every piece (a finger held " +
-    "still on a phone, on a handle too, Shift+F10 or the menu key, or a right-click on the handle). A right-click picks what is under the pointer first (a shape, " +
+    "still on a phone, on a handle too, Shift+F10 or the menu key, or a right-click on the handle). On a phone the model can be turned and another part tapped while the menu is open. A right-click picks what is under the pointer first (a shape, " +
     "its face or an edge; on one of several picked shapes it keeps them all), so the menu is about that. At its top is Ask Autora, then a row " +
     "of up to ten icons for what is picked (Try it first, once there is a model; nothing picked: Box, Draw, Library, Fit, Undo; one shape: Move, Size & position, Material, Repeat, Delete, " +
     "Sculpt for a mesh, Hair when it has hair (Form and Machine each have their own row, below); several: Group, Join, Subtract, Move, Delete; a picked face: Push & pull; picked edges: Edges; then " +
@@ -639,6 +650,7 @@ const CAD = [
     "if asked; the person does the same from the menu's Send to: Games falling, fixed in place or with no physics (the picked shapes, or " +
     "everything). The game's object follows this model from then on: change the shapes here and it is updated there, its physics kept.",
   "  Saving. The model is saved as you go; the menu's File also has Save (or Ctrl+S), which keeps a copy in Artifacts as a GLB named after the chat, with the model itself beside it as a .model.json (what File, Open a file… takes back; it also adds a mesh file, see Meshes). cad_export is still yours for other formats.",
+  PHONE_MENU,
 ].join("\n");
 
 const GAME = [
@@ -696,6 +708,7 @@ const GAME = [
     "current game; with fresh false it plays the last preview, and says when that is an earlier version. You cannot hear the game, and a picture cannot show how it feels: ask the person how it plays " +
     "before you say it is right. The person who has never made a game should not have to press Play for you: test it yourself first.",
   "  Who makes it: game_edit writes \"person\" hands the game's creative choices to the person (You write): then ops on a level's instances or an object's animations are refused, and you do the events, behaviors, physics and settings around their choices. writes \"agent\" takes it back, only when they ask; say so.",
+  PHONE_MENU,
 ].join("\n");
 
 const PANACEA = [
@@ -730,7 +743,7 @@ const PANACEA = [
     "canvas's right edge frames native and hosted work without changing their positions; its work icons jump the camera to existing items. Hidden workspace " +
     "containers wait for visible space before fitting.",
   "  Nothing arrives on its own (docs/PANACEA-SPEC.md, S-A1). A photo, a table or a board lands with no panels and no offers: its " +
-    "controls are in its right-click menu (on a phone a long press, which opens it at the press; Shift+F10 or the menu key from the keyboard). It has no title " +
+    "controls are in its right-click menu (on a phone a long press, which opens it over the chat; Shift+F10 or the menu key from the keyboard). It has no title " +
     "bar, on a phone either: a handle above its corner while the person is in it (on a phone, once a tap picks it), with its name (click to rename, drag to move), its " +
     "size or rows; a white dot at the middle of each side links it to another window; Rename is in the menu too. The first piece that " +
     "ever lands for a person says \"Right-click for tools\" by it for a few seconds, once (on a phone \"Press and hold for tools\", and only after they have held a finger on the canvas), and no other hint exists. Along the menu's top, " +
@@ -857,6 +870,7 @@ const PANACEA = [
     "the folder button in the message box opens one Artifacts sheet that adds files or project folders to the message, opens a " +
     "picked file on the canvas (Open on canvas, the same as Load canvas…) and, when the canvas has native work, saves it (Save this canvas to Artifacts). " +
     "Exports (panacea_export, or a panel's Export) go to the project's folder: a photo as PNG with every adjustment, a table as CSV as filtered, a chart as SVG, a document or a board as Markdown.",
+  PHONE_MENU,
 ].join("\n");
 
 const PHONE = [
@@ -868,6 +882,7 @@ const PHONE = [
     "Ask Autora at the top, then a row of icons: Back, Home, Recents and Take control (Hand back while the phone is theirs); under it the " +
     "Phone group (Back, Home, Recents, Scroll down, Scroll up), File (Close, Rename, Maximise or Full screen) and Autora (Take control or Hand back). " +
     "With no phone connected the menu has only File and Autora. Name a key by its place (\"right-click the screen, Phone, Recents\").",
+  PHONE_MENU,
 ].join(" ");
 
 const PHOTO = [
@@ -911,6 +926,7 @@ const PHOTO = [
     "in the log as a revert. The look of the picture is the person's: you may take back only your own changes, and you are refused when command n, or any after it, is theirs; say what you would " +
     "change and let them undo it in the window. The pictures from before are kept for the last 10 commands (up to 300 MB), and they survive a restart.",
   "  Who makes it: photo_edit writes \"person\" hands the picture to the person (You write): then painting, drawing, type, fills, clones and generated pixels are refused, and you do corrections, filters and export. writes \"agent\" takes it back, only when they ask; say so.",
+  PHONE_MENU,
 ].join("\n");
 
 const WIDGETS = [

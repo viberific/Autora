@@ -344,6 +344,8 @@ const menu = pieceMenu({
   },
   // What a command changed is drawn a moment after it: what is on and off is read once it is.
   settled: () => new Promise((r) => setTimeout(r, 60)),
+  // The page keeps the room for it as its keyboard comes and goes; the editor draws to the room it has now (menu.css, --pm-dock).
+  docked: (up) => { tell("menu-up", { up }); requestAnimationFrame(() => window.dispatchEvent(new Event("resize"))); },
   // Ctrl+C is the browser's own; Ctrl+A picks every page, which only the editor can do.
   native: /^[xcv]$/i,
 });

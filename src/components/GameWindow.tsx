@@ -345,7 +345,7 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
       {menu && (() => {
         const { icons, items } = buildMenu(up ? rail : null);
         const host = menuHost();
-        const m = <BoardMenu x={menu.x} y={menu.y} at={menu.at} label={rail?.picked ? `${shown}: ${rail.picked}` : shown} icons={icons} items={items} pins="game"
+        const m = <BoardMenu x={menu.x} y={menu.y} at={menu.at} label={rail?.picked ? `${shown}: ${rail.picked}` : shown} icons={icons} items={items} pins="game" live
           onClose={closeMenu} ask={ask} />;
         return host && host !== root.current ? createPortal(m, host) : m;
       })()}

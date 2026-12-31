@@ -492,6 +492,16 @@
     // A value goes through the editor like a command, one at a time, with text being typed on a slide still open after it.
     setting: (job) => rb.turn(() => inText(job)).then(followWords),
     used: (id) => window.__autoraHands?.asked(id),
+    // The page keeps the room for it as its keyboard comes and goes; the editor is told the room it has now (menu.css, --pm-dock).
+    docked: (up) => {
+      void tell("menu-up", { up });
+      requestAnimationFrame(refit);
+      // The page's conversation folds first, and the sheet has its room after that: the picked cell is brought into it.
+      if (up && SHEET) setTimeout(() => {
+        const s = menu() && window.__autoraSheet?.state(), row = s?.rows[0]?.startRow, col = s?.cols[0]?.startColumn;
+        if (row !== undefined && col !== undefined) void window.__autoraSheet.run("sheet.command.scroll-to-cell", { range: { startRow: row, endRow: row, startColumn: col, endColumn: col } });
+      }, 700);
+    },
     keepsCaret: (words) => DECK && !!words,
     // Text being typed on a slide stays open while the caret is in the menu (Slides' own mark for its pop-ups).
     mark: (el) => { if (DECK) el.setAttribute("data-keep-edit", ""); },

@@ -437,7 +437,7 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
       {menu && (() => {
         const { icons, items } = buildMenu(data);
         const host = menuHost();
-        const m = <BoardMenu x={menu.x} y={menu.y} at={menu.at} label={shown} icons={icons} items={items} pins="images"
+        const m = <BoardMenu x={menu.x} y={menu.y} at={menu.at} label={shown} icons={icons} items={items} pins="images" live
           onClose={closeMenu} ask={askAutora} />;
         return host && host !== root.current ? createPortal(m, host) : m;
       })()}

@@ -15,6 +15,9 @@ const pageOf = (menu: Within): Page => ("page" in menu && typeof menu.page === "
 
 /** Opens All commands, if it is not open, and gives its panel. */
 export async function openAll(menu: Within): Promise<Locator> {
+  // Docked on a phone (S-F2b) the root holds the groups themselves.
+  await pageOf(menu).locator(".pa-board-menu-main").first().waitFor({ timeout: 5_000 }).catch(() => undefined);
+  if (await pageOf(menu).locator(".pa-board-menu.is-docked").count()) return pageOf(menu).locator(".pa-board-menu-main");
   const all = menu.locator(".pa-board-menu-main > button", { hasText: ALL });
   const panel = pageOf(menu).locator('.pa-board-menu .pa-board-menu-sub[data-depth="1"][aria-label="All commands"]');
   // A menu the page has only been asked for (a frame's right-click goes by message) may not be drawn yet.
@@ -39,6 +42,7 @@ export async function groupRow(menu: Within, name: string | RegExp): Promise<Loc
 export async function groupNames(menu: Within): Promise<string[]> {
   const panel = await openAll(menu);
   const kids = (await panel.locator(":scope > button[aria-haspopup] > span").allTextContents()).map((t) => t.trim());
+  if (await pageOf(menu).locator(".pa-board-menu.is-docked").count()) return kids;
   const top = (await menu.locator(".pa-board-menu-main > button[aria-haspopup] > span").allTextContents()).map((t) => t.trim());
   return [...kids, ...top.filter((t) => t !== ALL)];
 }

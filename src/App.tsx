@@ -41,6 +41,7 @@ import { tabsOf, type OpenWindow } from "./lib/sideWindow";
 import { useSideWindow, useWidgetWindow } from "./lib/useSideWindow";
 import { Thread, type Outgoing } from "./components/Thread";
 import { ConversationFlow } from "./components/panacea/ConversationFlow";
+import { useChatUnderFrameMenu } from "./components/panacea/menuDock";
 import { previewOf, SHEET_MOVED, setSheetAskedNow, sheetAskedNow, setSheetHeight, sheetHeight, useSheetFolded } from "./components/panacea/chatLayout";
 import { hiddenStepCount, lastProblem } from "./lib/workspaceThread";
 import { Rail, pageFromAddress, pageLabel, type PageId } from "./components/Rail";
@@ -1776,6 +1777,7 @@ export function App() {
   }, [setChatCollapsed]);
   /* A phone's conversation is folded, and what a press on it does. */
   const chatShut = phoneLayout && (chatCollapsed || quietPhone);
+  useChatUnderFrameMenu(phoneLayout && !sideways, chatShut, setChatCollapsed);
   const toggleChat = !phoneLayout ? undefined : quietPhone ? askSheet : retractChat;
   /* An app focused on a phone takes the room above the sheet: a full sheet gives half of it back, and the card slots in
      above the conversation. Only when a piece takes the room (not every time the sheet is pulled): afterwards the person
