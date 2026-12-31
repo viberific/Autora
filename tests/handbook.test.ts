@@ -303,7 +303,7 @@ await test("the 3D manual teaches looking with cad_scene_view and the generation
 
 await test("the 3D manual teaches Try it, what parts are made of and joints, and that how much the agent does is the person's to say", () => {
   const cad = manualText("cad");
-  for (const needle of ["Try it and Joints: see Trying it", "brings the model alive", "exactly where it was drawn", "Start over (R)", "Shift and a drag", "Bolted down", "Turns about", "The other way round", "Goes with",
+  for (const needle of ["Try it and Joints: see Trying it", "brings the model alive", "exactly where it was drawn", "Start over (R)", "Only the mechanics move things while it runs", "cannot be dragged", "pulled along that joint", "Bolted down", "Turns about", "The other way round", "Goes with",
     "cad_physics_get", "cad_physics_set", "cad_joint_set", "cad_physics_try", "from none of it to all of it", "and wait", "you do the whole job", "never call something strong or safe", "Two kinds of shape", "three groups"]) {
     assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
   }
@@ -332,7 +332,7 @@ await test("the 3D manual teaches Form and Machine, and what joints carry", () =
 
 await test("the 3D manual teaches Air in Try it, and that its figures are an estimate", () => {
   const cad = manualText("cad");
-  for (const needle of ["Slow motion, Air,", "Air is off to start with", "still air blows on every loose part", "glides when thrown", "glide ratio", "not a wind tunnel", "air (true for still air", "launch (a throw", "airDensity"]) {
+  for (const needle of ["Slow motion, Air,", "Air is off to start with", "still air blows on every loose part", "glides when it falls or is thrown", "glide ratio", "not a wind tunnel", "air (true for still air", "launch (a throw", "airDensity"]) {
     assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
   }
 });

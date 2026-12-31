@@ -690,9 +690,10 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   joint works inside it; what overlaps); `World` writes that as a MuJoCo model (`@mujoco/mujoco`, Apache-2.0, its 6 MB wasm loaded
   only when something is tried) and steps it at 1 ms. The window (`createTryView`, driven by `ModelViewer3D`'s `animate`) and the
   agent (`physics_try` in `tryout.ts`, on the server) run the same `World`, so they cannot disagree. Trying changes nothing in the
-  document: shapes are moved by their scene roots alone, and `leave()` puts the drawn matrices back exactly. A carried part is held
-  by its middle and kept level (`grab(part, at, true)`), goes where its foot is pointed (`footing`) and climbs before it crosses
-  (`meets`); a jointed one, or one pulled with Shift, is tugged at the spot. A change to the model goes on in the new world when
+  document: shapes are moved by their scene roots alone, and `leave()` puts the drawn matrices back exactly. Only the
+  mechanics move things: a hand (`grab(part, at)`) works a part that hangs on a joint (`pulls`) and nothing else, and on a mechanism
+  that stands loose the pull is answered on the part the rest hangs from, so it never drags the whole along. `grab(part, at, true)`
+  carries a part off level, for a scene's `carry` step alone. A change to the model goes on in the new world when
   the parts and joints are the same (`adopt`), and ends the try when they are not. Traps: MuJoCo's glue makes functions from text,
   which the frame's Content-Security-Policy refuses: `autora-3d/scripts/mujoco-glue.mjs` writes them out when it is built (and
   fails the build if that code changes), so the policy stays as it is; model numbers are z up and mm, the scene y up, the engine

@@ -202,10 +202,6 @@ export function createApartView(host: TryHost & { onFrame: (box: THREE.Box3 | nu
       say('');
     },
 
-    wheel(_e: WheelEvent): boolean {
-      return false;
-    },
-
     get holding() {
       return false;
     },

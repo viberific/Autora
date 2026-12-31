@@ -50,6 +50,33 @@ await test("tapping a piston turns the crank it is on; a motor is found first; a
   assert.equal(whatRuns(plan, -1), null);
 });
 
+await test("while it is tried nothing is dragged across the ground: a hand works a joint, and only that", async () => {
+  await initPhysics();
+  /** Takes hold of a part and pulls it towards a spot for a second. */
+  const pulled = (plan: Plan, name: string, at: [number, number, number], to: [number, number, number]) => {
+    const w = new World(plan);
+    w.advance(0.3);
+    const held = w.grab(plan.partOf.get(name)!, at);
+    w.drag(to);
+    w.advance(1);
+    return { w, held, went: (id: string) => { const m = w.moved(plan.partOf.get(id)!).elements; return Math.hypot(m[12]!, m[14]!); } };
+  };
+  const loose = pulled(planned([box("crate", [0, 0, 0], [100, 100, 100])]), "crate", [0, 0, 100], [600, 0, 100]);
+  assert.equal(loose.held, false, "a loose part is not taken hold of");
+  assert.ok(loose.went("crate") < 1, `the crate stays: ${loose.went("crate")}`);
+
+  const crane = () => planned([box("base", [0, 0, 0], [200, 200, 60]), box("arm", [60, 0, 62], [160, 20, 10])], [joint("turn", "arm", "base", [0, 0, 62], [0, 0, 1])]);
+  assert.equal(pulled(crane(), "base", [0, 0, 60], [600, 0, 60]).held, false, "nor is what a loose mechanism stands on");
+  const across = pulled(crane(), "arm", [130, 0, 67], [130, 900, 67]);
+  assert.ok(across.held && Math.abs(across.w.joint("turn")!) > 45, `the arm turns on its joint: ${across.w.joint("turn")}`);
+  assert.ok(across.went("base") < 5, `and its base stays where it is: ${across.went("base")}`);
+  const along = pulled(crane(), "arm", [130, 0, 67], [3000, 0, 67]);
+  assert.ok(along.went("base") < 5, `pulled away from its joint, it does not come along: ${along.went("base")}`);
+
+  const door = pulled(planned([box("post", [0, 0, 0], [20, 20, 200], true), box("door", [70, 0, 5], [100, 10, 180])], [joint("hinge", "door", "post", [15, 0, 100], [0, 0, 1])]), "door", [110, 0, 100], [20, 300, 100]);
+  assert.ok(door.held && Math.abs(door.w.joint("hinge")!) > 45, `a door on a fixed post opens: ${door.w.joint("hinge")}`);
+});
+
 await test("only parts whose joints settle their way are left out of the feeling of a big mechanism", () => {
   const names = (p: Plan) => guided(p).map((pair) => pair.map((i) => p.parts[i]!.name).sort().join("~"));
   assert.deepEqual(names(engine()), [], "an open chain and a lid still touch");

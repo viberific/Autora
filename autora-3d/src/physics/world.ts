@@ -113,7 +113,7 @@ interface Hold {
   on: THREE.Vector3;
   /** Where it is being pulled to (m). */
   to: THREE.Vector3;
-  /** Carried level, facing the way it did, rather than tugged at by one spot. */
+  /** Carried level, facing the way it did (a scene's step), rather than tugged at by one spot (a hand). */
   level: boolean;
   stand: THREE.Quaternion;
 }
@@ -698,9 +698,12 @@ export class World {
     this.loads.push({ part, on: on.map((v, k) => (v - c[k]) * MM) as V3, force, from, until });
   }
 
-  /** Takes hold of a part at a point (mm, where it is now). False when it is bolted down. */
+  /**
+   * Takes hold of a part at a point (mm, where it is now): `level` carries it off whole, unless it is bolted down; otherwise it is a
+   * hand working the joint it hangs on, and false when there is none to work.
+   */
   grab(part: number, at: V3, level = false): boolean {
-    if (this.plan.parts[part].fixed) return false;
+    if (level ? this.plan.parts[part].fixed : !this.pulls(part)) return false;
     const { at: centre, turn } = this.pose(part);
     const now = new THREE.Quaternion(turn[1], turn[2], turn[3], turn[0]);
     // Stood up the short way: whichever of its sides is nearest to being up goes up.
@@ -733,14 +736,14 @@ export class World {
     if (speed > most) for (let k = 0; k < 6; k++) this.d.qvel[at + k] *= most / speed;
   }
 
-  /** Whether a part is picked up whole when it is taken hold of; one that hangs on something else is pulled instead. */
-  carries(part: number): boolean {
+  /** Whether a part stands loose by itself, with nothing else to hang from. */
+  private carries(part: number): boolean {
     return this.root[part] === part && !this.plan.parts[part].fixed;
   }
 
-  /** The parts that go along when this one is carried. */
-  family(part: number): number[] {
-    return this.root[part] < 0 ? [part] : this.root.flatMap((r, i) => (r === this.root[part] ? [i] : []));
+  /** Whether a hand can work a part: it hangs on a joint. What is loose, or what a loose mechanism stands on, is moved by the mechanics alone. */
+  pulls(part: number): boolean {
+    return this.root[part] !== part && !this.plan.parts[part].fixed;
   }
 
   /** Where the held point is now, mm; null when nothing is held. */
@@ -751,7 +754,10 @@ export class World {
     return [at[0] + p.x / MM, at[1] + p.y / MM, at[2] + p.z / MM];
   }
 
-  /** The hand: what is carried is held by its middle and kept level, anything else is tugged at the spot it was taken by. */
+  /**
+   * What is carried is held by its middle and kept level; a hand tugs at the spot it took. A mechanism that stands loose is pushed
+   * back just as hard at that same spot, on the part the rest hangs from: a hand works its joints and never drags it across the ground.
+   */
   private pull(h: Hold) {
     const b = this.body[h.part];
     const [p, q, w] = [this.d.xpos, this.d.xquat, this.d.cvel];
@@ -762,11 +768,24 @@ export class World {
     const spin = new THREE.Vector3(w[b * 6], w[b * 6 + 1], w[b * 6 + 2]);
     const r = this.m.body_rootid[b] * 3;
     const from = centre.clone().add(arm).sub(new THREE.Vector3(this.d.subtree_com[r], this.d.subtree_com[r + 1], this.d.subtree_com[r + 2]));
-    const speed = new THREE.Vector3(w[b * 6 + 3], w[b * 6 + 4], w[b * 6 + 5]).add(spin.clone().cross(from));
+    const speed = new THREE.Vector3(w[b * 6 + 3], w[b * 6 + 4], w[b * 6 + 5]);
+    const light = this.m.body_invweight0[b * 2];
+    let turns = this.m.body_invweight0[b * 2 + 1];
+    let gives = light + (h.level ? 0 : turns * arm.lengthSq());
+    const root = this.root[h.part];
+    const base = !h.level && root >= 0 && !this.plan.parts[root].fixed ? this.body[root] : -1;
+    const back = new THREE.Vector3();
+    if (base >= 0) {
+      spin.sub(new THREE.Vector3(w[base * 6], w[base * 6 + 1], w[base * 6 + 2]));
+      speed.sub(new THREE.Vector3(w[base * 6 + 3], w[base * 6 + 4], w[base * 6 + 5]));
+      back.copy(centre).add(arm).sub(new THREE.Vector3(p[base * 3], p[base * 3 + 1], p[base * 3 + 2]));
+      gives += this.m.body_invweight0[base * 2] + this.m.body_invweight0[base * 2 + 1] * back.lengthSq();
+      turns += this.m.body_invweight0[base * 2 + 1];
+    }
+    speed.add(spin.clone().cross(from));
     // As stiff as its size asks for: a small thing falls quicker, so it has to be held quicker too.
     const rate = Math.sqrt((20 * EARTH) / this.size);
-    const [light, turns] = [this.m.body_invweight0[b * 2], this.m.body_invweight0[b * 2 + 1]];
-    const mass = 1 / Math.max(1e-9, light + (h.level ? 0 : turns * arm.lengthSq()));
+    const mass = 1 / Math.max(1e-9, gives);
     const force = h.to.clone().sub(centre).sub(arm).multiplyScalar(rate * rate).sub(speed.multiplyScalar(2 * rate)).multiplyScalar(mass);
     force.clampLength(0, this.heft[h.part] * EARTH * 25);
     const torque = new THREE.Vector3();
@@ -782,6 +801,9 @@ export class World {
       torque.addScaledVector(stand, 1 / Math.max(1e-9, turns));
     } else torque.copy(arm).cross(force).addScaledVector(spin, (-0.6 * rate) / Math.max(1e-9, turns));
     this.apply(b, force, torque);
+    if (base < 0) return;
+    const slow = torque.sub(arm.clone().cross(force));
+    this.apply(base, force.clone().negate(), back.cross(force).add(slow).negate());
   }
 
   private apply(body: number, force: THREE.Vector3, torque: THREE.Vector3) {
