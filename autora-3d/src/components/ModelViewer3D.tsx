@@ -2348,13 +2348,6 @@ export default function ModelViewer3D({
     renderer.domElement.addEventListener('pointerup', onPointerUp);
     renderer.domElement.addEventListener('pointercancel', onPointerCancel);
     renderer.domElement.addEventListener('pointerleave', onPointerLeave);
-    /** While something is carried the wheel lifts it; otherwise it zooms, as ever. */
-    const onWheel = (e: WheelEvent) => {
-      if (!tryRef.current?.wheel(e)) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-    };
-    renderer.domElement.addEventListener('wheel', onWheel, { capture: true, passive: false });
     const onContextMenu = (e: MouseEvent) => {
       e.preventDefault();
       if (!live.current.piece || live.current.draw || live.current.repeat) return;
@@ -2700,7 +2693,6 @@ export default function ModelViewer3D({
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
       renderer.domElement.removeEventListener('pointercancel', onPointerCancel);
       renderer.domElement.removeEventListener('pointerleave', onPointerLeave);
-      renderer.domElement.removeEventListener('wheel', onWheel, { capture: true });
       renderer.domElement.removeEventListener('contextmenu', onContextMenu);
       window.clearTimeout(longPress);
       controls.dispose();
@@ -3509,7 +3501,7 @@ export default function ModelViewer3D({
         : parting
         ? 'Click a part to pick it · drag to turn the view · Esc puts it back together'
         : trying
-        ? 'Drag a part to move it · drag empty space to turn the view · Esc stops'
+        ? 'Drag to turn the view · Esc stops'
         : draw
         ? draw.form === 'shape'
           ? draw.points.length >= 3

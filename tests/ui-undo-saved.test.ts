@@ -21,13 +21,15 @@ await officeTests(async ({ app, browser, test }) => {
     const doc = await openOffice(app, browser, "docx", { markdown: MEMO });
     let saves = 0;
     doc.page.on("response", (r) => { if (/\/save\?/.test(r.url()) && r.ok()) saves += 1; });
+    const kept = () => doc.frame.evaluate(() => document.querySelector<HTMLButtonElement>(".qa-btn")!.disabled);
     const lines = () => doc.frame.evaluate(() => [...document.querySelectorAll(".ProseMirror > :is(p, h1, table)")].map((el) => (el.textContent ?? "").replace(/\u200b/g, "").trim()).filter(Boolean));
     const xml = async () => strFromU8(unzipSync(new Uint8Array(await (await fetch(`${app.base}/api/officedesk/${doc.session}/data?kind=docx`)).arrayBuffer()))["word/document.xml"]!);
     const filed = async () => [...(await xml()).matchAll(/<w:p[ >].*?<\/w:p>/gs)].map((p) => [...p[0].matchAll(/<w:t(?: [^>]*)?>([^<]*)/g)].map((t) => t[1]).join("").trim()).filter(Boolean);
     return {
       doc, lines, filed, xml, saves: () => saves,
-      /** Does it, and waits for the save the pause after it brings, to be over. */
-      saved: async (what: string, act: () => Promise<unknown>) => { const was = saves; await act(); await until(`${what} to be saved`, async () => saves > was, 15_000); await sleep(700); },
+      /** Does it, and waits for the save the pause after it brings, to be over. A slow machine can pause in the middle of a line being typed, and
+          save the half of it: it is over once the editor has nothing left to save. */
+      saved: async (what: string, act: () => Promise<unknown>) => { const was = saves; await act(); await until(`${what} to be saved`, async () => saves > was && await kept(), 15_000); await sleep(700); },
     };
   };
   type Page = Awaited<ReturnType<typeof page>>;

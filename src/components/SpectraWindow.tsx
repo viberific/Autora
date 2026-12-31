@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { settle } from "./SaveButton";
-import { LoadButton, loadInto } from "./LoadButton";
+import { LoadButton } from "./LoadButton";
+import { loadInto } from "../lib/loadInto";
 import { usePdfPicks } from "./usePdfPicks";
 import { holdSurface, useCollab } from "../lib/collab";
 import { useDeskState } from "../lib/pdfdesk";
@@ -19,6 +20,7 @@ import { IconX } from "./Icons";
 import { UNSENT, sendWords } from "../lib/sendWords";
 import { readJson } from "../lib/poll";
 import { showHistory } from "../lib/pieceHistory";
+import { menuInFrame } from "./panacea/menuDock";
 
 /** What the PDF's menu may ask of the window or the board (spectra-editor/src/autora/piece-menu.ts PIECE_ACTS). */
 const MENU_ACTIONS = new Set<PieceAction>(["save", "load", "rename", "download", "print", "versions", "duplicate", "control", "linkto", "max", "close"]);
@@ -243,6 +245,8 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
         if (msg.key === SIGNATURES) keepSignatures(msg.value); else keepAndShare(msg.key, msg.value ?? null);
       } else if (msg.type === "autora:spectra:view" && typeof msg.view === "string" && msg.view.length < 600) {
         view.current = msg.view;
+      } else if (msg.type === "autora:spectra:menu-up") {
+        menuInFrame(frame.current, msg.up === true);
       } else if (msg.type === "autora:spectra:kept") {
         // What the person does is kept as they do it (spectra-editor/src/autora/keep.ts); a file that cannot be says Not saved, and Save asks.
         setUnsaved(msg.ok === false);

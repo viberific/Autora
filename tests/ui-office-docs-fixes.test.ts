@@ -138,12 +138,12 @@ await officeTests(async ({ app, browser, test }) => {
       for (const [w, h] of sizes) assert.ok(w >= 40 && h >= 40, `${Math.round(w)}x${Math.round(h)} is a fingertip even at 0.85 scale`);
     });
 
-    await test("on a phone there is no window bar: Rename in the menu brings the document's name in at the top, and takes it away again (DO-7, S-F6)", async () => {
+    await test("on a phone there is no window bar: Rename in the menu makes the document's name in the header a field, and Enter puts the new name there (DO-7, S-F6)", async () => {
       const p = phone.page;
       assert.equal(await p.locator(".office-window .pdf-bar, .office-window .office-title").count(), 0, "no bar and no name field");
       const name = p.locator("header.top .pw-handle-name"), input = p.locator("header.top .pw-handle-input");
       assert.equal((await name.textContent())?.trim(), "things");
-      assert.equal(await name.isVisible(), false, "the document has the whole screen");
+      assert.equal(await name.isVisible(), true, "its name is in the header, over its card");
       await officeMenuPick(phone.frame, "@rename");
       await until("the field, in view and typed into", async () => input.evaluate((el) => {
         const r = el.getBoundingClientRect();
@@ -156,7 +156,7 @@ await officeTests(async ({ app, browser, test }) => {
         return wins.find((w) => w.kind === "docx")?.name === "Launch plan.docx";
       }, 20_000);
       await until("the handle to take it", async () => (await name.textContent())?.trim() === "Launch plan");
-      assert.equal(await name.isVisible(), false, "the whole screen again");
+      assert.equal(await input.count(), 0, "a name again, not a field");
     });
     await phone.page.close();
   };

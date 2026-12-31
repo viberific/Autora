@@ -18,15 +18,15 @@ export function raise(el: HTMLElement): boolean {
  * Raises a floating box as it appears. `host` is what it is placed in (nothing is, once raised: the layer is the whole window), and `from`
  * where that starts on the screen: what the box's own left and top, still counted from its host, have added to them.
  */
-export function useRaised(ref: RefObject<HTMLElement | null>): { host: RefObject<HTMLElement | null>; from: { x: number; y: number } } {
+export function useRaised(ref: RefObject<HTMLElement | null>, on = true): { host: RefObject<HTMLElement | null>; from: { x: number; y: number } } {
   const host = useRef<HTMLElement | null>(null);
   const [from, setFrom] = useState({ x: 0, y: 0 });
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || !on) return;
     if (el.offsetParent instanceof HTMLElement) host.current = el.offsetParent;
     const at = host.current?.getBoundingClientRect();
     if (at && raise(el)) setFrom({ x: at.left + host.current!.clientLeft, y: at.top + host.current!.clientTop });
-  }, [ref]);
+  }, [ref, on]);
   return { host, from };
 }

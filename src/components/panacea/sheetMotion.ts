@@ -43,7 +43,7 @@ export interface SheetMotion {
 }
 
 /** What a move needs to know, read once for all of it. */
-interface Room { parentH: number; foot: number; half: number; full: number; peek: number; rest: number[]; around: number }
+interface Room { parentH: number; parentTop: number; foot: number; half: number; full: number; peek: number; rest: number[]; around: number }
 interface Press { y: number; lastY: number; lastT: number; speed: number; startH: number; active: boolean }
 /** One thing in the thread that sits lower while the steps are put away: by how much, and whether it is a step. */
 interface Slide { el: HTMLElement; by: number; step: boolean }
@@ -78,7 +78,7 @@ export function sheetMotion(root: HTMLElement, host: SheetHost): SheetMotion {
     const half = Math.min(at.half, full), strip = Math.min(box + tall(".conversation-flow__preview"), half);
     const middle = host.empty() ? strip : half;
     return {
-      parentH, foot, half, full, peek: at.peek, around: box + px(inner?.rowGap ?? ""),
+      parentH, parentTop: root.parentElement?.getBoundingClientRect().top ?? 0, foot, half, full, peek: at.peek, around: box + px(inner?.rowGap ?? ""),
       rest: [host.locked() ? middle : strip, middle, full],
     };
   };
@@ -155,7 +155,11 @@ export function sheetMotion(root: HTMLElement, host: SheetHost): SheetMotion {
     navigation()?.style.setProperty("--flow-sheet-h", `${Math.round(h + at.foot)}px`);
     // A maximised piece ends where the sheet starts, all the way. React sets it again when the sheet rests (useFilled.ts).
     const card = root.parentElement?.querySelector<HTMLElement>(".pw-engine.is-max, .pa-surface.is-max");
-    if (card) card.style.height = `${Math.max(120, Math.round(at.parentH - at.foot - Math.min(h, at.half) - 16))}px`;
+    if (!card) return;
+    // Or where a menu docked over the conversation starts (menuDock.ts): folding the sheet under it leaves the piece alone.
+    const docked = px(document.querySelector<HTMLElement>(".pa-board-menu.is-docked")?.style.top ?? "") - at.parentTop;
+    const end = at.parentH - at.foot - Math.min(h, at.half);
+    card.style.height = `${Math.max(120, Math.round((docked > 0 ? Math.min(end, docked) : end) - 16))}px`;
   };
 
   const halt = () => {

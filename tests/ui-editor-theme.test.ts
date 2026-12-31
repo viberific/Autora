@@ -166,6 +166,28 @@ async function main() {
       if (pdf) assert.equal(await frameOf(pdf)!.evaluate(() => document.documentElement.dataset.theme), "light", "the PDF editor's own theme");
     });
 
+    const sheets = editors.find((e) => e.mode === "sheets");
+    if (sheets) {
+      await test("a theme switched while a sheet is still loading its fonts is not missed: it opened dark and stayed dark", async () => {
+        const ctx = await browser.newContext({ viewport: { width: 1920, height: 1000 } });
+        // Its fonts take 2 s, as on a slow machine: the theme was asked for before them and listened for only after.
+        await ctx.addInitScript(() => {
+          if (!location.pathname.includes("/office-app/sheets/")) return;
+          document.fonts.load = () => new Promise((done) => { setTimeout(() => done([]), 2_000); });
+        });
+        const slow = await ctx.newPage();
+        const pick = (label: string) => slow.locator(`.mode-switch button[aria-label="${label}"]`).click();
+        const look = () => slow.frames().find((f) => f.url().includes(sheets.frame))?.evaluate(() => document.documentElement.dataset.theme) ?? Promise.resolve(undefined);
+        await slow.goto(`${app.base}/?session=${s}`);
+        await pick("Dark");
+        await slow.goto(`${app.base}/?session=${s}`);
+        await until("the sheet to be told it is dark", async () => (await look()) === "dark", 40_000);
+        await pick("Light");
+        await until("the sheet to be light", async () => (await look()) === "light", 8_000);
+        await ctx.close();
+      });
+    }
+
     if (fs.existsSync("dist/autora-3d/index.html")) {
       await test("3D is in the same light: its page, its words and the accent its handles are drawn in", async () => {
         await app.api("POST", `/api/cad/${s}/open`);

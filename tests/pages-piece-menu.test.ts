@@ -299,7 +299,7 @@ try {
     await page.close();
   });
 
-  await test("on a touch screen a long press opens the same floating menu, a group opens beside it, and the lift does not tap it", async () => {
+  await test("on a touch screen a long press opens the menu along the foot, a group opens in the same card, and the lift does not tap it", async () => {
     const { page, frame } = await open(390, 800, true);
     const p = (await frame.locator(".ProseMirror p >> nth=2").boundingBox())!;
     const fr = (await page.locator("iframe").boundingBox())!;
@@ -312,17 +312,15 @@ try {
     const m = await menuState(frame);
     await page.waitForTimeout(300); // a person's next tap comes after the lift has settled
     assert.equal(m.open, true, "the long press opened it");
-    assert.equal(m.sheet, false, "not a sheet from the bottom (S-F2, 2026-12-10)");
     assert.equal(m.panels, 1, "and the lift did not open a group");
     const box = m.box!;
-    assert.ok(box.right - box.left < m.vw - 20, `a floating panel, not the full width: ${JSON.stringify(box)}`);
+    assert.ok(box.right - box.left > m.vw - 30 && box.top > m.vh * 0.35, `a card as wide as the frame, at its foot (S-F2a): ${JSON.stringify(box)}`);
     assert.ok(box.top >= 0 && box.bottom <= m.vh + 0.5 && box.left >= 0 && box.right <= m.vw + 0.5, `inside the screen: ${JSON.stringify(box)}`);
-    assert.ok(m.vh - box.bottom > 2, `not pinned to the foot: ${JSON.stringify(box)}`);
-    await frame.tap("#autora-pmenu .pm-group[data-group='All commands']");
+    await frame.tap("#autora-pmenu .pm-group[data-group='Text']");
     await frame.waitForTimeout(250);
-    const after = await menuState(frame);
-    assert.equal(after.panels, 2, "the group opens beside the menu, as on a desktop");
-    assert.equal(await frame.locator("#autora-pmenu .pm-back").count(), 0, "no sheet's back button");
+    assert.equal(await frame.locator("#autora-pmenu .pm-panel:visible").count(), 1, "one level at a time");
+    await frame.tap("#autora-pmenu .pm-panel:last-child .pm-head [aria-label='Back']");
+    assert.equal((await menuState(frame)).panels, 1, "Back is the way to the groups");
     await page.close();
   });
 

@@ -631,7 +631,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   drawn that pick, posts `menu`; while it is open each change posts `menu-update`. `CadWindow` draws it with `BoardMenu`
   (`pins="cad"`; an icon with `opens` opens a panel), its panels with `MenuControls` (which posts `set`, a file as its bytes),
   and adds File's own entries (Save, Rename, Link to…, Open a file…, Maximise, Close). The handle's name is kept by
-  `server/piecefile.ts` (the model has none). On a phone the menu is drawn over the page, since the chat's sheet covers the board.
+  `server/piecefile.ts` (the model has none). On a phone the menu, like every `BoardMenu`, is docked over the chat (S-F2a, S-F2b; placed by `panacea/menuDock.ts`): not in the top layer, so what the app opens over everything is over it too, and the piece ends at its top (`phoneRoom`, and `sheetMotion.ts` while the sheet glides). It stays through touches in the frame (`live`) and in the message box; any other press outside puts it away. Test: `tests/ui-phone-3d-menu.test.ts`.
   Modes that outlast the menu (Sculpting, a Groom brush, Show the bones) are switches in their panels. Tests:
   `tests/ui-cad-piece.test.ts`, `tests/ui-cad-parts.test.ts`. The patch is to be applied to the 3D-Modeling repository, or the
   next sync loses it.
@@ -690,9 +690,10 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   joint works inside it; what overlaps); `World` writes that as a MuJoCo model (`@mujoco/mujoco`, Apache-2.0, its 6 MB wasm loaded
   only when something is tried) and steps it at 1 ms. The window (`createTryView`, driven by `ModelViewer3D`'s `animate`) and the
   agent (`physics_try` in `tryout.ts`, on the server) run the same `World`, so they cannot disagree. Trying changes nothing in the
-  document: shapes are moved by their scene roots alone, and `leave()` puts the drawn matrices back exactly. A carried part is held
-  by its middle and kept level (`grab(part, at, true)`), goes where its foot is pointed (`footing`) and climbs before it crosses
-  (`meets`); a jointed one, or one pulled with Shift, is tugged at the spot. A change to the model goes on in the new world when
+  document: shapes are moved by their scene roots alone, and `leave()` puts the drawn matrices back exactly. Only the
+  mechanics move things: a hand (`grab(part, at)`) works a part that hangs on a joint (`pulls`) and nothing else, and on a mechanism
+  that stands loose the pull is answered on the part the rest hangs from, so it never drags the whole along. `grab(part, at, true)`
+  carries a part off level, for a scene's `carry` step alone. A change to the model goes on in the new world when
   the parts and joints are the same (`adopt`), and ends the try when they are not. Traps: MuJoCo's glue makes functions from text,
   which the frame's Content-Security-Policy refuses: `autora-3d/scripts/mujoco-glue.mjs` writes them out when it is built (and
   fails the build if that code changes), so the policy stays as it is; model numbers are z up and mm, the scene y up, the engine
@@ -853,7 +854,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   `followPointer.ts` follows a press whose element leaves the page), and the dock (`WorkDock.tsx`) is tucked behind the right edge with a tab. An editor's frame hears the pointer instead of the page, so a clear pane (`.pw-dock-away`) catches its first move over the work and puts the dock back.
   **The header gives way in steps** (`lib/rowfit.ts` `useRowFit`): it holds more than a narrow window has room for, so what matters least goes first, one step at a time (`data-gives-way="n"`; the theme switch and the cost, then the pills' words, then the model's name), worked out from the real widths, never from fixed breakpoints. Two separate measurements that each switch
   something in one row can trade places for ever (React stops the page at its update limit): keep it one ladder. `lib/lasting.ts` says "Saving…" only for a save that lasts, as each small change saves and the word would push the row about.
-  A canvas from before 0.9.513 kept the size it filled and the box it had (`was`): `readWindows` and `filledBefore` read it as it was meant. On a phone the piece in hand fills the room between the header and the message box without being asked (S-F1a, `tests/ui-phone-fill.test.ts`): that is `filledHere`, this page's alone, so a computer with the same chat open does not follow it, and Maximise is the takeover on top of it (S-F7; `fills` is either, `isMaxed` only the takeover for an app).
+  A canvas from before 0.9.513 kept the size it filled and the box it had (`was`): `readWindows` and `filledBefore` read it as it was meant. On a phone the piece in hand fills the room between the header and the message box without being asked (S-F1a, `tests/ui-phone-fill.test.ts`): that is `filledHere`, this page's alone, so a computer with the same chat open does not follow it, and Maximise and Restore are about the same card.
   What a phone is, is one question in `src/lib/screen.ts` (`SCREENS`; `@media (--phone)` is written out by the `autora-screens` step in `vite.config.ts`, so a stylesheet read without the build has no phone in it). A phone held on its side is still one (`--sideways`, `useSideways()`, `tests/ui-phone-side.test.ts`): the open conversation is a column at the left (`.is-beside`, its width told to the board as `--flow-side-w`) and covers nothing, folded it is one row, and while the keyboard is up for the work the header and that row step aside (`19-phone-tools.css`). It goes by the screen's size, not the page's, so a tablet with its keyboard up stays a tablet.
   `phoneRoom` (`lib/frameCoordinates.ts`) measures the room with the sheet folded and the keyboard down and keeps it, so a conversation opened over the work or a keyboard up for the message box resizes no editor. A live or pinned panel needs the canvas beside its piece, so `alone()` is false until it is put away. On the canvas several pieces are drawn at the size kept with them, one alone at the phone's. Tests: `tests/ui-maximise.test.ts` (the header at every width too), `tests/ui-chat-column.test.ts`.
   **Where a piece goes and how large.** `openingSize.ts` is the size an app's piece opens at (whole, with its handle, in the room there is; a page no wider than it grows, a deck in its slide's shape); `placeFor`, `nearestFree` (`canvas.ts`), `freePlace`, `tidy` (`windows.ts`) and `dropBox` (`drop.ts`) keep `HANDLE_ROOM` (`grid.ts`) free over a piece for its
@@ -1191,7 +1192,8 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
     as the menu's own choices (`listOf`, `choose`). Which tab is open is always read, never remembered. All of it goes through one queue (`turn`).
   - The menu itself, its panels, field, icons, pins, keys and values, is `src/frames/menu.ts` and `menu.css`: one for Documents,
     Sheets, Slides and the PDF editor. Office's pages take it as a script that `office/shims.mjs` makes of it (`window.__autoraPieceMenu`);
-    the PDF editor imports it. Change it there and both change; tests drive it through `office/shim/rail.js` (`docmenu`) and the PDF (`ui-pdfwindow`).
+    the PDF editor imports it. On a phone it is docked at the foot of its frame (`docked`, S-F2a): it cannot be drawn outside the frame, so the page is told (`menuInFrame`,
+    `panacea/menuDock.ts`), folds the chat while it is up and lets the frame end at the message box above the keyboard (`phoneRoom`); `--pm-dock` ends the work where it starts. Change it there and both change; tests drive it through `office/shim/rail.js` (`docmenu`) and the PDF (`ui-pdfwindow`).
     Its search tries the words as typed first; when they name nothing, `src/frames/words.ts` says what else they may be called (image is Picture, a
     plural, color), for this menu and the canvas's (`src/lib/panacea/menuSearch.ts`). A word only one entry goes by is its `says`, or `ALSO` in `menu-map.js`.
   - `rail.js` says what is in the menu and when it opens, keeps the piece bare (the ribbon out of sight, no status bar, side panes floating over the
@@ -1351,15 +1353,14 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   gone (AG-6, 0.9.471): no cursor is drawn in or over an editor.
 - The room for the work on a phone (S-F7, 0.9.489). The keyboard: `index.html`'s viewport asks Android to make the page
   shorter (`interactive-widget=resizes-content`); an iPhone lays it over the page, so `lib/keyboard.ts` (started in
-  `main.tsx`) measures it from `visualViewport` and sets `--kb` and `html[data-keyboard]`, which size `#root`, a takeover
-  (`.pw-engine.is-takeover`) and the room of Autora's tab to what is left (`styles/16-pdf-window.css`). **Autora's tab** (`components/AutoraTab.tsx`,
-  `lib/edgeTab.ts`; `App.tsx` `asked`) stands at the edge of a takeover (Rename in the tool's menu shows the name alone, over the top of the work, while it is typed: `.pw-handle.is-renaming`): a tap puts `.is-asked` on the chat's view, the header is shown
-  with the piece's handle in it (`headerSlot.ts`, as on a desktop) and the takeover runs from `--top-h` to `--flow-sheet-h`, so the work is between
-  the header and the conversation instead of dimmed under them. The tab is not drawn meanwhile: the sheet has its grip (`ConversationFlow`
-  `onPutAway`, `.has-grip`), and a tap on it, a pull down or a touch in the work takes `.is-asked` off. What is said meanwhile is `DocBubbles.tsx`. **The clock and the home bar**
-  (opened from a home screen the page lies under them): `--notch` is in `--top-h`, so the header is that much taller, and a takeover pads itself and
-  paints the padding `--tool-top` / `--tool-foot`. An editor must not keep them clear again: GDevelop's is told 0 (`Autora/autora.css`). Reaching for the
-  work folds the sheet (`App.tsx`), and `lib/reach.ts` counts a touch inside a piece's frame too: such a touch never reaches
+  `main.tsx`) measures it from `visualViewport` and sets `--kb` and `html[data-keyboard]`, which size `#root` to what is left. Since 0.9.521 there is no
+  takeover and no Autora tab: a maximised piece (`.is-max`) is a card 8px in from the header, the screen's sides and the sheet (`useFilled.ts`, `phoneRoom`),
+  and `PhoneWorkMenu.tsx`, the header's "...", stands in for the dock. The folded sheet's messages stay laid out, unseen, over the card (`.is-collapsed
+  .conversation-flow__conversation`), so they must take no pointer: they once had every touch on the lower half of the work. On its side the open
+  conversation is beside the board and takes none of its height. **The clock and the home bar** (opened from a home screen the page lies under them):
+  `--notch` is in `--top-h`, so the header is that much taller. An editor must not keep them clear again: GDevelop's is told 0 (`Autora/autora.css`).
+  Reaching for the work folds the sheet (`App.tsx`), once the finger is up and not when its hold opened a menu, since the card grows as the sheet
+  folds and would lose the gesture (`onReached`). `lib/reach.ts` counts a touch inside a piece's frame too: such a touch never reaches
   the page, which sees only its window's `blur` with the frame as `document.activeElement`. It counts only with the page's user
   activation live (a tap in a frame activates its ancestors), so a frame that focuses itself as it loads folds nothing. Test: `tests/ui-phone-room.test.ts`.
 - `src/`: the React client. `App.tsx` holds the session and stream; on a desktop the

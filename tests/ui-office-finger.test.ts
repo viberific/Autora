@@ -22,6 +22,9 @@ const laid = (piece: OfficePiece) => piece.frame.evaluate(() => {
   };
 });
 
+/** Near the foot of the editor's room as it is now, which is shorter than the phone: its card ends above the conversation, or above the open menu. */
+const foot = async (piece: OfficePiece, x = 70): Promise<Spot> => ({ x, y: (await piece.frame.evaluate(() => Math.min(innerHeight, ...[...document.querySelectorAll("#autora-pmenu .pm-panel")].map((m) => m.getBoundingClientRect().top)))) - 54 });
+
 /** The dialog that is open: its title, what of it is past the phone's edges, what lies over it, and whether its own buttons can be pressed where they are. */
 const dialog = (piece: OfficePiece) => piece.frame.evaluate(() => {
   const top = [...document.querySelectorAll<HTMLElement>(".modal, [role='dialog'], .find-panel")].filter((e) => e.offsetWidth).at(-1);
@@ -48,7 +51,7 @@ await officeTests(async ({ app, browser, test }) => {
   const sheet = await openOffice(app, browser, "xlsx", { rows: [["Town", "Boats"], ["Amble", 12], ["Craster", 4]] }, { look: PHONE });
   const deck = await openOffice(app, browser, "pptx", { spec: { pages: [{ elements: [{ type: "shape", shape: "rect", x: 80, y: 80, w: 600, h: 160, fill: "#1F3A5F", paragraphs: [{ runs: [{ text: "Hello", sizePt: 40, color: "#FFFFFF" }] }] }] }] } }, { look: PHONE });
 
-  const same = async (name: string, piece: OfficePiece, at: Spot, beside: Spot, group: string) => {
+  const same = async (name: string, piece: OfficePiece, at: Spot, beside: () => Promise<Spot>, group: string) => {
     await test(`${name}: a tap opens no menu, a press held does, in reach and with no keyboard`, async () => {
       await piece.tap(at);
       await sleep(500);
@@ -57,7 +60,8 @@ await officeTests(async ({ app, browser, test }) => {
       await sleep(250);
       assert.equal(await piece.menuUp(), true, "it is still there after the finger is lifted");
       assert.deepEqual(await laid(piece), { outside: [], low: [], keyboard: false });
-      assert.deepEqual((await piece.shown()).groups, ["All commands", "Autora"]);
+      const root = (await piece.shown()).groups;
+      assert.ok(root.includes(group) && root.includes("Autora") && !root.includes("All commands"), `every group is at the root (S-F2b): ${root.join(", ")}`);
     });
     await test(`${name}: a press held while the editor is busy is a press held, once it hears of it`, async () => {
       await piece.closeMenu();
@@ -69,7 +73,7 @@ await officeTests(async ({ app, browser, test }) => {
       await sleep(250);
       const now = await laid(piece);
       assert.deepEqual([now.outside, now.low], [[], []]);
-      await piece.tap(beside);
+      await piece.tap(await beside());
       await until("the menu to go", async () => !(await piece.menuUp()), 3_000);
     });
   };
@@ -116,7 +120,7 @@ await officeTests(async ({ app, browser, test }) => {
       await test("Documents: a finger that moves scrolls the pages and opens nothing", async () => {
         const top = () => doc.frame.evaluate(() => document.querySelectorAll(".ProseMirror p")[0]!.getBoundingClientRect().y);
         const before = await top();
-        await doc.tap({ x: 200, y: 600 }, 30, { x: 200, y: 300 });
+        await doc.tap({ x: 200, y: (await foot(doc)).y - 40 }, 30, { x: 200, y: 200 });
         await sleep(700);
         assert.ok((await top()) < before - 60, `${before} to ${await top()}`);
         assert.equal(await doc.menuUp(), false);
@@ -139,7 +143,7 @@ await officeTests(async ({ app, browser, test }) => {
         await doc.closeMenu();
       });
       // Clear of the handles at the ends of the word that is still picked: a tap on one opens the menu again (S-F5).
-      await same("Documents", doc, await doc.line(9), { x: 60, y: 790 }, "Text");
+      await same("Documents", doc, await doc.line(9), () => foot(doc, 330), "Text");
       const caret = () => doc.frame.evaluate(() => {
         const e = (document.querySelector(".ProseMirror") as unknown as { editor: { state: { selection: { from: number; to: number; $from: { parent: { textContent: string } } } } } }).editor.state.selection;
         return { at: e.from, picked: e.to - e.from, words: e.$from.parent.textContent, top: Math.round(document.querySelector(".editor-scroll")!.scrollTop) };
@@ -155,7 +159,7 @@ await officeTests(async ({ app, browser, test }) => {
         await doc.menu({ x: under.x, y: next.y });
         assert.ok((await caret()).picked > 2, "the word under the finger is picked");
         await doc.closeMenu();
-        await doc.tap({ x: 60, y: 790 });
+        await doc.tap(await foot(doc));
         await sleep(500);
         await doc.tap(here);
         await until("the caret's handle again", async () => !!(await handle()), 3_000);
@@ -200,7 +204,7 @@ await officeTests(async ({ app, browser, test }) => {
     })(),
     (async () => {
       const b2 = await sheet.cell("B2");
-      await same("Sheets", sheet, b2, { x: 80, y: 760 }, "Cell");
+      await same("Sheets", sheet, b2, () => foot(sheet), "Cell");
       await test("Sheets: the press held picks the cell under it, and Bold is about that cell", async () => {
         await sheet.menu(await sheet.cell("A3"));
         await sheet.entry("bold");
@@ -211,7 +215,7 @@ await officeTests(async ({ app, browser, test }) => {
     })(),
     (async () => {
       const box = await deck.slide(380, 160);
-      await same("Slides", deck, box, await deck.slide(1100, 640), "Slide");
+      await same("Slides", deck, box, () => deck.slide(1100, 640), "Slide");
       await test("Slides: the press held picks the box under it, and the menu has the group for it", async () => {
         await deck.menu(box);
         await deck.group();

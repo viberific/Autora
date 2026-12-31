@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { chromium } from "playwright-core";
 import { CHROME } from "./chrome";
+import { CARD_GAP } from "./ui-workspace-ready";
 import { sleep, startApp } from "./e2e-harness";
 
 let passed = 0;
@@ -37,7 +38,8 @@ async function main() {
         await frame.waitForSelector(ready, { state: "attached", timeout: 40_000 });
         assert.equal(await page.locator(".office-pages").count(), 0, "no pictures of an empty page");
         const at = await page.evaluate(() => { const [f, top, say] = ["iframe.pdf-frame", ".top", ".conversation-flow"].map((q) => document.querySelector(q)!.getBoundingClientRect()); return { f: f!, top: top!.bottom, say: say!.top, w: innerWidth }; });
-        assert.ok(at.f.left === 0 && at.f.right === at.w && Math.abs(at.f.top - at.top) <= 1 && Math.abs(at.f.bottom - at.say) <= 1, JSON.stringify(at));
+        // In its card, whose own line is a pixel wide.
+        assert.deepEqual([at.f.left, at.w - at.f.right, at.f.top - at.top, at.say - at.f.bottom].map((gap) => Math.abs(gap - CARD_GAP - 1) <= 1), [true, true, true, true], JSON.stringify(at));
         await page.context().close();
       });
     }

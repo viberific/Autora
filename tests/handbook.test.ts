@@ -57,20 +57,18 @@ await test("the overview puts the conversation where it is: a column set into th
   assert.doesNotMatch(text, /panel on the right|Retract conversation|edge tab|window floating|Move conversation|bottom left with a gap/);
   // Full screen is the board's Maximise, and what it does on a phone.
   assert.match(text, /Full screen button is its Maximise/);
-  assert.match(text, /On a phone Maximise gives an app the phone's whole screen instead/);
-  assert.match(text, /you are a slim tab at the screen's edge/);
-  assert.match(text, /the grip on the message box \(a tap, or a pull down\) or a touch on the tool sends them away/);
-  assert.match(text, /A tap on the tab brings in the top bar \(the piece's name, Open a file…, Save, Restore, Close\) and the conversation/);
-  assert.doesNotMatch(text, /bubble, a round button|onto the X at the foot/);
+  assert.match(text, /On a phone Maximise makes a piece that card, never the whole screen/);
+  assert.match(text, /a touch on the tool folds it \(a press and hold that opens the menu does not\)/);
+  assert.match(text, /the card's edge follows it as it is pulled/);
+  assert.doesNotMatch(text, /bubble, a round button|onto the X at the foot|slim tab at the screen's edge/);
   // The piece in hand has all the room there (S-F1a), and the canvas is Show all work's.
-  assert.match(text, /On a phone the piece in hand always has all the room from the top bar to the message box, edge to edge/);
-  assert.match(text, /Show all work gives the canvas with every piece on it, where a tap on a piece goes to it/);
+  assert.match(text, /On a phone the piece in hand is a card in all the room from the top bar to the conversation/);
+  assert.match(text, /A phone has no dock: the \.\.\. at the top right of the top bar lists The board \(the canvas with every piece on it\), every piece, and Follow/);
   assert.match(text, /With the phone on its side the open conversation is a column at its left; its right edge folds it/);
   // The work has the room on a phone (S-F7): above the conversation and the keyboard, and reaching into a piece folds the sheet.
-  assert.match(text, /with the tool between them, still usable/);
   assert.match(text, /end where the keyboard starts/);
   assert.match(text, /inside a piece folds the conversation sheet to its strip/);
-  assert.match(text, /A photo, table or board has no larger size than the room under the top bar; its Restore gives the canvas/);
+  assert.match(text, /Restore gives the canvas\. While the phone's keyboard/);
   // A document full screen on a phone (S-F6): ready to type, no tab, what is said passes over the page.
   assert.match(text, /A Pages document is the exception: full screen on a phone it opens the editor with the caret in the page/);
   assert.match(text, /your replies show at the bottom left and their asks at the bottom right/);
@@ -172,7 +170,7 @@ await test("the 3D manual teaches the piece's menu and not the bars, rail, pane 
   for (const needle of ["Panacea piece with no window bar", "right-click menu", "A right-click picks what is under the pointer first", "finger held",
     "Shift+F10", "Ask Autora", "up to ten icons", "Add", "Edit", "Combine", "Shape (Size & position", "Push & pull", "Edges", "Surface (Material", "Model (Parts", "Library", "View",
     "Send to", "File", "left out, not dimmed", "Pick several", "independent copy", "Edit inside", "its entries can be ringed",
-    "on a handle too", "happen at once, with no question: Undo brings it back"]) {
+    "on a handle too", "On a phone the model can be turned", "On a phone the menu stands over the chat", "There is no All commands there", "happen at once, with no question: Undo brings it back"]) {
     assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
   }
   for (const gone of ["open All tools", "parts pane runs down", "Search by name", "round, coloured tool bar", "Clear the model…", "the Rig card", "Hair card", "Light card", "Export & file", "window's top bar"]) {
@@ -305,7 +303,7 @@ await test("the 3D manual teaches looking with cad_scene_view and the generation
 
 await test("the 3D manual teaches Try it, what parts are made of and joints, and that how much the agent does is the person's to say", () => {
   const cad = manualText("cad");
-  for (const needle of ["Try it and Joints: see Trying it", "brings the model alive", "exactly where it was drawn", "Start over (R)", "Shift and a drag", "Bolted down", "Turns about", "The other way round", "Goes with",
+  for (const needle of ["Try it and Joints: see Trying it", "brings the model alive", "exactly where it was drawn", "Start over (R)", "Only the mechanics move things while it runs", "cannot be dragged", "pulled along that joint", "Bolted down", "Turns about", "The other way round", "Goes with",
     "cad_physics_get", "cad_physics_set", "cad_joint_set", "cad_physics_try", "from none of it to all of it", "and wait", "you do the whole job", "never call something strong or safe", "Two kinds of shape", "three groups"]) {
     assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
   }
@@ -334,7 +332,7 @@ await test("the 3D manual teaches Form and Machine, and what joints carry", () =
 
 await test("the 3D manual teaches Air in Try it, and that its figures are an estimate", () => {
   const cad = manualText("cad");
-  for (const needle of ["Slow motion, Air,", "Air is off to start with", "still air blows on every loose part", "glides when thrown", "glide ratio", "not a wind tunnel", "air (true for still air", "launch (a throw", "airDensity"]) {
+  for (const needle of ["Slow motion, Air,", "Air is off to start with", "still air blows on every loose part", "glides when it falls or is thrown", "glide ratio", "not a wind tunnel", "air (true for still air", "launch (a throw", "airDensity"]) {
     assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
   }
 });
@@ -409,9 +407,9 @@ await test("the Office manual says where a sheet's and a deck's own things are",
 });
 
 
-await test("the Panacea manual says a phone's long press opens a piece's menu at the press, above the keyboard (NA-8, MN-11)", () => {
+await test("the Panacea manual says a phone's long press opens a piece's menu over the chat, above the keyboard (NA-8, MN-11)", () => {
   const text = manualText("panacea");
-  for (const needle of ["a long press, which opens it at the press", "the menu moves up to stay above it"]) assert.ok(text.includes(needle), needle);
+  for (const needle of ["a long press, which opens it over the chat", "the menu moves up to stay above it"]) assert.ok(text.includes(needle), needle);
 });
 
 await test("the Panacea manual says a photo's and a table's settings come in a few groups, not a row each", () => {
@@ -525,7 +523,7 @@ await test("the Photo manual says the menu follows the picture: Undo once there 
 
 await test("the PDF manual says a phone's PDF is a piece with no bar or grid: every tool through the menu a press and hold opens (PD-7)", () => {
   const pdf = manualText("pdf");
-  for (const needle of ["On a phone too the PDF is a piece with no bar", "a press and hold on the page (half a second, without moving) opens", "has Rename and Close there too", "on a phone it is the same path from a press and hold on the page"]) {
+  for (const needle of ["On a phone too the PDF is a piece with no bar", "a press and hold on the page (half a second, without moving) opens", "has Rename and Close there too", "on a phone it is \"press and hold the page, Pages, Merge files"]) {
     assert.ok(pdf.includes(needle), `the PDF manual lacks "${needle}"`);
   }
   for (const gone of ["The bar follows the work", "open All tools", "one floating bar", "Maximise is called Full screen"]) assert.ok(!pdf.includes(gone), `the PDF manual still says "${gone}"`);

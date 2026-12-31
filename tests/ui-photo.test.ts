@@ -18,6 +18,7 @@ import { chromium, type Frame, type Page } from "playwright-core";
 import { fontPlace } from "../server/fonts";
 import { turnStart, sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
+import { focusWork } from "./ui-workspace-ready";
 import { groupNames, groupRow } from "./ui-menu-groups";
 
 let passed = 0;
@@ -325,7 +326,7 @@ async function main() {
       assert.match(got.suggestedFilename(), /\.png$/i);
     });
 
-    await test("on a phone the picture fills the piece with no bar: its menu has the tools, Maximise, and sheets that open over the picture", async () => {
+    await test("on a phone the picture fills the piece with no bar: its menu has the tools, Restore, and sheets that open over the picture", async () => {
       /* One CSS pixel to the device: the editor's canvas is sized in device pixels, and a headless browser pretending to
          be a phone at two or three to one reports a canvas the page cannot click, so this is the phone's size and not its density. */
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
@@ -346,11 +347,13 @@ async function main() {
       }, 60_000);
       await openMenu();
       const file = await entriesOf(phone, "File");
-      // A phone's full screen is File's Maximise, named as on every other piece (S-W3).
-      assert.ok(file.includes("Maximise"), `File has Maximise: ${file}`);
-      await phone.getByRole("menu", { name: "File" }).getByRole("menuitem", { name: /^Maximise/ }).click();
+      // On a phone the piece in hand is maximised already, so File has the way back, named as on every other piece (S-W3).
+      assert.ok(file.includes("Restore"), `File has Restore: ${file}`);
+      await phone.getByRole("menu", { name: "File" }).getByRole("menuitem", { name: /^Restore/ }).click();
+      await phone.waitForSelector(".photo-window:not(.is-full)");
+      await focusWork(phone, "Images");
       await phone.waitForSelector(".photo-window.is-full");
-      // Maximise glides the piece to its place: measured once it has stopped, not on the way.
+      // It glides to its place: measured once it has stopped, not on the way.
       const frameBox = async () => (await iframe.boundingBox())!;
       let box = await frameBox();
       for (let i = 0; i < 30; i += 1) {
@@ -387,8 +390,10 @@ async function main() {
       await ctx.close();
     });
 
-    await test("with fingers: a hold opens the menu, a tap beside it puts it away, two fingers zoom, and only one finger paints", async () => {
+    await test("with fingers: a hold opens the menu, its × puts it away, two fingers zoom, and only one finger paints", async () => {
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+      // The conversation folded to its strip, so that the first touch on the picture does not fold it and change the picture's room under the finger.
+      await ctx.addInitScript((chat) => localStorage.setItem("autora.chat.folded", chat), s);
       const phone = await ctx.newPage();
       await phone.goto(`${app.base}/?session=${s}`);
       const iframe = phone.locator("iframe[title$='in Panacea · Images']");
@@ -402,16 +407,19 @@ async function main() {
         return (await whitePixels(phone, b)) > 2000;
       });
       await sleep(1500); // the piece has glided to its place
-      const box = (await iframe.boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height / 2;
+      let box = (await iframe.boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height / 2;
       const was = await rev();
       await touch("touchStart", [[x - 40, y]]);
       await waitFor("the menu, with the finger still down", async () => (await menu.count()) > 0, 4_000);
       await touch("touchEnd", []);
       await sleep(700);
       assert.equal(await menu.count(), 1, "it stays when the finger is lifted");
-      await phone.touchscreen.tap(20, box.y + 12);
+      // The picture can be worked on with the menu open (S-F2a), so the menu is put away by its own ×.
+      await menu.getByRole("button", { name: "Close the menu" }).tap();
       await menu.waitFor({ state: "detached", timeout: 3_000 });
-      await sleep(600);
+      // Measured once the piece is at rest in the room it has without the menu.
+      await sleep(1500);
+      box = (await iframe.boundingBox())!; x = box.x + box.width / 2; y = box.y + box.height / 2;
       const small = await whitePixels(phone, box);
       await touch("touchStart", [[x - 30, y]]);
       await sleep(60);
@@ -421,7 +429,7 @@ async function main() {
       await sleep(2000);
       const large = await whitePixels(phone, box);
       assert.ok(large > small * 1.5, `the picture is larger: ${small} to ${large} white pixels`);
-      assert.equal(await rev(), was, "a hold, a tap beside the menu and two fingers paint nothing");
+      assert.equal(await rev(), was, "a hold and two fingers paint nothing");
       await touch("touchStart", [[x - 50, y]]);
       for (let i = 1; i <= 10; i += 1) { await sleep(25); await touch("touchMove", [[x - 50 + i * 10, y + 20]]); }
       await touch("touchEnd", []);
@@ -437,6 +445,8 @@ async function main() {
       await app.turn(t, "retouch this photo: put the word Tide on it");
       assert.equal((await app.api("GET", `/api/photo/${t}`)).body.layers, 2);
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+      // The conversation folded to its strip, so that the first touch on the picture does not fold it and change the picture's room under the finger.
+      await ctx.addInitScript((chat) => localStorage.setItem("autora.chat.folded", chat), t);
       const phone = await ctx.newPage();
       await phone.goto(`${app.base}/?session=${t}`);
       const iframe = phone.locator("iframe[title$='in Panacea · Images']"), menu = phone.locator(".pa-board-menu");
@@ -448,17 +458,22 @@ async function main() {
         return (await whitePixels(phone, (await iframe.boundingBox())!)) > 2000;
       });
       await sleep(1500);
-      const box = (await iframe.boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height * 0.6;
-      const clear = await whitePixels(phone, box);
+      let box = (await iframe.boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height * 0.6;
+      let clear = await whitePixels(phone, box);
       await touch("touchStart", [[x, y]]);
       await sleep(250);
       assert.ok((await whitePixels(phone, box)) > clear * 0.9, "a finger that has only just come down is asked nothing");
       await waitFor("the menu, with the finger still down", async () => (await menu.count()) > 0, 4_000);
       await touch("touchEnd", []);
-      await phone.touchscreen.tap(20, box.y + 12);
+      // The picture can be worked on with the menu open (S-F2a), so the menu is put away by its own ×.
+      await menu.getByRole("button", { name: "Close the menu" }).tap();
       await menu.waitFor({ state: "detached", timeout: 3_000 });
-      await sleep(800);
-      assert.ok((await whitePixels(phone, box)) > clear * 0.9, "nothing is left open over the picture");
+      // Measured again once the piece is at rest in the room it has without the menu.
+      await sleep(1500);
+      box = (await iframe.boundingBox())!; x = box.x + box.width / 2; y = box.y + box.height * 0.6;
+      const roomy = await whitePixels(phone, box);
+      assert.ok(roomy > clear * 0.9, `nothing is left open over the picture: ${clear} to ${roomy} white pixels`);
+      clear = roomy;
       await touch("touchStart", [[x - 60, y]]);
       await sleep(60);
       await touch("touchStart", [[x - 60, y], [x + 60, y]]);

@@ -38,7 +38,7 @@ function aboveSheet(board: DOMRect): number {
 }
 
 /** Where a half sheet's top edge sits on a board: its height (ConversationFlow.css, sheetHeights.ts) up from its foot. */
-function halfSheetTop(board: DOMRect): number {
+export function halfSheetTop(board: DOMRect): number {
   const half = Math.max(board.height * 0.55, Math.min(board.height, 320));
   return board.bottom - 8 - half;
 }
@@ -85,15 +85,20 @@ export function phoneRoom(board: Element, was: PhoneRoom | null): PhoneRoom {
   // A sheet opened to full covers the board: the card keeps the room a half sheet leaves, so it never collapses to nothing
   // while the person reads (the same floor as aboveSheet for the work on the board).
   const floor = halfSheetTop(rect);
+  // On its side the open conversation is a column beside the board (ConversationFlow.css, .is-beside) and takes none of its height.
   // Only a sheet opened to full (its top at the top of the board) leaves the card the room a half sheet leaves; a sheet at
   // half or a little is followed exactly, so the card ends where the sheet starts.
-  const foot = at && at.height > 0 ? (at.top <= rect.top + rect.height * 0.2 ? Math.max(at.top, floor) : at.top) : rect.bottom;
+  const sheetTop = at && at.height > 0 && !sheet?.matches(".is-beside") ? (at.top <= rect.top + rect.height * 0.2 ? Math.max(at.top, floor) : at.top) : rect.bottom;
+  // A menu docked over the conversation (S-F2a) is as much the end of the room as the sheet is: the work is never under it. On its side it is beside the work.
+  const menu = document.querySelector(".pa-board-menu.is-docked")?.getBoundingClientRect();
+  const docked = !!menu && menu.height > 0 && menu.width > rect.width * 0.7;
+  const foot = docked ? Math.min(sheetTop, menu.top) : sheetTop;
   const whole = Math.max(0, foot - rect.top);
   // The card that fills the room follows the sheet as it is pulled: its height is the room above the sheet, live. The
   // pieces on the board keep the size they were drawn to, so pulling the sheet never reshapes what is on the canvas.
   // With the keyboard up, only the work being typed in follows it: writing to Autora leaves the card the room it had.
   if (was && was.width === rect.width) {
-    if (keyboard && !board.contains(document.activeElement)) return was;
+    if (keyboard && !docked && !board.querySelector("iframe[data-menu-up]") && !board.contains(document.activeElement)) return was;
     return { ...was, whole };
   }
   // Before it has once been at rest, by what its strip will hold: the message box in the sheet's own margins.

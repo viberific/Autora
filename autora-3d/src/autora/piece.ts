@@ -639,7 +639,7 @@ export function describePiece(p: PieceState): PieceModel {
     on('into', (v) => t.onApartOptions({ into: v === 'shapes' ? 'shapes' : 'parts' }));
   });
   if (p.bodyCount > 0 && !t.testing && !t.parting) panel('try', 'Try it', (c, on) => {
-    c.push({ kind: 'button', id: 'go', label: t.trying ? 'Stop' : 'Try it', hint: t.trying ? 'Everything goes back to where it is drawn (T)' : 'The model comes alive: drag its parts and let them fall (T)' });
+    c.push({ kind: 'button', id: 'go', label: t.trying ? 'Stop' : 'Try it', hint: t.trying ? 'Everything goes back to where it is drawn (T)' : 'The model comes alive: its parts fall, roll and turn on their joints (T)' });
     on('go', t.onTry);
     if (t.trying) {
       c.push({ kind: 'button', id: 'again', label: 'Start over', hint: 'From where it is drawn (R)' });

@@ -18,10 +18,9 @@ import { createFigure } from './figure';
 import { frameMatrix } from '../utils/frame';
 
 /**
- * Try it: the shapes on the canvas come alive, and are played with where they stand. Press a loose one and it is picked up and
- * carried under the pointer, clearing whatever is below it, so it can be set down on top of something; one that hangs on a joint is
- * pulled along it. Let go and it falls, swings or flies on. Stop puts every one back exactly where it was drawn: the model is
- * never touched.
+ * Try it: the shapes on the canvas come alive, and are played with where they stand. Only the mechanics move them: press one that
+ * hangs on a joint and it is worked along it, while a loose one is not dragged anywhere (that is for when it is not being tried).
+ * Let go and it swings or falls on. Stop puts every one back exactly where it was drawn: the model is never touched.
  */
 export interface TryOptions {
   gravity: 'earth' | 'moon' | 'none';
@@ -87,21 +86,6 @@ const BACK_MS = 300;
 const toScene = (p: V3) => new THREE.Vector3(p[0], p[2], -p[1]);
 const toModel = (p: THREE.Vector3): V3 => [p.x, -p.z, p.y];
 
-/** How much of the way (0 to 1) a box gets, going across by dx and dz, before it comes within `reach` of another; null when it never does. */
-function meets(a: THREE.Box3, dx: number, dz: number, o: THREE.Box3, reach: number): number | null {
-  let [from, until] = [0, 1];
-  for (const [lo, hi, d, p, q] of [[a.min.x, a.max.x, dx, o.min.x, o.max.x], [a.min.z, a.max.z, dz, o.min.z, o.max.z]]) {
-    const [near, far] = [p - reach - hi, q + reach - lo];
-    if (Math.abs(d) < 1e-6) {
-      if (near >= 0 || far <= 0) return null;
-      continue;
-    }
-    from = Math.max(from, Math.min(near / d, far / d));
-    until = Math.min(until, Math.max(near / d, far / d));
-  }
-  return from < until ? from : null;
-}
-
 interface Grab {
   part: number;
   pointerId: number;
@@ -110,24 +94,16 @@ interface Grab {
   downX: number;
   downY: number;
   since: number;
-  shift: boolean;
   /** The shape under the press, for a tap. */
   shape: string;
-  /** Picked up (true), pulled along its joint (false), or not moving yet (null). */
-  carry: boolean | null;
+  /** Being pulled along its joint, not only pressed. */
+  pulling: boolean;
   /** Where the press landed, as the shape was drawn: it may be on its way while it is pressed. */
   on: THREE.Vector3;
   /** Holding still takes hold of it too. A finger held still asks for the menu instead. */
   holds: boolean;
   /** What it is pulled in: the plane facing the camera through where it was taken. */
   plane: THREE.Plane;
-  /** The height it is carried at (its foot), and how much higher the wheel has asked for. */
-  foot: number;
-  extra: number;
-  /** From the pointer to where its foot is, on the page: that is what goes where it is pointed. None when seen from the side. */
-  offset: { x: number; y: number } | null;
-  /** Where it was when it was taken. */
-  at: THREE.Vector3;
 }
 
 export function createTryView(host: TryHost, options: TryOptions) {
@@ -166,13 +142,12 @@ export function createTryView(host: TryHost, options: TryOptions) {
     return raycaster.ray;
   };
 
-  // ---- What is drawn while something is held: the pull, and where a carried thing would come down --------------------------
+  // ---- What is drawn while something is held: the pull ------------------------------------------------------------------
   const lineMaterial = new THREE.LineBasicMaterial({ color: host.accent(), transparent: true, opacity: 0.9, depthTest: false });
   const pull = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), lineMaterial);
-  const landing = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([0, 1, 2, 3].map(() => new THREE.Vector3())), new THREE.LineBasicMaterial({ color: host.accent(), transparent: true, opacity: 0.55 }));
   const dot = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: host.accent(), depthTest: false, transparent: true, opacity: 0.95 }));
   const marks = new THREE.Group();
-  marks.add(pull, landing, dot);
+  marks.add(pull, dot);
   marks.children.forEach((c) => {
     c.visible = false;
     c.frustumCulled = false;
@@ -383,121 +358,32 @@ export function createTryView(host: TryHost, options: TryOptions) {
   /** Starts moving what is pressed, once the press has turned out to be more than a tap. */
   const take = (g: Grab) => {
     const at = g.on.clone().applyMatrix4(world!.moved(g.part, m));
-    const carry = world!.carries(g.part) && !g.shift;
-    if (!world!.grab(g.part, toModel(at), carry)) return;
-    g.carry = carry;
+    if (!world!.grab(g.part, toModel(at))) return;
+    g.pulling = true;
     g.plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()), at);
-    g.at = at;
-    if (g.carry) {
-      const box = familyBox(g.part);
-      g.foot = box.min.y;
-      if (camera.getWorldDirection(new THREE.Vector3()).y < -0.2) {
-        const r = dom.getBoundingClientRect();
-        const v = box.getCenter(new THREE.Vector3()).setY(box.min.y).project(camera);
-        g.offset = { x: r.left + (v.x * 0.5 + 0.5) * r.width - g.x, y: r.top + (-v.y * 0.5 + 0.5) * r.height - g.y };
-      }
-    }
     dom.style.cursor = 'grabbing';
     host.onHover([]);
   };
-  const familyBox = (part: number) => world!.family(part).reduce((box, i) => boxOf(plan().parts[i].bodies, i, box), new THREE.Box3());
-
-  /**
-   * Where the foot of something carried goes when it is pointed at this spot of the page: on what is there, if that has a top to
-   * stand on, or on the ground in front of it when it is a wall.
-   */
-  const footing = (x: number, y: number, own: Set<number>, floor: number, size: THREE.Vector3, reach: number): THREE.Vector3 | null => {
-    const r = ray(x, y);
-    const others = api.bodyGroup.children.filter((root) => {
-      const id = root.children[0]?.userData.bodyId as string | undefined;
-      const part = id === undefined ? undefined : plan().partOf.get(id);
-      return part !== undefined && !own.has(part);
-    });
-    const hit = raycaster.intersectObjects(others, true).find((h) => h.object instanceof THREE.Mesh && h.face);
-    const ground = r.direction.y < -0.02 ? r.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -floor), new THREE.Vector3()) : null;
-    if (hit && (!ground || hit.distance < ground.distanceTo(r.origin))) {
-      const n = hit.face!.normal.clone().transformDirection(hit.object.matrixWorld);
-      if (n.y > 0.5) return hit.point.clone();
-      n.setY(0);
-      if (n.lengthSq() < 1e-6) return hit.point.clone();
-      n.normalize();
-      return hit.point.clone().addScaledVector(n, (Math.abs(n.x) * size.x + Math.abs(n.z) * size.z) / 2 + reach * 1.5).setY(floor);
-    }
-    // Towards the horizon the ground runs off: no further than what is in view.
-    const far = 2 * camera.position.distanceTo(controls.target);
-    const flat = (ground ?? r.origin.clone().addScaledVector(r.direction, far * 4)).sub(r.origin).setY(0);
-    return flat.clampLength(0, far).add(r.origin).setY(floor);
-  };
-
-  /** Where the pointer wants what is held to be, worked out every frame: what is under it changes as it goes. */
-  const aim = (g: Grab, seconds: number) => {
+  /** Where the pointer wants what is held to be, worked out every frame: the view may have moved. */
+  const aim = (g: Grab) => {
     const w = world!;
     const grip = toScene(w.grip!);
-    const r = ray(g.x, g.y);
-    let to: THREE.Vector3 | null = null;
-    if (g.carry) {
-      const box = familyBox(g.part);
-      const size = box.getSize(new THREE.Vector3());
-      const foot = box.getCenter(new THREE.Vector3()).setY(box.min.y);
-      const own = new Set(w.family(g.part));
-      const reach = 0.06 * Math.max(size.x, size.z);
-      const floor = Math.min(0, ...plan().parts.map((p) => p.box.min[2]));
-      const spot = g.offset ? footing(g.x + g.offset.x, g.y + g.offset.y, own, floor, size, reach) : null;
-      if (spot) to = spot.clone().add(grip).sub(foot);
-      else {
-        // Seen from the side there is no telling how far away: it goes up, down and across, as on a sheet of paper.
-        const facing = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
-        to = r.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(facing, g.at), new THREE.Vector3());
-      }
-      if (!to) return;
-      // On its way there it clears whatever it would run into, and waits just short of it until it is high enough.
-      const [dx, dz] = [to.x - grip.x, to.z - grip.z];
-      let clear = spot ? spot.y : floor;
-      let below = floor;
-      let go = 1;
-      plan().parts.forEach((p, i) => {
-        if (own.has(i)) return;
-        for (const b of p.bodies) {
-          const o = boxOf([b], i, new THREE.Box3());
-          // What it stands under, or carries on its back, is not in its way.
-          if (o.min.y > box.max.y - 0.02 * size.y) continue;
-          const at = meets(box, dx, dz, o, reach);
-          if (at === null) continue;
-          clear = Math.max(clear, o.max.y);
-          if (box.min.y < o.max.y - 0.5) go = Math.min(go, at);
-          if (o.min.x < box.max.x && o.max.x > box.min.x && o.min.z < box.max.z && o.max.z > box.min.z) below = Math.max(below, o.max.y);
-        }
-      });
-      const want = clear + 0.1 * Math.max(size.y, 0.4 * Math.max(size.x, size.z)) + g.extra;
-      g.foot += (want - g.foot) * (1 - Math.exp(-seconds / (want > g.foot ? 0.05 : 0.18)));
-      const up = grip.y - box.min.y;
-      to.y = spot ? g.foot + up : Math.max(to.y, g.foot + up);
-      to.x = grip.x + dx * go;
-      to.z = grip.z + dz * go;
-      landing.visible = box.min.y - below > 0.02 * size.length();
-      if (landing.visible) {
-        const at = landing.geometry.getAttribute('position');
-        [[box.min.x, box.min.z], [box.max.x, box.min.z], [box.max.x, box.max.z], [box.min.x, box.max.z]].forEach(([x, z], i) => at.setXYZ(i, x, below + 0.3, z));
-        at.needsUpdate = true;
-      }
-    } else {
-      to = r.intersectPlane(g.plane, new THREE.Vector3());
-    }
+    const to = ray(g.x, g.y).intersectPlane(g.plane, new THREE.Vector3());
     if (!to) return;
     w.drag(toModel(to));
     const px = camera.position.distanceTo(grip) * 0.0022;
-    pull.visible = !g.carry && to.distanceTo(grip) > px * 6;
+    pull.visible = to.distanceTo(grip) > px * 6;
     if (pull.visible) {
       const at = pull.geometry.getAttribute('position');
       at.setXYZ(0, grip.x, grip.y, grip.z);
       at.setXYZ(1, to.x, to.y, to.z);
       at.needsUpdate = true;
     }
-    dot.visible = !g.carry;
+    dot.visible = true;
     dot.position.copy(grip);
     dot.scale.setScalar(px * 2);
     // Pulled along a joint, it says how far that has gone.
-    const on = g.carry ? undefined : plan().joints.find((j) => (j.a === g.part || j.b === g.part) && j.joint.kind !== 'ball');
+    const on = plan().joints.find((j) => (j.a === g.part || j.b === g.part) && j.joint.kind !== 'ball');
     const v = on && w.joint(on.joint.id);
     const rect = dom.getBoundingClientRect();
     if (on && v !== null && v !== undefined) say(`${on.joint.name} · ${Math.round(v)}${on.joint.kind === 'slider' ? ' mm' : '°'}`, g.x - rect.left + 18, g.y - rect.top - 34);
@@ -506,7 +392,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
 
   /** Keeps something that rolls or slides away in sight. Not while the hand is on it: then the view stays still. */
   const follow = (seconds: number) => {
-    if (lead < 0 || !world || grab || inside) return;
+    if (lead < 0 || !world || grab?.pulling || inside) return;
     const [at, home] = [world.pose(lead).at, plan().parts[lead].centre];
     const off = new THREE.Vector3(at[0] - home[0], 0, home[1] - at[1]).sub(followed);
     const { min, max } = plan().parts[lead].box;
@@ -625,13 +511,13 @@ export function createTryView(host: TryHost, options: TryOptions) {
       const took = now - last;
       const seconds = Math.min(0.05, took / 1000) * (opts.slow ? SLOW : 1);
       last = now;
-      if (grab?.holds && grab.carry === null && now - grab.since > TAP_MS) take(grab);
-      if (world.still && !(grab && grab.carry !== null)) {
+      if (grab?.holds && !grab.pulling && now - grab.since > TAP_MS) take(grab);
+      if (world.still && !grab?.pulling) {
         // Nothing moves, but a capacitor may still be filling, or a light blinking.
         circuit?.step(seconds || 0.001, (id) => world!.rate(id), (id, effort, less) => { world!.wind(id, effort, less); });
         return shine();
       }
-      if (grab && grab.carry !== null) aim(grab, seconds);
+      if (grab?.pulling) aim(grab);
       const began = performance.now();
       for (owed += seconds; owed >= 0.001; ) {
         if (performance.now() - began > Math.max(BUDGET_MS, Math.min(28, took * 0.45))) {
@@ -666,9 +552,9 @@ export function createTryView(host: TryHost, options: TryOptions) {
         return false;
       }
       const on = hit.at.clone().applyMatrix4(world.moved(hit.part, m).clone().invert());
-      grab = { part: hit.part, pointerId: e.pointerId, x: e.clientX, y: e.clientY, downX: e.clientX, downY: e.clientY, since: performance.now(), shift: e.shiftKey, shape: hit.shape, carry: null, on, holds: e.pointerType !== 'touch', plane: new THREE.Plane(), foot: 0, extra: 0, offset: null, at: hit.at };
-      // What is bolted down stays: a drag that starts on it turns the view.
-      if (plan().parts[hit.part].fixed) return true;
+      grab = { part: hit.part, pointerId: e.pointerId, x: e.clientX, y: e.clientY, downX: e.clientX, downY: e.clientY, since: performance.now(), shape: hit.shape, pulling: false, on, holds: e.pointerType !== 'touch', plane: new THREE.Plane() };
+      // What no joint lets move stays where the mechanics have it: a drag that starts on it turns the view.
+      if (!world.pulls(hit.part)) return true;
       controls.enabled = false;
       dom.setPointerCapture(e.pointerId);
       return true;
@@ -679,7 +565,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
       if (!grab || e.pointerId !== grab.pointerId || !world) return false;
       grab.x = e.clientX;
       grab.y = e.clientY;
-      if (grab.carry === null && Math.hypot(e.clientX - grab.downX, e.clientY - grab.downY) > TAP_PX) take(grab);
+      if (!grab.pulling && Math.hypot(e.clientX - grab.downX, e.clientY - grab.downY) > TAP_PX) take(grab);
       return true;
     },
 
@@ -692,7 +578,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
         return false;
       }
       if (!g || e.pointerId !== g.pointerId) return false;
-      const tapped = g.carry === null && Math.hypot(e.clientX - g.downX, e.clientY - g.downY) <= TAP_PX;
+      const tapped = !g.pulling && Math.hypot(e.clientX - g.downX, e.clientY - g.downY) <= TAP_PX;
       if (dom.hasPointerCapture(e.pointerId)) dom.releasePointerCapture(e.pointerId);
       drop();
       if (!tapped) return true;
@@ -729,14 +615,6 @@ export function createTryView(host: TryHost, options: TryOptions) {
 
     cancel: drop,
 
-    /** The wheel while something is carried: higher or lower. */
-    wheel(e: WheelEvent): boolean {
-      if (!grab?.carry) return false;
-      const tall = familyBox(grab.part).getSize(new THREE.Vector3()).length();
-      grab.extra = Math.max(0, Math.min(tall * 8, grab.extra - Math.sign(e.deltaY) * tall * 0.12));
-      return true;
-    },
-
     get holding() {
       return !!grab;
     },
@@ -747,12 +625,12 @@ export function createTryView(host: TryHost, options: TryOptions) {
       const hit = under(x, y);
       const part = hit?.part ?? -1;
       host.onHover(part < 0 ? [] : shapesOf(part));
-      dom.style.cursor = !hit ? 'default' : plan().parts[part].fixed ? 'pointer' : 'grab';
+      dom.style.cursor = !hit ? 'default' : world.pulls(part) ? 'grab' : 'pointer';
       const button = hit && circuit?.parts.find((s) => s.part.kind === 'switch' && s.part.shape === hit.shape);
       if (button) { dom.style.cursor = 'pointer'; return `Click to turn it ${circuit!.isOn(button.part.id) ? 'off' : 'on'}`; }
-      if (!hit) return 'Drag a part to move it · drag empty space to turn the view · Esc stops';
+      if (!hit) return 'Drag to turn the view · Esc stops';
       if (plan().parts[part].fixed) return 'Bolted in place · click for what it does';
-      return world.carries(part) ? 'Drag to pick it up, let go to drop it · scroll while holding to lift it · Shift-drag pulls it' : 'Drag to pull it along its joint · click for what it does';
+      return world.pulls(part) ? 'Drag to pull it along its joint · click for what it does' : 'Click for what it does · drag to turn the view';
     },
 
     /** Over: everything goes back to where it is drawn, quickly but in sight (at once when motion is not wanted, or `now`). */

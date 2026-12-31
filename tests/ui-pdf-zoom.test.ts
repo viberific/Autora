@@ -261,7 +261,7 @@ try {
     await phone.locator(`${PIECE} iframe`).evaluate((el: HTMLIFrameElement) => el.contentWindow!.postMessage({ type: "autora:spectra:menu", x: 60, y: 60 }, "*"));
     await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='0']", { timeout: 8_000 });
     await openPdfGroup(frame, "Mark up");
-    await pressIn(frame, `#autora-pmenu .pm-panel[data-depth='2'] [data-entry='${tool}']`);
+    await pressIn(frame, `#autora-pmenu .pm-panel:last-child [data-entry='${tool}']`);
     await until("the menu to go", async () => (await frame.locator("#autora-pmenu").count()) === 0, 5_000);
     await sleep(300);
   };

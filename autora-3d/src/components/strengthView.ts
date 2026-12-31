@@ -594,10 +594,6 @@ export function createStrengthView(host: StrengthHost, options: StrengthOptions)
 
     cancel: drop,
 
-    wheel(_e: WheelEvent): boolean {
-      return false;
-    },
-
     get holding() {
       return !!hold;
     },

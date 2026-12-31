@@ -194,9 +194,15 @@
     if (changed) for (const fn of schemeFns) { try { fn(scheme); } catch (e) { console.error(e); } }
   }
   /** Autora's light or dark, once it is known. */
-  const schemeNow = () => schemeKnown.then(() => scheme);
-  /** Be told when Autora goes light or dark; the answer stops it. */
-  function onScheme(fn) { schemeFns.add(fn); return () => schemeFns.delete(fn); }
+  const schemeNow = () => schemeKnown.then(() => (schemeAnswered = scheme));
+  /** Be told when Autora goes light or dark; the answer stops it. An editor asks for the theme, loads its fonts and only then listens:
+     a change in between is told as it starts to listen, or it would stay in the old one. */
+  let schemeAnswered;
+  function onScheme(fn) {
+    schemeFns.add(fn);
+    if (schemeAnswered && schemeAnswered !== scheme) { try { fn(scheme); } catch (e) { console.error(e); } }
+    return () => schemeFns.delete(fn);
+  }
 
   /* ---- dark pages. Whether a document's pages are dark is Autora's to say too: with its theme, until the person chooses Dark pages in the
      menu (src/lib/darkPages.ts, which keeps the choice). Never in a headless render: that is what the file prints as. */

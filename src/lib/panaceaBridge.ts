@@ -5,7 +5,7 @@
  * Artifacts are in the message box's folder sheet instead (App.tsx). The window offers its Save here and hears of a
  * file opened on it by an event (PanaceaWindow.tsx).
  */
-import type { LoadResult } from "../components/LoadButton";
+import type { LoadResult } from "./loadInto";
 
 export const PANACEA_LOADED = "autora:panacea-loaded";
 /** The open canvas's Save, while it has native work to keep; null otherwise. */

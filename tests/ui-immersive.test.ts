@@ -1,7 +1,6 @@
 /**
- * Full screen on a phone with two tools open: Follow moves between them and the
- * screen stays full, with the agent's line and the message box over whichever
- * is up.
+ * A phone with two tools open: one is the card between the header and the conversation, the header's list goes from one
+ * to the other and to the board, and Follow is in it.
  *
  * Needs the app and the office editors built; skips without a browser.
  *
@@ -13,7 +12,7 @@ import { chromium } from "playwright-core";
 import { PDFDocument, StandardFonts } from "@cantoo/pdf-lib";
 import { officeMenuPick, sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
-import { openWorkButtons } from "./ui-workspace-ready";
+import { focusWork, openWorkMenu } from "./ui-workspace-ready";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -56,39 +55,34 @@ async function main() {
     const errors: string[] = [];
     phone.on("pageerror", (e) => errors.push(String(e)));
     await phone.goto(`${app.base}/?session=${s}`);
-    await phone.getByRole("navigation", { name: "Jump to work" }).waitFor({ timeout: 20_000 });
+    await phone.waitForSelector(".pw-engine.is-max", { timeout: 20_000 });
 
-    await test("taking the memo's tab and going full screen, Follow carries the screen to the tool the agent used last, still full", async () => {
-      await openWorkButtons(phone);
-      await phone.getByRole("navigation", { name: "Jump to work" }).getByRole("button", { name: "Jump to Documents", exact: true }).tap();
-      await phone.waitForSelector(".office-window", { timeout: 20_000 });
-      // No bar on a phone (DO-7): a tap on a page opens the editor, full screen.
+    await test("going to the memo makes it the card, with the other tool still mounted and the conversation at the foot", async () => {
+      await focusWork(phone, "Documents");
+      await phone.waitForSelector('.pw-engine.is-max[data-engine="pages"]', { timeout: 20_000 });
+      // No bar on a phone (DO-7): a tap on a page opens the editor.
       await phone.waitForSelector(".office-window .office-page img", { timeout: 40_000 });
       await phone.tap(".office-window .office-page");
-      await phone.waitForSelector(".office-window.is-full");
+      await phone.waitForSelector(".office-window.is-full iframe.pdf-frame");
       assert.equal(await phone.locator('.pw-engine[data-engine="pdf"]').count(), 1, "the other work stays mounted");
-      /* Full screen is one piece of work and nothing else: the buttons for moving between pieces are put away with the
-         rest (Board.tsx), and come back with the way out of full screen. */
-      assert.equal(await phone.getByRole("navigation", { name: "Jump to work" }).count(), 0, "no work buttons over a full-screen window");
-      assert.equal(await phone.locator(".office-window").count(), 1, "the document is the one that is full");
-      /* A tool that has the phone's whole screen has all of it: the conversation is put away (not drawn, not reachable). A
-         document being written in has no bubble either: its own menu asks Autora, and what is said passes over the page
-         (S-F6, components/DocBubbles.tsx). */
-      assert.equal(await phone.getByRole("textbox", { name: "Ask Autora", exact: true }).count(), 0, "no conversation over a full-screen tool");
-      assert.equal(await phone.getByRole("button", { name: "Open the conversation with Autora", exact: true }).count(), 0, "no bubble over a document being written in");
+      assert.equal(await phone.locator(".pw-engine.is-max").count(), 1, "and one tool has the room");
+      assert.equal(await phone.getByRole("textbox", { name: "Ask Autora", exact: true }).isVisible(), true, "the message box is there");
+      assert.equal(await phone.getByRole("button", { name: "Open the conversation with Autora", exact: true }).count(), 0, "so there is no bubble for it");
     });
 
-    await test("leaving full screen takes the layer away", async () => {
-      // Maximise in the document's menu is the way back (DO-7: there is no bar to hold a button for it).
+    await test("Restore in its menu gives the board, and the header's list says so", async () => {
+      // The document's menu is the way back (DO-7: there is no bar to hold a button for it).
       const frame = await (async () => {
         for (let i = 0; i < 200; i++) { const f = phone.frames().find((x) => x.url().includes("/office-app/") && !x.isDetached()); if (f) return f; await sleep(100); }
         throw new Error(`the document's frame never appeared: ${phone.frames().map((f) => f.url()).join(", ")}`);
       })();
       await frame.waitForSelector("html[data-rail-scanned]", { state: "attached", timeout: 30_000 });
       await officeMenuPick(frame, "@max");
-      await phone.waitForSelector(".office-window.is-full", { state: "detached", timeout: 5_000 });
+      await phone.waitForSelector(".pw-engine.is-max", { state: "detached", timeout: 5_000 });
       assert.equal(await phone.locator(".immersive").count(), 0);
-      await phone.getByRole("button", { name: "Show the work buttons", exact: true }).waitFor();
+      const list = await openWorkMenu(phone);
+      assert.match((await list.getByRole("menuitem", { name: "The board", exact: true }).getAttribute("class"))!, /is-on/);
+      assert.equal(await list.locator("[data-go]").count(), 2, "both tools are in it");
     });
     assert.deepEqual(errors, [], "the page threw");
     await phone.close();
@@ -102,35 +96,32 @@ async function main() {
     const alone = await browser.newPage({ viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
     await alone.goto(`${app.base}/?session=${one}`);
     await alone.waitForSelector('.pw-engine[data-engine="pdf"] .pdf-window', { timeout: 20_000 });
-    await test("with one tool up, Follow is still on, in the dock with the rest of the canvas's buttons (S-C1a, S-F1)", async () => {
-      assert.equal(await alone.locator('.pw-jump-dock [data-jump]').count(), 1);
-      // One small tab at the edge until it is tapped; nothing of the canvas's is in the top bar.
-      assert.equal(await alone.locator("header.top").getByRole("button", { name: "Follow", exact: true }).count(), 0);
-      assert.ok(await alone.locator(".pw-jump-tab").isVisible(), "its tab");
-      await alone.waitForFunction(() => document.querySelector(".pw-jump-dock")!.getBoundingClientRect().left >= 319, null, { timeout: 5_000 }); // and no more of it
-      await openWorkButtons(alone);
-      const follow = alone.getByRole("button", { name: "Follow", exact: true });
-      assert.ok(await follow.isVisible(), "Follow is drawn");
-      assert.equal(await follow.getAttribute("aria-pressed"), "true");
+    await test("with one tool up, Follow is on in the header's list, over the card and over the board alike (S-C1a, S-F1)", async () => {
+      const follow = async () => {
+        const list = await openWorkMenu(alone);
+        assert.equal(await list.locator("[data-go]").count(), 1);
+        const row = list.getByRole("menuitemcheckbox", { name: /^Follow Autora/ });
+        assert.ok(await row.isVisible(), "Follow is drawn");
+        assert.equal(await row.getAttribute("aria-checked"), "true");
+        await alone.keyboard.press("Escape");
+        await list.waitFor({ state: "detached" });
+      };
+      await alone.waitForSelector(".pw-engine.is-max[data-engine='pdf']");
+      await follow();
       // A phone's conversation is a sheet over the foot of the work (a desktop's is a window that moves): docs/PANACEA.md.
       assert.ok(await alone.locator(".conversation-flow.is-sheet").isVisible(), "the conversation is a sheet over the work");
-    });
-    await test("a full-screen tool is the whole screen: Follow is away until it is left, through Maximise in the PDF's menu (PD-7)", async () => {
       assert.equal(await alone.locator('.pw-engine[data-engine="pdf"] .pdf-bar').count(), 0, "no bar");
       const frame = await (async () => {
         for (let i = 0; i < 150; i++) { const f = alone.frames().find((x) => x.url().includes("/spectra-editor/")); if (f) return f; await sleep(100); }
         throw new Error("the PDF's frame never appeared");
       })();
       await frame.waitForFunction(() => document.documentElement.classList.contains("autora-piece"), null, { timeout: 20_000 });
+      // Restore and Maximise are one entry of the PDF's menu (PD-7).
       await officeMenuPick(frame, "@max");
-      await alone.waitForSelector(".pw-engine.is-max[data-engine='pdf']");
-      /* The dock, which Follow is in, is put away under a tool that has the phone's whole screen: Autora is the bubble over it,
-         and the dock is back with the way out. */
-      assert.equal(await alone.getByRole("button", { name: "Follow", exact: true }).isVisible(), false, "Follow is away while the tool is full screen");
+      await alone.waitForSelector(".pw-engine.is-max", { state: "detached", timeout: 5_000 });
+      await follow();
       await officeMenuPick(frame, "@max");
-      await alone.waitForSelector(".pw-engine.is-max[data-engine='pdf']", { state: "detached", timeout: 5_000 });
-      await openWorkButtons(alone);
-      await alone.getByRole("button", { name: "Follow", exact: true }).waitFor({ state: "visible", timeout: 5_000 }); // and Follow is back once it is left
+      await alone.waitForSelector(".pw-engine.is-max[data-engine='pdf']", { timeout: 5_000 });
     });
     await alone.close();
   } finally {

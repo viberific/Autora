@@ -138,8 +138,8 @@ async function main() {
         await frame.evaluate(() => { if (!document.querySelector("#autora-pmenu")) document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true })); });
         return (await frame.locator("#autora-pmenu .pm-panel").count()) > 0;
       }, 20_000);
-      await frame.evaluate(() => { (document.querySelector('#autora-pmenu .pm-group[data-group="All commands"]') as HTMLElement).click(); });
-      assert.equal(await frame.locator("#autora-pmenu .pm-panel").count(), 2, "All commands is open");
+      await frame.evaluate(() => { (document.querySelector('#autora-pmenu .pm-group[data-group="File"]') as HTMLElement).click(); });
+      assert.equal(await frame.locator("#autora-pmenu .pm-panel").count(), 2, "File is open");
       await page.evaluate(() => { document.querySelector<HTMLIFrameElement>(".office-stage iframe")!.contentWindow!.postMessage({ type: "autora:office-push", op: "menu", payload: { x: 16, y: 16 } }, "*"); });
       await sleep(400);
       assert.equal(await frame.locator("#autora-pmenu .pm-panel").count(), 2, "the late request closed what was open");

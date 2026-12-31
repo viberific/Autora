@@ -12,7 +12,7 @@ import fs from "node:fs";
 import { chromium, type Page } from "playwright-core";
 import { sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
-import { openWorkButtons } from "./ui-workspace-ready";
+import { openWorkMenu } from "./ui-workspace-ready";
 import { OPEN_PANEL, groupNames, groupRow } from "./ui-menu-groups";
 
 let passed = 0;
@@ -303,8 +303,8 @@ async function main() {
     };
     await test("the app is a piece in the pinned view, inside the screen; a press and hold opens its menu", async () => {
       assert.equal(await p.getByRole("separator", { name: "Resize the conversation" }).count(), 0, "a phone's conversation is a sheet, not a column");
-      await openWorkButtons(p);
-      assert.equal(await p.getByRole("navigation", { name: "Jump to work" }).getByRole("button", { name: "Jump to Apps & code", exact: true }).count(), 1);
+      assert.equal(await (await openWorkMenu(p)).getByRole("menuitem", { name: "Go to Apps & code", exact: true }).count(), 1);
+      await p.keyboard.press("Escape");
       const box = await p.locator(".app-canvas").boundingBox();
       assert.ok(box!.x >= 0 && box!.x + box!.width <= 390, "within the width");
       assert.equal(await p.locator(".app-window .app-bar, .app-window .app-tools").count(), 0, "no bar on a phone either");

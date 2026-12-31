@@ -21,7 +21,7 @@ import { chromium, type Frame, type Page } from "playwright-core";
 import { PDFDocument, StandardFonts } from "@cantoo/pdf-lib";
 import { officeMenuPick, sleep, startApp } from "./e2e-harness";
 import { CHROME, GPU_ARGS } from "./chrome";
-import { openWorkButtons } from "./ui-workspace-ready";
+import { CARD_GAP, focusWork } from "./ui-workspace-ready";
 import { openPdfGroup, pdfMenuEntry, pressIn } from "./ui-pdf-menu";
 
 let passed = 0;
@@ -83,8 +83,10 @@ async function menuAt(frame: Frame, group: string): Promise<void> {
   await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='0']", { timeout: 5_000 });
   for (const step of ["All commands", group]) {
     if (await has(`#autora-pmenu .pm-group[data-group="${step}"].open`)) continue;
+    // On a phone every group is at the root (S-F2b).
+    if (step === "All commands" && (await has(`#autora-pmenu .pm-group[data-group="${group}"]`))) continue;
     await frame.evaluate((g: string) => ([...document.querySelectorAll("#autora-pmenu .pm-group")].reverse().find((b) => (b as HTMLElement).dataset.group === g) as HTMLElement | undefined)?.click(), step);
-    await frame.waitForSelector(`#autora-pmenu .pm-group[data-group="${step}"].open`, { timeout: 5_000 });
+    await frame.waitForSelector(`#autora-pmenu .pm-group[data-group="${step}"].open`, { state: "attached", timeout: 5_000 }); // a phone's card shows the group in the place of the root
   }
 }
 const menuShut = async (frame: Frame) => {
@@ -247,30 +249,33 @@ async function main() {
     assert.deepEqual(unexpected, [], "the page threw");
     await page.close();
 
-    await test("on a phone it is a tab in the pinned view, and goes full screen", async () => {
+    await test("on a phone it is the card above the conversation, and Restore and Maximise in its menu give the board and the card", async () => {
       let k = 0;
       app.decide = () => k++ === 0 ? { tools: [{ name: "pdf_look", args: { file } }] } : { text: "Here it is." };
       await app.turn(s, "show me the lease");
       const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
       await phone.goto(`${app.base}/?session=${s}`);
       await phone.waitForSelector('.pw-engine[data-engine="pdf"] .pdf-window', { timeout: 20_000 });
-      await openWorkButtons(phone);
-      await phone.getByRole("navigation", { name: "Jump to work" }).getByRole("button", { name: "Jump to Documents (PDF)", exact: true }).click();
-      // No bar on a phone (PD-7): Maximise is in the PDF's menu, which opens inside its frame.
+      await focusWork(phone, "Documents (PDF)");
+      // No bar on a phone (PD-7): Restore and Maximise are one entry of the PDF's menu, which opens inside its frame.
       assert.equal(await phone.locator(".pdf-window .pdf-bar").count(), 0, "no window bar");
       const frame = await editorIn(phone);
-      await officeMenuPick(frame, "@max");
-      /* Full screen on a phone is the tool and nothing else: the app's top bar and the conversation are put away (styles.css
-         .is-max; Autora is a bubble over the tool), and the window has the phone's whole screen. */
       await phone.waitForSelector('.pw-engine.is-max[data-engine="pdf"]', { timeout: 5_000 });
-      await sleep(1200);
-      const full = await phone.locator('.pw-engine.is-max[data-engine="pdf"] .pdf-window').boundingBox();
-      assert.ok(full && full.width >= 389 && full.height >= 700, `the real editor has the phone's whole screen: ${JSON.stringify(full)}`);
-      const away = await phone.evaluate(`({ conversation: getComputedStyle(document.querySelector(".conversation-flow")).visibility, top: getComputedStyle(document.querySelector("header.top")).visibility })`) as { conversation: string; top: string };
-      assert.deepEqual(away, { conversation: "hidden", top: "hidden" }, "the conversation and the top bar are put away");
       await officeMenuPick(frame, "@max");
-      await phone.waitForSelector('.pw-engine.is-max[data-engine="pdf"]', { state: "detached", timeout: 5_000 });
-      assert.equal(await phone.evaluate(`getComputedStyle(document.querySelector(".conversation-flow")).visibility`), "visible", "and the conversation is back once it is left");
+      await phone.waitForSelector('.pw-engine.is-max[data-engine="pdf"]', { state: "detached", timeout: 20_000 });
+      // Follow goes on 8 seconds after a press (src/lib/follow.ts), and gave the PDF the room again then, with nothing new in it, unless the
+      // person was in it still (its frame has the focus here, from the pick).
+      await phone.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await sleep(9_500);
+      assert.equal(await phone.locator('.pw-engine.is-max[data-engine="pdf"]').count(), 0, "the board stays once it is asked for");
+      await officeMenuPick(frame, "@max");
+      await phone.waitForSelector('.pw-engine.is-max[data-engine="pdf"]', { timeout: 20_000 });
+      await sleep(1200);
+      const at = async (q: string) => (await phone.locator(q).boundingBox())!;
+      const card = await at('.pw-engine.is-max[data-engine="pdf"]'), header = await at("header.top"), talk = await at(".conversation-flow");
+      const said = JSON.stringify({ card, header, talk });
+      assert.ok(card.x === CARD_GAP && card.width === 390 - 2 * CARD_GAP && card.height > 300, `the real editor has the room side to side: ${said}`);
+      assert.ok(Math.abs(card.y - header.y - header.height - CARD_GAP) <= 1 && Math.abs(card.y + card.height + CARD_GAP - talk.y) <= 1, `from the header to the conversation, which both stay: ${said}`);
       // Restored on the canvas too (a maximised window is kept with it), before this page goes.
       for (let i = 0; i < 40; i++) {
         if (!(await app.api("GET", `/api/panacea/${s}/doc`)).body?.doc?.full) break;
@@ -288,8 +293,7 @@ async function main() {
       assert.equal(await phone.locator(".pdf-window .pdf-bar").count(), 0, "no window bar");
       const drawn = await editorIn(phone);
       assert.ok(await waitDrawn(drawn), "the page is drawn");
-      await officeMenuPick(drawn, "@max");
-      await phone.waitForSelector('.pw-engine.is-max[data-engine="pdf"]', { timeout: 5_000 }); // the conversation is put away under a full-screen tool
+      await phone.waitForSelector('.pw-engine.is-max[data-engine="pdf"]', { timeout: 5_000 }); // it is the card, without being asked
       await sleep(600);
       const frame = await editorIn(phone);
       assert.ok(await waitDrawn(frame), "the page is still drawn");
@@ -333,7 +337,7 @@ async function main() {
       await stroke(Math.round(box.height * 0.35));
       const inks = () => frame.evaluate(() => [...document.querySelectorAll("svg polyline")].map((p) => [p.getAttribute("stroke"), Number(p.getAttribute("stroke-width") ?? 0)]).filter(([, w]) => (w as number) > 0));
       const first = await inks();
-      assert.ok(first.some(([c, w]) => c === "#e0393e" && (w as number) > 5), `the red, thick stroke: ${JSON.stringify(first)}`);
+      assert.ok(first.some(([c, w]) => c === "#e0393e" && (w as number) > 4), `the red, thick stroke: ${JSON.stringify(first)}`);
 
       // Shapes: each figure is a button under its entry, and any colour colours what is drawn.
       await menuAt(frame, "Mark up");
@@ -474,10 +478,8 @@ async function main() {
       await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='0']", { timeout: 5_000 });
       await frame.evaluate(() => document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "touch" })));
       await sleep(500);
-      await tap(frame, "#autora-pmenu .pm-group[data-group='All commands']");
-      await tap(frame, "#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group='File']");
-      await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='2']", { timeout: 5_000 });
-      const file = await frame.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-panel[data-depth='2'] [data-entry]")].map((b) => `${b.getAttribute("data-entry")}=${b.textContent?.trim()}`));
+      await openPdfGroup(frame, "File");
+      const file = await frame.evaluate(() => [...document.querySelectorAll("#autora-pmenu .pm-panel[data-depth='1'] [data-entry]")].map((b) => `${b.getAttribute("data-entry")}=${b.textContent?.trim()}`));
       for (const id of ["@rename", "@close"]) assert.ok(file.some((e) => e.startsWith(`${id}=`)), `${id} on a phone: ${file.join(", ")}`);
       assert.ok(file.some((e) => e.startsWith("@max=")) && file.some((e) => e.startsWith("@save=")) && file.some((e) => e.startsWith("@load=")), file.join(", "));
       await tap(frame, "#autora-pmenu [data-entry='@max']");

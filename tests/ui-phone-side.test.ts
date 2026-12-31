@@ -17,6 +17,7 @@ import fs from "node:fs";
 import { chromium } from "playwright-core";
 import { sleep, startApp } from "./e2e-harness";
 import { CHROME, GPU_ARGS } from "./chrome";
+import { CARD_GAP } from "./ui-workspace-ready";
 
 const W = 844, H = 390, KEYS = 205;
 const MUSIC = '.pw-engine[data-work="engine:studio"]', VIDEO = ".pw-engine:has(iframe)", TALK = ".conversation-flow", SAY = `${TALK} textarea`;
@@ -41,21 +42,27 @@ async function main() {
       const r = el.getBoundingClientRect();
       return { left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom), h: Math.round(r.height), w: Math.round(r.width) };
     });
-    const until = async (what: string, fn: () => Promise<string>, ms = 8_000) => {
+    const until = async (what: string, fn: () => Promise<string>, ms = 20_000) => {
       let said = "";
       for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) { said = await fn().catch((e: Error) => e.message.split("\n")[0]!); if (!said) return; }
-      throw new Error(`${what}: ${said}`);
+      // Once in CI (2026-12-31) the work kept its upright size after a turn, and 1,400 turns elsewhere did not show why: what to look at if it does again.
+      const why = await page.evaluate(async () => {
+        const talk = document.querySelector<HTMLElement>(".conversation-flow"), board = document.querySelector(".pa-board")?.getBoundingClientRect();
+        const drawn = await Promise.race([new Promise((r) => { requestAnimationFrame(() => r(true)); }), new Promise((r) => { setTimeout(() => r(false), 2_000); })]);
+        return { drawn, gliding: talk ? "gliding" in talk.dataset : null, talk: talk?.className, board: board && [board.width, board.height], keyboard: document.documentElement.hasAttribute("data-keyboard") };
+      }).catch(String);
+      throw new Error(`${what}: ${said} ${JSON.stringify(why)}`);
     };
     /** The conversation at the left, the work in all that is left of the screen under the header. */
     const beside = (piece: string) => until("the work beside the conversation", async () => {
       const t = await box(piece), header = await box("header.top"), talk = await box(TALK);
       return talk.left === 0 && talk.top === header.bottom && talk.bottom === H && talk.w < W * 0.5
-        && Math.abs(t.left - talk.right) <= 1 && t.right === W && t.top === header.bottom && t.bottom === H ? "" : JSON.stringify({ t, header, talk });
+        && Math.abs(t.left - talk.right - CARD_GAP) <= 1 && t.right === W - CARD_GAP && t.top === header.bottom + CARD_GAP && t.bottom === H - CARD_GAP ? "" : JSON.stringify({ t, header, talk });
     });
     /** The conversation in one row along the foot, the work as wide as the screen above it. */
     const folded = (piece: string) => until("the work over the folded conversation", async () => {
       const t = await box(piece), header = await box("header.top"), talk = await box(TALK);
-      return talk.h <= 68 && talk.top > H - 76 && t.left === 0 && t.right === W && t.top === header.bottom && Math.abs(t.bottom - talk.top) <= 1 ? "" : JSON.stringify({ t, header, talk });
+      return talk.h <= 68 && talk.top > H - 76 && t.left === CARD_GAP && t.right === W - CARD_GAP && t.top === header.bottom + CARD_GAP && Math.abs(t.bottom + CARD_GAP - talk.top) <= 1 ? "" : JSON.stringify({ t, header, talk });
     });
     const fold = () => page.getByRole("button", { name: "Fold the conversation" }).tap();
     const keyboard = (cover: number) => page.evaluate((c) => {
@@ -103,7 +110,7 @@ async function main() {
     await test("with an iPhone's keyboard up for the work it has all that is left; for a message, the message box and the work do", async () => {
       await page.locator(`${MUSIC} button`).first().focus();
       await keyboard(KEYS);
-      await until("all that is left", async () => { const t = await box(MUSIC); return t.top === 0 && Math.abs(t.bottom - (H - KEYS)) <= 1 && t.w === W ? "" : JSON.stringify(t); });
+      await until("all that is left", async () => { const t = await box(MUSIC); return t.top === CARD_GAP && Math.abs(t.bottom + CARD_GAP - (H - KEYS)) <= 1 && t.w === W - 2 * CARD_GAP ? "" : JSON.stringify(t); });
       assert.equal(await page.locator(SAY).isVisible(), false, "the message box waits");
       await keyboard(0);
       await folded(MUSIC);
@@ -119,7 +126,7 @@ async function main() {
     await test("and so where the keyboard makes the page shorter, as on Android", async () => {
       await page.locator(`${MUSIC} button`).first().focus();
       await page.setViewportSize({ width: W, height: H - KEYS });
-      await until("all that is left", async () => { const t = await box(MUSIC); return t.top === 0 && Math.abs(t.bottom - (H - KEYS)) <= 1 ? "" : JSON.stringify(t); });
+      await until("all that is left", async () => { const t = await box(MUSIC); return t.top === CARD_GAP && Math.abs(t.bottom + CARD_GAP - (H - KEYS)) <= 1 ? "" : JSON.stringify(t); });
       await page.setViewportSize({ width: W, height: H });
       await folded(MUSIC);
     });
@@ -130,7 +137,7 @@ async function main() {
       await page.setViewportSize({ width: H, height: W });
       await until("a sheet over the foot", async () => {
         const t = await box(MUSIC), talk = await box(TALK);
-        return talk.w > H - 20 && talk.top > W * 0.4 && t.left === 0 && t.right === H ? "" : JSON.stringify({ t, talk });
+        return talk.w > H - 20 && talk.top > W * 0.4 && t.left === CARD_GAP && t.right === H - CARD_GAP ? "" : JSON.stringify({ t, talk });
       });
       await page.setViewportSize({ width: W, height: H });
       await beside(MUSIC);
@@ -152,8 +159,11 @@ async function main() {
       await until("one under the other", async () => ((await share()) === "stacked" ? "" : String(await share())));
       await fold();
       await until("side by side", async () => ((await share()) === "beside" ? "" : String(await share())));
-      const parts = await editor.locator("[data-autora-phone]").evaluate((el) => [...el.children].filter((c) => !c.hasAttribute("data-autora-export")).map((c) => { const r = c.getBoundingClientRect(); return { left: r.left, right: r.right, h: r.height }; }));
-      assert.ok(parts.length === 2 && parts[1]!.left >= parts[0]!.right && parts.every((p) => p.h > 200), JSON.stringify(parts));
+      // The card glides to its new size, and the editor says how it shares its room on the way: the sizes are read once it is there.
+      await until("the timeline beside the picture, each with the card's height", async () => {
+        const parts = await editor.locator("[data-autora-phone]").evaluate((el) => [...el.children].filter((c) => !c.hasAttribute("data-autora-export")).map((c) => { const r = c.getBoundingClientRect(); return { left: r.left, right: r.right, h: r.height }; }));
+        return parts.length === 2 && parts[1]!.left >= parts[0]!.right && parts.every((p) => p.h > 200) ? "" : JSON.stringify(parts);
+      });
     });
 
     await test("a tablet whose keyboard leaves it as low as a phone is still a tablet", async () => {

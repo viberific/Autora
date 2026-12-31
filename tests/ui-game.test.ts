@@ -29,7 +29,7 @@ const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 async function waitFor(what: string, ok: () => Promise<boolean>, ms = 30_000) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
-    if (await ok().catch(() => false)) return;
+    if (await (async () => ok())().catch(() => false)) return; // a frame not there yet throws before there is a promise
     await sleep(250);
   }
   throw new Error(`timed out waiting for ${what}`);
@@ -317,7 +317,8 @@ async function main() {
         assert.equal(await phone.locator(".pa-board-menu").count(), 1, "still there once the finger is off");
         const own = await frame!.evaluate(() => [...document.querySelectorAll<HTMLElement>("[role=menu], [role=dialog]")].filter((el) => el.getClientRects().length && getComputedStyle(el).visibility !== "hidden").map((el) => el.innerText.slice(0, 60)));
         assert.deepEqual(own, [], "and nothing of the editor's own");
-        await phone.keyboard.press("Escape");
+        // The scene keeps the finger's focus with the menu open (S-F2a): the menu's own × puts it away.
+        await phone.getByRole("button", { name: "Close the menu" }).tap();
         await phone.waitForSelector(".pa-board-menu", { state: "detached" });
       }
       await ctx.close();

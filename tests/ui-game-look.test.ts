@@ -109,6 +109,18 @@ async function main() {
       await ask(page, "objects");
     });
 
+    await test("a switch to 3D made just after a zoom stays, and so does the switch back", async () => {
+      const mode = () => frame.evaluate(() => (window as any).__autoraEditor.rail.activeTab().editorRef.editor.state.instancesEditorSettings.gameEditorMode);
+      for (const want of ["embedded-game", "instances-editor"]) {
+        await ask(page, "zoomIn");
+        await ask(page, "mode");
+        await waitFor(`the scene in ${want}`, async () => (await mode()) === want, 5_000);
+        // The editor reports a zoom a second after it: that report used to bring back how the scene was before the switch.
+        await sleep(1_400);
+        assert.equal(await mode(), want, "the switch was lost to the zoom before it");
+      }
+    });
+
     await test("the scene in 3D is drawn, with all of the scene's room", async () => {
       await ask(page, "mode");
       const view = async () => frame.childFrames().find((f) => /preview/.test(f.url()));

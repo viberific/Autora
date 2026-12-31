@@ -100,11 +100,12 @@ async function main() {
       const handle = (p: Page) => p.locator('.pw-handle, .pw-bar-name').filter({ hasText: /Lighthouse/ });
       await one.waitForSelector('.pw-engine[data-engine="cad"] iframe', { timeout: 20_000 });
       await one.locator('.pw-engine[data-engine="cad"] .pw-handle-name').first().click();
-      await one.locator(".pw-handle-input").waitFor({ timeout: 5000 }); // everything in it is picked
+      // The 3D editor is starting: on a loaded machine with no graphics card that alone kept the page busy for 5 seconds (measured 2026-12-31).
+      await one.locator(".pw-handle-input").waitFor({ timeout: 20_000 }); // everything in it is picked
       await one.keyboard.type("Lighthouse");
       await one.keyboard.press("Enter");
-      await handle(one).first().waitFor({ state: "attached", timeout: 5000 });
-      await handle(two).first().waitFor({ state: "attached", timeout: 10_000 });
+      await handle(one).first().waitFor({ state: "attached", timeout: 20_000 });
+      await handle(two).first().waitFor({ state: "attached", timeout: 20_000 });
     });
   } finally {
     await browser.close();

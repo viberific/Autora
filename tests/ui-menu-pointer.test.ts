@@ -209,18 +209,18 @@ async function main() {
       // The icons keep the person's two rows of five (S-M2a).
       const rows = await phone.locator(".pa-board-menu-icons > button").evaluateAll((els) => [...new Set(els.map((e) => Math.round(e.getBoundingClientRect().top)))].length);
       assert.ok(rows <= 2, `${rows} rows of icons`);
-      await phone.touchscreen.tap(...Object.values(await middle(root(phone).filter({ hasText: "All commands" }))) as [number, number]);
-      await panel(phone, 1).waitFor();
-      await sleep(300);
-      await phone.touchscreen.tap(...Object.values(await middle(panel(phone, 1).locator(":scope > button").filter({ hasText: "File" }))) as [number, number]);
-      const rename = panel(phone, 2).locator(":scope > button").filter({ hasText: "Rename" });
+      await phone.touchscreen.tap(...Object.values(await middle(root(phone).filter({ hasText: "File" }))) as [number, number]);
+      const rename = panel(phone, 1).locator(":scope > button").filter({ hasText: "Rename" });
       await rename.waitFor();
       await sleep(300);
-      const pin = rename.locator(".pa-board-menu-pin");
+      // No row is wasted on a pin of its own (S-F2b): the one at the top makes a tap on an entry pin it.
+      const pin = phone.getByRole("button", { name: "Choose quick icons" });
       const seen = await pin.evaluate((el) => ({ shown: Number(getComputedStyle(el).opacity), w: (el as HTMLElement).offsetWidth, h: (el as HTMLElement).offsetHeight }));
       assert.ok(seen.shown > 0.3, "the pin can be seen without a hover");
       assert.ok(seen.w >= 34 && seen.h >= 34, `and hit (${seen.w} by ${seen.h})`);
       await phone.touchscreen.tap(...Object.values(await middle(pin)) as [number, number]);
+      await phone.touchscreen.tap(...Object.values(await middle(rename)) as [number, number]);
+      await phone.getByRole("button", { name: "Back", exact: true }).tap();
       await until("Rename among the quick icons", async () => (await phone.locator('.pa-board-menu-icons > button[aria-label^="Rename"]').count()) === 1);
       assert.equal(await phone.locator(".pa-board-menu").count(), 1, "the menu is still there");
       await phone.context().close();
