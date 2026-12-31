@@ -561,6 +561,14 @@ async function main() {
       await sleep(900);
       const tap = async () => { const c = await canvasCentre(f); await page.mouse.click(c.x, c.y); await menu.waitFor({ timeout: 5_000 }); };
       const press = async (row: string) => { await menu.locator(`.pa-board-menu-icons > button[data-icon="${row}"]`).click({ timeout: 5_000 }); await shut(); };
+      // A part on a joint is still worked by hand: dragged round its middle, it turns.
+      const drawn = JSON.stringify((await tried()).joints);
+      const grip = await canvasCentre(f);
+      await page.mouse.move(grip.x + 40, grip.y);
+      await page.mouse.down();
+      for (let i = 1; i <= 12; i++) { await page.mouse.move(grip.x + 40, grip.y + 6 * i); await sleep(16); }
+      await waitFor("the hand to turn it", async () => JSON.stringify((await tried()).joints) !== drawn);
+      await page.mouse.up();
       await tap();
       await press("Turn it over");
       const turned = async () => JSON.stringify((await tried()).joints);
