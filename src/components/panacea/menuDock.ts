@@ -10,7 +10,7 @@ const LEAST = 150;
 const SHARE = 0.55;
 
 interface Edges { left: number; top: number; right: number; bottom: number }
-export interface DockBox { left: number; top: number; width: number; height: number }
+interface DockBox { left: number; top: number; width: number; height: number }
 
 /**
  * Where a menu docked on a phone stands (docs/PANACEA-SPEC.md, S-F2a): over the conversation, from a half sheet's top down to the message
@@ -18,7 +18,7 @@ export interface DockBox { left: number; top: number; width: number; height: num
  * fields is typed in, the message box is of no use and the menu ends at the keyboard. On its side a phone has the conversation at the
  * left, and the menu over that.
  */
-export function dockBox({ board, half, sheet, entry, seen, typing, keyboard, sideways }: {
+function dockBox({ board, half, sheet, entry, seen, typing, keyboard, sideways }: {
   board: Edges;
   /** A half sheet's top edge on this board. */
   half: number;
