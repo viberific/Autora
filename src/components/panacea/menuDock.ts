@@ -17,7 +17,7 @@ interface DockBox { left: number; top: number; width: number; height: number }
  * the sheet. Over a folded one, or with the keyboard up, the menu stands on what is left. While one of the menu's own fields is typed in,
  * the message box is of no use and the menu ends at the keyboard. On its side a phone has the conversation at the left, and the menu over that.
  */
-export function dockBox({ board, half, sheet, beside, folded, entry, lip, seen, content, typing, keyboard, sideways }: {
+function dockBox({ board, half, sheet, beside, folded, entry, lip, seen, content, typing, keyboard, sideways }: {
   board: Edges;
   /** A half sheet's top edge on this board. */
   half: number;

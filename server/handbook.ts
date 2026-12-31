@@ -19,10 +19,11 @@ import { kindName, pairRows } from "../src/lib/panacea/accepts";
 
 /** What a phone changes about every piece's menu (docs/PANACEA-SPEC.md, S-F2a, S-F2b): said once in the manual of each window that has one. */
 const PHONE_MENU =
-  "  On a phone the menu stands over the chat, not at the finger, and the work stays in sight above it. There is no All commands there: the icons have their names under them, " +
-  "every group is in sight below them, and a tap on one shows its entries in the same card, with Back and × at its top and the next groups after a short one. A group of settings " +
-  "has its parts as tabs at the top. The pin at the top, pressed, makes a tap on an entry pin it. A tap in the message box moves the menu up with the box. So the way to a tool on a phone leaves out " +
-  "All commands: \"press and hold the page, Text, Highlight\".";
+  "  On a phone the menu is a bar just over the chat, not at the finger, and the work stays in sight above it: one row of up to seven tools as pictures without names, " +
+  "the ones for what is picked, then More (...) and ×. An open chat moves down a little for it. There is no All commands there and no Ask Autora: the message box is right below. " +
+  "More has every group by name, under a Find a tool field; a tap on a group shows its entries in the same card, with Back and × at its top. A tool with settings opens them in " +
+  "the bar's place, its parts as tabs. A number is changed by holding a finger on it and sliding right or left, or by a tap to type. The pin at the top of a group, pressed, makes a tap on " +
+  "an entry pin it to the bar. So the way to a tool on a phone starts from More: \"press and hold the page, More, Text, Highlight\".";
 
 /** The one table of what accepts what (src/lib/panacea/accepts.ts), in a sentence: read from the table, so it stays true. */
 const PAIRS_SAID = (() => {
@@ -200,7 +201,7 @@ const PDF = [
     "All tools and no left panel. A tap on the page shows its handle (its name; a double-tap on the name, or Maximise in the menu, " +
     "gives it the whole screen, and Restore gives it back), and a press and hold on the page (half a second, without moving) opens " +
     "the same menu a desktop's right-click opens, described next, at the finger, as a document's does on a phone; its File group " +
-    "has Rename and Close there too. So on a phone every tool is reached through that menu, by the same path as on a desktop, less All commands. A file that " +
+    "has Rename and Close there too. So on a phone every tool is reached through that menu, by the same path as on a desktop, with More in place of All commands. A file that " +
     "cannot be opened leaves the piece with its name and \"did not open\", why (damaged, or not a PDF) and Try again.",
   "  On a desktop the PDF is a piece on the board like a document: no bar, no rail, no title bar, only its handle (its name) above " +
     "the page. Everything is in its right-click menu, the same menu a document has: a right-click in the page or on the handle (or the menu key, Shift+F10) opens a " +
@@ -220,7 +221,7 @@ const PDF = [
     "A pane is called as its entry is. Merge files takes PDFs, pictures, Word files, sheets and decks, in the order they were picked, and Pages from a file takes the same: what is not a PDF yet is laid out as " +
     "its own window would, and put into a new PDF or this one. Preferences is one short page (the name on stamps, what Compress starts with, words on a scan that can be selected, one key for a tool, a form's own scripts, the panes' " +
     "language). So to send someone to a tool on a desktop: \"right-click the page, All commands, " +
-    "Pages, Merge files\" names the path, and \"right-click and type merge\" is shorter; on a phone it is \"press and hold the page, Pages, Merge files\".",
+    "Pages, Merge files\" names the path, and \"right-click and type merge\" is shorter; on a phone it is \"press and hold the page, More, Pages, Merge files\".",
   "  The pages are as wide as the piece, and follow it. Ctrl (or ⌘) with the wheel, a trackpad's pinch, Ctrl+= and Ctrl+- zoom, " +
     "Ctrl+0 goes back to the piece's width; on a phone two fingers zoom and move the page. One finger scrolls it, or draws while a tool " +
     "that is drawn (Draw, Highlight, Shapes, Text, Redact) is in hand; Note, Stamps and Sign are put down with a tap. Your change to the PDF " +

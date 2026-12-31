@@ -346,29 +346,23 @@ a.history-act { padding: 0; }
 .pa-board-menu.is-docked > .pa-board-menu-list {
   position: absolute; inset: 44px 0 auto; width: auto; max-width: none; max-height: calc(100% - 44px); border: 0; border-radius: 0; box-shadow: none; animation: none;
 }
-.pa-board-menu.is-headless > .pa-board-menu-list.pa-board-menu-list { top: 0; max-height: 100%; }
 .pa-board-menu.is-docked > .pa-board-menu-list:not(:last-child) { visibility: hidden; }
-/* The icons, with the way out and the magnifier beside them and as tall as they are. */
-.pa-board-menu-first { flex: none; display: flex; padding-top: 4px; margin-bottom: 2px; border-bottom: 1px solid var(--glass-line); touch-action: none; }
-.pa-board-menu.is-docked .pa-board-menu-first > .pa-board-menu-icons { flex: 1; min-width: 0; margin: 0; border: 0; }
-.pa-board-menu-side { flex: none; display: flex; flex-direction: column-reverse; justify-content: flex-end; margin-left: 2px; padding-left: 2px; border-left: 1px solid var(--glass-line); }
-.pa-board-menu-first.is-one > .pa-board-menu-side { flex-direction: row; }
-.pa-board-menu-side > button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-2); }
-/* No taller than what is in it, and nothing in it wasted (S-F2b): the quick icons and the groups are pictures alone, a finger's height each, the
-   groups under a line. How many to a row is BoardMenu.tsx's (perRow). */
-.pa-board-menu.is-docked > [data-root] { padding: 0 6px 4px; }
-.pa-board-menu.is-docked .pa-board-menu-icons { flex: none; gap: 0; padding-bottom: 2px; margin-bottom: 2px; }
-.pa-board-menu.is-docked .pa-board-menu-icons > button { width: auto; height: 44px; min-width: 0; padding: 0; }
-.pa-board-menu.is-docked .pa-board-menu-icons > button > span { padding: 0 2px; overflow: hidden; font-size: var(--fs-2xs); line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+/* The first level is a bar (S-F2b): seven tools for what is picked, More, and the way out. */
+.pa-board-menu.is-docked.is-bar > .pa-board-menu-list { top: 0; max-height: 100%; padding: 4px; }
+.pa-board-menu-bar { flex: none; display: flex; touch-action: none; }
+.pa-board-menu.is-docked .pa-board-menu-bar > .pa-board-menu-icons { flex: 1; min-width: 0; display: flex; gap: 0; padding: 0; margin: 0; border: 0; }
+.pa-board-menu.is-docked .pa-board-menu-bar > .pa-board-menu-icons > button { flex: 1 1 0; max-width: 64px; min-width: 0; height: 44px; padding: 0; }
+.pa-board-menu-bar > .pa-board-menu-icons > button > span { padding: 0 2px; overflow: hidden; font-size: var(--fs-2xs); line-height: 1.15; }
+.pa-board-menu-bar > button { flex: none; display: grid; place-items: center; width: 40px; height: 44px; padding: 0; border: 0; background: transparent; color: var(--text-2); }
+.pa-board-menu-bar > .is-out { width: 34px; margin-left: 2px; border-left: 1px solid var(--glass-line); color: var(--text-3); }
+/* No taller than what is in it, and nothing in it wasted (S-F2b). */
+.pa-board-menu.is-docked > [data-root] { padding: 0 6px 6px; }
 .pa-board-menu.is-docked .pa-board-menu-main { flex: 1 1 auto; display: flex; flex-flow: row wrap; gap: 4px; }
 .pa-board-menu.is-docked .pa-board-menu-main > button { flex: 1 1 calc(33.3% - 3px); min-width: 0; min-height: 40px; padding: 0 8px; border-radius: var(--r-sm); background: var(--s2); }
 .pa-board-menu.is-docked .pa-board-menu-main > button > :is(.pa-board-menu-pin, svg:last-child:not(:first-child)) { display: none; }
 .pa-board-menu.is-docked .pa-board-menu-main > button > span { white-space: normal; line-height: 1.2; }
 .pa-board-menu.is-docked .pa-board-menu-main > .pa-board-menu-sep, .pa-board-menu.is-docked .pa-board-menu-main:not(.is-inline) > .pa-board-menu-h { display: none; }
 .pa-board-menu.is-docked .pa-board-menu-main.is-inline { flex: none; }
-.pa-board-menu.is-docked .pa-board-menu-main.is-tiles { flex: none; display: grid; gap: 0; }
-.pa-board-menu.is-docked .pa-board-menu-main.is-tiles > button { justify-content: center; height: 44px; min-height: 0; padding: 0; border: 0; background: transparent; }
-.pa-board-menu.is-docked .pa-board-menu-main.is-tiles > button > span { flex: none; max-width: 100%; font-size: var(--fs-2xs); }
 .pa-board-menu.is-docked .is-inline > .pa-board-menu-h { flex: 1 0 100%; padding: 4px 8px 0; }
 /* A group's entries, three to a row; what is left over shares its row. A long name takes a second line rather than being cut. */
 .pa-board-menu.is-docked button { font-family: var(--sans); }

@@ -60,6 +60,13 @@
   const docs = {
     shuts: SHUTS,
     defaults: ["bold", "italic", "underline", "bullets", "numbering", "r:home:heading 1", "centre", "@save", "undo", "redo"],
+    // A phone's bar (S-F2b): by the ribbon tab of what is picked, else for words picked, else for a place in the page.
+    bar: {
+      "picture format": ["r:picture format:crop the picture", "r:picture format:replace picture", "r:picture format:wrap text", "r:picture format:align left", "r:picture format:center", "r:picture format:align right", "r:picture format:remove background"],
+      "table layout": ["r:table layout:below", "r:table layout:right", "r:table layout:delete", "r:table layout:merge cells", "bold", "color", "centre"],
+      words: ["bold", "italic", "underline", "color", "highlight", "link", "comment"],
+      place: ["paste", "picture", "table", "bullets", "numbering", "r:home:heading 1", "centre"],
+    },
     first: { "picture format": ["r:picture format:crop the picture", "r:picture format:replace picture", "r:picture format:remove background", "r:picture format:wrap text", "r:picture format:align left", "r:picture format:center", "r:picture format:align right"] },
     // Its own lists that hold something the ribbon does not: these are opened to be read.
     lists: ["c:arrange", "c:change list level", "c:show heading levels"],
@@ -213,6 +220,11 @@
   const sheets = {
     shuts: SHUTS,
     defaults: ["bold", "italic", "underline", "fill", "autosum", "sort", "insrow", "@save", "undo", "redo"],
+    bar: {
+      "chart design": ["r:chart design:select data", "r:chart design:chart element", "r:chart design:change colors", "r:chart design:quick layout", "r:chart design:switch row/column", "r:chart design:delete chart", "r:chart design:format pane"],
+      "on a picture": ["thing:delete"], "on a shape": ["thing:type", "thing:delete"],
+      place: ["autosum", "bold", "fill", "insrow", "sort", "borders", "percent"],
+    },
     first: {
       "chart design": ["r:chart design:select data", "r:chart design:switch row/column", "r:chart design:chart element", "r:chart design:quick layout", "r:chart design:change colors", "r:chart design:format pane", "r:chart design:delete chart"],
       "on a picture": ["thing:delete"], "on a shape": ["thing:type", "thing:delete"],
@@ -311,6 +323,13 @@
        those slots then, so the row is still ten real commands. */
     shuts: SHUTS,
     defaults: ["bold", "italic", "underline", "color", "newslide", "layoutpick", "present", "@save", "undo", "redo", "section", "notes", "formatpane", "@pdf", "@download", "@versions"],
+    bar: {
+      "table design": ["c:insert row below", "c:insert column to the right", "c:delete row", "bold", "color", "italic", "underline"],
+      "picture tools": ["r:picture tools:crop the picture", "r:picture tools:replace picture", "r:picture tools:remove background", "r:picture tools:transparency", "r:picture tools:outline", "c:save as picture…", "formatpane"],
+      "shape tools": ["bold", "color", "r:shape tools:fill", "r:shape tools:outline", "r:shape tools:change shape", "italic", "underline"],
+      "chart design": ["r:chart design:edit chart data", "r:chart design:change chart type", "r:chart design:add chart element", "r:chart design:change colors", "r:chart design:switch row/column", "formatpane"],
+      place: ["newslide", "layoutpick", "present", "picture", "shape", "table", "notes"],
+    },
     first: {
       "table design": ["bold", "italic", "underline", "color", "c:insert row below", "c:insert column to the right", "c:delete row"],
       "picture tools": ["r:picture tools:crop the picture", "r:picture tools:replace picture", "r:picture tools:remove background", "r:picture tools:transparency", "r:picture tools:outline", "c:save as picture…", "formatpane"],

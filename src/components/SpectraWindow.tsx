@@ -245,6 +245,8 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
         if (msg.key === SIGNATURES) keepSignatures(msg.value); else keepAndShare(msg.key, msg.value ?? null);
       } else if (msg.type === "autora:spectra:view" && typeof msg.view === "string" && msg.view.length < 600) {
         view.current = msg.view;
+      } else if (msg.type === "autora:spectra:finger") {
+        frame.current.toggleAttribute("data-finger", msg.down === true);
       } else if (msg.type === "autora:spectra:menu-up") {
         menuInFrame(frame.current, msg.up === true, Number(msg.tall) || 0);
       } else if (msg.type === "autora:spectra:kept") {

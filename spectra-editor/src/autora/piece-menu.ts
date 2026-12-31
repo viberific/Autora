@@ -185,6 +185,9 @@ export const KEPT_GREYED: ReadonlySet<string> = new Set(["cmd:undo", "cmd:redo"]
 /* Ten, so a fresh menu is a full grid of real commands: what a person reaches for in a PDF, then Save, Undo and Redo (S-W3). */
 export const PDF_DEFAULT = ["highlight", "text", "draw", "shape", "note", "sign", "redact", "@save", "cmd:undo", "cmd:redo", "edit", "cmd:find"];
 
+/** A phone's bar with words picked (S-F2b): what is done to words. */
+export const PDF_WORDS_BAR = ["highlight", "cmd:copy", "note", "redact", "text", "draw", "cmd:find"];
+
 /** Every id the groups name, once, in the order they first appear. */
 export function allIds(): string[] {
   const of = (g: PdfGroup): string[] => g.items.flatMap((it) => (typeof it === "string" ? [it] : of(it)));

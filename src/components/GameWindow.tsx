@@ -273,6 +273,8 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
       if (r.picked || r.panels.properties) icons.push({ label: "Properties", icon: <IconSliders size={16} />, on: r.panels.properties, act: go("properties"), why });
       icons.push({ label: "Rules", icon: <IconCode size={16} />, on: r.on === "events", act: go("rules"), why });
       if (r.instances > 0) icons.push({ label: "Delete", icon: <IconTrash size={16} />, act: go("delete"), why });
+      // A phone's bar has seven places (S-F2b): with an object picked, what is done to it comes before what adds another.
+      if (phone && r.picked) { const own = ["Play", "Stop", "Delete", "Properties", "Abilities"], at = (i: BoardMenuIcon) => (own.indexOf(i.label) + 1 || own.length + 1); icons.sort((a, b) => at(a) - at(b)); }
       icons.push(...lastIcons({ why, save: saveNow, undo: { act: go("undo"), off: scene && !r.canUndo }, redo: { act: go("redo"), off: scene && !r.canRedo } }));
 
       items.push({ label: "Build", icon: <IconWrench size={15} />, items: [
@@ -317,7 +319,7 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
     if (ag) items.push(ag);
     // BoardMenu closes itself before an entry runs: put the keys back in the editor too.
     const told = (it: BoardMenuItem): BoardMenuItem => ("items" in it ? { ...it, items: it.items.map((e) => ({ ...e, act: () => { closeMenu(); e.act(); } })) } : "act" in it ? { ...it, act: () => { closeMenu(); it.act(); } } : it);
-    return { icons: icons.map((i) => ({ ...i, act: () => { closeMenu(); i.act(); } })), items: items.map(told) };
+    return { icons: phone ? icons : icons.map((i) => ({ ...i, act: () => { closeMenu(); i.act(); } })), items: items.map(told) };
   };
 
   return (

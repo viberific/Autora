@@ -42,7 +42,9 @@ async function framed(o: OfficePiece, at: Spot, group: string): Promise<void> {
   assert.ok(card.width > 340, `as wide as the chat (${card.width})`);
   assert.ok((await box(work)).bottom <= card.y + 1, "the work ends where the menu starts");
   assert.equal(await o.frame.locator('#autora-pmenu [data-group="All commands"]').count(), 0, "no All commands to open first");
-  assert.ok((await o.shown()).groups.includes(group), "the groups are there at once");
+  assert.ok(card.height < 62, `one row (${card.height})`);
+  const icons = (await o.shown()).icons;
+  assert.ok(icons.length > 1 && icons.length <= 7, `seven tools at most (${icons.join(", ")})`);
   await o.group(group);
   await sleep(200);
   const inside = await box(o.frame.locator("#autora-pmenu .pm-panel").last());
@@ -139,14 +141,15 @@ await officeTests(async ({ app, browser, test }) => {
     assert.ok((await box(page.locator(".pa-surface.is-image"))).bottom <= card.y + 1, "the picture ends above it");
     assert.ok(await menu.locator(".pa-board-menu-icons > button > svg").first().isVisible(), "the icons are pictures");
     await shot(page, "picture");
-    await menu.locator(".pa-board-menu-main").getByRole("menuitem", { name: "Light" }).tap();
+    assert.ok(card.height < 62, `one row (${card.height})`);
+    await menu.locator(".pa-board-menu-icons").getByRole("menuitem", { name: "Light" }).tap();
     const tabs = menu.locator(".pa-board-menu-sections > button");
     assert.deepEqual((await tabs.allInnerTexts()).slice(0, 3), ["Light", "Colour", "Looks"]);
     assert.ok(await filled(page, ".pa-board-menu", ".pa-slider") > 0.75, "a short group leaves no hole");
     await tabs.filter({ hasText: "Looks" }).tap();
     await sleep(200);
-    const looks = await box(menu.locator('[data-menu-section="Looks"]'));
-    assert.ok(looks.y >= card.y && looks.y < card.y + 90, `a tab goes to its group (${looks.y}, card ${card.y})`);
+    const looks = await box(menu.locator('[data-menu-section="Looks"]')), grown = await box(menu);
+    assert.ok(looks.y >= grown.y && looks.y < grown.y + 90, `a tab goes to its group (${looks.y}, card ${grown.y})`);
     await page.context().close();
   });
   await test("the canvas's menu shows what New holds at once", async () => {
@@ -154,6 +157,10 @@ await officeTests(async ({ app, browser, test }) => {
     await sleep(800);
     const { menu } = await held(page, 195, 240);
     await shot(page, "canvas");
+    assert.ok(await menu.locator(".pa-board-menu-icons").getByRole("menuitem", { name: "New" }).isVisible());
+    await menu.getByRole("button", { name: "More" }).tap();
+    await sleep(300);
+    await shot(page, "canvas-more");
     for (const name of ["Paste", "Document", "Spreadsheet", "3D model"]) assert.ok(await menu.getByRole("menuitem", { name }).first().isVisible(), name);
     assert.ok(await filled(page, ".pa-board-menu", "button") > 0.9);
     await menu.getByRole("menuitem", { name: "Spreadsheet" }).tap();

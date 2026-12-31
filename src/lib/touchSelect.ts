@@ -122,7 +122,8 @@ export function useHoldToSelect(opts: HoldOptions): Hold {
       e.stopPropagation();
     },
     // A long press on a phone also asks for the browser's own menu: it is not the menu here. Answering it is also what makes the phone
-    // buzz, once: no surface with a long press calls navigator.vibrate, which was felt as a second buzz (tests/one-buzz.test.ts).
+    // buzz, once: no surface with a long press calls navigator.vibrate, which was felt as a second buzz (tests/one-buzz.test.ts). Images' own canvas
+    // is the exception: the browser has no long press there, so it buzzes itself (photo/overlay/autora.rs).
     onContextMenu: (e) => {
       if (live.current.suppressMenu && (press.current || held.current || touchEcho())) e.preventDefault();
     },

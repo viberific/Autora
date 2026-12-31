@@ -93,13 +93,16 @@ async function main() {
       assert.ok(Math.abs(work.height - before.height) < 2, `the model keeps its size (${before.height}, ${work.height})`);
       assert.ok(m.width > 340, "as wide as the conversation");
       const now = await rect(SHEET);
-      assert.ok(now.y > chat.y + 100 && Math.abs(now.bottom - chat.bottom) < 2, `the conversation moved down (${chat.y} to ${now.y})`);
+      assert.ok(now.y > chat.y + 40 && Math.abs(now.bottom - chat.bottom) < 2, `the conversation moved down (${chat.y} to ${now.y})`);
       assert.ok(now.y >= m.bottom && now.y - m.bottom < 16, `the menu stands just over it (${m.bottom}, ${now.y})`);
-      const icons = menu.locator(".pa-board-menu-icons > button"), groups = menu.locator(".pa-board-menu-main > button");
-      const drawn = await menu.locator(":is(.pa-board-menu-icons, .pa-board-menu-main) > button > svg:first-of-type").evaluateAll((all) => all.map((e) => e.innerHTML));
-      if (shots) console.log([...await icons.all(), ...await groups.all()].length, await menu.locator(":is(.pa-board-menu-icons, .pa-board-menu-main) > button").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")).join(", ")));
+      const icons = menu.locator(".pa-board-menu-icons > button"), all = menu.locator(".pa-board-menu-bar button");
+      assert.ok(m.height < 60, `one row (${m.height})`);
+      assert.ok(await icons.count() <= 7, "seven tools at most");
+      for (const id of ["Move", "Size", "Material", "Delete"]) assert.ok(await menu.locator(`[data-icon^="${id}"]`).isVisible(), `${id}, for the part it is about`);
+      const drawn = await menu.locator(".pa-board-menu-bar button > svg").evaluateAll((all) => all.map((e) => e.innerHTML));
+      if (shots) console.log(await all.evaluateAll((list) => list.map((e) => e.getAttribute("aria-label")).join(", ")));
       assert.equal(new Set(drawn).size, drawn.length, "no two pictures in it are the same");
-      for (const b of [...await icons.all(), ...await groups.all()]) {
+      for (const b of await icons.all()) {
         const at = (await b.boundingBox())!;
         assert.ok(at.width >= 40 && at.height >= 40, `room for a finger (${at.width} by ${at.height})`);
         assert.ok(await b.getAttribute("aria-label"), "a picture says its name");
@@ -138,12 +141,20 @@ async function main() {
       assert.ok(await menu.getByRole("group", { name: "Quick icons" }).isVisible());
     });
 
-    await test("the magnifier finds a tool; without it the menu has no field to write in", async () => {
+    await test("More has every group by name, under a field that finds a tool; the bar has none", async () => {
       assert.equal(await menu.locator("input").count(), 0);
-      await menu.getByRole("button", { name: "Find a tool" }).tap();
+      await menu.getByRole("button", { name: "More" }).tap();
+      await sleep(400);
+      await shot("11-more");
+      for (const name of ["Add", "Edit", "File"]) assert.ok(await menu.locator(".pa-board-menu-main").getByText(name, { exact: true }).isVisible(), name);
+      assert.notEqual(await page.evaluate(() => document.activeElement?.tagName), "INPUT", "no keyboard comes up by itself");
+      await menu.getByRole("button", { name: "Back" }).tap();
+      await sleep(200);
+      assert.equal(await menu.locator("input").count(), 0, "Back is the bar");
+      await menu.getByRole("button", { name: "More" }).tap();
       const field = menu.getByRole("textbox", { name: "Find a tool" });
-      assert.ok(await field.evaluate((e) => e === document.activeElement), "it takes the caret at once");
-      await field.pressSequentially("measure");
+      await field.tap();
+      await field.pressSequentially("dupl");
       await sleep(300);
       assert.ok(await menu.locator(".pa-board-menu-hits [role=option]").count() > 1, "tools are found");
       await shot("10-find");
@@ -175,7 +186,7 @@ async function main() {
       await page.setViewportSize({ width: TALL.width, height: TALL.height - KEYBOARD });
       await sleep(900);
       const { m } = await clear("writing");
-      assert.ok(m.y < before.y && m.bottom < before.bottom - 200, `it went up (${before.y} to ${m.y})`);
+      assert.ok(m.y < before.y && m.bottom < before.bottom - 80, `it went up (${before.y} to ${m.y})`);
       await page.keyboard.type("Make this one taller");
       assert.equal(await page.locator(".conversation-flow__entry textarea").inputValue(), "Make this one taller");
       await shot("4-writing");
@@ -233,9 +244,9 @@ async function main() {
       assert.equal(under, "IFRAME", "the folded conversation takes no touch meant for the model above it");
       await hold(0.5);
       const { work } = await clear("folded");
-      assert.ok(work.height < folded.height - 100, "the model made room");
+      assert.ok(work.height < folded.height - 40, "the model made room");
       await shot("6-folded");
-      const head = await rect(".pa-board-menu-first");
+      const head = await rect(".pa-board-menu-bar");
       await touch("touchStart", head.x + 120, head.y + 20);
       await touch("touchMove", head.x + 120, head.y + 60);
       await touch("touchMove", head.x + 120, head.y + 100);
@@ -253,7 +264,7 @@ async function main() {
       await shot("7-side");
       assert.ok(m.x >= 0 && m.right < 844 * 0.5, `at the left (${m.x} to ${m.right})`);
       assert.ok(m.y >= head.bottom - 1 && m.bottom <= entry.y + 1, `between the header and the message box (${m.y} to ${m.bottom}, box ${entry.y})`);
-      assert.ok(m.height >= 120, `tall enough to use (${m.height})`);
+      assert.ok(m.height >= 50, `tall enough to use (${m.height})`);
       await close();
     });
     await ctx.close();

@@ -5,7 +5,7 @@ import { SIDES, freePlace, placeWindow, raise as raiseWindow, tidy as tidyBoxes 
 
 import { KINDS } from "../../lib/panacea/kinds";
 import type { Recipe } from "../../lib/panacea/library";
-import { IconEye, IconFolder, IconSave, IconImage, IconOrg, IconPlus, IconTable, IconX, IconFrame, IconTidy, IconGrid, IconRotateCcw, IconCopy, IconSliders, IconArrowRight, IconEdit, IconInfo, IconPin, IconThumbDown } from "../Icons";
+import { IconEye, IconFolder, IconSave, IconImage, IconOrg, IconPlus, IconTable, IconX, IconFrame, IconTidy, IconGrid, IconRotateCcw, IconCopy, IconPaste, IconSliders, IconArrowRight, IconEdit, IconInfo, IconPin, IconThumbDown } from "../Icons";
 import { PANEL_WHO, PanelCard, type PanelActions } from "./PanelCard";
 import { SHEET_MOVED } from "./chatLayout";
 import { FarCovers } from "./FarCovers";
@@ -2016,7 +2016,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           ...(g.name === "Think & data" ? [{ label: "Control…", icon: <IconSliders size={15} />, act: () => setSummon({ sx: boardMenu.sx, sy: boardMenu.sy, at }), keys: shortcut("add"), heading: g.name }] : [])]) },
           ...(onOpenFile ? [{ label: "Open a file…", icon: <IconFolder size={15} />, act: onOpenFile }] : []),
           // What Ctrl+V does on the canvas, from the menu (S-C3): a picture or file becomes a piece, rows a table, words a page.
-          { label: "Paste", icon: <IconCopy size={15} />, act: () => onPasteHere(at), keys: shortcut("paste") },
+          { label: "Paste", icon: <IconPaste size={15} />, act: () => onPasteHere(at), keys: shortcut("paste") },
           // The canvas kept as a file (S-C3c): in this menu, not on the screen, once there is work to keep. It opens again with
           // Open a file….
           ...(onSaveCanvas && canvas.surfaces.length + canvas.panels.length > 0 ? [{ label: "Save canvas", icon: <IconSave size={15} />, act: onSaveCanvas, keys: shortcut("save") }] : []),

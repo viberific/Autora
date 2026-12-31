@@ -384,20 +384,27 @@ grid or panels must be in one of these groups (S-P7). Lists marked *(draft)* sti
   all kept inside the part of the screen the keyboard leaves, and the page behind it is not dimmed. The person, 2026-12-10, "On a press
   and hold on mobile, the menu slides up from the bottom and is covered by the keyboard. The menu should show the same way it does on
   desktop." Where it stands was changed by them on 2026-12-31 (S-F2a); that the keyboard never covers it was not.
-- **S-F2a. A menu on a phone stands over the conversation.** In every app and on the canvas: a card over the chat area, not at the finger,
-  and never over the work, which ends where the menu starts. It is one level at a time in the same card, with Back and Close at its top.
-  An editor in a frame of its own (Documents, Sheets, Slides, PDF) folds the conversation for it, which a tap on the
-  strip brings back. Where the menu follows the pick (3D, Images, Games, Music), the work can be used with it open. The message box stays in sight under it; a tap
-  there moves the menu up with the box, above the keyboard, and the work keeps the room over it. While one of the menu's own fields
-  is typed in, the menu ends at the keyboard. On a phone on its side it stands at the left. The person, 2026-12-31: "the 3d menu
-  should show over the chat area as a hovering modal. If the user taps the Autora chat area, then it moves up so the user can type.
-  Unless you have a better way. The floating menu on mobile makes it difficult to control and fully use minimal screen real estate."
-  And later that day: "the other apps in mobile need the same treatment with the menu."
-- **S-F2b. It fills its card.** On a phone the quick icons have their names under them; every group is in sight under them, with no All
-  commands to open first; entries are three to a row, numbers three, sliders two; a short group is followed by the next ones, each
-  under its name; a group of settings has its parts as tabs at the top; and the canvas's menu shows what New holds at once. The
-  person, 2026-12-31: "you have to maximize the space utilization there, so rearrange the right click menu(s) (starting with
-  Autora 3d) on mobile to make max use of the available space without having a turn of white space."
+- **S-F2a. A menu on a phone stands just over the conversation.** In every app and on the canvas: a card directly above the chat, not
+  at the finger, and never over the work, which ends where the menu starts. An open conversation moves down for it, no more than it
+  needs, and comes back up when the menu goes; it is not folded and nothing lies over it. A long hold is felt once, not twice.
+  Where the menu follows the pick (3D, Images, Games, Music), the work can be used with it open. The message box stays in sight under
+  it; a tap there moves the menu up with the box, above the keyboard. While one of the menu's own fields is typed in, the menu ends at
+  the keyboard. On a phone on its side it stands at the left. The person, 2026-12-31: "the 3d menu should show over the chat area as a
+  hovering modal. If the user taps the Autora chat area, then it moves up so the user can type." Later that day: "the other apps in
+  mobile need the same treatment with the menu." And then, of the modal: "it should smush the chat card down a bit, appearing just
+  over it, instead of as a modal. Also, please replace the double vibrate with a single vibrate for the long hold".
+- **S-F2b. It is a bar.** On a phone a menu's first level is one row: up to seven tools as pictures without words, chosen by what is
+  picked and what is being done (a part: Move, Size, Material, Duplicate, Delete; words: Bold, Italic, Colour, Highlight, Link), then
+  More, then the way out. Each picture must say plainly what it does; a tool whose picture would not is under More, or stands as its
+  word. Undo has the last place while there is a step to take back. A tool with settings opens them in the bar's place, with Back.
+  **More** has every group by its name, under a field that finds a tool; the keyboard does not come up until that field is touched.
+  There is no Ask Autora in it: the message box is right below. The person, 2026-12-31: "Do you think a simple tool bar overlay that
+  appears on a long hold, with contextually available icons depending on what you have selected and what you're doing makes more
+  sense? [...] I'm just trying to make it so real estate is used effectively on mobile." And: "Yes, I like the bar idea way more. Put
+  it in every tool on mobile Please." Of the pictures: "make sure the icons are super obvious what they mean."
+- **S-F2c. A number is changed by sliding.** On a phone, a finger held on a number field and moved right or left makes it more or less;
+  the field shows "‹ ›". A tap still types in it. The person, 2026-12-31: "the user should also be able to press and hold and slide
+  their finger to increase and decrease units in a field so the mobile keyboard isn't needed by default."
 - **S-F3.** On a phone there is no hover: a tap picks a piece and shows its handle and node (S-W2); the node can be dragged to
   link, or **Link to…** (S-L1a) used instead.
 - **S-F4.** Picking words with a finger in a document: a press and hold on words picks the word under it, and sliding the
@@ -574,3 +581,6 @@ Each step updates `server/handbook.ts` and its test (S-G4) and keeps the spec's 
   (quoted there). That the menu stays open while the model is turned, one level at a time with Back, and the model keeping a share of
   the room above the keyboard are Autora's choice, for the person to change. It began with 3D, and the other apps followed the same day; that the
   menu fills its card (S-F2b) is theirs too, and how (how many to a row, the tabs, the pin at the top) is Autora's choice.
+- 2026-12-31, later: on a phone the menu is a bar over a chat that moves down for it (S-F2a, S-F2b), and numbers slide (S-F2c), from
+  the person's words that day (quoted there). It replaces the card of named icons and groups of that morning. Seven tools and More, which
+  seven, the × at the end, and Undo's place are Autora's choice, for the person to change.

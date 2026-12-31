@@ -396,7 +396,7 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
     if (ag) items.push(ag);
     // BoardMenu closes itself before an entry runs: put the keys back in the editor too.
     const told = (it: BoardMenuItem): BoardMenuItem => ("folder" in it ? { ...it, folder: it.folder.map(told) } : "items" in it ? { ...it, items: it.items.map((e) => ({ ...e, act: () => { closeMenu(); e.act(); } })) } : "act" in it ? { ...it, act: () => { closeMenu(); it.act(); } } : it);
-    return { icons: icons.map((i) => (i.opens ? i : { ...i, act: () => { closeMenu(); i.act(); } })), items: items.map(told) };
+    return { icons: icons.map((i) => (i.opens || phone ? i : { ...i, act: () => { closeMenu(); i.act(); } })), items: items.map(told) };
   };
 
   /* With the menu open the picture is behind glass: a press there puts the menu away and is not a dab of the brush, a right-click

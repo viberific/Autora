@@ -165,6 +165,11 @@
     const tabs = tabsNow(), tab = Object.keys(MAP.first).find((t) => tabs.includes(t)), ends = ["@save", "undo", "redo"];
     return tab ? [...new Set([...MAP.first[tab], ...ends, ...MAP.defaults])] : MAP.defaults;
   };
+  /** What a phone's bar starts with (S-F2b): the tools for what is picked, or for the place held. */
+  const barNow = () => {
+    const tabs = tabsNow(), tab = Object.keys(MAP.bar).find((t) => tabs.includes(t));
+    return MAP.bar[tab || (!SHEET && picked() && "words") || "place"] || iconsNow();
+  };
   /** What the person has picked, in a few words: some of the document, cells ("B2:D9"), what is picked on a slide. "" for nothing. */
   function picked() {
     if (SHEET && thing()) return `${thing()} on the sheet`;
@@ -479,7 +484,7 @@
   /** The menu itself is the same for every framed editor: how it looks, moves and is found in is src/frames/menu.ts, made into `menu.js`
       beside this by office/shims.mjs. This says what is in it and what runs. */
   const { show, now: menu, close, setZoom, noteUse, stepper, choice, swatches } = window.__autoraPieceMenu.pieceMenu({
-    what: WHAT, phone, defaults: iconsNow, was: WAS, store, groups: () => groupsNow(), picked, words: keepWords,
+    what: WHAT, phone, defaults: iconsNow, bar: barNow, was: WAS, store, groups: () => groupsNow(), picked, words: keepWords,
     ask: (said, pick, range) => ask.send(said, pick, range),
     closed: (was, back) => {
       // A command still at work on the text has the caret and the words in it already: the ones kept are from before it, and would be gone.
@@ -492,6 +497,7 @@
     // A value goes through the editor like a command, one at a time, with text being typed on a slide still open after it.
     setting: (job) => rb.turn(() => inText(job)).then(followWords),
     used: (id) => window.__autoraHands?.asked(id),
+    finger: (down) => { void tell("finger", { down }); },
     tall: (px) => { void tell("menu-up", { up: true, tall: px }); },
     // The page keeps the room for it as its keyboard comes and goes; the editor is told the room it has now (menu.css, --pm-dock).
     docked: (up) => {

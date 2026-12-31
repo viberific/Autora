@@ -171,8 +171,11 @@ const OWN_DEFAULTS: Record<"form" | "machine", string[]> = {
   form: ["move", "panel:sculpt", "panel:size", "panel:material", "way:machine", "panel:hair", "clay", "group", "delete"],
   machine: ["move", "panel:size", "panel:matter", "panel:joints", "way:form", "panel:ready", "panel:material", "group", "delete"],
 };
-const defaultsFor = (has: (id: string) => boolean): string[] => {
-  const way = has("way:form") ? "form" : has("way:machine") ? "machine" : null;
+/** On a phone, with a shape picked, its bar is what is done to that shape (S-F2b): for one, and for several. */
+const PICKED_BAR = ["move", "panel:size", "panel:material", "duplicate", "delete", "several", "panel:edges"], SEVERAL_BAR = ["move", "join", "subtract", "panel:material", "delete", "several", "group"];
+const defaultsFor = (has: (id: string) => boolean, phone: boolean): string[] => {
+  const way = has("on:way:form") ? "form" : has("on:way:machine") ? "machine" : null;
+  if (phone && has("move") && !["try", "strength", "apart"].some((id) => has(`on:${id}`))) return [...new Set([...(has("join") ? SEVERAL_BAR : PICKED_BAR), ...(way ? OWN_DEFAULTS[way] : []), ...CAD_DEFAULTS])];
   return way ? [...CAD_DEFAULTS.filter((id) => !OWN_DEFAULTS[way].includes(id)), ...OWN_DEFAULTS[way]] : CAD_DEFAULTS;
 };
 
@@ -423,7 +426,7 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
     /* The row's ten defaults, always in this order (S-M2a): one the model cannot use now (nothing picked to move) is passed
        over and the rest keep their order; Save, Undo and Redo last, as on every piece (S-M2b). */
     const why = "A default for 3D";
-    const icons: BoardMenuIcon[] = defaultsFor((id) => !!byId.get(id)?.on).flatMap((id): BoardMenuIcon[] => {
+    const icons: BoardMenuIcon[] = defaultsFor((id) => (id.startsWith("on:") ? !!byId.get(id.slice(3))?.on : byId.has(id)), phoneRef.current).flatMap((id): BoardMenuIcon[] => {
       if ((id.endsWith("strength") && !byId.get("strength")?.on) || (id === "panel:apart" && !byId.get("apart")?.on)) return [];
       if (id.startsWith("panel:")) {
         const p = m.panels.find((x) => `panel:${x.id}` === id);
@@ -450,7 +453,7 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
       out: m.entries.filter((e) => e.group === "File" && e.id.startsWith("export:")).map((e) => ({ ...entry(e), icon: <IconDownload size={15} /> })) }));
     // BoardMenu closes itself before an entry runs: the frame is told so it stops sending updates.
     const told = (it: BoardMenuItem): BoardMenuItem => ("items" in it ? { ...it, items: it.items.map((e) => ({ ...e, act: run(e.act) })) } : "act" in it ? { ...it, act: run(it.act) } : it);
-    return { icons: icons.map((i) => (i.opens ? i : { ...i, act: run(i.act) })), items: items.map(told) };
+    return { icons: icons.map((i) => (i.opens || phoneRef.current ? i : { ...i, act: run(i.act) })), items: items.map(told) };
   };
 
   /** Ask Autora, from the menu: a message to this chat about the model (what is picked is already in its briefing). */

@@ -50,7 +50,12 @@ const MENU_MS = 250;
  */
 export function onReached(within: string, except: string | null, act: () => void): () => void {
   let down = false, reached = false, timer = 0;
-  const settle = () => { reached = false; if (!document.querySelector(".pa-board-menu, iframe[data-menu-up]")) act(); };
+  const settle = () => {
+    // An editor in a frame says when a finger is on it: it may be a hold, with its menu still to come.
+    if (document.querySelector("iframe[data-finger]")) { window.clearTimeout(timer); timer = window.setTimeout(settle, 80); return; }
+    reached = false;
+    if (!document.querySelector(".pa-board-menu, iframe[data-menu-up]")) act();
+  };
   const press = () => { down = true; };
   const lift = () => { down = false; if (reached) settle(); };
   window.addEventListener("pointerdown", press, true);

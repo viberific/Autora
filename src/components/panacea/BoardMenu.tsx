@@ -6,9 +6,11 @@ import { keepAndShare } from "../../lib/frameStore";
 import { createPortal, flushSync } from "react-dom";
 import { usePhone } from "../../lib/screen";
 import { useMenuDock } from "./menuDock";
+import { FILE_WORDS } from "../../lib/panacea/fileOrder";
+import { barOf } from "../../frames/bar";
 import { topMatches } from "../../lib/panacea/menuSearch";
 import { keyLabel } from "../../lib/panacea/keys";
-import { IconCheck, IconChevron, IconGrid, IconPin, IconPinOff, IconRotateCcw, IconSearch, IconSparkle, IconX } from "../Icons";
+import { IconCheck, IconChevron, IconGrid, IconPin, IconPinOff, IconRotateCcw, IconMoreH, IconSparkle, IconX } from "../Icons";
 
 /** One thing the menu can do. `keys`: its shortcut, shown beside it (S-S4): "Ctrl+Z", "F2". `heading`: in a group's list,
     the small heading the entry sits under (New's Write, Media, Build, Think & data, S-C3a), shown once above the first that
@@ -78,6 +80,7 @@ function noteUse(kind: string | undefined, id: string) {
   used[id] = (used[id] ?? 0) + 1;
   try { localStorage.setItem(usedItem(kind), JSON.stringify(used)); } catch { /* storage full or off: nothing learned */ }
 }
+type BarIcon = BoardMenuIcon & { pin?: string };
 /** What typing in Ask Autora can find and run: an entry, an entry in a group, a group, an icon. */
 interface Hit { label: string; group?: string; icon?: ReactNode; keys?: string; run: () => void }
 /** What the typed words found, under the field, and after it the row that sends them to Autora (S-M9). */
@@ -126,11 +129,6 @@ function treeOf(items: BoardMenuItem[], piece: boolean, docked: boolean, askRow:
     ...(autora.length ? [{ label: "Autora", icon: <IconSparkle size={15} />, items: autora }] : []),
   ];
 }
-
-/** Docked, an icon stands without its name (S-F2b): how many go in a row, a finger's width each at least. One row where they fit, else two even ones. */
-const TILE = 40;
-const perRow = (n: number, width: number) => { const fit = Math.max(5, Math.floor((width - 14) / TILE)); return n <= fit ? Math.max(n, 1) : Math.min(fit, Math.ceil(n / Math.ceil(n / fit))); };
-const tiles = (n: number, width: number) => ({ gridTemplateColumns: `repeat(${perRow(n, width)}, minmax(0, 1fr))` });
 
 const coarse = () => { try { return window.matchMedia("(pointer: coarse)").matches; } catch { return false; } };
 
@@ -260,8 +258,8 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
   const [pinned, setPinned] = useState<string[]>(() => readPins(pinKind));
   /** Docked, a row is a name and nothing else: its pin shows, and a press pins, while the head's pin is on. */
   const [pinning, setPinning] = useState(false);
-  /** Docked, the field that finds a tool is behind a magnifier: the message box to write to Autora is right under the menu. */
-  const [finding, setFinding] = useState(false);
+  /** Docked, everything the bar has no place for, with the field that finds a tool over it. */
+  const [more, setMore] = useState(false);
   /** How many finds there is room for. */
   const most = docked ? 6 : 3;
   const savePins = (next: string[]) => {
@@ -316,7 +314,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
   useMenuClose(box, { docked, live, onClose });
 
   const piece = icons !== undefined;
-  const focusAsk = () => { flushSync(() => { setPath([]); setFinding(true); }); box.current?.querySelector<HTMLElement>(".pa-board-menu-ask input")?.focus(); };
+  const focusAsk = () => { flushSync(() => { setPath([]); setMore(true); }); box.current?.querySelector<HTMLElement>(".pa-board-menu-ask input")?.focus(); };
   const askRow: BoardMenuEntry | null = ask && piece ? { label: "Ask Autora about this", icon: <IconSparkle size={15} />, act: focusAsk } : null;
   const reset: BoardMenuEntry | null = pinKind && pinned.length ? { label: RESET, icon: docked ? <IconPinOff size={15} /> : <IconRotateCcw size={15} />, act: () => savePins([]), sep: piece } : null;
   const root = treeOf(items, piece, docked, askRow, reset);
@@ -370,7 +368,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
   });
   /** Open the row `i` at level `d`, and put the keys in what it opened. */
   const into = (d: number, i: number) => {
-    if (d === 0) { jumped.current = 0; setFinding(false); }
+    if (d === 0) jumped.current = 0;
     setPath((p) => [...p.slice(0, d), i]);
     land(d + 1);
   };
@@ -380,7 +378,6 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
   const openPath = (p: number[]) => {
     jumped.current = p.length;
     setPath(p);
-    setFinding(false);
     land(p.length);
   };
   const back = (d: number) => {
@@ -465,10 +462,11 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
     <i className={`pa-board-menu-pin${pinned.includes(id) ? " is-on" : ""}`} title={pinned.includes(id) ? "Unpin (P)" : "Pin to the top (P)"}
       onClick={(e) => { e.stopPropagation(); togglePin(id); }}><IconPin size={13} /></i>
   ) : null;
-  const iconAct = (it: BoardMenuIcon) => () => {
+  const iconAct = (it: BarIcon) => () => {
     if (it.opens === "\u0000group") { it.act(); return; }
     const p = it.opens ? groupPaths.get(it.opens) : undefined;
-    if (p) { it.act(); openPath(p); } else run(it.act);
+    if (p) { it.act(); openPath(p); } else if (docked && live) { noteUse(pinKind, it.pin ?? it.label); it.act(); }
+    else run(it.act);
   };
 
   const send = () => { const q = question.trim(); if (!q || !ask) return; onClose(); ask(q); };
@@ -494,8 +492,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
   const rowOf = (it: MenuNode, i: number, d: number, parent: string | null, list: MenuNode[]) => {
     const open = path[d] === i;
     // In a list with icons a row without one keeps their column, so every name starts at the same place.
-    const tile = bare && d === 0 && !!it.icon;
-    const icon = it.icon ? sized(it.icon, tile ? 22 : 15) : list.some((n) => n.icon) ? <i className="pa-board-menu-slot" aria-hidden="true" /> : null;
+        const icon = it.icon ? sized(it.icon, 15) : list.some((n) => n.icon) ? <i className="pa-board-menu-slot" aria-hidden="true" /> : null;
     const prev = list[i - 1];
     const heading = "act" in it && it.heading && !(prev && "act" in prev && prev.heading === it.heading)
       ? <h5 key={`h:${it.heading}`} className="pa-board-menu-h" role="presentation">{it.heading}</h5> : null;
@@ -503,13 +500,13 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
     if (opens(it)) {
       const gpin = it.label === ALL ? null : `group:${it.label}`;
       return [
-        <button key={`${i}:${it.label}`} type="button" role="menuitem" aria-haspopup={"controls" in it ? "dialog" : "menu"} aria-expanded={open} aria-label={tile ? it.label : undefined} title={tile ? it.label : undefined}
+        <button key={`${i}:${it.label}`} type="button" role="menuitem" aria-haspopup={"controls" in it ? "dialog" : "menu"} aria-expanded={open}
           className={open ? "is-open" : undefined}
           // Pointing opens a group beside the list; on a narrow screen, where it opens over the list, only a press does.
           {...pointed(path.length > d, () => { if (!narrow.current && openNames[d] !== it.label) goto.current((p) => [...p.slice(0, d), i]); })}
           onClick={() => into(d, i)}
           onKeyDown={(e) => { if (e.key === "ArrowRight") { e.preventDefault(); into(d, i); } else if (gpin) pinKey(gpin)(e); }}>
-          {icon}{!tile && <span>{it.label}</span>}{gpin && pinMark(gpin)}<IconChevron size={15} />
+          {icon}<span>{it.label}</span>{gpin && pinMark(gpin)}<IconChevron size={15} />
         </button>,
       ];
     }
@@ -517,11 +514,11 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
     const plain = it === askRow || it === reset;
     return [sep, heading,
       // Two entries may have one name (videos never given one): keyed by it alone, one stayed on in the next group opened.
-      <button key={`${i}:${it.label}`} type="button" role={it.on !== undefined ? "menuitemcheckbox" : "menuitem"} aria-checked={it.on} disabled={it.off} aria-label={tile ? it.label : undefined} title={tile ? it.label : undefined}
+      <button key={`${i}:${it.label}`} type="button" role={it.on !== undefined ? "menuitemcheckbox" : "menuitem"} aria-checked={it.on} disabled={it.off}
         className={it.off ? "is-off" : undefined}
         {...past(d)} onClick={() => (pinning && !plain ? togglePin(id) : runEntry(id, it))}
         onKeyDown={plain ? undefined : pinKey(id)}>
-        {icon}{!tile && <span>{it.label}</span>}{it.on && !tile && <IconCheck size={14} />}{it.keys && <kbd>{keyLabel(it.keys)}</kbd>}{!plain && pinMark(id)}
+        {icon}<span>{it.label}</span>{it.on && <IconCheck size={14} />}{it.keys && <kbd>{keyLabel(it.keys)}</kbd>}{!plain && pinMark(id)}
       </button>,
     ];
   };
@@ -582,58 +579,59 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
   );
   const toSection = (name: string) => box.current?.querySelector(`[data-menu-section="${CSS.escape(name)}"]`)?.scrollIntoView({ block: "start" });
 
-  /** Docked, a piece's groups are icons like the quick ones over them: their names are said, not written. */
-  const bare = docked && row.length > 0;
-  const across = dock?.width ?? 0;
-  /** The way out and the magnifier: beside the icons, as tall as they are, or in the head of a menu that has none. */
-  const way = docked && <>
-    {ask && <button type="button" aria-label="Find a tool" title="Find a tool" onClick={focusAsk}><IconSearch size={18} /></button>}
-    <button type="button" aria-label="Close the menu" onClick={onClose}><IconX size={18} /></button>
-  </>;
-  const headed = docked && (!!openNode || finding || !bare);
+  /* On a phone the first level is a bar (S-F2b): seven tools for what is picked, More, and the way out. A menu with no icons of its own has its entries there. */
+  const barred = docked && !openNode && !more;
+  const own7: BarIcon[] = row.length ? row : root.filter((n) => n !== reset).map((n, i) => ({ label: n.label, icon: n.icon, noPicture: !n.icon, why: "",
+    ...("act" in n ? { act: n.act, on: n.on, keys: n.keys } : { act: () => openPath([i]), opens: "\u0000group" }) }));
+  const bar = docked ? barOf(own7, (it) => (it.why === "Pinned" ? null : it.label === FILE_WORDS.undo ? "undo" : it.label === FILE_WORDS.redo ? "redo" : it.label === FILE_WORDS.save ? "save" : null)) : [];
+  /** An icon that no group has an entry for is a row under More, unless the bar has it. */
+  const extra = docked && more ? row.filter((it) => !bar.includes(it) && !it.opens && ![...entries.values()].some((e) => e.label === it.label)) : [];
   /** Docked, a menu of a few groups and no icons (the canvas's) shows what is in them at once (S-F2b). */
-  const inline = docked && !row.length && root.length <= 6;
-
-  const side = docked && !headed;
-  /** Docked, the icons with the way out beside them; pulled down there, the menu goes as it does by its head. */
-  const inFirst = (icons: ReactNode) => (side
-    ? <div className={`pa-board-menu-first${row.length <= perRow(row.length, across - 48) ? " is-one" : ""}`} onPointerDown={pull}>{icons}<div className="pa-board-menu-side">{way}</div></div>
-    : icons);
+  const inline = docked && !row.length && root.length <= 7;
+  const iconButton = (it: BarIcon) => (
+    <button key={it.label} type="button" role="menuitem" data-icon={it.label} aria-label={it.why ? `${it.label}. ${it.why}.` : it.label}
+      title={`${it.label}${it.why ? ` (${it.why})` : ""}${it.keys ? ` · ${keyLabel(it.keys)}` : ""}`}
+      aria-pressed={it.on === undefined ? undefined : it.on}
+      className={`${it.on ? "is-on" : ""}${it.why === "Pinned" ? " is-pinned" : it.why === "Used often" ? " is-used" : ""}`.trim() || undefined}
+      // A right-click or P on a quick icon pins it in its place, or unpins it and gives the slot back (S-M5).
+      onContextMenu={pinKind && it.pin ? (e) => { e.preventDefault(); e.stopPropagation(); togglePin(it.pin!); } : undefined}
+      onKeyDown={pinKind && it.pin ? pinKey(it.pin) : undefined}
+      {...past(0)}
+      onClick={iconAct(it)}>{docked && it.noPicture ? <span>{it.label}</span> : sized(it.icon, docked ? 22 : 16)}</button>
+  );
 
   const drawn = (
-    <div ref={box} className={`pa-board-menu pa-chrome${docked ? " is-docked" : ""}${docked && !headed ? " is-headless" : ""}${live ? " is-live" : ""}${pinning ? " is-pinning" : ""}`} tabIndex={docked ? -1 : undefined}
+    <div ref={box} className={`pa-board-menu pa-chrome${docked ? " is-docked" : ""}${barred ? " is-bar" : ""}${live ? " is-live" : ""}${pinning ? " is-pinning" : ""}`} tabIndex={docked ? -1 : undefined}
       style={docked ? dock ?? { visibility: "hidden" } : { left: from.x + where.x, top: from.y + where.y }} onKeyDown={key} onContextMenu={(e) => e.preventDefault()}
       onClickCapture={stop} onPointerMoveCapture={() => { if (real()) box.current?.removeAttribute("data-keys"); }}>
       {/* Where it is about: a dot at the point a right-click fell on, moved back inside the board from an edge. */}
-      {headed && (
+      {docked && !barred && (
         <div className="pa-board-menu-head" onPointerDown={pull}>
           {openNode ? <DockHead title={openNode.label} sections={tabs} pinning={pinKind && !("controls" in openNode) ? pinning : null} onPinning={() => setPinning((on) => !on)}
             onSection={toSection} onBack={() => { setPinning(false); if (path.length === jumped.current) { setPath([]); land(0); } else back(path.length); }} />
-            : finding ? askForm : <b>{label}</b>}
-          {openNode || finding ? <button type="button" aria-label="Close the menu" onClick={onClose}><IconX size={18} /></button> : way}
+            : <><button type="button" className="is-back" aria-label="Back" onClick={() => { setQuestion(""); setMore(false); land(0); }}><IconChevron size={18} /></button>{askForm || <b>{label}</b>}</>}
+          <button type="button" aria-label="Close the menu" onClick={onClose}><IconX size={18} /></button>
         </div>
       )}
       {at && !docked && <i className="pa-board-menu-at" style={{ left: Math.max(8, Math.min(at.x, x)) - where.x, top: Math.max(8, Math.min(at.y, y)) - where.y }} aria-hidden="true" />}
       <div className="pa-board-menu-list" data-root role="menu" aria-label={label} onScroll={(e) => edges(e.currentTarget)}>
         {!docked && askForm}
-        {docked && found}
-        {row.length > 0 && !(docked && found) && inFirst(
-          <div className="pa-board-menu-icons" role="group" aria-label="Quick icons" style={docked ? tiles(row.length, side ? across - 48 : across) : undefined}>
-            {row.map((it) => (
-              <button key={it.label} type="button" role="menuitem" data-icon={it.label} aria-label={it.why ? `${it.label}. ${it.why}.` : it.label}
-                title={`${it.label}${it.why ? ` (${it.why})` : ""}${it.keys ? ` · ${keyLabel(it.keys)}` : ""}`}
-                aria-pressed={it.on === undefined ? undefined : it.on}
-                className={`${it.on ? "is-on" : ""}${it.why === "Pinned" ? " is-pinned" : it.why === "Used often" ? " is-used" : ""}`.trim() || undefined}
-                // A right-click or P on a quick icon pins it in its place, or unpins it and gives the slot back (S-M5).
-                onContextMenu={pinKind && it.pin ? (e) => { e.preventDefault(); e.stopPropagation(); togglePin(it.pin!); } : undefined}
-                onKeyDown={pinKind && it.pin ? pinKey(it.pin) : undefined}
-                {...past(0)}
-                onClick={iconAct(it)}>{docked && it.noPicture ? <span>{it.label}</span> : sized(it.icon, docked ? 22 : 16)}</button>
-            ))}
+        {barred && (
+          <div className="pa-board-menu-bar" onPointerDown={pull}>
+            <div className="pa-board-menu-icons" role="group" aria-label="Quick icons">{bar.map(iconButton)}</div>
+            <button type="button" aria-label="More" title="More" aria-haspopup="menu" onClick={() => { setMore(true); land(0); }}><IconMoreH size={22} /></button>
+            <button type="button" className="is-out" aria-label="Close the menu" onClick={onClose}><IconX size={18} /></button>
           </div>
         )}
-        {!(docked && found) && (
-          <div className={`pa-board-menu-main${inline ? " is-inline" : ""}${bare ? " is-tiles" : ""}`} style={bare ? tiles(root.length, across) : undefined}>
+        {docked && found}
+        {row.length > 0 && !docked && (
+          <div className="pa-board-menu-icons" role="group" aria-label="Quick icons">
+            {row.map(iconButton)}
+          </div>
+        )}
+        {!(docked && found) && !barred && (
+          <div className={`pa-board-menu-main${inline ? " is-inline" : ""}`}>
+            {extra.map((it) => <button key={`x:${it.label}`} type="button" role="menuitem" onClick={iconAct(it)}>{sized(it.icon, 15)}<span>{it.label}</span></button>)}
             {root.flatMap((it, i) => (inline && "items" in it ? [] : rowOf(it, i, 0, null, root)))}
             {inline && root.map((g) => "items" in g && <Fragment key={g.label}>{!g.items[0]?.heading && <h5 className="pa-board-menu-h" role="presentation">{g.label}</h5>}{g.items.flatMap((it, i) => rowOf(it, i, 1, g.label, g.items))}</Fragment>)}
           </div>

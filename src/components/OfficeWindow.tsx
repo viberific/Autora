@@ -208,6 +208,7 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
               reply(true, {});
               break;
             }
+            case "finger": frame.current?.toggleAttribute("data-finger", payload.down === true); reply(true, {}); break;
             case "menu-up": menuInFrame(frame.current!, payload.up === true, Number(payload.tall) || 0); reply(true, {}); break;
             case "broke": {
               // The editor failed and left its frame blank: it starts again, on the file as it was last saved. Twice in a minute is said.

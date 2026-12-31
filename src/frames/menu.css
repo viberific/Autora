@@ -92,8 +92,8 @@
   #autora-pmenu .pm-ctl { gap: 8px; padding-left: 12px; }
   #autora-pmenu .pm-ctl :is(.pm-swatch, .pm-more) { width: 30px; height: 30px; }
 }
-/* Docked on a phone (S-F2a, S-F2b): one card along the foot, one level of it at a time, no taller than what is in it: the icons and the
-   groups as pictures alone, entries three to a row, a value beside its neighbour. */
+/* Docked on a phone (S-F2a, S-F2b): one card along the foot, one level of it at a time, no taller than what is in it: a bar of
+   icons first, then entries three to a row, a value beside its neighbour. */
 #autora-pmenu.is-docked .pm-panel { display: flex; flex-flow: row wrap; align-content: flex-start; gap: 4px; max-width: none; padding: 0 6px 6px; animation: none; }
 #autora-pmenu.is-docked .pm-panel[data-depth="0"] { flex-flow: column nowrap; }
 #autora-pmenu.is-docked .pm-panel:not(:last-child) { visibility: hidden; }
@@ -102,25 +102,23 @@
 #autora-pmenu.is-docked :is(.pm-head, .pm-top) { display: flex; align-items: center; gap: 2px; height: 44px; }
 #autora-pmenu.is-docked .pm-head { position: sticky; top: 0; z-index: 3; flex: 1 0 100%; background: var(--pm-bg); }
 #autora-pmenu.is-docked .pm-head > b { flex: 1; min-width: 0; padding: 0 4px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#autora-pmenu.is-docked :is(.pm-head > button, .pm-x) { flex: none; width: 40px; height: 40px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--pm-text-2); }
+#autora-pmenu.is-docked :is(.pm-head > button, .pm-top > button) { flex: none; width: 40px; height: 40px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--pm-text-2); }
 #autora-pmenu.is-docked .pm-head > [aria-pressed="true"] { background: var(--pm-soft); color: var(--pm-accent); }
 #autora-pmenu.is-docked .pm-launch { flex: none; margin: 0; padding: 0; border: 0; }
 #autora-pmenu.is-docked .pm-launch-in { flex: 1; min-width: 0; border-color: transparent; background: transparent; }
 #autora-pmenu.is-docked .pm-launch-in:focus { border-color: var(--pm-accent); }
-#autora-pmenu.is-docked .pm-panel:not(.is-finding) > .pm-launch, #autora-pmenu.is-docked .is-finding .pm-side, #autora-pmenu.is-docked .is-typing > :is(.pm-first, .pm-groups) { display: none; }
-/* The way out at the corner and the magnifier by it, beside the icons and as tall as they are. */
-#autora-pmenu.is-docked .pm-first { flex: none; display: flex; padding-top: 4px; border-bottom: 1px solid var(--pm-line); margin-bottom: 4px; }
-#autora-pmenu.is-docked .pm-first > .pm-icons { flex: 1; min-width: 0; border: 0; }
-#autora-pmenu.is-docked .pm-side { flex: none; display: flex; flex-direction: column; border-left: 1px solid var(--pm-line); margin-left: 2px; padding-left: 2px; }
-#autora-pmenu.is-docked .is-one > .pm-side { flex-direction: row-reverse; }
-#autora-pmenu.is-docked .pm-side > button { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border: 0; background: transparent; color: var(--pm-text-2); }
-#autora-pmenu.is-docked .pm-side svg { width: 18px; height: 18px; }
-#autora-pmenu.is-docked .pm-icons { flex: none; gap: 0; padding-bottom: 2px; margin: 0; }
-#autora-pmenu.is-docked .pm-icons button { height: 44px; }
-#autora-pmenu.is-docked :is(.pm-icons svg, .pm-groups > .pm-row > button:first-child > svg:first-child) { width: 22px; height: 22px; }
-#autora-pmenu.is-docked .pm-groups { flex: none; display: grid; }
-#autora-pmenu.is-docked .pm-groups > .pm-row > button:first-child { justify-content: center; height: 44px; padding: 0; border: 0; }
-#autora-pmenu.is-docked .pm-groups > .pm-row > button:first-child > span { display: none; }
+/* The first level is a bar: seven tools for what is picked, More, and the way out. Under More every group has its name, under the field that finds a tool. */
+#autora-pmenu.is-docked .pm-panel[data-depth="0"]:not(.is-more) { padding: 4px; }
+#autora-pmenu.is-docked .pm-panel:not(.is-more) > :is(.pm-launch, .pm-groups), #autora-pmenu.is-docked .is-more > .pm-bar, #autora-pmenu.is-docked .is-typing > .pm-groups { display: none; }
+#autora-pmenu.is-docked .pm-bar { flex: none; display: flex; }
+#autora-pmenu.is-docked .pm-icons { flex: 1; min-width: 0; display: flex; gap: 0; padding: 0; margin: 0; border: 0; }
+#autora-pmenu.is-docked .pm-icons button { flex: 1 1 0; max-width: 64px; height: 44px; }
+#autora-pmenu.is-docked .pm-bar > button { flex: none; width: 40px; height: 44px; padding: 0; display: grid; place-items: center; border: 0; background: transparent; color: var(--pm-text-2); }
+#autora-pmenu.is-docked .pm-bar > .pm-x { width: 34px; margin-left: 2px; border-left: 1px solid var(--pm-line); border-radius: 0; color: var(--pm-text-3); }
+#autora-pmenu.is-docked .pm-bar svg { width: 22px; height: 22px; }
+#autora-pmenu.is-docked .pm-bar > .pm-x svg { width: 18px; height: 18px; }
+#autora-pmenu.is-docked .pm-groups { flex: none; display: flex; flex-flow: row wrap; gap: 4px; }
+#autora-pmenu.is-docked .pm-groups > .pm-row { flex: 1 1 calc(33.3% - 3px); min-width: 0; }
 #autora-pmenu.is-docked .pm-panel > .pm-row { flex: 1 1 calc(33.3% - 3px); min-width: 0; }
 #autora-pmenu.is-docked .pm-panel.is-fonts > .pm-row { flex-basis: calc(50% - 2px); }
 #autora-pmenu.is-docked .pm-panel > h5 { flex: 1 0 100%; margin: 0; padding: 4px 8px 0; font: inherit; font-size: .84em; font-weight: 600; color: var(--pm-text-3); text-transform: uppercase; letter-spacing: .06em; }
