@@ -4,7 +4,7 @@
  */
 import fs from "node:fs";
 import { chromium, type Browser, type BrowserContextOptions, type CDPSession, type Frame, type Page } from "playwright-core";
-import { CHROME } from "./chrome";
+import { CHROME, GPU_ARGS } from "./chrome";
 import { sleep, startApp, type App } from "./e2e-harness";
 
 export async function until(what: string, fn: () => Promise<boolean>, ms = 10_000): Promise<void> {
@@ -16,14 +16,15 @@ export async function until(what: string, fn: () => Promise<boolean>, ms = 10_00
 export interface Spot { x: number; y: number }
 type Kind = "docx" | "xlsx" | "pptx";
 
-/** One test file's app and browser, and its count of what passed. `body` gets both; without a browser or the editors built, it is skipped. */
-export async function officeTests(body: (t: { app: App; browser: Browser; test: (name: string, fn: () => Promise<void>) => Promise<void> }) => Promise<void>): Promise<void> {
+/** One test file's app and browser, and its count of what passed. `body` gets both; without a browser or the editors built, it is skipped.
+    `gpu` for a file that also shows a picture, which is drawn with WebGL: a browser with no graphics chip has none unless told. */
+export async function officeTests(body: (t: { app: App; browser: Browser; test: (name: string, fn: () => Promise<void>) => Promise<void> }) => Promise<void>, { gpu = false }: { gpu?: boolean } = {}): Promise<void> {
   if (!fs.existsSync(CHROME)) { console.log("  skip  no browser here"); process.exit(0); }
   if (!["docs", "slides", "sheets"].every((a) => fs.existsSync(`dist/office/web/${a}/index.html`)) || !fs.existsSync("dist/index.html")) { console.log("  skip  the app or the Office editors are not built"); process.exit(0); }
   let passed = 0;
   const failed: string[] = [];
   const app = await startApp();
-  const browser = await chromium.launch({ executablePath: CHROME });
+  const browser = await chromium.launch({ executablePath: CHROME, args: gpu ? GPU_ARGS : [] });
   try {
     await body({ app, browser, test: async (name, fn) => {
       try { await fn(); passed += 1; console.log(`  ok  ${name}`); } catch (err) { failed.push(name); console.error(`  FAIL ${name}\n`, err); }

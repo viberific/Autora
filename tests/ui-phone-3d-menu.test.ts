@@ -12,7 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
 import { sleep, startApp } from "./e2e-harness";
-import { CHROME } from "./chrome";
+import { CHROME, GPU_ARGS } from "./chrome";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -27,7 +27,7 @@ async function main() {
   if (!fs.existsSync(CHROME)) { console.log("  skip  no browser here"); return; }
   if (!fs.existsSync("dist/autora-3d/index.html")) { console.log("  skip  the modeller is not built (npm run build)"); return; }
   const app = await startApp();
-  const browser = await chromium.launch({ executablePath: CHROME, args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
+  const browser = await chromium.launch({ executablePath: CHROME, args: GPU_ARGS });
   try {
     const s = await app.newSession("Shelf", "build");
     const box = (name: string, x: number) => ({ tool: "shape_add", args: { kind: "box", width: 60, depth: 60, height: 60, name, x, y: 0 } });
@@ -63,8 +63,19 @@ async function main() {
     const title = () => menu.locator("[data-root]").getAttribute("aria-label");
     const close = async () => { await menu.getByRole("button", { name: "Close the menu" }).tap(); await menu.waitFor({ state: "detached", timeout: 5_000 }); await sleep(500); };
     const shot = async (name: string) => { if (shots) { fs.mkdirSync(shots, { recursive: true }); await page.screenshot({ path: path.join(shots, `${name}.png`) }); } };
+    /** Once what moves has stopped: a busy machine takes longer over a glide than any fixed wait allows. */
+    const rest = async () => {
+      let was = "";
+      for (let same = 0, i = 0; same < 3 && i < 50; i++) {
+        const now = JSON.stringify([await rect(".pa-board-menu"), await rect(`${PIECE} iframe`), await rect(".conversation-flow__entry")]);
+        same = now === was ? same + 1 : 0;
+        was = now;
+        await sleep(100);
+      }
+    };
     /** Clear of the model above it and of the message box under it, and on the screen. */
     const clear = async (what: string) => {
+      await rest();
       const m = await rect(".pa-board-menu"), work = await rect(`${PIECE} iframe`), entry = await rect(".conversation-flow__entry");
       assert.ok(m.y >= work.bottom - 1, `${what}: the menu (from ${m.y}) is under the model (to ${work.bottom})`);
       assert.ok(m.bottom <= entry.y + 1, `${what}: the menu (to ${m.bottom}) is above the message box (from ${entry.y})`);

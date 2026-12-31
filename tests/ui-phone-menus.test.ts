@@ -151,4 +151,4 @@ await officeTests(async ({ app, browser, test }) => {
     await until("the spreadsheet", async () => (await page.locator(".office-window").count()) > 0, 20_000);
     await page.context().close();
   });
-});
+}, { gpu: true });
