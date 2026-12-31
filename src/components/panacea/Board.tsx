@@ -47,6 +47,7 @@ import { followPointer } from "../../lib/panacea/followPointer";
 import { shortcut } from "../../lib/panacea/keys";
 import { workMiddle, workViewport } from "../../lib/frameCoordinates";
 import { useFilled } from "./useFilled";
+import { useFollowTo } from "./useFollowTo";
 import { EngineFrame, setFullscreen } from "../../lib/fullscreen";
 import { USUAL, openingSize } from "../../lib/panacea/openingSize";
 import { readJson } from "../../lib/poll";
@@ -358,7 +359,6 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   /** A window that has just been opened and not yet brought into view (see the effect that does). */
   const arrived = useRef<string | null>(null);
   const pendingJump = useRef<string | null>(null);
-  const previousFollow = useRef<WorkspaceMode | null>(null);
   const hostedKey = hosted.map((work) => work.id).join("|");
   // Before the layout effects below, which ask what is there now: one of them gives a closed piece's room to the next.
   useLayoutEffect(() => { engineBoxesRef.current = engineBoxes; hostedRef.current = hosted; }, [engineBoxes, hosted]);
@@ -637,15 +637,16 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
 
   /** What to show once the room has been given back, when it is something other than the canvas as it was last seen. */
   const thenShow = useRef<(() => void) | null>(null);
-  /** Where Follow last put the room. */
-  const followed = useRef<string | null>(null);
   /** The piece in the room is the person's choice: Follow leaves it there. A new piece of the agent's that took the room is not. */
   const theirs = useRef(true);
+  /** The piece the person gave the room back from (Restore, The board), until another has it (useFollowTo.ts). */
+  const left = useRef<string | null>(null);
   /** Gives the room for work to a piece (Maximise), or back to the canvas (null): it is as it was, or `then` says what to show. */
   const fill = useCallback((id: string | null, then?: () => void) => {
     theirs.current = true;
     if (filling.current === id) { then?.(); return; }
     interacted.current = true;
+    left.current = id ? null : filling.current;
     filling.current = id;
     thenShow.current = then ?? null;
     const own = id ? engineBoxesRef.current[id] : undefined;
@@ -799,15 +800,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       setSummon({ sx: r.width / 2, sy: h / 3, at: toWorld(cx, cy) });
     },
   };
-  useEffect(() => {
-    if (followTarget && !previousFollow.current) interacted.current = false;
-    previousFollow.current = followTarget ?? null;
-    const to = followTarget === "panacea" ? canvas.focus : followTarget ? `engine:${followTarget}` : null;
-    // Gone to once: a piece that has come since keeps the room until the agent works somewhere else.
-    if (!to || !ready || (filling.current && followed.current === to)) return;
-    handle.current?.jump(to, true);
-    if (filling.current === to) followed.current = to;
-  }, [followTarget, ready, engineBoxes, handle, canvas.focus]);
+  useFollowTo({ target: followTarget, focus: canvas.focus, ready, phone, boxes: engineBoxes, filling, left, interacted, jump: handle });
   /* A window that has just opened and is nowhere in view is brought into view even when the camera has been held: a held
      view keeps the person's own framing from being pulled about, but an app opened by the agent that appears nowhere
      leaves them with nothing to look at but a small icon. Not while they type, drag or hold a pin; a window already on

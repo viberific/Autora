@@ -260,9 +260,14 @@ async function main() {
       const frame = await editorIn(phone);
       await phone.waitForSelector('.pw-engine.is-max[data-engine="pdf"]', { timeout: 5_000 });
       await officeMenuPick(frame, "@max");
-      await phone.waitForSelector('.pw-engine.is-max[data-engine="pdf"]', { state: "detached", timeout: 5_000 });
+      await phone.waitForSelector('.pw-engine.is-max[data-engine="pdf"]', { state: "detached", timeout: 20_000 });
+      // Follow goes on 8 seconds after a press (src/lib/follow.ts), and gave the PDF the room again then, with nothing new in it, unless the
+      // person was in it still (its frame has the focus here, from the pick).
+      await phone.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await sleep(9_500);
+      assert.equal(await phone.locator('.pw-engine.is-max[data-engine="pdf"]').count(), 0, "the board stays once it is asked for");
       await officeMenuPick(frame, "@max");
-      await phone.waitForSelector('.pw-engine.is-max[data-engine="pdf"]', { timeout: 5_000 });
+      await phone.waitForSelector('.pw-engine.is-max[data-engine="pdf"]', { timeout: 20_000 });
       await sleep(1200);
       const at = async (q: string) => (await phone.locator(q).boundingBox())!;
       const card = await at('.pw-engine.is-max[data-engine="pdf"]'), header = await at("header.top"), talk = await at(".conversation-flow");
