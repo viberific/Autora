@@ -87,10 +87,11 @@ const SkillsPage = lazyPage(() => import("./components/pages/SkillsPage"), "Skil
 const Settings = lazyPage(() => import("./components/Settings"), "Settings");
 const AutomationsPage = lazyPage(() => import("./components/pages/AutomationsPage"), "AutomationsPage");
 const CodePage = lazyPage(() => import("./components/pages/CodePage"), "CodePage");
+const LibraryPicker = lazyPage<typeof import("./components/LibraryPicker").LibraryPicker>(() => import("./components/LibraryPicker"), "LibraryPicker");
 // Talk mode (and the 1,900-line speech code behind it) loads when it is turned on.
 const LiveChat = lazyPage(() => import("./components/LiveChat"), "LiveChat", false);
-import { LibraryPicker, type LibraryTab } from "./components/LibraryPicker";
-import { loadInto } from "./components/LoadButton";
+import type { LibraryTab } from "./components/LibraryPicker";
+import { loadInto } from "./lib/loadInto";
 import { loadable } from "./lib/loadable";
 import { announceLoaded, canKeepCanvas, keepCanvas } from "./lib/panaceaBridge";
 import { DRAFT_EVENT } from "./lib/panacea/newWork";
@@ -2703,7 +2704,7 @@ export function App() {
                       </button>
                       </div>
                       {artifactsOpen && (
-                        <LibraryPicker
+                        <Suspense fallback={null}><LibraryPicker
                           tabs={ARTIFACT_TABS}
                           title={phoneLayout ? "Artifacts" : "Add from Artifacts"}
                           action="Add"
@@ -2718,17 +2719,17 @@ export function App() {
                           ) : undefined}
                           onClose={closeArtifacts}
                           onPick={addFromArtifacts}
-                        />
+                        /></Suspense>
                       )}
                       {libraryOpen && (
-                        <LibraryPicker
+                        <Suspense fallback={null}><LibraryPicker
                           tabs={LIBRARY_TABS}
                           title="Add to this message"
                           action="Add"
                           exclude={new Set([...attached.map((f) => f.id), ...attachedBooks.map((b) => b.id)])}
                           onClose={closeLibrary}
                           onPick={addFromLibrary}
-                        />
+                        /></Suspense>
                       )}
                       {notice ? (
                         <button

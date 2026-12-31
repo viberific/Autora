@@ -37,7 +37,7 @@ import { GAME_OBJECT, isGameBind } from "../lib/panacea/apps/game";
 import { VIDEO_CLIP, isVideoBind } from "../lib/panacea/apps/video";
 import { MUSIC_TRACK } from "../lib/panacea/apps/music";
 import { keptAs } from "./SaveButton";
-import { loadInto, type LoadResult } from "./LoadButton";
+import { loadInto, type LoadResult } from "../lib/loadInto";
 import { loadable, type LoadApp } from "../lib/loadable";
 import type { ArtifactInfo } from "../lib/notebooks";
 import { keepRoute } from "../lib/panacea/flows";

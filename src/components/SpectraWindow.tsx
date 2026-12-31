@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { settle } from "./SaveButton";
-import { LoadButton, loadInto } from "./LoadButton";
+import { LoadButton } from "./LoadButton";
+import { loadInto } from "../lib/loadInto";
 import { usePdfPicks } from "./usePdfPicks";
 import { holdSurface, useCollab } from "../lib/collab";
 import { useDeskState } from "../lib/pdfdesk";
