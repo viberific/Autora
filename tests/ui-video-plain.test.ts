@@ -12,6 +12,7 @@
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { build } from "esbuild";
 import { chromium, type Page } from "playwright-core";
 import { CHROME, chromeWithFilm, GPU_ARGS } from "./chrome";
 import { sleep, startApp } from "./e2e-harness";
@@ -81,6 +82,26 @@ async function main() {
         assert.ok(near(l, shown(left), 4) && near(r, shown(right), 4), `at ${time} s it shows ${l}/${r}, not ${shown(left)}/${shown(right)}`);
       }
       assert.deepEqual(wrong, []);
+    });
+
+    await test("a picture that is slow to come is waited for, not the one before it drawn in its place", async () => {
+      const code = await build({ entryPoints: ["opencut-editor/src/autora/plain/frames.ts"], bundle: true, format: "iife", globalName: "Film", write: false });
+      const bare = await browser.newPage();
+      await bare.goto(`${app.base}/api/artifacts`);
+      await bare.evaluate(`${code.outputFiles[0]!.text}; globalThis.Film = Film;`);
+      const told = await bare.evaluate(async (b64) => {
+        // The browser says a picture is there 0.7 s late, as beside other work on a small computer.
+        const real = HTMLVideoElement.prototype.requestVideoFrameCallback; let says = 0;
+        HTMLVideoElement.prototype.requestVideoFrameCallback = function (then) { return real.call(this, (...all) => { setTimeout(() => { says += 1; then(...all); }, 700); }); };
+        const { clipFrames } = (window as unknown as { Film: { clipFrames: { frameAt: (what: { mediaId: string; file: Blob; time: number }) => Promise<unknown> } } }).Film;
+        const file = await (await fetch(`data:video/mp4;base64,${b64}`)).blob();
+        await clipFrames.frameAt({ mediaId: "steps", file, time: 2.5 });
+        const before = says;
+        await clipFrames.frameAt({ mediaId: "steps", file, time: 0 });
+        return [before, says];
+      }, fs.readFileSync("tests/fixtures/steps.mp4").toString("base64"));
+      assert.deepEqual(told, [1, 2], "each was drawn once the browser had said it was there");
+      await bare.close();
     });
 
     const editor = page.frameLocator('iframe[src*="opencut-editor"]');

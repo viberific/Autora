@@ -27,8 +27,9 @@ const LATE = 0.3;
 const REST_MS = 400;
 /** After this long it is not a busy moment any more: how fast the editor goes through the clip is worked out anew. */
 const ANEW_MS = 2000;
-/** The most to wait for a picture to be ready after its moment was reached: a page out of sight is never told. */
-const PAINT_MS = 250;
+/** The most to wait for a picture to be ready after its moment was reached. A busy machine can take most of a second, and the old picture
+    was drawn and kept as the new one; a page out of sight is never told, and once that is seen it does not wait as long again. */
+const PAINT_MS = 2000, UNSEEN_MS = 250;
 /** A moment past the start of a picture, so that rounding never lands on the one before it. */
 const INSIDE = 0.0005;
 
@@ -58,6 +59,8 @@ class Clip {
   private run: { time: number; at: number; last: number; seen: number } | null = null;
   /** When it was last seen that two places in the picture show this clip, at two moments: one <video> cannot play both. */
   private shared = -Infinity;
+  /** The browser said nothing of the last picture it was asked for: the page is out of sight. */
+  private untold = false;
 
   private constructor(private readonly video: HTMLVideoElement, private readonly url: string) {}
 
@@ -117,13 +120,13 @@ class Clip {
     if (!("requestVideoFrameCallback" in video)) return Promise.resolve();
     return new Promise((resolve) => {
       let waiting = 0;
-      const done = () => { clearTimeout(late); video.cancelVideoFrameCallback(waiting); resolve(); };
+      const done = (told: boolean) => { this.untold = !told; clearTimeout(late); video.cancelVideoFrameCallback(waiting); resolve(); };
       const look = () => {
         waiting = video.requestVideoFrameCallback((_now, { mediaTime }) => {
-          if (mediaTime <= at + 0.002 && at - mediaTime < 1) done(); else look();
+          if (mediaTime <= at + 0.002 && at - mediaTime < 1) done(true); else look();
         });
       };
-      const late = setTimeout(done, PAINT_MS);
+      const late = setTimeout(() => done(false), this.untold || document.hidden ? UNSEEN_MS : PAINT_MS);
       look();
     });
   }
