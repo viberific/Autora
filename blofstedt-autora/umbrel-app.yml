@@ -103,7 +103,7 @@ description: >-
   sculpt with brushes, and you can bring in a GLB, OBJ or STL mesh. Shapes take real
   materials (glass, velvet, skin, rubber), patterns or your own pictures, and can grow
   hair or fur that you groom. Try it brings the model alive where it stands, with real
-  weight, grip, hinges and motors: play with its parts, then Stop puts them all back.
+  weight, grip, hinges and motors: run it and work its joints, then Stop puts it all back.
   Test its strength puts a load on it and shows in colour where it would bend or break.
   Exports STL for
   printing and GLB for games. Configure its capability on the Tools page.
@@ -220,6 +220,8 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.549: In Autora 3D, trying a model now moves it by its mechanics alone. While Try it runs you can no longer drag things across the grid: a drag on a loose part turns the view, and a part on a joint can still be pulled along that joint without the whole machine coming with it. Moving shapes by hand works as before once you press Stop.
+
   0.9.548: Autora 3D becomes a serious design tool. Its core is far more exact: round shapes are truly round, sizes hold to a ten-thousandth of a millimetre, chamfers on corners are flat as they should be, solids stay closed, and long sessions no longer fill the memory. It knows about 100 real materials by grade and has the engineering sums built in: walls for a pressure, gears, shafts, springs, bolts, bearings, fits, cams, cooling and engines. Gears, cams, springs, bolts and turned parts come ready-made. A strength test can take its load from the running model and says how long the part lasts, also when hot. View has a section view that really cuts the model open, an X-ray, and a heat map of how hot each part gets. Batteries, switches, lamps and motors can be wired up and really run. Fill a vessel and it says how much goes in and what it weighs. Materials look like themselves, with clear, tinted, smoked, frosted and milky glass and plastic, and lamps that light what is near. Graphics are on Auto: ten steps that go up and down to stay smooth on a small computer, with every part always shown. In Try it you can tap a part to run its motor, pull a piston and feel the crank follow, and put a see-through person in the seat; wheels roll true and a tyre takes an air pressure in psi. 3D is one tool with two ways in: Form for clay, sculpting, hair and skeletons, and Machine for parts, joints and strength. File, Render a picture makes a large finished image.
 
   0.9.547: Autora 3D gives honest answers and opens what was hidden. The strength test now catches long thin parts that would bow sideways and fold. Checks measure real wall thickness and move joints through their whole range, and anything that cannot be worked out fails and says why. Right-click, Model now has Checks, Versions, Comments and Drawing (DXF and SVG), notes can be left on the model again, and models export as 3MF. Autora can use all of it too. Small mechanical work holds up as well: parts, holes and sizes go down to 0.1 mm and keep their decimals, geared wheels are checked all the way round, a housing no longer jams the parts inside it, and glass is see-through in Autora's pictures.

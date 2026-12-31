@@ -255,7 +255,7 @@ async function main() {
       await shut();
     });
 
-    await test("Try it: a part is dragged, one is picked, and Stop puts everything back exactly (the CSP holds)", async () => {
+    await test("Try it: a loose part cannot be dragged across the grid, the menu is its own, and Stop puts everything back exactly (the CSP holds)", async () => {
       const refused: string[] = [];
       page.on("console", (m) => { if (/Content Security Policy|EvalError/.test(m.text())) refused.push(m.text()); });
       const kept = JSON.stringify((await doc()).bodies);
@@ -276,11 +276,10 @@ async function main() {
       await sleep(600);
       await shot(page, "6-try");
       await page.mouse.up();
-      await waitFor("it to be set down somewhere else", async () => { const s = await at(); return !!s.still && Math.hypot(s.parts![0].at[0] - from[0], s.parts![0].at[1] - from[1]) > 20; });
       const on = (await at()).parts![0].at;
-      assert.ok(Math.abs(on[2] - from[2]) < 0.5, `it stands on the ground again: ${on}`);
+      assert.ok(Math.hypot(...on.map((v, k) => v - from[k]!)) < 1, `it stays where it stood: ${from} to ${on}`);
       // While it runs the menu has Stop and Start over, and nothing that would change the shapes.
-      await page.mouse.click(c.x + 144, c.y + 72, { button: "right" });
+      await page.mouse.click(c.x, c.y, { button: "right" });
       await menu.waitFor({ timeout: 5_000 });
       const icons = await menu.locator(".pa-board-menu-icons > button").evaluateAll((bs) => bs.map((b) => b.getAttribute("data-icon")));
       assert.ok(icons.includes("Stop") && icons.includes("Start over") && !icons.includes("Move"), icons.join(", "));
