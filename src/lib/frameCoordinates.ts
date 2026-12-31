@@ -97,7 +97,7 @@ export function phoneRoom(board: Element, was: PhoneRoom | null): PhoneRoom {
   // pieces on the board keep the size they were drawn to, so pulling the sheet never reshapes what is on the canvas.
   // With the keyboard up, only the work being typed in follows it: writing to Autora leaves the card the room it had.
   if (was && was.width === rect.width) {
-    if (keyboard && !docked && !board.contains(document.activeElement)) return was;
+    if (keyboard && !docked && !board.querySelector("iframe[data-menu-up]") && !board.contains(document.activeElement)) return was;
     return { ...was, whole };
   }
   // Before it has once been at rest, by what its strip will hold: the message box in the sheet's own margins.

@@ -35,6 +35,12 @@ export async function openPdfMenu(page: Page): Promise<Frame> {
 
 /** All commands, then `group`, in a menu that is open: gives the frame, with the group's panel showing. */
 export async function openPdfGroup(frame: Frame, group: string): Promise<Frame> {
+  // On a phone the groups are at the root (S-F2b).
+  if (await frame.locator("#autora-pmenu.is-docked").count()) {
+    await pressIn(frame, `#autora-pmenu .pm-groups .pm-group[data-group='${group}']`);
+    await frame.waitForSelector(`#autora-pmenu .pm-panel[data-depth='1'] [data-entry]`, { timeout: 5_000 });
+    return frame;
+  }
   await pressIn(frame, "#autora-pmenu .pm-group[data-group='All commands']");
   await frame.waitForSelector("#autora-pmenu .pm-panel[data-depth='1']", { timeout: 5_000 });
   await pressIn(frame, `#autora-pmenu .pm-panel[data-depth='1'] .pm-group[data-group='${group}']`);

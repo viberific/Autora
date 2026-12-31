@@ -20,6 +20,7 @@ import { useOfficeFollow } from "../lib/officeFollow";
 import { asPage, overtaken, pageId } from "../lib/page";
 import { UNSENT } from "../lib/sendWords";
 import { showHistory } from "../lib/pieceHistory";
+import { menuInFrame } from "./panacea/menuDock";
 
 /**
  * The Pages, Slides or Sheets window: the document, presentation or spreadsheet the agent is
@@ -207,6 +208,7 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
               reply(true, {});
               break;
             }
+            case "menu-up": menuInFrame(frame.current!, payload.up === true); reply(true, {}); break;
             case "broke": {
               // The editor failed and left its frame blank: it starts again, on the file as it was last saved. Twice in a minute is said.
               const again = Date.now() - broke.current < 60_000;
@@ -512,7 +514,8 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
      finger's press on the canvas never takes from it. */
   useEffect(() => {
     if (!booted) return;
-    const away = () => post({ type: "autora:office-push", op: "away", payload: {} });
+    // Not a press on the conversation while the menu is docked over it on a phone: it moves up, and stays (S-F2a).
+    const away = (e: PointerEvent) => { if (!(frame.current?.hasAttribute("data-menu-up") && e.target instanceof Element && e.target.closest(".conversation-flow"))) post({ type: "autora:office-push", op: "away", payload: {} }); };
     window.addEventListener("pointerdown", away, true);
     return () => window.removeEventListener("pointerdown", away, true);
   }, [booted, post]);

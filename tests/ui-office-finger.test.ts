@@ -57,7 +57,8 @@ await officeTests(async ({ app, browser, test }) => {
       await sleep(250);
       assert.equal(await piece.menuUp(), true, "it is still there after the finger is lifted");
       assert.deepEqual(await laid(piece), { outside: [], low: [], keyboard: false });
-      assert.deepEqual((await piece.shown()).groups, ["All commands", "Autora"]);
+      const root = (await piece.shown()).groups;
+      assert.ok(root.includes(group) && root.includes("Autora") && !root.includes("All commands"), `every group is at the root (S-F2b): ${root.join(", ")}`);
     });
     await test(`${name}: a press held while the editor is busy is a press held, once it hears of it`, async () => {
       await piece.closeMenu();
@@ -200,7 +201,7 @@ await officeTests(async ({ app, browser, test }) => {
     })(),
     (async () => {
       const b2 = await sheet.cell("B2");
-      await same("Sheets", sheet, b2, { x: 80, y: 760 }, "Cell");
+      await same("Sheets", sheet, b2, { x: 80, y: 200 }, "Cell");
       await test("Sheets: the press held picks the cell under it, and Bold is about that cell", async () => {
         await sheet.menu(await sheet.cell("A3"));
         await sheet.entry("bold");

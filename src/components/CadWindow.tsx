@@ -406,7 +406,7 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
     });
     const settingsItems: BoardMenuItem[] = SETTINGS.flatMap(([label, icon, ids]): BoardMenuItem[] => {
       const inIt = ids.flatMap((id) => m.panels.filter((p) => p.id === id));
-      return inIt.length ? [{ label, icon, controls: () => <SettingsSections panels={inIt} focus={wantSection.current} set={setIn} /> }] : [];
+      return inIt.length ? [{ label, icon, sections: inIt.map((p) => p.label), controls: () => <SettingsSections panels={inIt} focus={wantSection.current} set={setIn} /> }] : [];
     });
     /* The row's ten defaults, always in this order (S-M2a): one the model cannot use now (nothing picked to move) is passed
        over and the rest keep their order; Save, Undo and Redo last, as on every piece (S-M2b). */
@@ -468,7 +468,7 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
       {menu && (() => {
         const { icons, items } = buildMenu(menu);
         const host = menuHost();
-        const m = <BoardMenu x={menu.x} y={menu.y} at={menu.at} label={status ? `${name || "3D"}: ${status}` : name || "3D"} icons={icons} items={items} pins="cad" docked={phone}
+        const m = <BoardMenu x={menu.x} y={menu.y} at={menu.at} label={status ? `${name || "3D"}: ${status}` : name || "3D"} icons={icons} items={items} pins="cad" live
           onClose={closeMenu} ask={ask} />;
         return host && host !== root.current ? createPortal(m, host) : m;
       })()}

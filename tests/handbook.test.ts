@@ -172,7 +172,7 @@ await test("the 3D manual teaches the piece's menu and not the bars, rail, pane 
   for (const needle of ["Panacea piece with no window bar", "right-click menu", "A right-click picks what is under the pointer first", "finger held",
     "Shift+F10", "Ask Autora", "up to ten icons", "Add", "Edit", "Combine", "Shape (Size & position", "Push & pull", "Edges", "Surface (Material", "Model (Parts", "Library", "View",
     "Send to", "File", "left out, not dimmed", "Pick several", "independent copy", "Edit inside", "its entries can be ringed",
-    "on a handle too", "On a phone the menu stands over the chat", "happen at once, with no question: Undo brings it back"]) {
+    "on a handle too", "On a phone the model can be turned", "On a phone the menu stands over the chat", "There is no All commands there", "happen at once, with no question: Undo brings it back"]) {
     assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
   }
   for (const gone of ["open All tools", "parts pane runs down", "Search by name", "round, coloured tool bar", "Clear the model…", "the Rig card", "Hair card", "Light card", "Export & file", "window's top bar"]) {
@@ -409,9 +409,9 @@ await test("the Office manual says where a sheet's and a deck's own things are",
 });
 
 
-await test("the Panacea manual says a phone's long press opens a piece's menu at the press, above the keyboard (NA-8, MN-11)", () => {
+await test("the Panacea manual says a phone's long press opens a piece's menu over the chat, above the keyboard (NA-8, MN-11)", () => {
   const text = manualText("panacea");
-  for (const needle of ["a long press, which opens it at the press", "the menu moves up to stay above it"]) assert.ok(text.includes(needle), needle);
+  for (const needle of ["a long press, which opens it over the chat", "the menu moves up to stay above it"]) assert.ok(text.includes(needle), needle);
 });
 
 await test("the Panacea manual says a photo's and a table's settings come in a few groups, not a row each", () => {
@@ -525,7 +525,7 @@ await test("the Photo manual says the menu follows the picture: Undo once there 
 
 await test("the PDF manual says a phone's PDF is a piece with no bar or grid: every tool through the menu a press and hold opens (PD-7)", () => {
   const pdf = manualText("pdf");
-  for (const needle of ["On a phone too the PDF is a piece with no bar", "a press and hold on the page (half a second, without moving) opens", "has Rename and Close there too", "on a phone it is the same path from a press and hold on the page"]) {
+  for (const needle of ["On a phone too the PDF is a piece with no bar", "a press and hold on the page (half a second, without moving) opens", "has Rename and Close there too", "on a phone it is \"press and hold the page, Pages, Merge files"]) {
     assert.ok(pdf.includes(needle), `the PDF manual lacks "${needle}"`);
   }
   for (const gone of ["The bar follows the work", "open All tools", "one floating bar", "Maximise is called Full screen"]) assert.ok(!pdf.includes(gone), `the PDF manual still says "${gone}"`);

@@ -616,7 +616,7 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
       {menu && (() => {
         const { icons, items } = buildMenu();
         const host = menuHost();
-        const m = <BoardMenu x={menu.x} y={menu.y} at={menu.at} label={project.name || "Music"} icons={icons} items={items} pins="music"
+        const m = <BoardMenu x={menu.x} y={menu.y} at={menu.at} label={project.name || "Music"} icons={icons} items={items} pins="music" live
           onClose={() => { setMenu(null); root.current?.focus({ preventScroll: true }); }}
           ask={(text) => { setMenu(null); sendPrompt(`${text}\n\n(About the song "${project.name}" in Music${clip ? `, the clip "${clip.name}"` : ""}.)`, text); }} />;
         return host && host !== root.current ? createPortal(m, host) : m;

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
 import { halfSheetTop } from "../../lib/frameCoordinates";
 import { SHEET_MOVED } from "./chatLayout";
 
@@ -40,6 +40,26 @@ function dockBox({ board, half, sheet, entry, seen, typing, keyboard, sideways }
   const height = Math.min(room, Math.max(LEAST, keyboard ? room * SHARE : foot - half));
   const left = entry?.left ?? seen.left + GAP, right = entry?.right ?? seen.right - GAP;
   return { left, top: foot - height, width: right - left, height };
+}
+
+const FRAME_MENU = "autora:frame-menu";
+/** An editor's own menu, docked at the foot of its frame on a phone (src/frames/menu.ts), is up or gone: while it is up the frame ends at the
+    message box with the keyboard up too, so that menu rises with it (lib/frameCoordinates.ts, phoneRoom). */
+export function menuInFrame(frame: HTMLIFrameElement, up: boolean): void {
+  frame.toggleAttribute("data-menu-up", up);
+  window.dispatchEvent(new CustomEvent<boolean>(FRAME_MENU, { detail: up }));
+  window.dispatchEvent(new Event(SHEET_MOVED));
+}
+
+/** Such a menu folds an open conversation as it comes: the frame has its room then, and the menu stands where the conversation was. It
+    stays folded, as after any reach for the work (S-F7), so the work moves once and not at every menu. */
+export function useChatUnderFrameMenu(on: boolean, folded: boolean, fold: (shut: boolean) => void): void {
+  useEffect(() => {
+    if (!on || folded) return;
+    const heard = (e: Event) => { if ((e as CustomEvent<boolean>).detail) fold(true); };
+    window.addEventListener(FRAME_MENU, heard);
+    return () => window.removeEventListener(FRAME_MENU, heard);
+  }, [on, folded, fold]);
 }
 
 const same = (a: DockBox | null, b: DockBox) => !!a && (["left", "top", "width", "height"] as const).every((k) => Math.abs(a[k] - b[k]) < 0.5);

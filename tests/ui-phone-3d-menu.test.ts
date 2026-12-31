@@ -60,7 +60,7 @@ async function main() {
       await menu.waitFor({ timeout: 5_000 });
       await sleep(700);
     };
-    const title = () => menu.locator(".pa-board-menu-head > b").innerText();
+    const title = () => menu.locator("[data-root]").getAttribute("aria-label");
     const close = async () => { await menu.getByRole("button", { name: "Close the menu" }).tap(); await menu.waitFor({ state: "detached", timeout: 5_000 }); await sleep(500); };
     const shot = async (name: string) => { if (shots) { fs.mkdirSync(shots, { recursive: true }); await page.screenshot({ path: path.join(shots, `${name}.png`) }); } };
     /** Clear of the model above it and of the message box under it, and on the screen. */

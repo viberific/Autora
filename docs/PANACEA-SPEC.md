@@ -380,18 +380,24 @@ grid or panels must be in one of these groups (S-P7). Lists marked *(draft)* sti
   box; writing to Autora does not change it. The person, 2026-12-23: "Do you see how some of your mobile images have the grid?
   Like the canvas grid? Behind some of the tools, or you could call them apps if you want to. On mobile? So that needs to be
   fixed because otherwise we're not using the real estate as much as we could."
-- **S-F2.** A menu on a phone shows the same way it does on a desktop (S-M2): the same floating menu at the long-press, with
-  the same Ask field, icon rows and groups, a group opening beside it, all kept inside the part of the screen the keyboard
-  leaves, and the page behind it is not dimmed. Not a sheet from the bottom: the person, 2026-12-10, "On a press and hold on
-  mobile, the menu slides up from the bottom and is covered by the keyboard. The menu should show the same way it does on
-  desktop."
-- **S-F2a. 3D's menu on a phone stands over the conversation.** The exception to S-F2: a card over the chat area, never over the model,
-  which ends where the menu starts. It has the same Ask field, icons and groups, one level at a time in the same card, with Back and
-  Close at its top. The model can be turned, and another part tapped, with it open. The message box stays in sight under it; a tap
-  there moves the menu up with the box, above the keyboard, and the model keeps the room over it. While one of the menu's own fields
+- **S-F2.** A menu on a phone is the desktop's menu (S-M2): opened by the long-press, with the same Ask field, icons, groups and entries,
+  all kept inside the part of the screen the keyboard leaves, and the page behind it is not dimmed. The person, 2026-12-10, "On a press
+  and hold on mobile, the menu slides up from the bottom and is covered by the keyboard. The menu should show the same way it does on
+  desktop." Where it stands was changed by them on 2026-12-31 (S-F2a); that the keyboard never covers it was not.
+- **S-F2a. A menu on a phone stands over the conversation.** In every app and on the canvas: a card over the chat area, not at the finger,
+  and never over the work, which ends where the menu starts. It is one level at a time in the same card, with Back and Close at its top.
+  An editor in a frame of its own (Documents, Sheets, Slides, PDF) folds the conversation for it, which a tap on the
+  strip brings back. Where the menu follows the pick (3D, Images, Games, Music), the work can be used with it open. The message box stays in sight under it; a tap
+  there moves the menu up with the box, above the keyboard, and the work keeps the room over it. While one of the menu's own fields
   is typed in, the menu ends at the keyboard. On a phone on its side it stands at the left. The person, 2026-12-31: "the 3d menu
   should show over the chat area as a hovering modal. If the user taps the Autora chat area, then it moves up so the user can type.
   Unless you have a better way. The floating menu on mobile makes it difficult to control and fully use minimal screen real estate."
+  And later that day: "the other apps in mobile need the same treatment with the menu."
+- **S-F2b. It fills its card.** On a phone the quick icons have their names under them; every group is in sight under them, with no All
+  commands to open first; entries are three to a row, numbers three, sliders two; a short group is followed by the next ones, each
+  under its name; a group of settings has its parts as tabs at the top; and the canvas's menu shows what New holds at once. The
+  person, 2026-12-31: "you have to maximize the space utilization there, so rearrange the right click menu(s) (starting with
+  Autora 3d) on mobile to make max use of the available space without having a turn of white space."
 - **S-F3.** On a phone there is no hover: a tap picks a piece and shows its handle and node (S-W2); the node can be dragged to
   link, or **Link to…** (S-L1a) used instead.
 - **S-F4.** Picking words with a finger in a document: a press and hold on words picks the word under it, and sliding the
@@ -564,6 +570,7 @@ Each step updates `server/handbook.ts` and its test (S-G4) and keeps the spec's 
 - 2026-12-23: on a phone the piece being worked on has all the room between the header and the message box (S-F1a, S-W4,
   S-C1a). From the person's words that day (quoted there): that no grid shows behind a tool is theirs; the handle in the
   header, the canvas by Show all work, and the tap on a piece there are Autora's choice, for the person to change.
-- 2026-12-31: on a phone 3D's menu stands over the conversation and moves up for typing (S-F2a), from the person's words that day
+- 2026-12-31: on a phone every menu stands over the conversation and moves up for typing (S-F2a), from the person's words that day
   (quoted there). That the menu stays open while the model is turned, one level at a time with Back, and the model keeping a share of
-  the room above the keyboard are Autora's choice, for the person to change. The other pieces keep S-F2.
+  the room above the keyboard are Autora's choice, for the person to change. It began with 3D, and the other apps followed the same day; that the
+  menu fills its card (S-F2b) is theirs too, and how (how many to a row, the tabs, the pin at the top) is Autora's choice.

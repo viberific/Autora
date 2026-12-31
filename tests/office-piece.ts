@@ -72,9 +72,10 @@ export class OfficePiece {
     }, [sel, words]);
   }
   async click(what: string, sel: string, words = ""): Promise<void> {
-    // In reach, and no longer moving: a panel of the menu lands where there is room for it a moment after it opens.
-    let at: Spot | null = null, last = "";
-    await until(`${what} to be there to press`, async () => { at = await this.spot(sel, words); const now = JSON.stringify(at); const still = !!at && now === last; last = now; return still; }, 6_000);
+    // In reach, and no longer moving: a panel of the menu lands where there is room for it a moment after it opens,
+    // and a phone's frame has the menu's room, or gives it back, a moment after that.
+    let at: Spot | null = null, last = "", rest = 0;
+    await until(`${what} to be there to press`, async () => { at = await this.spot(sel, words); const now = JSON.stringify(at); rest = at && now === last ? rest + 1 : 0; last = now; return rest >= (this.phone ? 4 : 1); }, 6_000);
     await (this.phone ? this.tap(at!) : this.press(at!));
   }
 
@@ -97,11 +98,13 @@ export class OfficePiece {
   async menu(at: Spot): Promise<void> {
     await (this.phone ? this.tap(at, 900) : this.press(at, "right"));
     await until("the menu", this.menuUp, 5_000);
+    // On a phone it folds an open conversation as it comes, and goes down with the foot of the frame.
+    if (this.phone) { let was = ""; await until("the menu to be at rest", async () => { await sleep(150); const now = await this.frame.evaluate(() => { const r = document.querySelector("#autora-pmenu .pm-panel")?.getBoundingClientRect(); return `${r?.top} ${r?.height}`; }), still = now === was; was = now; return still; }, 5_000); }
   }
-  /** Opens a group from the root: `group("Page", "View")` is All commands, Page, View. Autora is at the root itself. */
+  /** Opens a group from the root: `group("Page", "View")` is All commands, Page, View. Autora is at the root itself, and on a phone every group is. */
   async group(...path: string[]): Promise<void> {
-    for (const [depth, name] of (path[0] === "Autora" ? path : ["All commands", ...path]).entries()) {
-      const row = `#autora-pmenu .pm-panel[data-depth="${depth}"] > .pm-row > [data-group="${name}"]`;
+    for (const [depth, name] of (this.phone || path[0] === "Autora" ? path : ["All commands", ...path]).entries()) {
+      const row = `#autora-pmenu .pm-panel[data-depth="${depth}"] .pm-row > [data-group="${name}"]`;
       if (await this.frame.evaluate((q) => !!document.querySelector(`${q}.open`), row)) continue;
       await this.frame.evaluate((q) => document.querySelector(q)?.scrollIntoView({ block: "nearest" }), row);
       await this.click(`the group ${name}`, row);
@@ -127,8 +130,8 @@ export class OfficePiece {
     return this.frame.evaluate(() => {
       const panels = document.querySelectorAll<HTMLElement>("#autora-pmenu .pm-panel"), last = panels[panels.length - 1];
       const names = (root: ParentNode | undefined, q: string) => [...(root?.querySelectorAll<HTMLElement>(q) ?? [])].map((b) => b.dataset.group ?? b.dataset.entry!);
-      return { icons: names(document, "#autora-pmenu .pm-icons [data-entry]"), groups: names(last, ":scope > .pm-row > .pm-group[data-group]"),
-        entries: names(last, ":scope > .pm-row > [data-entry]"), pressed: names(document, "#autora-pmenu [data-entry][aria-pressed='true']") };
+      return { icons: names(document, "#autora-pmenu .pm-icons [data-entry]"), groups: names(last, ".pm-row > .pm-group[data-group]"),
+        entries: names(last, ".pm-row > [data-entry]"), pressed: names(document, "#autora-pmenu [data-entry][aria-pressed='true']") };
     });
   }
   async closeMenu(): Promise<void> {
