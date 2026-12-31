@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFullscreen } from "./lib/fullscreen";
 import { leave } from "./lib/leaving";
-import { onReach } from "./lib/reach";
+import { onReached } from "./lib/reach";
 import { SessionStream, mergeEvents, type StreamStatus } from "./lib/stream";
 import { eventBatcher } from "./lib/eventBatch";
 import { derive, isRunning, type Cell, type Derived } from "./lib/derive";
@@ -1790,13 +1790,12 @@ export function App() {
      on the strip brings it back). The sheet covered half of a small screen while the person was trying to use what was
      under it, and only its handle put it away. */
   useEffect(() => {
-    // A window that is full screen has already taken the screen (the sheet is its strip): its own buttons, Back to the
-    // conversation among them, are on the board, and a touch on one must not fold the conversation it is bringing back.
+    // A piece maximised is a card above the sheet (useFilled.ts), so a touch in it folds the sheet as a touch in any other does (S-F7).
     // On a phone on its side the conversation is beside the work, not over it: it stays until its own edge is pressed.
-    if (!phoneLayout || sideways || chatCollapsed || windowFull) return;
+    if (!phoneLayout || sideways || chatCollapsed) return;
     // A frame counts: nearly every piece is one, and a touch inside it never reaches this page (S-F7).
-    return onReach(".pa-board", ".conversation-flow, .pw-jump-dock", () => setChatCollapsed(true));
-  }, [phoneLayout, sideways, chatCollapsed, windowFull, setChatCollapsed]);
+    return onReached(".pa-board", ".conversation-flow, .pw-jump-dock", () => setChatCollapsed(true));
+  }, [phoneLayout, sideways, chatCollapsed, setChatCollapsed]);
   // Back from a full-screen window gives the conversation back: reaching for the window (the Full screen button is on the board)
   // folded it, and leaving full screen is the way the person asks for it again.
   useEffect(() => {

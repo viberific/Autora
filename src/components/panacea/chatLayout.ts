@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
 /** Sent to the window when a phone's sheet has settled at a new height. The sheet lies over the canvas, so the board
     does not change size when it moves: this is how it learns the room above the sheet has. */
@@ -146,11 +146,12 @@ export function useSheetFolded(chat: string | null): [boolean, Dispatch<SetState
   /* The sheet is told at once (setFoldedNow) and App's own copy follows once the sheet has come to rest: App's re-render
      of the whole app is what landed on the first frames of every open and close from the strip (measured: an 81ms React
      commit and 64ms of layout under a 4x throttle). The sheet is right at once; App catches up a moment later. */
-  const setFolded: Dispatch<SetStateAction<boolean>> = (next) => {
+  // One function for good: App's effects hang on it, and one of them opens the conversation when it is taken down.
+  const setFolded: Dispatch<SetStateAction<boolean>> = useCallback((next) => {
     const value = typeof next === "function" ? (next as (prev: boolean) => boolean)(latest.current) : next;
     owed.current = value;
     setFoldedNow(value);
-  };
+  }, []);
   useEffect(() => {
     /* SHEET_MOVED is sent on every frame of a move, so App's copy is only taken once the sheet is at rest: taking it
        mid-glide re-rendered the whole app in the middle of the animation. */
@@ -179,7 +180,7 @@ export function useSheetFolded(chat: string | null): [boolean, Dispatch<SetState
       if (folded) localStorage.setItem(FOLDED_KEY, chat);
       else if (foldedIn(chat)) localStorage.removeItem(FOLDED_KEY);
     } catch { /* not remembered */ }
-  }, [chat, folded]);
+  }, [chat, folded, setFolded]);
   return [folded, setFolded];
 }
 

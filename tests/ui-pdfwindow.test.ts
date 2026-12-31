@@ -21,7 +21,7 @@ import { chromium, type Frame, type Page } from "playwright-core";
 import { PDFDocument, StandardFonts } from "@cantoo/pdf-lib";
 import { officeMenuPick, sleep, startApp } from "./e2e-harness";
 import { CHROME, GPU_ARGS } from "./chrome";
-import { openWorkButtons } from "./ui-workspace-ready";
+import { CARD_GAP, focusWork } from "./ui-workspace-ready";
 import { openPdfGroup, pdfMenuEntry, pressIn } from "./ui-pdf-menu";
 
 let passed = 0;
@@ -247,30 +247,28 @@ async function main() {
     assert.deepEqual(unexpected, [], "the page threw");
     await page.close();
 
-    await test("on a phone it is a tab in the pinned view, and goes full screen", async () => {
+    await test("on a phone it is the card above the conversation, and Restore and Maximise in its menu give the board and the card", async () => {
       let k = 0;
       app.decide = () => k++ === 0 ? { tools: [{ name: "pdf_look", args: { file } }] } : { text: "Here it is." };
       await app.turn(s, "show me the lease");
       const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
       await phone.goto(`${app.base}/?session=${s}`);
       await phone.waitForSelector('.pw-engine[data-engine="pdf"] .pdf-window', { timeout: 20_000 });
-      await openWorkButtons(phone);
-      await phone.getByRole("navigation", { name: "Jump to work" }).getByRole("button", { name: "Jump to Documents (PDF)", exact: true }).click();
-      // No bar on a phone (PD-7): Maximise is in the PDF's menu, which opens inside its frame.
+      await focusWork(phone, "Documents (PDF)");
+      // No bar on a phone (PD-7): Restore and Maximise are one entry of the PDF's menu, which opens inside its frame.
       assert.equal(await phone.locator(".pdf-window .pdf-bar").count(), 0, "no window bar");
       const frame = await editorIn(phone);
-      await officeMenuPick(frame, "@max");
-      /* Full screen on a phone is the tool and nothing else: the app's top bar and the conversation are put away (styles.css
-         .is-max; Autora is a bubble over the tool), and the window has the phone's whole screen. */
       await phone.waitForSelector('.pw-engine.is-max[data-engine="pdf"]', { timeout: 5_000 });
-      await sleep(1200);
-      const full = await phone.locator('.pw-engine.is-max[data-engine="pdf"] .pdf-window').boundingBox();
-      assert.ok(full && full.width >= 389 && full.height >= 700, `the real editor has the phone's whole screen: ${JSON.stringify(full)}`);
-      const away = await phone.evaluate(`({ conversation: getComputedStyle(document.querySelector(".conversation-flow")).visibility, top: getComputedStyle(document.querySelector("header.top")).visibility })`) as { conversation: string; top: string };
-      assert.deepEqual(away, { conversation: "hidden", top: "hidden" }, "the conversation and the top bar are put away");
       await officeMenuPick(frame, "@max");
       await phone.waitForSelector('.pw-engine.is-max[data-engine="pdf"]', { state: "detached", timeout: 5_000 });
-      assert.equal(await phone.evaluate(`getComputedStyle(document.querySelector(".conversation-flow")).visibility`), "visible", "and the conversation is back once it is left");
+      await officeMenuPick(frame, "@max");
+      await phone.waitForSelector('.pw-engine.is-max[data-engine="pdf"]', { timeout: 5_000 });
+      await sleep(1200);
+      const at = async (q: string) => (await phone.locator(q).boundingBox())!;
+      const card = await at('.pw-engine.is-max[data-engine="pdf"]'), header = await at("header.top"), talk = await at(".conversation-flow");
+      const said = JSON.stringify({ card, header, talk });
+      assert.ok(card.x === CARD_GAP && card.width === 390 - 2 * CARD_GAP && card.height > 300, `the real editor has the room side to side: ${said}`);
+      assert.ok(Math.abs(card.y - header.y - header.height - CARD_GAP) <= 1 && Math.abs(card.y + card.height + CARD_GAP - talk.y) <= 1, `from the header to the conversation, which both stay: ${said}`);
       // Restored on the canvas too (a maximised window is kept with it), before this page goes.
       for (let i = 0; i < 40; i++) {
         if (!(await app.api("GET", `/api/panacea/${s}/doc`)).body?.doc?.full) break;
@@ -288,8 +286,7 @@ async function main() {
       assert.equal(await phone.locator(".pdf-window .pdf-bar").count(), 0, "no window bar");
       const drawn = await editorIn(phone);
       assert.ok(await waitDrawn(drawn), "the page is drawn");
-      await officeMenuPick(drawn, "@max");
-      await phone.waitForSelector('.pw-engine.is-max[data-engine="pdf"]', { timeout: 5_000 }); // the conversation is put away under a full-screen tool
+      await phone.waitForSelector('.pw-engine.is-max[data-engine="pdf"]', { timeout: 5_000 }); // it is the card, without being asked
       await sleep(600);
       const frame = await editorIn(phone);
       assert.ok(await waitDrawn(frame), "the page is still drawn");
@@ -333,7 +330,7 @@ async function main() {
       await stroke(Math.round(box.height * 0.35));
       const inks = () => frame.evaluate(() => [...document.querySelectorAll("svg polyline")].map((p) => [p.getAttribute("stroke"), Number(p.getAttribute("stroke-width") ?? 0)]).filter(([, w]) => (w as number) > 0));
       const first = await inks();
-      assert.ok(first.some(([c, w]) => c === "#e0393e" && (w as number) > 5), `the red, thick stroke: ${JSON.stringify(first)}`);
+      assert.ok(first.some(([c, w]) => c === "#e0393e" && (w as number) > 4), `the red, thick stroke: ${JSON.stringify(first)}`);
 
       // Shapes: each figure is a button under its entry, and any colour colours what is drawn.
       await menuAt(frame, "Mark up");

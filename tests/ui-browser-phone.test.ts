@@ -10,7 +10,7 @@ import fs from "node:fs";
 import { chromium } from "playwright-core";
 import { startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
-import { openWorkButtons } from "./ui-workspace-ready";
+import { focusWork } from "./ui-workspace-ready";
 import { OPEN_PANEL, groupNames, groupRow } from "./ui-menu-groups";
 
 let passed = 0;
@@ -38,8 +38,7 @@ async function main() {
     };
     await app.turn(s, "open the app's tools page", 120_000);
     await page.waitForSelector('.pw-engine[data-engine="browser"] .cell.shot', { timeout: 30_000 });
-    await openWorkButtons(page);
-    await page.getByRole("navigation", { name: "Jump to work" }).getByRole("button", { name: "Jump to Web", exact: true }).click();
+    await focusWork(page, "Web");
 
     const piece = '.pw-engine[data-engine="browser"] .cell.shot';
     const menu = page.locator(".pa-board-menu");

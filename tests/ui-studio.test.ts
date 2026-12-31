@@ -267,7 +267,7 @@ async function main() {
       assert.equal(wide, false, "no sideways page scroll");
       if (shots) await p2.screenshot({ path: `${shots}/6-phone.png` });
       /* No bar on a phone either (DO-7, S-F1): a press and hold on the song opens its menu (S-M1), and Maximise in File is
-         its full screen. */
+         the card it is made. */
       assert.equal(await p2.locator(".st-window .pdf-bar, .st-window .pdf-full-btn").count(), 0, "no window bar on a phone");
       const at = (await p2.locator(".st-window .st-transport").boundingBox())!;
       const cdp = await phone.newCDPSession(p2);
@@ -278,7 +278,9 @@ async function main() {
       const phoneMenu = p2.locator(".pa-board-menu");
       await phoneMenu.waitFor({ timeout: 5_000 });
       await (await groupRow(phoneMenu, "File")).dispatchEvent("click");
-      await phoneMenu.locator(OPEN_PANEL).getByRole("menuitem", { name: /^Maximi[sz]e/ }).dispatchEvent("click");
+      await phoneMenu.locator(OPEN_PANEL).getByRole("menuitem", { name: /^Restore/ }).dispatchEvent("click");
+      await p2.waitForSelector(".st-window:not(.is-full)");
+      await focusWork(p2, "Music");
       await p2.waitForSelector(".st-window.is-full");
       assert.equal(await p2.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false);
       await sleep(500);

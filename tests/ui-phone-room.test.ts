@@ -16,6 +16,7 @@ import path from "node:path";
 import { chromium, type CDPSession, type Frame, type Page } from "playwright-core";
 import { sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
+import { CARD_GAP } from "./ui-workspace-ready";
 import { OPEN_PANEL, groupRow } from "./ui-menu-groups";
 
 let passed = 0;
@@ -104,38 +105,46 @@ async function main() {
       await shot(page, "2-reached");
     });
 
-    await test("Maximise gives the piece the phone's whole screen", async () => {
-      const at = await frameBox();
-      await touch(at.x + at.width / 2, at.y + at.height / 2, 900);
-      const menu = page.locator(".pa-board-menu");
-      await menu.waitFor({ timeout: 5_000 });
-      await (await groupRow(menu, /^File/)).dispatchEvent("click");
-      await menu.locator(`${OPEN_PANEL} [role=menuitem]`, { hasText: /^Maximise/ }).dispatchEvent("click");
-      await page.waitForSelector(".pw-engine.is-max", { timeout: 5_000 });
-      await sleep(500);
-      assert.deepEqual(await takeover(), { top: 0, bottom: H });
+    /** The card's own gap from the header and from the conversation under it. */
+    const inRoom = async (what: string) => {
+      const work = (await takeover())!;
+      const [header, sheet] = await page.evaluate("[document.querySelector('header.top').getBoundingClientRect().bottom, document.querySelector('.conversation-flow').getBoundingClientRect().top]") as [number, number];
+      assert.ok(Math.abs(work.top - header - CARD_GAP) <= 1 && Math.abs(work.bottom + CARD_GAP - sheet) <= 1, `${what}: ${JSON.stringify({ work, header, sheet })}`);
+      return work;
+    };
+
+    await test("Restore and Maximise in its menu give the board, and the piece its card between the header and the conversation again", async () => {
+      for (const [entry, state] of [[/^Restore/, "detached"], [/^Maximise/, "visible"]] as const) {
+        const at = await frameBox();
+        await touch(at.x + at.width / 2, at.y + at.height / 2, 900);
+        const menu = page.locator(".pa-board-menu");
+        await menu.waitFor({ timeout: 5_000 });
+        await (await groupRow(menu, /^File/)).dispatchEvent("click");
+        await menu.locator(`${OPEN_PANEL} [role=menuitem]`, { hasText: entry }).dispatchEvent("click");
+        await page.waitForSelector(".pw-engine.is-max", { timeout: 5_000, state });
+        await sleep(900);
+      }
+      await inRoom("the card");
       await shot(page, "3-max");
     });
 
     await test("with the keyboard over the page, the piece and the app end where the keyboard starts", async () => {
       await keyboard(336);
       await waitFor("the keyboard noticed", async () => (await page.evaluate("document.documentElement.hasAttribute('data-keyboard')")) === true, 3_000);
-      await sleep(200);
-      assert.equal((await takeover())?.bottom, H - 336, "the piece stops above the keyboard");
+      await sleep(400);
+      assert.ok((await inRoom("above the keyboard")).bottom < H - 336, "the piece stops above the keyboard");
       assert.equal(await page.evaluate("Math.round(document.getElementById('root').getBoundingClientRect().height)"), H - 336, "the app is the height above the keyboard");
       await shot(page, "3b-keyboard");
       await keyboard(0);
       await waitFor("the keyboard gone", async () => (await page.evaluate("document.documentElement.hasAttribute('data-keyboard')")) === false, 3_000);
       await sleep(200);
-      assert.equal((await takeover())?.bottom, H, "the whole screen again");
+      await inRoom("the keyboard gone");
     });
 
-    await test("a full conversation gives half of the screen back, and the card above it moves up, not dimmed", async () => {
-      await page.locator(".conversation-flow__handle").tap();
-      await sleep(900);
-      const sheetTop = await page.evaluate("Math.round(document.querySelector('.conversation-flow').getBoundingClientRect().top)") as number;
-      const work = (await takeover())!;
-      assert.ok(Math.abs(work.bottom - sheetTop) <= 2, `the work ends where the conversation starts (${work.bottom} / ${sheetTop})`);
+    await test("the open conversation takes the foot of the screen, and the card moves up above it, not dimmed", async () => {
+      if (await sheetShut()) { await page.locator(".conversation-flow__preview").tap(); await sleep(900); }
+      assert.equal(await sheetShut(), 0, "the conversation is open");
+      const work = await inRoom("the work over the open conversation");
       assert.ok(work.bottom - work.top > 150, "and is still big enough to use");
       const dim = await page.evaluate("getComputedStyle(document.querySelector('.pw-engine.is-max'), '::after').backgroundColor") as string;
       assert.ok(/rgba\(0, 0, 0, 0\)|transparent/.test(dim), `nothing dims it (${dim})`);
@@ -143,11 +152,11 @@ async function main() {
     });
 
     await test("a touch in the piece puts the conversation away again", async () => {
-      const at = await frameBox();
+      const at = await frameBox(), was = (await takeover())!.bottom;
       await touch(at.x + at.width / 2, at.y + Math.min(at.height / 2, 120));
       await waitFor("the conversation folded", async () => (await sheetShut()) === 1, 5_000);
       await sleep(500);
-      assert.equal((await takeover())?.bottom, H, "the whole screen again");
+      assert.ok((await inRoom("the conversation folded")).bottom > was + 100, "and the card has the room it left");
     });
     await ctx.close();
   } finally {

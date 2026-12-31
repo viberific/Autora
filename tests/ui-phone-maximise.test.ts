@@ -4,8 +4,8 @@
  * workspace grid at the very top even with the tool maxed? That shouldn't be there." (the person, 2026-12-23)
  *
  *   - the header's buttons are clear of the clock, and its own ground is behind it;
- *   - a tool has the whole screen: what is kept clear for the clock and the home bar is plain, in the tool's own colour;
- *   - a table has all the room from the header to the message box and from side to side, its handle in the header, the dock behind the edge;
+ *   - a tool is a card in the room between the header and the conversation, not the whole screen;
+ *   - a table is the same card, its handle in the header, and the board and every piece are in the header's "..." list;
  *   - Restore in the header gives the canvas, and the header its chat.
  *
  *   npx tsx tests/ui-phone-maximise.test.ts      (needs a build)
@@ -15,6 +15,7 @@ import fs from "node:fs";
 import { chromium } from "playwright-core";
 import { settled, sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
+import { CARD_GAP, openWorkMenu } from "./ui-workspace-ready";
 import { groupRow, OPEN_PANEL } from "./ui-menu-groups";
 
 const W = 390, H = 844, CLOCK = 59, HOME = 34;
@@ -66,17 +67,24 @@ async function main() {
     });
 
     await test("a maximised tool is a card in the room above the conversation, not the whole screen", async () => {
-      await page.locator(`${MUSIC} .st-window`).evaluate((el) => {
-        const b = el.getBoundingClientRect();
-        el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: b.left + 40, clientY: b.top + 20 }));
-      });
-      await (await groupRow(page, "File")).dispatchEvent("click");
-      await page.locator(OPEN_PANEL).getByRole("menuitem", { name: "Maximise" }).dispatchEvent("click");
+      // The piece in hand is the card already: given back to the board from its menu, and made the card again.
+      const fromMenu = async (name: "Restore" | "Maximise") => {
+        await page.locator(`${MUSIC} .st-window`).evaluate((el) => {
+          const b = el.getBoundingClientRect();
+          el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: b.left + 40, clientY: b.top + 20 }));
+        });
+        await (await groupRow(page, "File")).dispatchEvent("click");
+        await page.locator(OPEN_PANEL).getByRole("menuitem", { name }).dispatchEvent("click");
+      };
+      await fromMenu("Restore");
+      await page.waitForSelector(".pw-engine.is-max", { state: "detached" });
+      await sleep(600);
+      await fromMenu("Maximise");
       await page.waitForSelector(".pw-engine.is-max");
       await sleep(600);
       const card = await box(".pw-engine.is-max"), head = await box("header.top"), sheet = await box(".conversation-flow");
-      assert.equal(card.top, head.bottom, "the card starts under the header");
-      assert.ok(Math.abs(card.bottom - sheet.top) <= 1, `and ends where the conversation starts (${card.bottom} / ${sheet.top})`);
+      assert.equal(card.top, head.bottom + CARD_GAP, "the card starts under the header");
+      assert.ok(Math.abs(card.bottom + CARD_GAP - sheet.top) <= 1, `and ends where the conversation starts (${card.bottom} / ${sheet.top})`);
       assert.ok(card.bottom - card.top > 200, "with room to work in");
       assert.equal(await page.locator(".autora-tab").count(), 0, "no tab at the edge: the conversation is there");
     });
@@ -89,11 +97,11 @@ async function main() {
     }, "Region,Revenue\nNorth,120\nSouth,260\nWest,90");
     await page.waitForSelector(TABLE);
 
-    await test("a table has all the room between the header and the message box, side to side, with nothing of the canvas around it", async () => {
+    await test("a table is the card in all the room between the header and the message box, side to side, with plain ground around it", async () => {
       await page.waitForSelector(`${TABLE}.is-max`);
       await until("the table fills its room", async () => {
         const t = await box(TABLE), header = await box("header.top"), say = await box(".conversation-flow");
-        return t.left === 0 && t.right === W && t.top === header.bottom && Math.abs(t.bottom - say.top) <= 1 ? "" : JSON.stringify({ t, header, say });
+        return t.left === CARD_GAP && t.right === W - CARD_GAP && t.top === header.bottom + CARD_GAP && Math.abs(t.bottom + CARD_GAP - say.top) <= 1 ? "" : JSON.stringify({ t, header, say });
       });
       // Around the message box, which throws a shadow, the ground is the table's own.
       const [ground, dots, table] = await page.evaluate(([board, piece]) => {
@@ -120,16 +128,14 @@ async function main() {
       assert.ok(((await box(`${BAR} .pw-handle-name`)).right - (await box(`${BAR} .pw-handle-name`)).left) >= 60, "its name can be read");
     });
 
-    await test("the dock waits behind the right edge: only its tab is over the work, and a tap on it brings it out", async () => {
-      const dock = await box(".pw-jump-dock"), tab = await box(".pw-jump-tab");
-      assert.ok(dock.left >= W - 1 && tab.right <= W + 2 && tab.right - tab.left <= 20, JSON.stringify({ dock, tab }));
-      const work = await box(`${TABLE}.is-max, ${MUSIC}.is-max`);
-      assert.ok(tab.top >= work.top + (work.bottom - work.top) * 0.6 && tab.bottom <= work.bottom - 40, `low at the edge, under the thumb and clear of the work's own foot: ${JSON.stringify({ tab, work })}`);
-      await page.locator(".pw-jump-tab").tap();
-      await until("the dock is out", async () => ((await box(".pw-jump-dock")).right <= W ? "" : "not yet"));
-      assert.ok(await page.locator('.pw-jump-dock button[aria-label^="Restore"]').isVisible(), "with the way back in it");
-      await page.locator(".pw-jump-tab").tap();
-      await until("and away again", async () => ((await box(".pw-jump-dock")).left >= W - 1 ? "" : "not yet"));
+    await test("no dock is over the work: the header's list has the board and the table, and says which is in hand", async () => {
+      assert.equal(await page.locator(".pw-jump-dock, .pw-jump-tab").count(), 0);
+      const list = await openWorkMenu(page), rows = list.locator(".phone-work-row[data-go]");
+      assert.equal(await rows.count(), 1, "the table");
+      assert.match((await rows.getAttribute("class"))!, /is-on/, "and it is the one in hand");
+      assert.ok(await list.getByRole("menuitem", { name: "The board", exact: true }).isVisible(), "with the way back in it");
+      await page.keyboard.press("Escape");
+      await list.waitFor({ state: "detached" });
     });
 
     await test("Restore in the header gives the canvas, and the header its chat", async () => {

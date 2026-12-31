@@ -14,7 +14,7 @@ import type { Canvas } from "../src/lib/panacea/canvas";
 import { sleep, startApp } from "./e2e-harness";
 import { CHROME, GPU_ARGS } from "./chrome";
 import { groupRow, OPEN_PANEL, tidyCanvas } from "./ui-menu-groups";
-import { openWorkButtons } from "./ui-workspace-ready";
+import { CARD_GAP, focusWork } from "./ui-workspace-ready";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -151,9 +151,8 @@ async function main() {
     });
     await page.context().close();
 
-    await test("on a phone a window's Maximise is the whole screen for that tool, and the way back puts the board as it was", async () => {
-      /* On a phone Maximise is the takeover (Board.tsx onWindowFull): the tool has the screen, with the app's bar and the conversation
-         put away (Autora is a bubble), instead of a box on the canvas that has to keep clear of the board's bottom row. */
+    await test("on a phone Restore gives the board as it was, and Maximise makes the tool the card above the conversation again", async () => {
+      // On a phone a maximised tool is a card between the header and the conversation (useFilled.ts), which both stay.
       const p = await app.newSession("Windows phone", "build");
       for (const a of ["studio", "cad"]) assert.equal((await app.api("POST", `/api/${a}/${p}/open`)).status, 200);
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
@@ -163,8 +162,7 @@ async function main() {
       await phone.waitForSelector('.pw-engine[data-work="engine:studio"]', { state: "attached" });
       await until("the window's place is written", async () => (await wins(p)).length === 2);
       // No bar on a piece (MD-3): Maximise and Restore are in its menu, under File, on a phone as on a desktop.
-      await openWorkButtons(phone);
-      await phone.getByRole("button", { name: "Jump to Music", exact: true }).click();
+      await focusWork(phone, "Music");
       await phone.waitForSelector('.pw-engine.is-max[data-work="engine:studio"]');
       const entry = async (name: "Maximise" | "Restore") => {
         await phone.locator('.pw-engine[data-work="engine:studio"] .st-window').evaluate((el) => {
@@ -174,13 +172,18 @@ async function main() {
         await (await groupRow(phone, "File")).dispatchEvent("click");
         await phone.locator(OPEN_PANEL).getByRole("menuitem", { name }).dispatchEvent("click");
       };
+      await entry("Restore");
+      await phone.waitForSelector('.pw-engine.is-max', { state: "detached", timeout: 10_000 });
+      await sleep(900);
       await entry("Maximise");
       await phone.waitForSelector('.pw-engine.is-max[data-work="engine:studio"]', { timeout: 10_000 });
       await sleep(900);
-      const at = (await phone.locator('.pw-engine.is-max[data-work="engine:studio"]').boundingBox())!;
-      assert.ok(at.width >= 389 && at.height >= 700, `the tool has the screen: ${JSON.stringify(at)}`);
-      await entry("Restore");
-      await phone.waitForSelector('.pw-engine.is-max', { state: "detached", timeout: 10_000 });
+      const at = async (q: string) => (await phone.locator(q).boundingBox())!;
+      const card = await at('.pw-engine.is-max[data-work="engine:studio"]'), header = await at("header.top"), talk = await at(".conversation-flow");
+      const said = JSON.stringify({ card, header, talk });
+      assert.ok(card.x === CARD_GAP && card.width === 390 - 2 * CARD_GAP, `side to side: ${said}`);
+      assert.ok(Math.abs(card.y - header.y - header.height - CARD_GAP) <= 1 && Math.abs(card.y + card.height + CARD_GAP - talk.y) <= 1, `from the header to the conversation: ${said}`);
+      assert.ok(card.height > 300, `with room to work in: ${said}`);
       await ctx.close();
     });
     assert.deepEqual(errors, [], "no page errors");

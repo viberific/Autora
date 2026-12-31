@@ -22,6 +22,7 @@ import { chromium, type Frame, type Page } from "playwright-core";
 import { fontPlace } from "../server/fonts";
 import { sleep, startApp, turnStart } from "./e2e-harness";
 import { CHROME, GPU_ARGS } from "./chrome";
+import { focusWork } from "./ui-workspace-ready";
 import { OPEN_PANEL, groupNames, groupRow } from "./ui-menu-groups";
 
 let passed = 0;
@@ -364,9 +365,11 @@ async function main() {
       await hold();
       await pick("Add", /^Hide media/);
       await frame.waitForSelector("[data-phone-panel]", { state: "detached", timeout: 5_000 });
-      // Maximise, in File, is its full screen.
+      // Restore, in File, gives the board, and going back to it makes it the card again.
       await hold();
-      await pick("File", /^Maximi[sz]e/);
+      await pick("File", /^Restore/);
+      await phone.waitForSelector('.pw-engine[data-engine="video"].is-max', { state: "detached", timeout: 5_000 });
+      await focusWork(phone, "Video");
       await phone.waitForSelector('.pw-engine[data-engine="video"] .pdf-window.is-full, .pw-engine[data-engine="video"].is-max', { timeout: 5_000 });
       assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false, "no sideways scroll");
       // Two fingers on the timeline zoom it, and the menu has no entry for that (S-M10).

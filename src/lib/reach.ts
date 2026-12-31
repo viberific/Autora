@@ -31,3 +31,32 @@ export function onReach(within: string, except: string | null, act: () => void, 
     win.removeEventListener("blur", left);
   };
 }
+
+/** How long a hold in a frame has to bring its menu, which the page is asked for by message. */
+const MENU_MS = 250;
+
+/**
+ * As `onReach`, once the touch is over: what moves the work on the screen must not do it under a finger that is still down, which
+ * would lose the hold or the pinch it is making. A hold that opened a piece's menu is about that menu, and is not reaching for the work.
+ */
+export function onReached(within: string, except: string | null, act: () => void): () => void {
+  let down = false, reached = false, timer = 0;
+  const settle = () => { reached = false; if (!document.querySelector(".pa-board-menu")) act(); };
+  const press = () => { down = true; };
+  const lift = () => { down = false; if (reached) settle(); };
+  window.addEventListener("pointerdown", press, true);
+  window.addEventListener("pointerup", lift, true);
+  window.addEventListener("pointercancel", lift, true);
+  const off = onReach(within, except, () => {
+    if (down) { reached = true; return; }
+    window.clearTimeout(timer);
+    timer = window.setTimeout(settle, MENU_MS);
+  });
+  return () => {
+    off();
+    window.clearTimeout(timer);
+    window.removeEventListener("pointerdown", press, true);
+    window.removeEventListener("pointerup", lift, true);
+    window.removeEventListener("pointercancel", lift, true);
+  };
+}

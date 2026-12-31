@@ -19,6 +19,10 @@ import { sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
 import { roomFor } from "../src/lib/pageRoom";
 import { groupRow, OPEN_PANEL } from "./ui-menu-groups";
+import { CARD_GAP } from "./ui-workspace-ready";
+
+/** How wide a page is on a phone 390 wide: its card's inside, which has a line a pixel wide on each side. */
+const WIDE = 390 - 2 * CARD_GAP - 2;
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -64,13 +68,13 @@ async function main() {
     await hand.goto(`${app.base}/?session=${s}`);
     await hand.waitForSelector(".app-screen .mirror-frame", { timeout: 20_000 });
     let tall = 0;
-    await test("an app on a phone is laid out at the phone's size and fills the room, edge to edge, with no Review bar", async () => {
-      const [w, h] = await until("the page's size", appSize, (v) => v[0] === 390);
+    await test("an app on a phone is laid out at the phone's size and fills its card, edge to edge, with no Review bar", async () => {
+      const piece = await until("the card in the room", async () => (await boxOf(hand, ".pw-engine.is-max"))!, (b) => !!b && b[0] === CARD_GAP && b[2] === 390 - CARD_GAP);
+      const [w, h] = await until("the page's size", appSize, (v) => v[0] === WIDE);
       tall = h;
-      assert.equal(w, 390);
-      const piece = (await boxOf(hand, ".pw-engine"))!;
+      assert.equal(w, WIDE);
       await until("the page over the whole piece", () => boxOf(hand, ".app-screen"), (b) => !!b && b.every((n, i) => Math.abs(n - piece[i]!) <= 1));
-      assert.ok(Math.abs(h - (piece[3]! - piece[1]!)) <= 1, `as tall as the piece: ${h} in ${piece}`);
+      assert.ok(Math.abs(h - (piece[3]! - piece[1]! - 2)) <= 1, `as tall as the piece: ${h} in ${piece}`);
       assert.equal(await hand.locator(".app-review").count(), 0, "nothing to review, no bar");
     });
 
@@ -87,7 +91,7 @@ async function main() {
       await desk.waitForSelector(".app-screen", { timeout: 20_000 });
       await until("a desktop's page", appSize, (v) => v[0] === 1280);
       await desk.close({ runBeforeUnload: false });
-      await until("the phone's page again", appSize, (v) => v[0] === 390 && v[1] === tall, 20_000);
+      await until("the phone's page again", appSize, (v) => v[0] === WIDE && v[1] === tall, 20_000);
     });
 
     await test("a size chosen in the menu holds, and Fit the window lets go of it", async () => {
@@ -102,7 +106,7 @@ async function main() {
       await pick(/^Desktop size/);
       await until("a desktop's page on the phone", appSize, (v) => v[0] === 1280 && v[1] === 800);
       await pick(/^Fit the window/);
-      await until("the phone's page", appSize, (v) => v[0] === 390 && v[1] === tall);
+      await until("the phone's page", appSize, (v) => v[0] === WIDE && v[1] === tall);
       const does = async (entry: RegExp) => {
         await hand.locator(".app-window").focus();
         await hand.keyboard.press("Shift+F10");
@@ -113,7 +117,7 @@ async function main() {
       await does(/^Select/);
       await hand.waitForSelector(".app-review");
       await sleep(900);
-      assert.deepEqual(await appSize(), [390, tall], "the page is not laid out again under what is being picked");
+      assert.deepEqual(await appSize(), [WIDE, tall], "the page is not laid out again under what is being picked");
       await does(/^Use/);
       await hand.waitForSelector(".app-review", { state: "detached" });
     });
@@ -137,15 +141,15 @@ async function main() {
       await page.waitForSelector(".pa-board");
       assert.equal((await app.api("POST", `/api/sessions/${web}/browser`, { action: "open", url: address })).status, 200);
       await page.waitForSelector(".pw-engine .shot-stage img.frame", { timeout: 20_000 });
-      const last = await until("pictures at the phone's size", async () => sizes.at(-1), (v) => v?.w === 390 && v.dots === 780);
+      const last = await until("pictures at the phone's size", async () => sizes.at(-1), (v) => v?.w === WIDE && v.dots === WIDE * 2);
       const piece = (await boxOf(page, ".pw-engine"))!;
-      assert.ok(Math.abs(last!.h - (piece[3]! - piece[1]!)) <= 1, `as tall as the piece: ${last!.h} in ${piece}`);
+      assert.ok(Math.abs(last!.h - (piece[3]! - piece[1]! - 2)) <= 1, `as tall as the piece: ${last!.h} in ${piece}`);
       await until("the picture over the whole piece", () => boxOf(page, ".pw-engine .shot-stage img.frame"), (b) => !!b && b.every((n, i) => Math.abs(n - piece[i]!) <= 1));
       await page.touchscreen.tap(piece[0]! + 60, piece[1]! + 515);
       await sleep(900);
       // The keyboard: Android makes the page shorter (index.html's viewport).
       await page.setViewportSize({ width: 390, height: 520 });
-      const short = await until("a shorter page", async () => sizes.at(-1), (v) => v?.w === 390 && v.h < last!.h - 100);
+      const short = await until("a shorter page", async () => sizes.at(-1), (v) => v?.w === WIDE && v.h < last!.h - 100);
       const field = await app.api("GET", `/api/sessions/${web}/browser`);
       const rows = (field.body.fields ?? field.body.state?.fields ?? []) as Array<[number, number, number, number]>;
       assert.ok(rows.some(([, y, , h]) => y >= 0 && y + h <= short!.h + 1), `the field is in sight: ${JSON.stringify(rows)} in ${short!.h}`);

@@ -85,9 +85,10 @@ export function phoneRoom(board: Element, was: PhoneRoom | null): PhoneRoom {
   // A sheet opened to full covers the board: the card keeps the room a half sheet leaves, so it never collapses to nothing
   // while the person reads (the same floor as aboveSheet for the work on the board).
   const floor = halfSheetTop(rect);
+  // On its side the open conversation is a column beside the board (ConversationFlow.css, .is-beside) and takes none of its height.
   // Only a sheet opened to full (its top at the top of the board) leaves the card the room a half sheet leaves; a sheet at
   // half or a little is followed exactly, so the card ends where the sheet starts.
-  const foot = at && at.height > 0 ? (at.top <= rect.top + rect.height * 0.2 ? Math.max(at.top, floor) : at.top) : rect.bottom;
+  const foot = at && at.height > 0 && !sheet?.matches(".is-beside") ? (at.top <= rect.top + rect.height * 0.2 ? Math.max(at.top, floor) : at.top) : rect.bottom;
   const whole = Math.max(0, foot - rect.top);
   // The card that fills the room follows the sheet as it is pulled: its height is the room above the sheet, live. The
   // pieces on the board keep the size they were drawn to, so pulling the sheet never reshapes what is on the canvas.

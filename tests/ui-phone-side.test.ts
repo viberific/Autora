@@ -17,6 +17,7 @@ import fs from "node:fs";
 import { chromium } from "playwright-core";
 import { sleep, startApp } from "./e2e-harness";
 import { CHROME, GPU_ARGS } from "./chrome";
+import { CARD_GAP } from "./ui-workspace-ready";
 
 const W = 844, H = 390, KEYS = 205;
 const MUSIC = '.pw-engine[data-work="engine:studio"]', VIDEO = ".pw-engine:has(iframe)", TALK = ".conversation-flow", SAY = `${TALK} textarea`;
@@ -50,12 +51,12 @@ async function main() {
     const beside = (piece: string) => until("the work beside the conversation", async () => {
       const t = await box(piece), header = await box("header.top"), talk = await box(TALK);
       return talk.left === 0 && talk.top === header.bottom && talk.bottom === H && talk.w < W * 0.5
-        && Math.abs(t.left - talk.right) <= 1 && t.right === W && t.top === header.bottom && t.bottom === H ? "" : JSON.stringify({ t, header, talk });
+        && Math.abs(t.left - talk.right - CARD_GAP) <= 1 && t.right === W - CARD_GAP && t.top === header.bottom + CARD_GAP && t.bottom === H - CARD_GAP ? "" : JSON.stringify({ t, header, talk });
     });
     /** The conversation in one row along the foot, the work as wide as the screen above it. */
     const folded = (piece: string) => until("the work over the folded conversation", async () => {
       const t = await box(piece), header = await box("header.top"), talk = await box(TALK);
-      return talk.h <= 68 && talk.top > H - 76 && t.left === 0 && t.right === W && t.top === header.bottom && Math.abs(t.bottom - talk.top) <= 1 ? "" : JSON.stringify({ t, header, talk });
+      return talk.h <= 68 && talk.top > H - 76 && t.left === CARD_GAP && t.right === W - CARD_GAP && t.top === header.bottom + CARD_GAP && Math.abs(t.bottom + CARD_GAP - talk.top) <= 1 ? "" : JSON.stringify({ t, header, talk });
     });
     const fold = () => page.getByRole("button", { name: "Fold the conversation" }).tap();
     const keyboard = (cover: number) => page.evaluate((c) => {
@@ -103,7 +104,7 @@ async function main() {
     await test("with an iPhone's keyboard up for the work it has all that is left; for a message, the message box and the work do", async () => {
       await page.locator(`${MUSIC} button`).first().focus();
       await keyboard(KEYS);
-      await until("all that is left", async () => { const t = await box(MUSIC); return t.top === 0 && Math.abs(t.bottom - (H - KEYS)) <= 1 && t.w === W ? "" : JSON.stringify(t); });
+      await until("all that is left", async () => { const t = await box(MUSIC); return t.top === CARD_GAP && Math.abs(t.bottom + CARD_GAP - (H - KEYS)) <= 1 && t.w === W - 2 * CARD_GAP ? "" : JSON.stringify(t); });
       assert.equal(await page.locator(SAY).isVisible(), false, "the message box waits");
       await keyboard(0);
       await folded(MUSIC);
@@ -119,7 +120,7 @@ async function main() {
     await test("and so where the keyboard makes the page shorter, as on Android", async () => {
       await page.locator(`${MUSIC} button`).first().focus();
       await page.setViewportSize({ width: W, height: H - KEYS });
-      await until("all that is left", async () => { const t = await box(MUSIC); return t.top === 0 && Math.abs(t.bottom - (H - KEYS)) <= 1 ? "" : JSON.stringify(t); });
+      await until("all that is left", async () => { const t = await box(MUSIC); return t.top === CARD_GAP && Math.abs(t.bottom + CARD_GAP - (H - KEYS)) <= 1 ? "" : JSON.stringify(t); });
       await page.setViewportSize({ width: W, height: H });
       await folded(MUSIC);
     });
@@ -130,7 +131,7 @@ async function main() {
       await page.setViewportSize({ width: H, height: W });
       await until("a sheet over the foot", async () => {
         const t = await box(MUSIC), talk = await box(TALK);
-        return talk.w > H - 20 && talk.top > W * 0.4 && t.left === 0 && t.right === H ? "" : JSON.stringify({ t, talk });
+        return talk.w > H - 20 && talk.top > W * 0.4 && t.left === CARD_GAP && t.right === H - CARD_GAP ? "" : JSON.stringify({ t, talk });
       });
       await page.setViewportSize({ width: W, height: H });
       await beside(MUSIC);

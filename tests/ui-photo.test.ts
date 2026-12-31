@@ -18,6 +18,7 @@ import { chromium, type Frame, type Page } from "playwright-core";
 import { fontPlace } from "../server/fonts";
 import { turnStart, sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
+import { focusWork } from "./ui-workspace-ready";
 import { groupNames, groupRow } from "./ui-menu-groups";
 
 let passed = 0;
@@ -325,7 +326,7 @@ async function main() {
       assert.match(got.suggestedFilename(), /\.png$/i);
     });
 
-    await test("on a phone the picture fills the piece with no bar: its menu has the tools, Maximise, and sheets that open over the picture", async () => {
+    await test("on a phone the picture fills the piece with no bar: its menu has the tools, Restore, and sheets that open over the picture", async () => {
       /* One CSS pixel to the device: the editor's canvas is sized in device pixels, and a headless browser pretending to
          be a phone at two or three to one reports a canvas the page cannot click, so this is the phone's size and not its density. */
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
@@ -346,11 +347,13 @@ async function main() {
       }, 60_000);
       await openMenu();
       const file = await entriesOf(phone, "File");
-      // A phone's full screen is File's Maximise, named as on every other piece (S-W3).
-      assert.ok(file.includes("Maximise"), `File has Maximise: ${file}`);
-      await phone.getByRole("menu", { name: "File" }).getByRole("menuitem", { name: /^Maximise/ }).click();
+      // On a phone the piece in hand is maximised already, so File has the way back, named as on every other piece (S-W3).
+      assert.ok(file.includes("Restore"), `File has Restore: ${file}`);
+      await phone.getByRole("menu", { name: "File" }).getByRole("menuitem", { name: /^Restore/ }).click();
+      await phone.waitForSelector(".photo-window:not(.is-full)");
+      await focusWork(phone, "Images");
       await phone.waitForSelector(".photo-window.is-full");
-      // Maximise glides the piece to its place: measured once it has stopped, not on the way.
+      // It glides to its place: measured once it has stopped, not on the way.
       const frameBox = async () => (await iframe.boundingBox())!;
       let box = await frameBox();
       for (let i = 0; i < 30; i += 1) {

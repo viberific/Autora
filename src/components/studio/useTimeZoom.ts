@@ -1,6 +1,6 @@
 /**
  * How far a song is zoomed in time: the width of a beat. Ctrl (or ⌘) with the wheel and a trackpad's pinch zoom about the pointer, two
- * fingers about their middle while the song fills a phone's screen (on the canvas they are the canvas's), Ctrl+= and Ctrl+- about the
+ * fingers about their middle while the song is maximised on a phone (on the canvas they are the canvas's), Ctrl+= and Ctrl+- about the
  * middle. What is under the pointer stays there. No entry in the menu says it (docs/PANACEA-SPEC.md, S-M10).
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
@@ -42,7 +42,7 @@ export function useTimeZoom(root: RefObject<HTMLElement>, head: number): { bw: n
       zoomTo(now.current * Math.exp(-e.deltaY * 0.0025), e.clientX);
     };
     let from: { apart: number; bw: number } | null = null;
-    const touch = (e: TouchEvent) => { from = e.touches.length === 2 && el.closest(".is-takeover") ? { apart: apart(e.touches), bw: now.current } : null; };
+    const touch = (e: TouchEvent) => { from = e.touches.length === 2 && el.closest(".is-max") ? { apart: apart(e.touches), bw: now.current } : null; };
     const move = (e: TouchEvent) => {
       if (!from || e.touches.length !== 2) return;
       e.preventDefault();

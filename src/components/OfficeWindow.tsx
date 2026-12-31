@@ -482,8 +482,9 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
         post({ type: "autora:office-push", op: "menu", payload: { x: 16, y: 16 } });
         return true;
       }
-      // Page view, a phone's: back to the pictures of the pages, which are quick to read and scroll.
-      case "pages": setEditing(false); fullRef.current.setFull(false); return true;
+      /* Page view, a phone's: back to the pictures of the pages, which are quick to read and scroll. The piece keeps its card: given up,
+         it was made the card again by the next change to the file, and that opened the editor over the pictures. */
+      case "pages": setEditing(false); return true;
       default: return false;
     }
   }), [mode, kind, slot, api, post, sessionId, collab.held, windowless]);

@@ -18,6 +18,7 @@ import { strToU8, zipSync } from "fflate";
 import { chromium, type Browser, type BrowserContextOptions, type Page } from "playwright-core";
 import { sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
+import { CARD_GAP } from "./ui-workspace-ready";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -68,11 +69,11 @@ function whole(v: View, what: string, least = 0.95) {
   assert.ok(v.zoom >= least, `it is too small to read (${v.zoom.toFixed(2)}). ${said}`);
 }
 
-/** On a phone it has all the room between the header and the message box, side to side, and its handle is in the header (S-F1a). */
+/** On a phone it is a card in all the room between the header and the message box, side to side, and its handle is in the header (S-F1a). */
 function hasTheRoom(v: View, what: string) {
   const said = `${what}: ${JSON.stringify(v)}`;
-  assert.deepEqual([v.piece.left, v.piece.top, v.piece.right], [v.board.left, v.board.top, v.board.right], `the canvas shows beside it. ${said}`);
-  assert.ok(Math.abs(v.piece.bottom - v.chat.top) <= 1, `it does not end where the message box starts. ${said}`);
+  assert.deepEqual([v.piece.left, v.piece.top, v.piece.right], [v.board.left + CARD_GAP, v.board.top + CARD_GAP, v.board.right - CARD_GAP], `it does not fill the room. ${said}`);
+  assert.ok(Math.abs(v.piece.bottom + CARD_GAP - v.chat.top) <= 1, `it does not end where the message box starts. ${said}`);
   assert.equal(v.zoom, 1, said);
   assert.ok(v.opacity === 1 && v.handle.right > v.handle.left && v.handle.bottom <= v.board.top, `its handle is not in the header. ${said}`);
 }

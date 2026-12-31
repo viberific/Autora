@@ -13,7 +13,7 @@ import fs from "node:fs";
 import { chromium, type Page } from "playwright-core";
 import { sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
-import { openWorkButtons } from "./ui-workspace-ready";
+import { showBoard } from "./ui-workspace-ready";
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -41,8 +41,7 @@ async function main() {
     await p.waitForSelector(".app-screen", { timeout: 20_000 });
     await sleep(2500);
     // Its corner is there to pull on the canvas, not while it has all of a phone's room (S-F1a).
-    await openWorkButtons(p);
-    await p.getByRole("button", { name: "Show all work", exact: true }).click();
+    await showBoard(p);
     await sleep(1200);
     // The conversation floats over the board, and over the corner: out of the way, so the pull is the corner's.
     await p.addStyleTag({ content: ".thread, .thread-content, .conversation-flow, .composer { pointer-events: none !important; }" });
