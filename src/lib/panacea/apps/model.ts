@@ -23,7 +23,7 @@ const FINISH = {
   "model.opacity": ["opacity", 0.05, 1],
   "model.sheen": ["sheen", 0, 1],
   "model.through": ["subsurface", 0, 1],
-  "model.glow": ["glow", 0, 5],
+  "model.glow": ["glow", 0, 20],
 } as const;
 type FinishBind = keyof typeof FINISH;
 

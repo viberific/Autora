@@ -92,6 +92,23 @@ function imageTexture(data: string, loaded: () => void, colour = true): THREE.Te
 /** Cloth catches light in a paler shade of its own colour. */
 export const sheenFrom = (color: string) => `#${new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.45).getHexString()}`;
 
+/**
+ * Glass and clear plastic without a second look at the scene: seen edge-on it is denser, what it mirrors is as bright as on
+ * anything solid, and one that scatters (frosted, milky) is lit from within by the light that falls on it from all round.
+ */
+function clearly<M extends THREE.MeshStandardMaterial>(material: M, scatter: number): M {
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      float edgeOn = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0);
+      vec3 mirrored = reflectedLight.directSpecular + reflectedLight.indirectSpecular;
+      outgoingLight += diffuseColor.rgb * ${(scatter * 0.32).toFixed(3)};
+      diffuseColor.a = clamp(max(mix(diffuseColor.a, 1.0, edgeOn * 0.75), max(mirrored.r, max(mirrored.g, mirrored.b)) * 0.8), 0.0, 1.0);
+      #include <opaque_fragment>`);
+  };
+  material.customProgramCacheKey = () => `clearly${scatter}`;
+  return material;
+}
+
 /** The material a shape is drawn with. `loaded` is called when a picture it uses has arrived, so the view draws again. */
 export function surfaceMaterial(body: Body3D, loaded: () => void): THREE.Material {
   const s = resolveSurface(body);
@@ -146,12 +163,12 @@ export function surfaceMaterial(body: Body3D, loaded: () => void): THREE.Materia
     params.depthWrite = false;
   }
   if (s.glow > 0) {
-    params.emissive = new THREE.Color(s.color);
+    params.emissive = new THREE.Color(s.glowColor || s.color);
     params.emissiveIntensity = s.glow;
     if (params.map) params.emissiveMap = params.map;
   }
   const physical = s.transmission > 0 || s.clearcoat > 0 || s.sheen > 0 || s.subsurface > 0;
-  if (!physical) return new THREE.MeshStandardMaterial(params);
+  if (!physical) return s.opacity < 1 ? clearly(new THREE.MeshStandardMaterial(params), s.scatter) : new THREE.MeshStandardMaterial(params);
   if (s.transmission > 0) {
     // A trace of the glass's own colour stays on it, so clear glass still reads against a dark backdrop.
     params.transmission = Math.min(s.transmission, 0.94);

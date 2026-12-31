@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { fine } from '../utils/fine';
 import type { Body3D, DesignPart, DesignState, Joint, NamedFrame, Point2D } from '../types';
 import { Doc, IdGen, counterIds, emptyDoc, savedDoc, settle } from '../core/doc';
 import { AgentError } from '../core/errors';
@@ -11,6 +12,7 @@ import { setFrame, setJoint, setPhysics } from '../core/physicsOps';
 import { solidOf } from '../physics/solid';
 import { wearMatter } from '../utils/made';
 import { matterById, matterNamed } from '../physics/matter';
+import type { CircuitPartArgs } from '../core/circuitOps';
 import { DesignError } from './fault';
 import { makeShapes } from './makers';
 import { DEG, FormulaError, MM, Quantity, Scope, amount, evaluate, unitOf } from './quantity';
@@ -115,6 +117,8 @@ export interface AssemblyFile {
   use?: UseSpec[];
   frames?: Record<string, FrameSpec>;
   joints?: JointSpec[];
+  /** Its electric circuit: shape is a part's name, joint a joint's. */
+  circuit?: CircuitPartArgs[];
 }
 
 export { DesignError };
@@ -140,7 +144,7 @@ export function markOf(value: unknown): string {
 }
 
 export const partMark = (doc: Doc, ids: string[]) => markOf(ids.map((id) => doc.bodies.find((b) => b.id === id) ?? null).map((b) => (b ? { ...b, createdAt: undefined } : null)));
-export const builtMark = (doc: Doc) => markOf({ b: doc.bodies.filter((b) => !b.repeatOf).map((b) => ({ ...b, createdAt: undefined })), j: (doc.joints ?? []).map(({ ref: _r, ...j }) => j) });
+export const builtMark = (doc: Doc) => markOf({ b: doc.bodies.filter((b) => !b.repeatOf).map((b) => ({ ...b, createdAt: undefined })), j: (doc.joints ?? []).map(({ ref: _r, ...j }) => j), c: doc.circuit?.length ? doc.circuit : undefined });
 
 // ------------------------------------------------------------------------------------------------- params --
 
@@ -369,7 +373,7 @@ export function compile(files: Files, options: CompileOptions = {}): Compiled {
             id = (tool(b, what, 'mesh_build', { ...m.mesh, name: m.name, ...(color ? { color } : {}) }) as { id: string }).id;
             // A mesh is stood on the ground when it goes below it; here it stays where it was put.
             const low = m.mesh.vertices.reduce((z, q) => Math.min(z, q[2]), Infinity);
-            if (low < 0) b.doc = settle({ ...b.doc, bodies: b.doc.bodies.map((x) => (x.id === id ? { ...x, elevation: Math.round(low * 100) / 100 } : x)) });
+            if (low < 0) b.doc = settle({ ...b.doc, bodies: b.doc.bodies.map((x) => (x.id === id ? { ...x, elevation: fine(low) } : x)) });
           }
           names.set(m.name, id);
         }
@@ -614,6 +618,13 @@ export function compile(files: Files, options: CompileOptions = {}): Compiled {
     tool(b, asmFile, 'joint_set', { id: jointIds[j.name], follows: { joint: lead, ratio: j.ratio ?? 1 } });
   }
 
+  // Its circuit: the parts and joints it names are all there by now.
+  if (assembly.circuit?.length) tool(b, asmFile, 'circuit_set', { parts: assembly.circuit.map((c) => ({
+    ...c,
+    ...(c.shape ? { shape: partByName.has(c.shape) ? anchor(c.shape) : c.shape } : {}),
+    ...(c.joint ? { joint: jointIds[c.joint] ?? (() => { throw new DesignError(where(asmFile, `circuit ${c.name}: "${c.joint}" is not a joint that moves.`)); })() } : {}),
+  })) });
+
   // 6. Kept with the model: the files, and marks to tell later whether a part was changed by hand.
   const doc = settle(b.doc);
   for (const p of parts) p.mark = partMark(doc, p.shapes);
@@ -753,9 +764,10 @@ export function decompile(doc: Doc): { files: Files; rewritten: string[]; asWrit
             ...(j.resist ? { resist: `${j.resist} ${j.kind === 'slider' ? 'N' : 'N·m'}` } : {}),
           };
         }),
+    ...(doc.circuit?.length ? { circuit: doc.circuit.map(({ id: _id, shape, joint, ...c }) => ({ ...c, ...(shape && byName(shape) !== 'ground' ? { shape: byName(shape) } : {}), ...(joint ? { joint: doc.joints?.find((j) => j.id === joint)?.name } : {}) })) } : {}),
   };
   // Parts bolted to the ground that no joint names stay bolted by their file's "fixed".
-  if (!sameJoints || out.some((o) => rewritten.includes(o.file)) || !files[asmPath]) {
+  if (!sameJoints || JSON.stringify(asm.circuit) !== JSON.stringify(asmOld.circuit) || out.some((o) => rewritten.includes(o.file)) || !files[asmPath]) {
     files[asmPath] = pretty(asm);
     if (!rewritten.includes(asmPath)) rewritten.push(asmPath);
   }

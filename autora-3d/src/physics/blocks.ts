@@ -19,7 +19,7 @@ export interface Blocks {
   /** The blocks with something in them: their place (x + nx·(y + ny·z)), how full they are (0 to 1) and which `matters` fills them. */
   cell: Int32Array;
   full: Float32Array;
-  matter: Uint8Array;
+  matter: Uint16Array;
 }
 
 /** A block less full than this is left out. */
@@ -96,7 +96,7 @@ function fill(lumps: Lump[], cuts: Blocks['cuts']): Blocks {
   };
   const [xs, ys] = [lines(cuts[0], 0.00731), lines(cuts[1], -0.01173)];
   const all = new Float32Array(nx * ny * nz);
-  const of = new Uint8Array(nx * ny * nz);
+  const of = new Uint16Array(nx * ny * nz);
   const most = lumps.length > 1 ? new Float32Array(nx * ny * nz) : all;
   lumps.forEach((l, n) => {
     const own = lumps.length > 1 ? new Float32Array(nx * ny * nz) : all;
@@ -114,7 +114,7 @@ function fill(lumps: Lump[], cuts: Blocks['cuts']): Blocks {
   });
   const cell: number[] = [];
   for (let i = 0; i < all.length; i++) if (all[i] > EMPTY) cell.push(i);
-  return { cuts, size: [nx, ny, nz], cell: Int32Array.from(cell), full: Float32Array.from(cell, (i) => Math.min(1, all[i])), matter: Uint8Array.from(cell, (i) => of[i]) };
+  return { cuts, size: [nx, ny, nz], cell: Int32Array.from(cell), full: Float32Array.from(cell, (i) => Math.min(1, all[i])), matter: Uint16Array.from(cell, (i) => of[i]) };
 }
 
 /** The first cut that is past `v`. */

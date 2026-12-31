@@ -6,6 +6,8 @@
 import type { Doc } from '../core/doc';
 import { fail } from '../core/errors';
 import { MATTER, ROOM_C, matterOf, warmthOf } from './matter';
+import { circuitHeat } from './circuit';
+import { heated, warmth } from './warm';
 import { planOf, type Plan } from './plan';
 import { lastsText } from '../calc/wear';
 import type { PersonSize } from './person';
@@ -30,6 +32,8 @@ export interface LoadArgs {
   held?: HeldBy;
   /** The temperature it is tested at, °C (default 20: room temperature). */
   ambientC?: number;
+  /** Each part at the temperature it settles at, from what makes heat (physics_heat). */
+  heated?: boolean;
 }
 
 const G = 9.81;
@@ -78,9 +82,16 @@ export async function loadTest(doc: Doc, a: LoadArgs) {
   const held = a.held ?? (hangs(plan, parts) ? 'joints' : 'stands');
   const visible = doc.bodies.filter((b) => plan.partOf.has(b.id));
   const tested = visible.filter((b) => parts.has(plan.partOf.get(b.id)!));
+  let hot: Map<string, number> | null = null;
+  if (a.heated) {
+    const extra = circuitHeat(doc);
+    if (!heated(doc.bodies, extra)) return fail('Nothing makes heat, so nothing is warm.', 'Give a shape heat or heldC with physics_set, or test it at ambientC.');
+    hot = new Map(warmth(doc.bodies, { ambientC, extra }).parts.map((p) => [p.id, p.hottest]));
+  }
+  const atC = (b: { id: string }) => hot?.get(b.id) ?? ambientC;
   let test: StrengthTest;
   try {
-    test = new StrengthTest(tested, visible.filter((b) => !tested.includes(b)), 5000, ambientC);
+    test = new StrengthTest(tested, visible.filter((b) => !tested.includes(b)), 5000, atC);
   } catch (e) {
     if (e instanceof StrengthError) return fail(e.message, 'Shapes that are glued or screwed together must touch in the model.');
     throw e;
@@ -111,9 +122,11 @@ export async function loadTest(doc: Doc, a: LoadArgs) {
   const kilos = (n: number) => (Number.isFinite(n) ? figures(n / G) : 'more than it could be given');
   const weak = test.bodies[found.weakestShape];
   // Warmth, said plainly: a threshold, not a thermal simulation. Nothing here works out how a part heats up.
-  const warm = [...new Set(tested.map((b) => matterOf(b)))].map((m) => ({ id: m.id, name: m.name, ...warmthOf(m, ambientC) }));
+  const warm = hot
+    ? tested.map((b) => ({ id: matterOf(b).id, name: b.name, ...warmthOf(matterOf(b), atC(b)) })).sort((x, y) => x.keeps - y.keeps).slice(0, 12)
+    : [...new Set(tested.map((b) => matterOf(b)))].map((m) => ({ id: m.id, name: m.name, ...warmthOf(m, ambientC) }));
   const soft = warm.filter((w) => w.soft);
-  const lasts = newtons < limit ? lastsText(test.matters[found.weakestShape], found.worst, ambientC) : null;
+  const lasts = newtons < limit ? lastsText(test.matters[found.weakestShape], found.worst, atC(weak)) : null;
   return {
     holds: newtons < limit,
     ...(found.tips !== null && found.tips <= newtons ? { why: found.tips === 0 ? 'it does not stand by itself' : 'it tips over' } : found.buckles !== null && newtons >= found.buckles ? { why: 'it bows sideways and folds (buckles)' } : newtons >= found.holds ? { why: `${weak.name} gives way` } : {}),
@@ -130,7 +143,7 @@ export async function loadTest(doc: Doc, a: LoadArgs) {
     held,
     ambientC,
     ...(soft.length ? { soft: soft.map((w) => `${w.name} is at or past its softening point (${w.softenC} °C): it has given up its stiffness and strength`) } : {}),
-    ...(ambientC !== ROOM_C ? { warmth: warm.map((w) => ({ madeOf: w.id, keeps: w.keeps, softenC: w.softenC, soft: w.soft })) } : {}),
+    ...(hot || ambientC !== ROOM_C ? { warmth: warm.map((w) => ({ ...(hot ? { name: w.name, atC: Math.round(w.atC) } : {}), madeOf: w.id, keeps: w.keeps, softenC: w.softenC, soft: w.soft })) } : {}),
     ...(found.notes.length ? { notes: found.notes } : {}),
     estimate: 'A steady load on one glued piece, with handbook strengths. Joints, screws, glue lines, print layers, wood grain and knocks are not in it; buckling is, for a perfectly straight part. Never the last word where someone could be hurt. Nothing in the model was changed.',
   };

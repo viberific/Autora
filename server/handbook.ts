@@ -489,9 +489,9 @@ const CAD = [
     "Delete), Combine (Join, Subtract the last picked, Isolate or Show everything, Hide, Show hidden), then the settings in three groups, each " +
     "opening its controls beside the list where they are used live, one setting under the other with its name above it: Shape (Size & " +
     "position, Properties, Ready-made parts, Made of, Push & pull, Edges, Sculpt), Surface (Material, Texture, Hair) and Model (Parts: the model's objects and shapes by " +
-    "name, a click picks, Shift adds, Edit inside and Save to library beside each, the object's name; Try it and Joints: see Trying it; Strength: see Testing strength; Checks, Versions, Comments and Drawing: see Checks and versions; Library: Save the pick to the library, " +
+    "name, a click picks, Shift adds, Edit inside and Save to library beside each, the object's name; Try it and Joints: see Trying it; Strength: see Testing strength; Checks, Versions, Comments and Drawing: see Checks and versions; Heat, X-ray, Circuit and Graphics: see Looking inside; Library: Save the pick to the library, " +
     "Edit the object, Separate, and the kept objects, a click adds an independent copy, Keep in every project, Remove; Light; Rig). An icon " +
-    "for a setting (Material, Size & position) opens its group at that setting; then View (Fit everything, Corner, Front, Back, Left, Right, Top, Bottom, See through, Leave a comment, Tools for: Form or Machine), Send to " +
+    "for a setting (Material, Size & position) opens its group at that setting; then View (Fit everything, Corner, Front, Back, Left, Right, Top, Bottom, See through, Section view, X-ray, Heat map, Leave a comment, Tools for: Form or Machine), Send to " +
     "(Games: falling, fixed in place or no physics), and File (Save, Open a file…, Close, Undo, Redo, Rename, Maximise, Clear the model, Render a picture (a large finished PNG from where the person is looking, drawn by the processor in the background while they go on working), Export STL, 3MF, GLB, OBJ or the model as " +
     "JSON). Delete, Cut and Clear the model happen at once, with no question: Undo brings it back. What does not apply is left out, not dimmed (Join with one shape picked, Push & pull with no " +
     "face picked, Sculpt for a shape that is not a mesh). Library copies are ordinary shapes and a plain group that nothing follows " +
@@ -525,6 +525,13 @@ const CAD = [
     "A joint picked in the list can be named, turned another way (Turns about or Slides along, The other way round), placed, given Stops (Back to, Out to), a Motor (Speed, Strength), Springs back, Stiff to move, Runs on (Nothing said, Dry, Greased, Oiled or Ball bearings) with Pin across, or made to follow another (Goes with, For each one of it), and Remove takes it off. " +
     "Joints show on the canvas only while something they hold is picked.",
   "  Looking inside. View starts with See through (X): every shape turns to glass, so what is inside shows and can be picked; it works while the model is tried or taken apart too. " +
+    "Section view, in View, cuts the model open through its middle, solid parts filled where they are cut; its panel says what to Take away (the right, the front or the top) and where to Cut. " +
+    "Under them are X-ray (what is thick and heavy shows darkest; its panel has Drawn as film or By material, in the colours of an airport's scanner, and Strength) and Heat map (every part in the colour of how hot it gets: a picked part Makes heat in watts, is Kept at a temperature, and is Cooled by still air, a fan, water or nothing; After and The air set the rest, and a line names the hottest and what melts, softens or burns a hand). " +
+    "You do the same with cad_physics_heat (after for a time from cold), cad_render as: \"xray\" or \"heat\", and cad_physics_load ambientC for how strong a hot part still is. " +
+    "Circuit, in the menu's Model for a picked shape, makes it a battery, supply, switch, lamp, LED, resistor, motor and so on: what each of its ends goes to, its numbers, and what it does now. Wires are drawn, lamps and LEDs light, a tapped switch works in Try it, and a motor turns the joint it is given against its real weight and rubbing. " +
+    "You: cad_circuit_set (parts on the same net are joined), cad_circuit_get, cad_circuit_run (volts, amps, how long the battery lasts, a short, a blown fuse, a burnt LED). It is steady, simple wiring, no radio, chips or programs. " +
+    "To fill something, Made of has Fill it with, and you have cad_physics_fill (in the shapes that hold it, full or millilitres): it says how much goes in and what it weighs, and the liquid is weight in the vessel from then on. It does not slosh or pour: say so if asked. " +
+    "Graphics, in Model, is Auto: ten steps, and the view goes up and down them by itself to stay smooth, always showing every shape; a step can be picked by hand. " +
     "Take apart (E, next in View) slides every part out the way it comes off, with a thin line back to where it belongs and its name by the pointer; a click picks a part. Model, Take apart then has How far and Into (Parts that move, or Every shape). Put back together (or E or Esc) closes it up again: nothing in the model changes. " +
     "ui_try, ui_apart and ui_xray are the page's own words for these, not tools of yours: to show one to the person, say where it is in the menu.",
   "  Testing strength. Test its strength (the button in the menu's Model, Strength) puts a load on what is picked, or on the whole model when nothing is; Autora 3D works out where it strains and how far it bends. " +
@@ -607,12 +614,12 @@ const CAD = [
     "it then looks like that steel, brass, oak or rubber by itself. A strong colour on a metal, wood or stone is a coat of paint; near black on a " +
     "metal is blackened or anodised. Then cad_render and look at it.",
   "  Surfaces. A shape is made of a material preset (made, matte, metal, glossy, glass, neon, frosted, velvet, skin, rubber) with its own numbers " +
-    "on top: cad_surface_set sets any of them (roughness, metalness, opacity, transmission for clear glass and water with ior and thickness, " +
+    "on top: cad_surface_set sets any of them (roughness, metalness, opacity, transmission for clear glass and water with ior and thickness, clarity in one word (solid, clear, tinted, smoked, frosted, milky), glow with glowColor for what is a lamp, " +
     "clearcoat for lacquer, sheen for cloth and fuzz, subsurface for light glowing through skin, wax and leaves, glow), and choosing a preset " +
     "again clears them. A pattern the modeller draws itself (wood, marble, speckle, fabric, scales, brushed, checker, dots) is in the shape's " +
     "colour and a second colour, every scale mm, with relief; a picture (a PNG or JPEG artifact or path; the host reads it) is laid on every " +
     "imageScale mm, or once by the layout a GLB brought. A GLB brought in with a picture inside keeps it. In the window: Material (the ten finishes, Made being the look of what the shape is made of, which it has once that is set, " +
-    "the colours, Roughness, Metal and Clear, Bends light once it is clear, and More for Thickness, Opacity, Lacquer, Sheen, Light through, Glow and " +
+    "the colours, Roughness, Metal, Light goes through it and Clear, Bends light once it is clear, and More for Thickness, Opacity, Lacquer, Sheen, Light through, Glow and " +
     "Back to the finish) and Texture (the patterns, Second colour, Size, Relief and Turn once one is on, Picture…, Picture size and Remove picture, and behind More Relief picture… " +
     "with Relief strength and Roughness picture…, each with its Remove). A grey reliefImage gives a surface relief (light stands out) and a grey " +
     "roughnessImage rough and polished patches (light is rough), lying like the colour picture unless reliefScale or roughnessScale says otherwise. " +

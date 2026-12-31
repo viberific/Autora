@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Body3D, DrawSession, EdgeSel, FaceSel, Frame, GroomStroke, Hair, LibraryItem, MATERIAL_PRESETS, MaterialType, PICTURE_SLOTS, PatternKind, PictureSlot, Point2D, RepeatLink, RepeatSession, SceneLook, ShapeGroup, Surface, SWATCHES } from '../types';
-import { DEFAULT_PATTERN, MAX_IMAGE_BYTES, PATTERN_KINDS, SURFACE_NUMBERS, SURFACE_RANGES, imageBytes, presetOf, resolveSurface as finishOf, type ResolvedSurface } from '../utils/surface';
+import { fine } from '../utils/fine';
+import { Body3D, Clarity, DrawSession, EdgeSel, FaceSel, Frame, GroomStroke, Hair, LibraryItem, MATERIAL_PRESETS, MaterialType, PICTURE_SLOTS, PatternKind, PictureSlot, Point2D, RepeatLink, RepeatSession, SceneLook, ShapeGroup, Surface, SWATCHES } from '../types';
+import { CLARITIES, CLARITY_KINDS, DEFAULT_PATTERN, MAX_IMAGE_BYTES, PATTERN_KINDS, SURFACE_NUMBERS, SURFACE_RANGES, imageBytes, presetOf, resolveSurface as finishOf, type ResolvedSurface } from '../utils/surface';
 import { DEFAULT_HAIR, FUR_START, HAIR_NUMBERS, HAIR_RANGES, MAX_STROKES, mirrorStroke, settleHair } from '../utils/hair';
 import { BodyTransform, resizeBody, scaleMeshHeight, selectionBounds, transformBody } from '../utils/transform';
 import { MeshError, meshFormatOf, placeMesh, readMesh, type MeshFormat, type RawMesh } from '../utils/meshImport';
@@ -18,7 +19,7 @@ import { CombineError, combineSolids } from '../utils/manifoldBoolean';
 import { SHAPE_LABELS, ShapeKind, primitiveOutline } from '../utils/primitives';
 import { getBase, outwardNormal, wallEnds, withOutline } from '../utils/outline';
 import { MAX_HEIGHT, MIN_GIVEN_HEIGHT, extrudeFace, faceMeasure, setFaceMeasure } from '../utils/faces';
-import { EdgeGroup, applyEdgeChange, edgesAroundFace, edgesOfKind, edgeSize, maxBevelSize } from '../utils/edges';
+import { EdgeGroup, applyEdgeChange, edgesAroundFace, edgesOfKind, edgeSize, edgeStyle, maxBevelSize } from '../utils/edges';
 import { DRAWN_HEIGHT, DrawnOutline, MIN_GIVEN_SIZE, circleOutline, drawnBody, rectangleOutline, shapeOutline } from '../utils/draw';
 import { frameMatrix, wallFrame } from '../utils/frame';
 import { descendantGroups, groupChain } from '../utils/groups';
@@ -28,7 +29,6 @@ import { Doc, IdGen, settle } from './doc';
 import { reassign } from '../physics/joints';
 import { fail } from './errors';
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
 const MATERIALS: MaterialType[] = MATERIAL_PRESETS.map((p) => p.id);
 /** The tallest a shape may be through the agent API (the sliders in the app stop at 600). */
 export const API_MAX_HEIGHT = 5000;
@@ -122,7 +122,7 @@ const materialOf = (v: unknown, fallback: MaterialType): MaterialType => {
 const heightOf = (v: unknown, fallback: number): number => {
   const h = num(v, 'height', fallback);
   if (h < MIN_GIVEN_HEIGHT || h > API_MAX_HEIGHT) return fail(`height must be between ${MIN_GIVEN_HEIGHT} and ${API_MAX_HEIGHT} mm.`);
-  return round2(h);
+  return fine(h);
 };
 
 // ---- Adding shapes -------------------------------------------------------------------------------
@@ -155,7 +155,7 @@ export function addShape(doc: Doc, ids: IdGen, a: AddShapeArgs): OpResult<{ id: 
     const b = selectionBounds([host])!;
     cx = b.centerX;
     cy = b.centerY;
-    elevation = round2((host.elevation ?? 0) + host.extrusionHeight);
+    elevation = fine((host.elevation ?? 0) + host.extrusionHeight);
   } else if (a.x === undefined && a.y === undefined) {
     const b = selectionBounds(doc.bodies.filter((x) => x.visible && !x.frame));
     if (b) {
@@ -186,7 +186,7 @@ export function addShape(doc: Doc, ids: IdGen, a: AddShapeArgs): OpResult<{ id: 
   const outline = primitiveOutline(a.kind, 0, 0);
   const sx = width / BASE_SIZE;
   const sy = depth / BASE_SIZE;
-  const scale = (p: Point2D): Point2D => ({ x: round2(cx + p.x * sx), y: round2(cy + p.y * sy) });
+  const scale = (p: Point2D): Point2D => ({ x: fine(cx + p.x * sx), y: fine(cy + p.y * sy) });
   const basePoints = outline.basePoints.map(scale);
   const id = ids('body');
   const body: Body3D = {
@@ -195,7 +195,7 @@ export function addShape(doc: Doc, ids: IdGen, a: AddShapeArgs): OpResult<{ id: 
     points: basePoints,
     basePoints,
     extrusionHeight: heightOf(a.height, 40),
-    elevation: round2(elevation),
+    elevation: fine(elevation),
     color: colorOf(a.color, SWATCHES[(count - 1) % SWATCHES.length].value),
     materialType: materialOf(a.material, 'matte'),
     visible: true,
@@ -204,8 +204,8 @@ export function addShape(doc: Doc, ids: IdGen, a: AddShapeArgs): OpResult<{ id: 
   if (outline.cornerRadii) {
     // A cylinder is a square rounded all the way, whatever its size; a rounded box keeps its rounding in proportion.
     const r = a.kind === 'cylinder' ? Math.max(width, depth) / 2 : (outline.cornerRadii[0] ?? 0) * Math.min(sx, sy);
-    body.points = withOutline(body, { basePoints, cornerRadii: basePoints.map(() => round2(r)) }).points;
-    body.cornerRadii = basePoints.map(() => round2(r));
+    body.points = withOutline(body, { basePoints, cornerRadii: basePoints.map(() => fine(r)) }).points;
+    body.cornerRadii = basePoints.map(() => fine(r));
   }
   return { doc: { ...doc, bodies: [...doc.bodies, body] }, result: { id } };
 }
@@ -269,7 +269,7 @@ export function importMesh(doc: Doc, ids: IdGen, a: ImportMeshArgs): OpResult<{ 
     basePoints: placed.points,
     mesh: placed.mesh,
     extrusionHeight: placed.height,
-    elevation: round2(elevation),
+    elevation: fine(elevation),
     // A file that brought its own picture shows it as it is: its colour is white, so nothing tints it.
     color: colorOf(a.color ?? (placed.image ? '#ffffff' : placed.color), SWATCHES[(count - 1) % SWATCHES.length].value),
     materialType: materialOf(a.material, 'matte'),
@@ -282,15 +282,15 @@ export function importMesh(doc: Doc, ids: IdGen, a: ImportMeshArgs): OpResult<{ 
   const notes = [
     placed.from ? `The file had ${placed.from} triangles; it was simplified to ${placed.triangles} to stay light.` : '',
     placed.image ? 'Its picture (texture) came with it and is laid on as the file had it.' : '',
-    a.size === undefined ? `Scaled by ${round2(placed.scale)} to millimetres (the file's own units); pass size to set its longest side.` : '',
+    a.size === undefined ? `Scaled by ${fine(placed.scale)} to millimetres (the file's own units); pass size to set its longest side.` : '',
   ].filter(Boolean);
   return {
     doc: { ...doc, bodies: [...doc.bodies, body] },
     result: {
       id,
       triangles: placed.triangles,
-      size: { width: round2(Math.max(...xs) - Math.min(...xs)), depth: round2(Math.max(...ys) - Math.min(...ys)), height: placed.height },
-      scale: round2(placed.scale),
+      size: { width: fine(Math.max(...xs) - Math.min(...xs)), depth: fine(Math.max(...ys) - Math.min(...ys)), height: placed.height },
+      scale: fine(placed.scale),
       ...(notes.length ? { note: notes.join(' ') } : {}),
     },
   };
@@ -327,11 +327,11 @@ export interface DrawArgs {
 export function resolveSurface(doc: Doc, spec: SurfaceSpec | undefined): { elevation: number; frame?: Frame; label: string } {
   if (spec === undefined || spec === 'ground') return { elevation: 0, label: 'the ground' };
   if (typeof spec !== 'object') return fail(`surface must be "ground", {"topOf": id}, {"z": height} or {"wallOf": id, "wall": index}.`);
-  if ('z' in spec) return { elevation: round2(num(spec.z, 'surface.z')), label: `height ${spec.z}` };
+  if ('z' in spec) return { elevation: fine(num(spec.z, 'surface.z')), label: `height ${spec.z}` };
   if ('topOf' in spec) {
     const host = need(doc, spec.topOf);
     if (host.frame) return fail('Drawing on a shape that is itself on a wall is not supported yet.');
-    return { elevation: round2((host.elevation ?? 0) + host.extrusionHeight), label: `the top of "${host.name}"` };
+    return { elevation: fine((host.elevation ?? 0) + host.extrusionHeight), label: `the top of "${host.name}"` };
   }
   if ('wallOf' in spec) {
     const host = need(doc, spec.wallOf);
@@ -345,7 +345,7 @@ export function resolveSurface(doc: Doc, spec: SurfaceSpec | undefined): { eleva
     // Sketch coordinates start at the middle of the wall at half its height: x runs to the right as you face it, y up.
     const t = { x: -n.y, y: n.x };
     const mid = { x: (ends.a.x + ends.b.x) / 2 + t.x * along, y: (ends.a.y + ends.b.y) / 2 + t.y * along };
-    const frame = { ...wallFrame(mid, n), h: round2((host.elevation ?? 0) + host.extrusionHeight / 2 + up) };
+    const frame = { ...wallFrame(mid, n), h: fine((host.elevation ?? 0) + host.extrusionHeight / 2 + up) };
     return { elevation: 0, frame, label: `wall ${index} of "${host.name}"` };
   }
   return fail('surface not understood.');
@@ -415,7 +415,7 @@ export function setShape(doc: Doc, a: SetArgs): OpResult<{ id: string }> {
     if (b.frame) return fail('A shape on a wall has no elevation: move it with shape_move.');
     const e = num(a.elevation, 'elevation');
     if (e < 0) return fail('elevation cannot be below the ground (0).');
-    patch.elevation = round2(e);
+    patch.elevation = fine(e);
   }
   if (a.outline && b.mesh) return fail(`"${b.id}" is a mesh brought in from a file: it has no outline to replace.`, 'Use shape_resize to scale it.');
   if (a.cornerRadius !== undefined && b.mesh) return fail(`"${b.id}" is a mesh brought in from a file: it has no corners to round.`);
@@ -478,8 +478,8 @@ export function moveShapes(doc: Doc, a: MoveArgs): OpResult<{ moved: string[] }>
     };
   }
   const minLift = Math.min(...bodies.filter((b) => !b.frame).map((b) => b.elevation ?? 0), Infinity);
-  if (d.z < 0 && Number.isFinite(minLift) && minLift + d.z < -1e-6) return fail('That would put the shape below the ground (z < 0).', `Lowest allowed z move here is ${round2(-minLift)}.`);
-  const t: BodyTransform = { dx: round2(d.x), dy: round2(d.y), dz: round2(d.z), angle: 0, cx: 0, cy: 0 };
+  if (d.z < 0 && Number.isFinite(minLift) && minLift + d.z < -1e-6) return fail('That would put the shape below the ground (z < 0).', `Lowest allowed z move here is ${fine(-minLift)}.`);
+  const t: BodyTransform = { dx: fine(d.x), dy: fine(d.y), dz: fine(d.z), angle: 0, cx: 0, cy: 0 };
   // Already there (or "by" zero): the model is the same one, and says so, rather than counting as a change.
   if (t.dx === 0 && t.dy === 0 && t.dz === 0) return { doc, result: { moved: [] } };
   return { doc: applyTransform(doc, bodies.map((b) => b.id), t), result: { moved: bodies.map((b) => b.id) } };
@@ -583,8 +583,8 @@ export function bevelEdges(doc: Doc, a: BevelArgs): OpResult<{ id: string; size:
     doc: next,
     result: {
       id: b.id,
-      size: rim ? edgeSize(after, rim) : size,
-      style: rim ? after.edgeBevels?.find((e) => e.side === rim.kind && e.edge === rim.index)?.style ?? null : null,
+      size: edgeSize(after, rim ?? sels[0]),
+      style: edgeStyle(after, rim ?? sels[0]) ?? null,
       edges: sels.length,
     },
   };
@@ -688,7 +688,7 @@ function laidDown(bodies: Body3D[], on: Frame): Map<string, Body3D> {
   return new Map(bodies.map((b) => {
     const f = b.frame!;
     const [dx, dy] = [f.x - on.x, f.y - on.y];
-    const move = (ps: Point2D[]) => ps.map((p) => ({ ...p, x: round2(p.x + dy * cos - dx * sin), y: round2(p.y + f.h - on.h) }));
+    const move = (ps: Point2D[]) => ps.map((p) => ({ ...p, x: fine(p.x + dy * cos - dx * sin), y: fine(p.y + f.h - on.h) }));
     return [b.id, {
       ...b,
       frame: undefined,
@@ -696,7 +696,7 @@ function laidDown(bodies: Body3D[], on: Frame): Map<string, Body3D> {
       ...(b.basePoints ? { basePoints: move(b.basePoints) } : {}),
       ...(b.holes ? { holes: b.holes.map(move) } : {}),
       ...(b.holeBases ? { holeBases: b.holeBases.map(move) } : {}),
-      elevation: round2((b.elevation ?? 0) + dx * cos + dy * sin),
+      elevation: fine((b.elevation ?? 0) + dx * cos + dy * sin),
     }];
   }));
 }
@@ -901,7 +901,7 @@ export function subtractShapes(doc: Doc, ids: IdGen, a: { from: string[]; cutter
     const hi = Math.min(tHi, (cutter.elevation ?? 0) + cutter.extrusionHeight);
     if (hi <= lo) return [piece];
     const results = cutShape(piece.points, piece.holes, cutter.points, cutter.holes);
-    if (results.length === 1 && Math.abs(area(results[0]) - area(piece)) < 0.5) return [piece]; // footprints do not touch
+    if (results.length === 1 && Math.abs(area(results[0]) - area(piece)) < 1e-6) return [piece]; // footprints do not touch
     changed = true;
 
     const full = lo <= tLo && hi >= tHi;
@@ -977,7 +977,7 @@ export interface CutArgs {
 export function cutInto(doc: Doc, ids: IdGen, a: CutArgs): OpResult<{ created: string[]; changed: boolean }> {
   const target = solid(doc, a.target);
   if (target.frame && a.surface) return fail('A shape drawn on a wall is cut from its own face: leave surface out.');
-  const surface = target.frame ? { elevation: round2((target.elevation ?? 0) + target.extrusionHeight) } : resolveSurface(doc, a.surface ?? { topOf: target.id });
+  const surface = target.frame ? { elevation: fine((target.elevation ?? 0) + target.extrusionHeight) } : resolveSurface(doc, a.surface ?? { topOf: target.id });
   if ('frame' in surface && surface.frame) return fail('Cutting from a wall is not supported yet.', 'Draw the cutter on that wall (shape_draw), move it in, and take it out with shapes_subtract.');
   const depth = a.depth === undefined ? target.extrusionHeight + 2 : num(a.depth, 'depth');
   if (depth <= 0) return fail('depth must be positive.');
@@ -987,14 +987,16 @@ export function cutInto(doc: Doc, ids: IdGen, a: CutArgs): OpResult<{ created: s
 /** Cuts a drawn outline down into a shape from the height `from` (the top of the shape, by default) by `depth` mm. */
 export function cutWithOutline(doc: Doc, ids: IdGen, a: { target: string; outline: DrawnOutline; from?: number; depth?: number }): OpResult<{ created: string[]; changed: boolean }> {
   const target = solid(doc, a.target);
-  const surface = { elevation: a.from ?? round2((target.elevation ?? 0) + target.extrusionHeight) };
+  const surface = { elevation: a.from ?? fine((target.elevation ?? 0) + target.extrusionHeight) };
   const depth = a.depth ?? target.extrusionHeight + 2;
   const outline = a.outline;
   const cutterId = ids('body');
-  const lo = target.frame ? round2(surface.elevation - depth) : Math.max(0, round2(surface.elevation - depth));
-  const cutter = { ...drawnBody(outline, lo, cutterId, 'cutter', '#ef4444'), frame: target.frame, extrusionHeight: round2(Math.max(MIN_GIVEN_HEIGHT, surface.elevation - lo + 1)) };
+  const lo = target.frame ? fine(surface.elevation - depth) : Math.max(0, fine(surface.elevation - depth));
+  const cutter = { ...drawnBody(outline, lo, cutterId, 'cutter', '#ef4444'), frame: target.frame, extrusionHeight: fine(Math.max(MIN_GIVEN_HEIGHT, surface.elevation - lo + 1)) };
   const withCutter: Doc = { ...doc, bodies: [...doc.bodies, cutter] };
-  return subtractShapes(withCutter, ids, { from: [target.id], cutters: [cutterId] });
+  const out = subtractShapes(withCutter, ids, { from: [target.id], cutters: [cutterId] });
+  if (!out.result.changed) return fail(`That does not meet "${target.name}", so nothing was cut.`, 'Draw it over the shape: shape_get says where the shape is.');
+  return out;
 }
 
 // ---- Repeats ------------------------------------------------------------------------------------
@@ -1024,7 +1026,7 @@ export function setRepeat(doc: Doc, ids: IdGen, a: RepeatArgs): OpResult<{ id: s
   let s: RepeatSession = existing ? { ...existing } : defaultSession(b);
   // The path is anchored to the shape's centre.
   const c = selectionBounds([b])!;
-  s = { ...s, start: { x: round2(c.centerX), y: round2(c.centerY) } };
+  s = { ...s, start: { x: fine(c.centerX), y: fine(c.centerY) } };
   const wasKind = s.kind;
   if (a.kind !== undefined) {
     if (a.kind !== 'path' && a.kind !== 'around') return fail('kind must be "path" or "around".');
@@ -1041,7 +1043,7 @@ export function setRepeat(doc: Doc, ids: IdGen, a: RepeatArgs): OpResult<{ id: s
       const g = a.gap !== undefined ? num(a.gap, 'gap') : spacing(s);
       const rad = (num(a.direction, 'direction') * Math.PI) / 180;
       const len = g * (s.count - 1);
-      s = { ...s, end: { x: round2(s.start.x + Math.cos(rad) * len), y: round2(s.start.y + Math.sin(rad) * len) } };
+      s = { ...s, end: { x: fine(s.start.x + Math.cos(rad) * len), y: fine(s.start.y + Math.sin(rad) * len) } };
     }
     if (a.bend !== undefined) s = { ...s, bend: a.bend === null ? null : bendThrough(s, point(a.bend, 'bend')) };
   } else if (a.center) {
@@ -1052,7 +1054,7 @@ export function setRepeat(doc: Doc, ids: IdGen, a: RepeatArgs): OpResult<{ id: s
   if (s.kind === 'path' && Math.hypot(s.end.x - s.start.x, s.end.y - s.start.y) < 1) return fail('The path has no length: give "end", or "direction" with "gap".');
   const link: RepeatLink = { ...s, linkId: existing?.linkId ?? ids('repeat') };
   const next = settle({ ...doc, repeats: [...doc.repeats.filter((l) => l.linkId !== link.linkId), link] });
-  return { doc: next, result: { id: b.id, copies: next.bodies.filter((x) => x.repeatOf === b.id).map((x) => x.id), gap: round2(spacing(link)) } };
+  return { doc: next, result: { id: b.id, copies: next.bodies.filter((x) => x.repeatOf === b.id).map((x) => x.id), gap: fine(spacing(link)) } };
 }
 
 export function removeRepeat(doc: Doc, a: { id: string }): OpResult<{ id: string; keptAsShapes: string[] }> {
@@ -1140,7 +1142,7 @@ export function placeFromLibrary(doc: Doc, ids: IdGen, a: PlaceArgs): OpResult<{
     const hb = selectionBounds([host])!;
     x = hb.centerX;
     y = hb.centerY;
-    z = round2((host.elevation ?? 0) + host.extrusionHeight);
+    z = fine((host.elevation ?? 0) + host.extrusionHeight);
   } else if (a.x === undefined && a.y === undefined) {
     const there = selectionBounds(doc.bodies.filter((b) => b.visible && !b.frame));
     if (there) {
@@ -1152,7 +1154,7 @@ export function placeFromLibrary(doc: Doc, ids: IdGen, a: PlaceArgs): OpResult<{
   if (a.y !== undefined) y = num(a.y, 'y');
   if (z < 0) return fail('z cannot be below the ground (0).');
   const gid = ids('group');
-  const group: ShapeGroup = { id: gid, name: a.name ?? item.name, bodyIds: [], libraryId: item.id, place: { x: round2(x), y: round2(y), z: round2(z), angle: (num(a.angle, 'angle', 0) * Math.PI) / 180 } };
+  const group: ShapeGroup = { id: gid, name: a.name ?? item.name, bodyIds: [], libraryId: item.id, place: { x: fine(x), y: fine(y), z: fine(z), angle: (num(a.angle, 'angle', 0) * Math.PI) / 180 } };
   const next = settle({ ...doc, groups: [...doc.groups, group] });
   const placed = { doc: next, result: { group: gid, shapes: next.bodies.filter((b) => b.instanceOf === gid).map((b) => b.id) } };
   if (a.linked) return placed;
@@ -1255,7 +1257,7 @@ const positive = (v: unknown, name: string): number => {
 };
 
 /** Adds a generated surface (millimetres, z up, where it is in the model) as one mesh shape. */
-function addSurface(doc: Doc, ids: IdGen, raw: RawMesh, a: { name?: string; color?: string; material?: MaterialType }, label: string): OpResult<{ id: string; triangles: number; size: { width: number; depth: number; height: number }; note?: string }> {
+export function addSurface(doc: Doc, ids: IdGen, raw: RawMesh, a: { name?: string; color?: string; material?: MaterialType }, label: string): OpResult<{ id: string; triangles: number; size: { width: number; depth: number; height: number }; note?: string }> {
   if (raw.indices.length < 3) return fail('The form came out empty.', 'Make the parts bigger or closer together.');
   const p = raw.positions;
   const lo = [Infinity, Infinity, Infinity];
@@ -1281,7 +1283,7 @@ function addSurface(doc: Doc, ids: IdGen, raw: RawMesh, a: { name?: string; colo
     basePoints: placed.points,
     mesh: placed.mesh,
     extrusionHeight: placed.height,
-    elevation: round2(Math.max(0, lo[2])),
+    elevation: fine(Math.max(0, lo[2])),
     color: colorOf(a.color, SWATCHES[(count - 1) % SWATCHES.length].value),
     materialType: materialOf(a.material, 'matte'),
     visible: true,
@@ -1292,8 +1294,8 @@ function addSurface(doc: Doc, ids: IdGen, raw: RawMesh, a: { name?: string; colo
     result: {
       id,
       triangles: placed.triangles,
-      size: { width: round2(hi[0] - lo[0]), depth: round2(hi[1] - lo[1]), height: placed.height },
-      ...(lo[2] < 0 ? { note: `Part of it is below the ground (${round2(lo[2])} mm); it was lifted to stand on it.` } : {}),
+      size: { width: fine(hi[0] - lo[0]), depth: fine(hi[1] - lo[1]), height: placed.height },
+      ...(lo[2] < 0 ? { note: `Part of it is below the ground (${fine(lo[2])} mm); it was lifted to stand on it.` } : {}),
     },
   };
 }
@@ -1582,11 +1584,11 @@ export function smoothShape(doc: Doc, a: SmoothArgs) {
     hi.y = Math.max(hi.y, p[i + 1]);
     top = Math.max(top, p[i + 2]);
   }
-  const points = [{ x: lo.x, y: lo.y }, { x: hi.x, y: lo.y }, { x: hi.x, y: hi.y }, { x: lo.x, y: hi.y }].map((q) => ({ x: round2(q.x), y: round2(q.y) }));
+  const points = [{ x: lo.x, y: lo.y }, { x: hi.x, y: lo.y }, { x: hi.x, y: hi.y }, { x: lo.x, y: hi.y }].map((q) => ({ x: fine(q.x), y: fine(q.y) }));
   const positions = p.map((n) => Math.round(n * 1000) / 1000);
   return {
     // Smoothing alone keeps every vertex, so a picture's layout still fits; splitting triangles makes new ones, and it goes.
-    doc: replace(doc, b.id, { mesh: { positions, indices: mesh.indices, ...(split === 0 && b.mesh.uvs ? { uvs: b.mesh.uvs } : {}), ...(mesh.colors ? { colors: mesh.colors } : {}) }, points, basePoints: points, extrusionHeight: Math.max(1, round2(top)) }),
+    doc: replace(doc, b.id, { mesh: { positions, indices: mesh.indices, ...(split === 0 && b.mesh.uvs ? { uvs: b.mesh.uvs } : {}), ...(mesh.colors ? { colors: mesh.colors } : {}) }, points, basePoints: points, extrusionHeight: Math.max(1, fine(top)) }),
     result: { id: b.id, triangles: mesh.indices.length / 3 },
   };
 }
@@ -1628,6 +1630,9 @@ export interface SurfaceArgs {
   sheen?: number;
   sheenColor?: string;
   glow?: number;
+  glowColor?: string | null;
+  /** Clear, tinted, smoked, frosted, milky or solid: sets opacity, roughness and how it scatters; numbers given beside it win. */
+  clarity?: Clarity;
   subsurface?: number;
   /** A pattern drawn on it ("none" takes it off); its fields are kept from the last one when not given. */
   pattern?: PatternKind | { kind?: PatternKind; color2?: string; scale?: number; bump?: number; angle?: number };
@@ -1681,10 +1686,21 @@ export function setSurface(doc: Doc, a: SurfaceArgs): OpResult<{ ids: string[]; 
       keepTexture(b.surface, surface);
     }
     if (a.color !== undefined) patch.color = colorOf(a.color, b.color);
+    if (a.clarity !== undefined) {
+      if (!CLARITY_KINDS.includes(a.clarity)) return fail(`clarity must be one of ${CLARITY_KINDS.join(', ')}.`);
+      const c = CLARITIES[a.clarity];
+      const was = surface.clarity;
+      Object.assign(surface, { clarity: a.clarity, opacity: c.opacity, roughness: c.roughness, transmission: 0, metalness: 0 });
+      // Smoked glass is dark: a pale shape gets the usual grey, one with a colour of its own keeps it.
+      if (a.clarity === 'smoked' && a.color === undefined && parseInt(b.color.slice(1, 3), 16) + parseInt(b.color.slice(3, 5), 16) + parseInt(b.color.slice(5, 7), 16) > 480) patch.color = '#3d4248';
+      if (a.clarity === 'solid') { delete surface.clarity; if (was) delete surface.roughness; }
+    }
     for (const k of SURFACE_NUMBERS) {
       const v = (a as Record<string, unknown>)[k];
       if (v !== undefined) surface[k] = inRange(v, k, SURFACE_RANGES[k]);
     }
+    if (a.glowColor === null) delete surface.glowColor;
+    else if (a.glowColor !== undefined) surface.glowColor = colorOf(a.glowColor, surface.glowColor ?? '#ffffff');
     if (a.sheenColor !== undefined) surface.sheenColor = colorOf(a.sheenColor, surface.sheenColor ?? '#ffffff');
     if (a.pattern !== undefined) {
       const given = typeof a.pattern === 'string' ? { kind: a.pattern } : a.pattern ?? {};

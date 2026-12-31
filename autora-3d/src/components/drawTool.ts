@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { fine } from '../utils/fine';
 import * as THREE from 'three';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Body3D, DrawSession, Frame, Point2D } from '../types';
@@ -115,7 +116,7 @@ export function createDrawTool(api: DrawApi, getSession: () => DrawSession | nul
     const body = obj && api.bodies().find((b) => b.id === obj!.userData.bodyId);
     const n = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : null;
     if (!body || !n || body.frame) return null;
-    if (n.y > 0.75) return { y: Math.round(((body.elevation ?? 0) + body.extrusionHeight) * 100) / 100, hostId: body.repeatOf ?? body.id };
+    if (n.y > 0.75) return { y: fine((body.elevation ?? 0) + body.extrusionHeight), hostId: body.repeatOf ?? body.id };
     if (Math.abs(n.y) < 0.25) {
       // A wall: the sketch lies in the wall's plane, with its origin where the tap landed.
       const at = { x: Math.round(hit.point.x), y: Math.round(-hit.point.z) };

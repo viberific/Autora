@@ -4,7 +4,7 @@
  */
 
 import { Body3D, MATERIAL_PRESETS } from '../types';
-import { PATTERN_KINDS } from '../utils/surface';
+import { CLARITY_KINDS, PATTERN_KINDS } from '../utils/surface';
 import { Doc, IdGen } from './doc';
 import { fail } from './errors';
 import { AgentError } from './errors';
@@ -20,6 +20,11 @@ import * as rigOps from './rigOps';
 import * as physicsOps from './physicsOps';
 import { DESIGN_SPECS } from './designTools';
 import { MATTER } from '../physics/matter';
+import { COOLING, warmth } from '../physics/warm';
+import { fillVessel, type FillArgs } from './fillOps';
+import { circuitHeat, CIRCUIT_KINDS, KIND_IDS } from '../physics/circuit';
+import { heatOf } from '../physics/heatReport';
+import { circuitGet, setCircuit, type CircuitArgs } from './circuitOps';
 
 /** A JSON-Schema-described command an agent can call. These specs are what MCP and LLM tool-use want. */
 export interface ToolSpec {
@@ -325,7 +330,7 @@ export const TOOL_SPECS: ToolSpec[] = [
   {
     name: 'surface_set',
     description:
-      'Change what shapes are made of, beyond the material presets: start from a preset (it clears earlier fine-tuning) and/or set any number of the finish, a pattern the modeller draws itself, or a picture laid on it. Glass: transmission 1, roughness 0 (clear) to 0.5 (frosted), ior 1.33 water / 1.5 glass / 2.4 diamond, thickness in mm. Cloth and fuzz: sheen. Skin, wax, leaves, marble: subsurface. Light: glow. A pattern is in the shape\'s colour and color2, repeating every scale mm, with bump for relief. A picture: image (an artifact id or path; the host reads it, PNG or JPEG), repeating every imageScale mm (a mesh whose file had a layout fits it once); a grey reliefImage gives it relief and a grey roughnessImage rough and polished patches. A GLB carries the colour and (on a non-metal) the roughness picture; relief shows in Autora only, as glTF has no relief picture. Several shapes at once with ids.',
+      'Change what shapes are made of, beyond the material presets: start from a preset (it clears earlier fine-tuning) and/or set any number of the finish, a pattern the modeller draws itself, or a picture laid on it. Glass and clear plastics: clarity (clear, tinted, smoked, frosted, milky, solid) is quick to draw and what a machine\'s windows, tubes and covers want; for one showpiece that bends what is behind it, transmission 1, roughness 0 (clear) to 0.5 (frosted), ior 1.33 water / 1.5 glass / 2.4 diamond, thickness in mm. Cloth and fuzz: sheen. Skin, wax, leaves, marble: subsurface. Light: glow with glowColor; what glows lights what is near it, seen best with scene_look night. A pattern is in the shape\'s colour and color2, repeating every scale mm, with bump for relief. A picture: image (an artifact id or path; the host reads it, PNG or JPEG), repeating every imageScale mm (a mesh whose file had a layout fits it once); a grey reliefImage gives it relief and a grey roughnessImage rough and polished patches. A GLB carries the colour and (on a non-metal) the roughness picture; relief shows in Autora only, as glTF has no relief picture. Several shapes at once with ids.',
     inputSchema: obj({
       id: { type: 'string' },
       ids,
@@ -340,7 +345,9 @@ export const TOOL_SPECS: ToolSpec[] = [
       clearcoat: unit('A clear lacquer layer on top (car paint, varnish).'),
       sheen: unit('The soft rim light of cloth, velvet, felt and fuzz.'),
       sheenColor: color,
-      glow: { type: 'number', minimum: 0, maximum: 5, description: 'How brightly it glows in its own colour.' },
+      clarity: { type: 'string', enum: CLARITY_KINDS, description: 'How light goes through it. frosted and milky let light through but not shapes; colour tints them.' },
+      glow: { type: 'number', minimum: 0, maximum: 20, description: 'How brightly it glows: 1 a screen, 3 a lamp shade, 8 and more a bare bulb.' },
+      glowColor: { ...color, description: 'The colour of its light (default: its own colour). A filament bulb #ffb469, daylight #eaf0ff.' },
       subsurface: unit('Light glowing through from under the surface: skin, wax, jade, leaves.'),
       pattern: {
         description: 'A pattern drawn on it: a kind, or the kind with its settings. "none" takes it off.',
@@ -509,6 +516,9 @@ export const TOOL_SPECS: ToolSpec[] = [
         friction: { type: 'number', description: 'Grip, 0 (ice) to 1.5 (rubber on rubber), instead of the material\'s.' },
         bounce: { type: 'number', description: '0 (dead) to 0.95, instead of the material\'s.' },
         pressure: { type: 'string', description: 'The air in a tyre (one round shape), such as "80 psi" or "2.2 bar": it then squashes and springs under the weight on it when tried. "0" is a solid tyre. How much it wants: design_calculate tyre.' },
+        heat: { type: ['number', 'null'], description: 'Heat it makes, W: a heater, a chip, a lamp, a motor\'s losses. physics_heat then says how hot everything gets.' },
+        heldC: { type: ['number', 'null'], description: 'Kept at this temperature, °C, whatever happens: a hot plate, a wall with cooling water behind it.' },
+        cooling: { type: 'string', enum: Object.keys(COOLING), description: 'What takes heat off its outside: still air (as it starts), breeze (3 m/s), wind (15 m/s), water flowing past, or wrapped (lagged).' },
         fixed: { type: 'boolean', description: 'Bolted to the world: it never moves. For a base, a wall, a workbench.' },
         wing: { type: 'boolean', description: 'Air: whether it makes lift as a wing, or only drags. Absent: it is one when it is flat enough (thinnest side under half its middle side).' },
         area: { type: 'number', description: 'Air: its reference (wing) area, cm², instead of the measured planform.' },
@@ -620,7 +630,66 @@ export const TOOL_SPECS: ToolSpec[] = [
       towards: { description: '"down" (default), "up", or degrees round from x (0 right, 90 away, 180 left, 270 to the front).', oneOf: [{ type: 'number' }, { type: 'string', enum: ['up', 'down'] }] },
       held: { type: 'string', enum: ['stands', 'left', 'right', 'front', 'back', 'top', 'bottom', 'joints'], description: '"stands": it rests on the ground or on what is under it. Or the end of it that is bolted to something: a wall hook is held at its back. "joints": where it is joined to what stands, for a crank, a lever or a lid (the default for a part up in the air on its joints).' },
       ambientC: { type: 'number', description: 'The temperature it is tested at, °C (default 20: room temperature). Warmth is a threshold against each material\'s softening point, not a thermal simulation: as it approaches the softening point the material loses stiffness and strength, and at or past it, almost all of both.' },
+      heated: { type: 'boolean', description: 'Each part at the hottest it settles at from what makes heat here (physics_heat), with ambientC the air round it.' },
     }),
+    readOnly: true,
+  },
+  {
+    name: 'physics_heat',
+    description:
+      'How hot every shape gets: heat goes in where something makes it (heat or heldC in physics_set, and what the circuit loses), through the parts by how well each conducts, across where they touch, and off into the air and by radiation. Settled, or after some seconds. Says for each its hottest and coolest, what melts, softens or is too hot to touch, how much it grows and how much of its strength is left there. render as: "heat" shows it; physics_load ambientC tests a part at its temperature.',
+    inputSchema: obj({
+      after: { type: 'number', description: 'Seconds from cold. Leave out for how it settles in the end.' },
+      ambientC: { type: 'number', description: 'The air round it, °C (default 20).' },
+      extra: { type: 'object', description: 'Heat for this run alone, W by shape id, over what the shapes have.', additionalProperties: { type: 'number' } },
+    }),
+    readOnly: true,
+  },
+  {
+    name: 'physics_fill',
+    description:
+      'Fills a vessel: finds the hollow, its brim and how much it holds, and adds a shape of water, petrol, oil, milk or another liquid that fits it, grouped with the vessel. Says the volume and the weight; tried out (physics_try, Play, physics_load) it weighs down what it is in. It does not flow, slosh or spill. Filling one that holds a liquid already puts the new one on top.',
+    inputSchema: obj({
+      in: { type: 'array', items: { type: 'string' }, description: 'The vessel: shape or group ids that hold it together.' },
+      with: { type: 'string', description: 'water (default), sea-water, coolant, milk, coffee, petrol, diesel, alcohol, oil-engine, oil-cooking, glycerine, honey, mercury.' },
+      full: { type: 'number', description: '1 is to the brim (default 0.8).' },
+      level: { type: 'number', description: 'Instead: how high it stands, mm above the ground.' },
+      millilitres: { type: 'number', description: 'Instead: how much.' },
+      name: { type: 'string' },
+    }, ['in']),
+  },
+  {
+    name: 'circuit_get',
+    description: 'The electric circuit: its parts, their nets and values, what is wired wrong, and every kind of part there is with its ends and values.',
+    inputSchema: obj({}),
+    readOnly: true,
+  },
+  {
+    name: 'circuit_set',
+    description:
+      `Make or change the model's electric circuit. Each part has a name, a kind and the net each of its ends is on, in order: ends on the same net are joined ("live", "after switch", "ground"). Kinds: ${KIND_IDS.map((k) => `${k} [${CIRCUIT_KINDS[k].ends.join(', ')}]${Object.keys(CIRCUIT_KINDS[k].values).length ? ` {${Object.entries(CIRCUIT_KINDS[k].values).map(([n, x]) => `${n}${x.unit ? ` ${x.unit}` : ''}`).join(', ')}}` : ''}`).join('; ')}. A motor's speed is rpm free (mm/s on a slider) and its strength N·m (N) held still, both at its joint. Give shape so that it shines, warms and can be tapped, and a motor the joint it drives. Then circuit_run.`,
+    inputSchema: obj({
+      parts: {
+        type: 'array',
+        description: 'Added, or changed when one of that name is there; only what is given changes.',
+        items: obj({
+          name: { type: 'string' },
+          kind: { type: 'string', enum: [...KIND_IDS] },
+          nets: { type: 'array', items: { type: 'string' }, description: 'One name for each end, in the order of its kind.' },
+          values: { type: 'object', description: 'Its numbers, e.g. {"volts": 9, "ampHours": 0.5}; what is left out is usual for its kind.', additionalProperties: { type: 'number' } },
+          on: { type: 'boolean', description: 'A switch: on as it is drawn.' },
+          shape: { type: ['string', 'null'], description: 'The shape it is: id or name.' },
+          joint: { type: ['string', 'null'], description: 'The joint a motor turns: id or name.' },
+        }, ['name']),
+      },
+      remove: { type: 'array', items: { type: 'string' }, description: 'Names of parts to take out.' },
+      clear: { type: 'boolean', description: 'Start again from nothing.' },
+    }),
+  },
+  {
+    name: 'circuit_run',
+    description: 'Switch the circuit on and say what every part does: volts, amps, watts, what is lit and how brightly, how fast each motor turns what it turns against its real weight and friction, how long the battery lasts, and what goes wrong (a short, a blown fuse, a burnt LED, too thin a wire).',
+    inputSchema: obj({ seconds: { type: 'number', description: 'How long it is left on, up to 20 (default 2).' }, switches: { type: 'object', description: 'Switches put on or off for this run, by name.', additionalProperties: { type: 'boolean' } } }),
     readOnly: true,
   },
   { name: 'rig_get', description: 'The skeleton, or null when there is none: each bone with its id, name, parent, head and tail (mm; x right, y away, z up), which shapes are bound to it (and whether an edit made that stale), and the preview pose.', inputSchema: obj({}), readOnly: true },
@@ -664,7 +733,7 @@ export const TOOL_SPECS: ToolSpec[] = [
   {
     name: 'render',
     description: 'A shaded PNG picture of the model that comes back to you as a picture: LOOK at it to judge the form -- shape, silhouette, proportions, what is missing -- rather than reading only the text view. width and height in pixels (default 720 x 540). views renders several angles in one call, one picture each in the same reply: front, back, left, right, top, corner (three-quarter, the default). from is a single camera direction instead ([x, y, z] from the model to the eye). It is also saved as an artifact for the person to open from the thread.',
-    inputSchema: obj({ width: { type: 'number' }, height: { type: 'number' }, name: { type: 'string', description: 'File name, without or with the extension.' }, from: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'Direction from the model to the eye, e.g. [1, -1, 0.6].' }, views: { type: 'array', items: { type: 'string', enum: ['front', 'back', 'left', 'right', 'top', 'corner'] }, description: 'The angles to render, one picture each (default corner, once).' }, person: { type: 'string', enum: ['adult', 'child'], description: 'Puts somebody in its seat, drawn in grey (beside it when it has no shape named seat, saddle, chair or cockpit), and says whether they reach what is named handlebar, grip, steering wheel, stick or pedal.' } }),
+    inputSchema: obj({ width: { type: 'number' }, height: { type: 'number' }, name: { type: 'string', description: 'File name, without or with the extension.' }, from: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'Direction from the model to the eye, e.g. [1, -1, 0.6].' }, views: { type: 'array', items: { type: 'string', enum: ['front', 'back', 'left', 'right', 'top', 'corner'] }, description: 'The angles to render, one picture each (default corner, once).' }, person: { type: 'string', enum: ['adult', 'child'], description: 'Puts somebody in its seat, drawn in grey (beside it when it has no shape named seat, saddle, chair or cockpit), and says whether they reach what is named handlebar, grip, steering wheel, stick or pedal.' }, as: { type: 'string', enum: ['looks', 'xray', 'xray_materials', 'heat'], description: 'xray: as on X-ray film, the thicker and heavier the brighter, to see what is inside; xray_materials: the same coloured by kind (plastic and wood orange, light metal and glass green, heavy metal blue); heat: the settled temperatures of physics_heat in colours.' } }),
     readOnly: true,
   },
   {
@@ -709,7 +778,7 @@ export const TOOL_SPECS: ToolSpec[] = [
     inputSchema: obj({ on: { type: 'boolean', description: 'Leave out to only look' } }),
     uiOnly: true,
   },
-  { name: 'ui_xray', description: 'Turn See through mode on or off in the live app.', inputSchema: obj({ on: { type: 'boolean' } }, ['on']), uiOnly: true },
+  { name: 'ui_xray', description: 'Turn See through mode on or off in the live app; as film: a true X-ray, as heat: the heat map.', inputSchema: obj({ on: { type: 'boolean' }, as: { type: 'string', enum: ['glass', 'film', 'heat'] } }, ['on']), uiOnly: true },
   { name: 'ui_screenshot', description: 'A PNG of the live app\'s 3D view, as a data URL.', inputSchema: obj({}), readOnly: true, uiOnly: true },
 ];
 
@@ -745,11 +814,13 @@ export function runDocTool(ctx: ToolContext, name: string, rawArgs: unknown): To
         ? named.map((view) => ({ view, from: PICTURE_VIEWS[view] }))
         : [{ view: from ? 'custom' : 'corner', ...(from ? { from } : {}) }];
       const person = a.person === 'adult' || a.person === 'child' ? a.person : undefined;
+      const warm = a.as === 'heat' ? warmth(doc.bodies, { extra: circuitHeat(doc) }) : null;
+      const as = warm ? ({ kind: 'heat', warm } as const) : a.as === 'xray' || a.as === 'xray_materials' ? ({ kind: 'xray', inks: a.as === 'xray' ? 'film' : 'kinds' } as const) : undefined;
       const pictures = shots.map((s) => {
-        const png = makePNG(doc, { width: w, height: h, ...(s.from ? { from: s.from } : {}), ...(person ? { person } : {}) });
+        const png = makePNG(doc, { ...(as ? { as } : {}), width: w, height: h, ...(s.from ? { from: s.from } : {}), ...(person ? { person } : {}) });
         return { view: s.view, bytes: png.length, data: toBase64(png) };
       });
-      return { doc, result: { format: 'png', filename: 'model.png', encoding: 'base64', width: w, height: h, ...(person ? { person: personIn(doc, person)?.says } : {}), pictures } };
+      return { doc, result: { format: 'png', filename: 'model.png', encoding: 'base64', width: w, height: h, ...(warm ? { heat: `Dark is ${Math.round(warm.coolest)} °C, palest ${Math.round(warm.hottest)} °C.` } : {}), ...(person ? { person: personIn(doc, person)?.says } : {}), pictures } };
     }
     case 'scene_view': {
       const wanted = Array.isArray(a.ids) ? a.ids.map((id: string) => ops.need(doc, id)) : doc.bodies.filter((b) => b.visible);
@@ -885,6 +956,16 @@ export function runDocTool(ctx: ToolContext, name: string, rawArgs: unknown): To
       return fail(`${name} cannot be part of a batch.`, 'Call it by itself.');
     case 'physics_load':
       return fail('physics_load cannot be part of a batch.', 'Make the changes first, then call it by itself.');
+    case 'circuit_run':
+      return fail('circuit_run cannot be part of a batch.', 'Make the changes first, then call it by itself.');
+    case 'circuit_get':
+      return { doc, result: circuitGet(doc) };
+    case 'circuit_set':
+      return done(setCircuit(doc, ids, a as CircuitArgs));
+    case 'physics_fill':
+      return done(fillVessel(doc, ids, a as FillArgs));
+    case 'physics_heat':
+      return { doc, result: heatOf(doc, a) };
     case 'physics_try':
       return fail('physics_try cannot be part of a batch.', 'Make the changes first, then call it by itself.');
     case 'rig_get':

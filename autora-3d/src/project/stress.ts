@@ -66,7 +66,7 @@ const firstFace = (faces: V3[][] | undefined, what: string, file: string): V3 =>
 };
 
 const NOT_CHECKED = [
-  'Heat, knocks, screws, welds and glue lines are NOT CHECKED.',
+  'Heat (physics_load heated tests a part as hot as it gets), knocks, screws, welds and glue lines are NOT CHECKED.',
   'Print layers and wood grain are NOT CHECKED. Buckling is checked for a perfectly straight part.',
   'A pass is an estimate from handbook strengths, never a fact.',
 ];

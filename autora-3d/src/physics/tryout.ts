@@ -8,6 +8,8 @@ import type { Joint } from '../types';
 import type { Doc } from '../core/doc';
 import { fail } from '../core/errors';
 import { aboutOf } from './about';
+import { wireUp } from './circuit';
+import { circuitReport } from './circuitRun';
 import { planOf, type Plan } from './plan';
 import { personFor, weightOn, type PersonSize } from './person';
 import type { V3 } from './solid';
@@ -139,6 +141,7 @@ export async function tryOut(doc: Doc, a: TryArgs) {
     throw e;
   }
   try {
+    const circuit = a.motors === false ? null : wireUp(world, doc.circuit, doc.joints);
     if (a.upright) world.setUpright(about.body);
     for (const l of loads) world.push(l.part, l.at, [0, 0, -l.kg * EARTH]);
     for (const p of pushes) world.push(p.part, p.at, p.force, p.from, p.until);
@@ -236,6 +239,7 @@ export async function tryOut(doc: Doc, a: TryArgs) {
             }),
           }
         : {}),
+      ...(circuit ? { circuit: circuitReport(circuit, doc.joints) } : {}),
       ...(plan.stuck.length ? { takenAsOnePiece: plan.stuck.slice(0, 12).map((s) => `${s.a} and ${s.b} overlap`) } : {}),
       ...(about.balances ? { balance: a.upright ? 'It was held upright, as a rider would.' : 'It stands on wheels in one line, so nothing but a rider keeps it up: give upright: true to try how it goes with one.' } : {}),
       ...(world.notes.length || world.broke || world.time < seconds - 0.05 ? { notes: [...world.notes, ...(world.broke ? ['It flew apart: something is forced into the same place as something else, or a motor is far too strong. What came before that is above.'] : world.time < seconds - 0.05 ? ['Too much is touching to work all of it out in time; it was stopped early.'] : [])] } : {}),

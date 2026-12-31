@@ -3,7 +3,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { fine } from './utils/fine';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { setCircuit } from './core/circuitOps';
+import { circuitHeat } from './physics/circuit';
+import { graphics } from './components/quality';
+import { circuitSays } from './physics/circuitSays';
+import type { Section } from './autora/section';
+import { useScan } from './autora/useScan';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   BevelStyle,
@@ -41,6 +48,7 @@ import { DEFAULT_GROOM, type GroomBrush } from './utils/hair';
 import { useHistory } from './hooks/useHistory';
 import * as rigOps from './core/rigOps';
 import * as physicsOps from './core/physicsOps';
+import { fillVessel } from './core/fillOps';
 import type { StrengthFound, StrengthOptions } from './components/strengthView';
 import type { TryFlight } from './autora/piece';
 import type { ApartOptions } from './components/apartView';
@@ -249,7 +257,7 @@ export default function App() {
   /** See-through mode: shapes turn glassy so what is inside another shape can be picked. */
   const [xray, setXray] = useState(false);
   /** Section view: a cutting plane through the model, or null when off. */
-  const [section, setSection] = useState<{ axis: 'x' | 'y' | 'z'; at: number } | null>(null);
+  const [section, setSection] = useState<Section | null>(null);
   /** Leaving a comment: a press on the model picks the point, then the note is typed here. */
   const [commentMode, setCommentMode] = useState(false);
   const [commentDraft, setCommentDraft] = useState<{ at: [number, number, number]; bodyId: string | null } | null>(null);
@@ -440,8 +448,10 @@ export default function App() {
         return { apart: args.on === undefined ? parting : !!args.on, ...(api?.parted() ?? {}) };
       }
       if (name === 'ui_xray') {
-        setXray(!!args.on);
-        return { xray: !!args.on };
+        const as = args.as === 'film' || args.as === 'heat' ? args.as : null;
+        see.onScan({ kind: !args.on || !as ? null : as === 'film' ? 'xray' : 'heat' });
+        setXray(!!args.on && !as);
+        return { xray: !!args.on, ...(as ? { as } : {}) };
       }
       if (name === 'ui_screenshot') {
         if (!api) throw new AgentError('The 3D view is not ready yet.');
@@ -819,7 +829,7 @@ export default function App() {
     }
     setDraw({
       form: 'shape',
-      planeY: frame ? 0 : host && face?.kind === 'top' ? Math.round(((host.elevation ?? 0) + host.extrusionHeight) * 100) / 100 : null,
+      planeY: frame ? 0 : host && face?.kind === 'top' ? fine((host.elevation ?? 0) + host.extrusionHeight) : null,
       hostId: host && face?.kind === 'top' && !host.frame ? host.repeatOf ?? host.id : undefined,
       points: [],
       bends: [],
@@ -1308,6 +1318,9 @@ export default function App() {
   };
 
   // ---- Autora's piece: the menu the window draws (autora/piece.ts) --------------------------------------------------------
+  const losses = useMemo(() => circuitHeat({ circuit: doc.circuit, joints: doc.joints }), [doc.circuit, doc.joints]);
+  const see = useScan(doc, losses, trying);
+  useSyncExternalStore(graphics.subscribe, graphics.get);
   const pieceModel = describePiece({
     ...railProps,
     way,
@@ -1324,7 +1337,9 @@ export default function App() {
     enteredName: enteredGroup ? groups.find((g) => g.id === enteredGroup)?.name ?? null : null,
     isolatedNames,
     xray,
-    onXray: () => setXray((v) => !v),
+    onXray: () => { if (!xray) see.onScan({ kind: null }); setXray((v) => !v); },
+    see,
+    circuitHeat: losses,
     section,
     onSection: setSection,
     commentMode,
@@ -1405,6 +1420,13 @@ export default function App() {
       onRemoveJoint: (id) => {
         if (runOp((d) => physicsOps.removeJoint(d, { id }))) setJointId((now) => (now === id ? null : now));
       },
+      circuit: doc.circuit ?? [],
+      onCircuit: (args) => {
+        const r = runOp((d, ids) => setCircuit(d, ids, args));
+        if (r?.troubles?.length && !args.remove) notify(r.troubles[0]);
+      },
+      electric: (id) => (viewerApi.current?.tried() as { circuit?: Record<string, string> } | null)?.circuit?.[id] ?? circuitSays(doc).get(id) ?? null,
+      onFill: (args) => void runOp((d, ids) => fillVessel(d, ids, args)),
       onPhysical: (args) => void runOp((d) => physicsOps.setPhysics(d, args)),
       enteredId: enteredGroup,
     },
@@ -1467,6 +1489,8 @@ export default function App() {
                   onFinishRepeat={handleFinishRepeat}
                   apiRef={viewerApi}
                   xray={xray}
+                  scan={see.scan.kind ? see.scan : null}
+                  warm={see.warm}
                   onToggleXray={() => setXray((v) => !v)}
                   section={section}
                   onSection={setSection}
@@ -1505,6 +1529,7 @@ export default function App() {
                   onMenu={showMenu}
                   pickSeveral={piece && pickSeveral}
                   joints={doc.joints}
+                  circuit={doc.circuit}
                   jointId={jointId}
                   tryout={tryout}
                   onTryEnd={(why) => {

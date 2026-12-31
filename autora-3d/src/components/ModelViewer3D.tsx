@@ -4,16 +4,18 @@
  */
 
 import { isPiece } from '../autora/piece';
+import { createCutter, isLeft, sectionRange, sectionStart, type Section } from '../autora/section';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { AnimatePresence, motion } from 'motion/react';
 import { BevelPicker, DrawChip, MeasureReadout, RepeatChip } from './FloatingControls';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { createQuality, dressed, stepNow, thinHair } from './quality';
 import { hairObject, hairSignature, lighting, lookSignature, surfaceMaterial } from './surfaceLook';
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
-import { BevelStyle, Body3D, EdgeSel, FaceSel, DrawForm, DrawSession, Frame, GroomStroke, Joint, Point2D, RepeatSession, SceneLook, ShapeGroup } from '../types';
+import { BevelStyle, Body3D, CircuitPart, EdgeSel, FaceSel, DrawForm, DrawSession, Frame, GroomStroke, Joint, Point2D, RepeatSession, SceneLook, ShapeGroup } from '../types';
 import { obstaclesNear, SCENE_STRANDS, settleHair, type GroomBrush } from '../utils/hair';
 
 /** How long the model must be still before its hair is grown again. */
@@ -25,6 +27,13 @@ import { bottomRange, faceMeasure, moveBottom, offsetWall, sameFace, wallBase } 
 import { EdgePath, defaultBevelSize, maxBevelSize, edgeKey, edgeSize, edgeStyle, edgesAroundFace, edgesOfKind, listEdges, primaryEdge, toggleEdge } from '../utils/edges';
 import { getBase, holeIndex, holeLoops, isHoleIndex, outwardNormal, wallEnds } from '../utils/outline';
 import { DrawApi, createDrawTool } from './drawTool';
+import { usualThickness } from '../physics/seeThrough';
+import { createScan, warmText, type ScanOptions, type ScanView } from './scanView';
+import { createGlowLights } from './glowLights';
+import { lightUp } from './lampLight';
+import { createWireView } from './wireView';
+import { readField, type Warm } from '../physics/warm';
+import { scaleOf } from '../utils/ramp';
 import { createStrengthView, type StrengthFound, type StrengthOptions, type StrengthView } from './strengthView';
 import { createApartView, type ApartOptions, type ApartView } from './apartView';
 import { createFinish } from './finish';
@@ -145,12 +154,6 @@ export type ViewerHit =
   | { type: 'edge'; bodyId: string; kind: EdgeSel['kind']; index: number }
   | { type: 'body'; bodyId: string; face: { kind: FaceSel['kind']; index?: number } };
 
-/** A cutting plane through the model, in mm: `axis` is the direction it faces and `at` where it sits along it. */
-export interface SectionView {
-  axis: 'x' | 'y' | 'z';
-  at: number;
-}
-
 export interface ModelViewer3DProps {
   apiRef?: React.MutableRefObject<ViewerApi | null>;
   bodies: Body3D[];
@@ -171,10 +174,14 @@ export interface ModelViewer3DProps {
   onFinishRepeat: () => void;
   /** See-through mode: every shape turns glassy so what is inside another shape can be seen and picked. */
   xray: boolean;
+  /** Seen as an X-ray or as a heat map (components/scanView.ts); null: as it looks. */
+  scan?: ScanOptions | null;
+  /** The temperatures, for the heat map; null while they are worked out. */
+  warm?: Warm | null;
   onToggleXray: () => void;
   /** Section view: a plane that cuts the model open so what is inside can be seen. Null when off. */
-  section?: SectionView | null;
-  onSection?: (next: SectionView | null) => void;
+  section?: Section | null;
+  onSection?: (next: Section | null) => void;
   /** Leaving a comment: while true, a press on the model calls onCommentAt with the point pressed (mm) instead of picking. */
   commentMode?: boolean;
   onCommentAt?: (at: [number, number, number], bodyId: string | null) => void;
@@ -227,6 +234,8 @@ export interface ModelViewer3DProps {
   pickSeveral?: boolean;
   /** What holds the shapes together and lets them move; drawn for the ones that are picked. */
   joints?: Joint[];
+  /** Its electric circuit: the wires are drawn, and its lamps shine while it is tried. */
+  circuit?: CircuitPart[];
   /** The joint being set in the menu: drawn whatever is picked. */
   jointId?: string | null;
   /** Try it: while this is set the shapes are alive (tryView.ts), and the handles for changing them are away. */
@@ -450,6 +459,8 @@ export default function ModelViewer3D({
   onUpdateRepeat,
   onFinishRepeat,
   xray,
+  scan = null,
+  warm = null,
   onToggleXray,
   section,
   onSection,
@@ -482,6 +493,7 @@ export default function ModelViewer3D({
   onBone,
   onMoveBone,
   joints,
+  circuit,
   jointId,
   tryout,
   onTryEnd,
@@ -504,8 +516,6 @@ export default function ModelViewer3D({
   const [dragLabel, setDragLabel] = useState<{ text: string; x: number; y: number } | null>(null);
 
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
-  /** The scene, for effects that touch every material at once (the section plane). */
-  const sceneRef = useRef<THREE.Scene | null>(null);
   const bodyGroupRef = useRef<THREE.Group | null>(null);
   const gizmoGroupRef = useRef<THREE.Group | null>(null);
   const helperGroupRef = useRef<THREE.Group | null>(null);
@@ -585,6 +595,7 @@ export default function ModelViewer3D({
       const grown = hairObject(mesh.geometry, e.body, most, obstacles);
       if (grown) {
         grown.visible = !live.current.xray;
+        thinHair(grown, stepNow().hair);
         e.group.add(grown);
       }
     }
@@ -592,6 +603,9 @@ export default function ModelViewer3D({
   };
   const refreshOutlinesRef = useRef<() => void>(() => {});
   const applyXrayRef = useRef<() => void>(() => {});
+  const scanRef = useRef<ScanView | null>(null);
+  const wireRef = useRef<ReturnType<typeof createWireView> | null>(null);
+  const glowRef = useRef<ReturnType<typeof createGlowLights> | null>(null);
   const clearHoverRef = useRef<() => void>(() => {});
   const frameViewRef = useRef<(face: CubeFace | 'keep', instant?: boolean, from?: THREE.Vector3, focus?: { center: THREE.Vector3; radius: number }) => void>(() => {});
   const knownIdsRef = useRef<Set<string> | null>(null);
@@ -606,6 +620,7 @@ export default function ModelViewer3D({
   // Latest props for long-lived event handlers
   const live = useRef({} as ModelViewer3DProps);
   live.current = {
+    section,
     piece,
     commentMode,
     onCommentAt,
@@ -628,6 +643,8 @@ export default function ModelViewer3D({
     onUpdateRepeat,
     onFinishRepeat,
     xray,
+    scan,
+    warm,
     onToggleXray,
     draw,
     onUpdateDraw,
@@ -655,6 +672,7 @@ export default function ModelViewer3D({
     onBone,
     onMoveBone,
     joints,
+    circuit,
     tryout,
     onTryEnd,
     strength,
@@ -688,7 +706,6 @@ export default function ModelViewer3D({
     const height = container.clientHeight || 500;
 
     const scene = new THREE.Scene();
-    sceneRef.current = scene;
     // The background follows the theme (Autora sends its own when this is its window), and the floor fades into it.
     const backdrop = backdropColor();
     const fog = new THREE.Fog(backdrop.getHex(), 900, 2800);
@@ -703,9 +720,7 @@ export default function ModelViewer3D({
     if (floating) scene.background = null;
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', alpha: floating });
     renderer.localClippingEnabled = true;
-    const fullRatio = Math.min(window.devicePixelRatio, 2);
     renderer.setSize(width, height);
-    renderer.setPixelRatio(fullRatio);
     // Colours stay the ones that were picked, as in a product picture, and only the brightest are rolled off.
     renderer.toneMapping = THREE.NeutralToneMapping;
     renderer.toneMappingExposure = 1.2;
@@ -737,6 +752,25 @@ export default function ModelViewer3D({
     /** What the finish needs to know: what the eye is on, and how wide the lens is (only where there is scenery to blur). */
     const seen = () => ({ focus: camera.position.distanceTo(controlsRef.current?.target ?? middle), lens: place ? 0.007 : 0 });
     let stillSince = 0;
+    const scanning = createScan(renderer, scene, camera);
+    scanRef.current = scanning;
+    glowRef.current = createGlowLights(scene);
+    const wires = createWireView(scene, (id) => tryRef.current?.delta(id) ?? null);
+    wireRef.current = wires;
+    /** One picture: the scene as it looks, or through an X-ray's eyes. */
+    const cutOpen = createCutter();
+    const drawAll = () => {
+      const { scan: how, section: cut, xray: glassy } = live.current;
+      cutOpen(bodyGroup, [wires.mesh], cut, glassy || how?.kind === 'xray' ? null : how?.kind === 'heat' ? 'dark' : 'own');
+      if (how?.kind !== 'xray' || !scanning.able) {
+        renderer.render(scene, camera);
+        return;
+      }
+      const box = modelBox();
+      const all = live.current.bodies.filter((b) => b.visible);
+      const ball = box.getBoundingSphere(new THREE.Sphere());
+      scanning.xray(bodyGroup, [gizmoGroup, helperGroup, hoverGroup], ball.center.add(middle), ball.radius, usualThickness(all), how, document.documentElement.dataset.scheme === 'light');
+    };
     /** A finger or button is down: whoever is about to do something comes first. */
     let pressed = false;
     const press = () => { pressed = true; };
@@ -792,7 +826,7 @@ export default function ModelViewer3D({
     key.castShadow = true;
     // Soft-edged shadows: hair and glass read better without hard pixel steps.
     key.shadow.radius = 3;
-    key.shadow.mapSize.set(1536, 1536);
+    key.shadow.mapSize.setScalar(stepNow().shadow);
     key.shadow.bias = -0.0005;
     scene.add(key, key.target);
 
@@ -971,40 +1005,8 @@ export default function ModelViewer3D({
     };
     invalidateRef.current = invalidate;
 
-    let qualityTimer = 0;
-    const lowerQualityWhileBusy = () => {
-      if (fullRatio > 1 && renderer.getPixelRatio() !== 1) renderer.setPixelRatio(1);
-      sharpAgainIn(220);
-    };
-    const sharpAgainIn = (ms: number) => {
-      window.clearTimeout(qualityTimer);
-      qualityTimer = window.setTimeout(() => {
-        if (renderer.getPixelRatio() !== fullRatio) {
-          renderer.setPixelRatio(fullRatio);
-          invalidate();
-        }
-      }, ms);
-    };
-    // A computer that cannot draw that fast (no graphics chip) draws coarser while things move, so that turning the model
-    // follows the hand and what is tried moves at its real speed, and sharp again once it rests. What it managed is remembered.
-    let coarse = 1;
-    let drawnAt = 0;
-    let pace = 0;
-    const keepPace = () => {
-      const now = performance.now();
-      const took = now - drawnAt;
-      drawnAt = now;
-      // The first after a rest was the sharp one, and says nothing about how fast it goes.
-      if (took < 450) {
-        pace = pace ? pace * 0.7 + took * 0.3 : took;
-        if (pace > 45 && coarse > 0.4) { coarse = Math.max(0.36, coarse * (pace > 120 ? 0.55 : 0.75)); pace = 0; }
-        else if (pace < 14 && coarse < 1) { coarse = Math.min(1, coarse / 0.8); pace = 0; }
-      }
-      if (coarse === 1) return;
-      const ratio = Math.min(renderer.getPixelRatio(), fullRatio * coarse);
-      if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
-      sharpAgainIn(320);
-    };
+    const quality = createQuality(renderer, key, invalidate, () => applyXrayRef.current());
+    const lowerQualityWhileBusy = () => quality.moving();
 
     const raycaster = new THREE.Raycaster();
     const ndc = new THREE.Vector2();
@@ -1121,7 +1123,7 @@ export default function ModelViewer3D({
     // ---- Hit testing: handles first, then edges, then solids ---------------
     /** Which shape a ray at this spot picks: the nearest; in see-through mode the smallest (the one inside); Alt-click, the next one behind. */
     const chooseBodyHit = (hits: THREE.Intersection[], behind: boolean): THREE.Intersection | undefined => {
-      const meshes = hits.filter((h) => h.object instanceof THREE.Mesh);
+      const meshes = hits.filter((h) => h.object instanceof THREE.Mesh && isLeft(live.current.section, h.point));
       const rootOf = (h: THREE.Intersection) => {
         let obj: THREE.Object3D | null = h.object;
         while (obj && !obj.userData.bodyId) obj = obj.parent;
@@ -1255,14 +1257,21 @@ export default function ModelViewer3D({
 
     /** Swaps every shape between solid and see-through. */
     const applyXray = () => {
-      const see = live.current.xray;
+      const { scan: how, warm: heat } = live.current;
+      const see = live.current.xray || how?.kind === 'xray';
+      wireRef.current?.show(!how?.kind);
+      const scale = heat ? scaleOf(heat.coolest, heat.hottest, heat.ambientC) : null;
+      if (scanRef.current?.warmFor !== heat) { scanRef.current?.keep(new Set()); if (scanRef.current) scanRef.current.warmFor = heat; }
       entriesRef.current.forEach((entry) => {
         const mesh = entry.group.children[0] as THREE.Mesh;
-        mesh.material = see ? mesh.userData.ghost : mesh.userData.solid;
+        const scanned = how?.kind === 'xray' ? scanRef.current!.rayOf(entry.body) : how?.kind === 'heat' ? scanRef.current!.warmOf(entry.body.id) ?? scanRef.current!.heatOf(entry.body, heat?.fields.get(entry.body.id), scale ?? [0, 1]) : null;
+        const rest = (scanned?.userData as { rest?: THREE.Matrix4 } | undefined)?.rest;
+        if (rest) { rest.identity(); if (entry.body.frame) rest.copy(frameMatrix(entry.body.frame)); }
+        mesh.material = scanned ?? (see ? mesh.userData.ghost : dressed(mesh.userData.solid));
         mesh.castShadow = !see;
         mesh.receiveShadow = !see;
         // Seeing through a shape means seeing through its hair too.
-        entry.group.children.forEach((c) => { if (c.userData.hair) c.visible = !see; });
+        entry.group.children.forEach((c) => { if (c.userData.hair) { c.visible = !see; thinHair(c, stepNow().hair); } });
       });
       refreshOutlines();
       invalidate(true);
@@ -1281,6 +1290,14 @@ export default function ModelViewer3D({
         : 'Click a shape to select it · drag empty space to orbit';
     };
 
+    let warmLabel = false;
+    const pickPoint = (x: number, y: number, id: string) => {
+      const r = renderer.domElement.getBoundingClientRect();
+      const rays = new THREE.Raycaster();
+      rays.setFromCamera(new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1), camera);
+      const root = entriesRef.current.get(id)?.root;
+      return (root && rays.intersectObject(root, true).find((h) => h.object instanceof THREE.Mesh)?.point) || null;
+    };
     const hover = (clientX: number, clientY: number) => {
       if (drag || candidate || live.current.draw) return;
       if (tryRef.current) {
@@ -1298,6 +1315,15 @@ export default function ModelViewer3D({
 
       let cursor = 'default';
       let text = idleHint();
+      const heat = live.current.scan?.kind === 'heat' ? live.current.warm : null;
+      if (heat || warmLabel) {
+        // On the heat map a part says how hot it is there.
+        const r = renderer.domElement.getBoundingClientRect();
+        const spot = heat && bodyHover ? pickPoint(clientX, clientY, bodyHover) : null;
+        const field = spot && heat!.fields.get(bodyHover!);
+        warmLabel = !!field;
+        setDragLabel(field ? { text: warmText(heat!, bodyHover!, readField(field, spot.x, -spot.z, spot.y)), x: clientX - r.left + 14, y: clientY - r.top - 34 } : null);
+      }
       if (hit?.type === 'gizmo' && (hit.gizmo === 'repeat-end' || hit.gizmo === 'repeat-bend')) {
         cursor = 'grab';
         text = hit.gizmo === 'repeat-end' ? 'Drag to set where the copies end' : 'Drag to bend the path';
@@ -2423,7 +2449,8 @@ export default function ModelViewer3D({
         view: (v) => frameView(v === 'fit' ? 'keep' : v),
         screenshot: () => {
           controlsRef.current?.update();
-          finish.now(seen());
+          if (live.current.scan?.kind === 'xray') drawAll();
+          else finish.now(seen());
           return renderer.domElement.toDataURL('image/png');
         },
         closer: (ids) => {
@@ -2580,13 +2607,15 @@ export default function ModelViewer3D({
         shadowsDirty = false;
       }
       needsRender = false;
-      renderer.render(scene, camera);
+      drawAll();
       placePanel();
       invalidate();
     });
     resizeObserver.observe(container);
 
     let raf = 0;
+    /** Something moved whose shadows may lag behind. */
+    let stirred = false;
     const animate = () => {
       raf = requestAnimationFrame(animate);
 
@@ -2603,7 +2632,9 @@ export default function ModelViewer3D({
       }
 
       const alive = tryRef.current ?? homingRef.current;
-      if (alive?.frame(performance.now())) invalidate(true);
+      const from = performance.now();
+      if (alive?.frame(from)) { invalidate(stepNow().live); wires.follow(); stirred = true; }
+      const busy = performance.now() - from;
       if (homingRef.current?.done) homingRef.current = null;
       if (place?.frame(performance.now())) invalidate();
       for (const old of [...oldPlaces]) {
@@ -2639,7 +2670,9 @@ export default function ModelViewer3D({
       const moved = controls.update();
       if (!moved && !needsRender) {
         // Nothing changed: the picture is made finer until there is nothing to gain, and then left alone.
-        if (!drag && !pressed && performance.now() - stillSince > 250 && !document.hidden) finish.step(seen());
+        // Shadows that did not keep up with what moved are put right.
+        if (stirred && performance.now() - stillSince > 200) { stirred = false; return invalidate(true); }
+        if (!drag && !pressed && performance.now() - stillSince > 250 && !document.hidden && live.current.scan?.kind !== 'xray') finish.step(seen());
         return;
       }
       finish.reset();
@@ -2650,8 +2683,8 @@ export default function ModelViewer3D({
         shadowsDirty = false;
       }
       needsRender = false;
-      if (alive || place || moved) keepPace();
-      renderer.render(scene, camera);
+      if (alive || place || moved) quality.frame(busy);
+      drawAll();
       placePanel();
     };
     animate();
@@ -2660,7 +2693,7 @@ export default function ModelViewer3D({
     return () => {
       setIsSceneReady(false);
       cancelAnimationFrame(raf);
-      window.clearTimeout(qualityTimer);
+      quality.dispose();
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener('pointerdown', onPointerDown, { capture: true });
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
@@ -2679,6 +2712,8 @@ export default function ModelViewer3D({
       controlsRef.current = null;
       grid?.dispose();
       finish.dispose();
+      scanning.dispose();
+      wires.dispose();
       window.removeEventListener('pointerup', letUp, { capture: true });
       window.removeEventListener('pointercancel', letUp, { capture: true });
       envTexture?.dispose();
@@ -2721,7 +2756,7 @@ export default function ModelViewer3D({
           (mesh.userData.solid as THREE.Material).dispose();
           mesh.userData.solid = solid;
           (mesh.userData.ghost as THREE.MeshStandardMaterial).color.set(body.color);
-          if (!live.current.xray) mesh.material = solid;
+          if (!live.current.xray) mesh.material = dressed(solid);
           existing.look = look;
         }
         // A change to the hair alone: the old hair stays until it has settled (growHair).
@@ -2744,7 +2779,7 @@ export default function ModelViewer3D({
       const geometry = buildBodyGeometry(body, { fast, soft: !rig });
       if (!geometry) return;
       const solid = surfaceMaterial(body, () => invalidateRef.current(true));
-      const mesh = new THREE.Mesh(geometry, solid);
+      const mesh = new THREE.Mesh(geometry, dressed(solid));
       mesh.userData.solid = solid;
       mesh.userData.ghost = new THREE.MeshStandardMaterial({ color: body.color, roughness: 0.6, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide });
       mesh.castShadow = true;
@@ -2764,6 +2799,8 @@ export default function ModelViewer3D({
       group.add(root);
       entries.set(id, { body, root, group: bodyGroup, outline, signature, look: lookSignature(body), hair: '' });
     });
+    scanRef.current?.keep(new Set(visible.keys()));
+    if (glowRef.current) lightUp(entriesRef.current, glowRef.current, null);
     applyXrayRef.current();
     // Hair is grown once the model has settled, not on every frame of a slider or a drag (see growHair).
     window.clearTimeout(hairTimer.current);
@@ -2781,19 +2818,9 @@ export default function ModelViewer3D({
   }, [selectedBodyId, selectedBodyIds, isSceneReady]);
   useEffect(() => {
     applyXrayRef.current();
-  }, [xray, isSceneReady]);
-  // Section view: one clipping plane on every material in the scene. Off clears it from all of them.
+  }, [xray, scan, warm, isSceneReady]);
+  // Section view: the cut is made as it is drawn (createCutter).
   useEffect(() => {
-    const plane = section ? new THREE.Plane(new THREE.Vector3(section.axis === 'x' ? -1 : 0, section.axis === 'y' ? -1 : 0, section.axis === 'z' ? -1 : 0), section.axis === 'x' ? section.at : section.axis === 'y' ? -section.at : section.at) : null;
-    sceneRef.current?.traverse((o) => {
-      const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
-      if (!m) return;
-      for (const mat of Array.isArray(m) ? m : [m]) {
-        if (!('clippingPlanes' in mat)) continue;
-        (mat as THREE.Material & { clippingPlanes: THREE.Plane[] | null }).clippingPlanes = plane ? [plane] : null;
-        mat.needsUpdate = true;
-      }
-    });
     invalidateRef.current(true);
   }, [section, isSceneReady]);
   useEffect(() => {
@@ -3240,7 +3267,8 @@ export default function ModelViewer3D({
     const host = {
       api,
       entries: () => entriesRef.current,
-      model: () => ({ bodies: live.current.bodies, groups: live.current.groups ?? [], joints: live.current.joints }),
+      model: () => ({ bodies: live.current.bodies, groups: live.current.groups ?? [], joints: live.current.joints, circuit: live.current.circuit }),
+      onLit: (lit: Map<string, number> | null) => { if (glowRef.current) lightUp(entriesRef.current, glowRef.current, lit); invalidateRef.current(); },
       picked: () => live.current.selectedBodyIds,
       several: () => !!live.current.pickSeveral,
       onPick: (ids: string[], extend: boolean) => live.current.onPickParts?.(ids, extend),
@@ -3313,20 +3341,26 @@ export default function ModelViewer3D({
   useEffect(() => { if (isSceneReady && !partedBox.current) sizeToRef.current(); }, [bodies, isSceneReady]);
   /* The model changed while it is alive. What it is made of, how a joint is set and another size it takes in its stride; a shape
      or a joint that comes or goes ends it. A new colour or name is no matter to it, but the shapes were just put where they are drawn. */
-  const triedRef = useRef<{ bodies: Body3D[]; groups?: ShapeGroup[]; joints?: Joint[] } | null>(null);
+  const triedRef = useRef<{ circuit?: CircuitPart[]; bodies: Body3D[]; groups?: ShapeGroup[]; joints?: Joint[] } | null>(null);
   useLayoutEffect(() => {
     const before = triedRef.current;
-    triedRef.current = { bodies, groups, joints };
-    if (!before || !tryRef.current || (before.bodies === bodies && before.groups === groups && before.joints === joints)) return;
+    triedRef.current = { bodies, groups, joints, circuit };
+    if (!before || !tryRef.current || (before.bodies === bodies && before.groups === groups && before.joints === joints && before.circuit === circuit)) return;
     const solid = (b: Body3D) => ({ ...b, name: '', color: '', materialType: '', surface: null, hair: null }) as Record<string, unknown>;
-    const same = before.groups === groups && before.joints === joints && before.bodies.length === bodies.length && bodies.every((b, i) => {
+    const same = before.groups === groups && before.joints === joints && before.circuit === circuit && before.bodies.length === bodies.length && bodies.every((b, i) => {
       if (b === before.bodies[i]) return true;
       const [x, y] = [solid(b), solid(before.bodies[i])];
       return Object.keys({ ...x, ...y }).every((k) => x[k] === y[k]);
     });
     if (same) tryRef.current.redraw();
     else tryRef.current.changed();
-  }, [bodies, groups, joints]);
+  }, [bodies, groups, joints, circuit]);
+
+  // ---- The circuit's wires ---
+  useEffect(() => {
+    wireRef.current?.set(circuit, bodies);
+    invalidateRef.current(true);
+  }, [circuit, bodies, isSceneReady]);
 
   // ---- How the picked shapes are joined ----------------------------------------
   useLayoutEffect(() => {
@@ -3629,7 +3663,7 @@ export default function ModelViewer3D({
         </button>
         <button
           type="button"
-          onClick={() => onSection?.(section ? null : { axis: 'x', at: 0 })}
+          onClick={() => onSection?.(section ? null : sectionStart(bodies))}
           aria-pressed={!!section}
           aria-label="Section view"
           title="Cut the model open with a plane, to see what is inside"
@@ -3664,7 +3698,7 @@ export default function ModelViewer3D({
               <button
                 key={ax}
                 type="button"
-                onClick={() => onSection?.({ axis: ax, at: section.at })}
+                onClick={() => onSection?.(sectionStart(bodies, ax))}
                 aria-pressed={section.axis === ax}
                 className={`h-6 w-6 rounded-full text-[11px] font-semibold transition-colors ${section.axis === ax ? 'bg-accent-500 text-white' : 'bg-white/6 text-slate-300 hover:bg-white/12'}`}
               >
@@ -3675,9 +3709,7 @@ export default function ModelViewer3D({
           <input
             type="range"
             aria-label="Section plane position"
-            min={-300}
-            max={300}
-            step={1}
+            {...sectionRange(bodies, section.axis)}
             value={section.at}
             onChange={(e) => onSection?.({ axis: section.axis, at: Number(e.target.value) })}
             className="w-32 accent-accent-500"

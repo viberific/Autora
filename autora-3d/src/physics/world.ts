@@ -195,6 +195,7 @@ export class World {
   /** How long one step of the physics is, seconds. */
   readonly step: number;
   /** Called before each step of the physics: what pushes on joints from outside it (gas in a cylinder, a load) goes in here. */
+  private wound = new Map<number, number>();
   before: ((seconds: number) => void) | null = null;
   private pushed = new Map<number, number>();
   /** Joints turned over with no motor of their own, by dof: how fast (rad/s or m/s), what they weigh to turn, and the push it has come to need. */
@@ -459,6 +460,25 @@ export class World {
     return true;
   }
 
+  /** Turned by an electric motor, this step on: N·m (or N) now, and how much less for each rad/s (or m/s) faster it goes. */
+  wind(id: string, effort: number, less: number) {
+    const j = this.jointAt.get(id);
+    if (!j || j.kind === 'ball' || !Number.isFinite(effort)) return;
+    // A light shaft would swing from one side to the other in a step: what the speed-up takes off is worked in at once.
+    const heavy = Math.max(1e-12, this.m.dof_M0[j.v]);
+    this.wound.set(j.v, effort / (1 + (less * this.step) / heavy));
+    if (Math.abs(effort) > 1e-6) this.quiet = 0;
+  }
+
+  /** Something is about to happen to it. */
+  wake() { this.quiet = 0; }
+
+  /** How fast a joint goes: rad/s or m/s; null for one that is not there. */
+  rate(id: string): number | null {
+    const j = this.jointAt.get(id);
+    return !j || j.kind === 'ball' ? null : this.d.qvel[j.v];
+  }
+
   /** How hard a driven joint is pushing now: N·m, or N for a slider; null when it is not driven. */
   effort(id: string): number | null {
     const d = this.driven.get(id);
@@ -510,8 +530,10 @@ export class World {
       this.before?.(this.step);
       for (const v of this.pushed.keys()) this.d.qfrc_applied[v] = 0;
       for (const v of this.spun.keys()) this.d.qfrc_applied[v] = 0;
+      for (const v of this.wound.keys()) this.d.qfrc_applied[v] = 0;
       if (this.driven.size) this.steer();
       for (const [v, s] of this.spun) this.crank(v, s);
+      for (const [v, force] of this.wound) this.d.qfrc_applied[v] += force;
       for (const [v, force] of this.pushed) this.d.qfrc_applied[v] += force;
       const before = this.d.time;
       mj!.mj_step(this.m, this.d);

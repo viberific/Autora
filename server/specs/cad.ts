@@ -1226,7 +1226,7 @@ export const cadSPECS: ToolSpec[] = [
   {
     "name": "cad_surface_set",
     "group": "files",
-    "description": "Change what shapes are made of, beyond the material presets: start from a preset (it clears earlier fine-tuning) and/or set any number of the finish, a pattern the modeller draws itself, or a picture laid on it. Glass: transmission 1, roughness 0 (clear) to 0.5 (frosted), ior 1.33 water / 1.5 glass / 2.4 diamond, thickness in mm. Cloth and fuzz: sheen. Skin, wax, leaves, marble: subsurface. Light: glow. A pattern is in the shape's colour and color2, repeating every scale mm, with bump for relief. A picture: image (an artifact id or path; the host reads it, PNG or JPEG), repeating every imageScale mm (a mesh whose file had a layout fits it once); a grey reliefImage gives it relief and a grey roughnessImage rough and polished patches. A GLB carries the colour and (on a non-metal) the roughness picture; relief shows in Autora only, as glTF has no relief picture. Several shapes at once with ids.",
+    "description": "Change what shapes are made of, beyond the material presets: start from a preset (it clears earlier fine-tuning) and/or set any number of the finish, a pattern the modeller draws itself, or a picture laid on it. Glass and clear plastics: clarity (clear, tinted, smoked, frosted, milky, solid) is quick to draw and what a machine's windows, tubes and covers want; for one showpiece that bends what is behind it, transmission 1, roughness 0 (clear) to 0.5 (frosted), ior 1.33 water / 1.5 glass / 2.4 diamond, thickness in mm. Cloth and fuzz: sheen. Skin, wax, leaves, marble: subsurface. Light: glow with glowColor; what glows lights what is near it, seen best with cad_scene_look night. A pattern is in the shape's colour and color2, repeating every scale mm, with bump for relief. A picture: image (an artifact id or path; the host reads it, PNG or JPEG), repeating every imageScale mm (a mesh whose file had a layout fits it once); a grey reliefImage gives it relief and a grey roughnessImage rough and polished patches. A GLB carries the colour and (on a non-metal) the roughness picture; relief shows in Autora only, as glTF has no relief picture. Several shapes at once with ids.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -1302,11 +1302,20 @@ export const cadSPECS: ToolSpec[] = [
           "type": "string",
           "description": "Hex colour such as \"#3b82f6\"."
         },
+        "clarity": {
+          "type": "string",
+          "enum": ["solid", "clear", "tinted", "smoked", "frosted", "milky"],
+          "description": "How light goes through it. frosted and milky let light through but not shapes; colour tints them."
+        },
         "glow": {
           "type": "number",
           "minimum": 0,
-          "maximum": 5,
-          "description": "How brightly it glows in its own colour."
+          "maximum": 20,
+          "description": "How brightly it glows: 1 a screen, 3 a lamp shade, 8 and more a bare bulb."
+        },
+        "glowColor": {
+          "type": "string",
+          "description": "The colour of its light (default: its own colour). A filament bulb #ffb469, daylight #eaf0ff."
         },
         "subsurface": {
           "type": "number",
@@ -2243,130 +2252,6 @@ export const cadSPECS: ToolSpec[] = [
     }
   },
   {
-    "name": "cad_rig_get",
-    "group": "files",
-    "description": "The skeleton, or null when there is none: each bone with its id, name, parent, head and tail (mm; x right, y away, z up), which shapes are bound to it (and whether an edit made that stale), and the preview pose.",
-    "parameters": {
-      "type": "object",
-      "properties": {},
-      "required": []
-    }
-  },
-  {
-    "name": "cad_rig_add",
-    "group": "files",
-    "description": "Give the model a skeleton. \"bip29\" is the 29-bone biped (bip Pelvis, Spine, Neck, Head, both arms with fingers, both legs), standing on the ground as tall as the model, arms out in a T, character facing the front. Its names match Little-Farm's characters. \"custom\" starts with one root bone to build on with cad_rig_bone_set. Then cad_rig_bind ties the shapes to it.",
-    "parameters": {
-      "type": "object",
-      "properties": {
-        "template": {
-          "type": "string",
-          "enum": ["bip29", "custom"]
-        },
-        "replace": {
-          "type": "boolean",
-          "description": "Start over when a skeleton already exists (its weights are lost)."
-        }
-      },
-      "required": []
-    }
-  },
-  {
-    "name": "cad_rig_bone_set",
-    "group": "files",
-    "description": "Move or rename a bone: head and tail are points in mm (x right, y away, z up). Moving a head carries the end of the bone before it along, and with move_children:true the whole branch beyond. Without id it adds a new bone (head, tail, optional parent and name). Weights are not recomputed: call cad_rig_bind again.",
-    "parameters": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "name": {
-          "type": "string"
-        },
-        "head": {
-          "type": "object",
-          "properties": {
-            "x": {
-              "type": "number"
-            },
-            "y": {
-              "type": "number"
-            },
-            "z": {
-              "type": "number",
-              "description": "Height above the ground (default 0)."
-            }
-          },
-          "required": ["x", "y"],
-          "description": "A point in the model, mm: x, y on the ground and z up."
-        },
-        "tail": {
-          "type": "object",
-          "properties": {
-            "x": {
-              "type": "number"
-            },
-            "y": {
-              "type": "number"
-            },
-            "z": {
-              "type": "number",
-              "description": "Height above the ground (default 0)."
-            }
-          },
-          "required": ["x", "y"],
-          "description": "A point in the model, mm: x, y on the ground and z up."
-        },
-        "parent": {
-          "type": "string",
-          "description": "A new bone only: the bone it hangs from."
-        },
-        "move_children": {
-          "type": "boolean"
-        }
-      },
-      "required": []
-    }
-  },
-  {
-    "name": "cad_rig_bind",
-    "group": "files",
-    "description": "Tie every visible shape to the skeleton automatically: each point of the shape's surface follows its nearest bones (up to four, nearer pulls harder), the head and hair follow the head alone, and below the pelvis each side follows its own leg. Changing a bound shape afterwards marks its weights stale: bind again. Returns how many shapes and points were bound.",
-    "parameters": {
-      "type": "object",
-      "properties": {},
-      "required": []
-    }
-  },
-  {
-    "name": "cad_rig_pose",
-    "group": "files",
-    "description": "Preview a pose: turn one bone by x, y, z degrees about its own axes (its branch follows), or reset one bone or all. It is a preview in the window only: cad_export always leaves in the rest pose.",
-    "parameters": {
-      "type": "object",
-      "properties": {
-        "bone": {
-          "type": "string"
-        },
-        "x": {
-          "type": "number"
-        },
-        "y": {
-          "type": "number"
-        },
-        "z": {
-          "type": "number"
-        },
-        "reset": {
-          "type": "boolean",
-          "description": "Clear the pose of this bone, or of all when no bone is given."
-        }
-      },
-      "required": []
-    }
-  },
-  {
     "name": "cad_doc_get",
     "group": "files",
     "description": "The whole document as JSON (shapes, groups, repeats): save it, or hand it back to cad_doc_set later.",
@@ -2509,6 +2394,11 @@ export const cadSPECS: ToolSpec[] = [
           "type": "string",
           "enum": ["adult", "child"],
           "description": "Puts somebody in its seat, drawn in grey (beside it when it has no shape named seat, saddle, chair or cockpit), and says whether they reach what is named handlebar, grip, steering wheel, stick or pedal."
+        },
+        "as": {
+          "type": "string",
+          "enum": ["looks", "xray", "xray_materials", "heat"],
+          "description": "xray: as on X-ray film, the thicker and heavier the brighter, to see what is inside; xray_materials: the same coloured by kind (plastic and wood orange, light metal and glass green, heavy metal blue); heat: the settled temperatures of cad_physics_heat in colours."
         }
       },
       "required": []

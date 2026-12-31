@@ -770,7 +770,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   These changes, like the air and temperature ones before them, have no file in `autora-3d/patches/`: a sync from upstream would lose them.
   Tests: `tests/design-3d.test.ts`, `tests/cad.test.ts`, `tests/ui-cad-piece.test.ts`.
 - **Machines that work** (`autora-3d/examples/engine`, a four-stroke engine that runs on its own, is the test for it and what `design_get {example}`
-  gives an agent; `project/examples.ts` names it). `src/calc/`: the engineering sums behind `design_calculate`, one `Calc` each (its needs
+  gives an agent; `project/examples.ts` names it). `autora-3d/src/calc/`: the engineering sums behind `design_calculate`, one `Calc` each (its needs
   with units, what it gives, checks, what it assumes); a new one goes in the file of its kind and is listed by itself. `project/makers.ts`: ready-made shapes
   (`make` in a part file), each worked out flat and set down along any axis; a slanting or turned one is a mesh, and the physics
   fills in a slanting one's holes. `physics/gas.ts`: one cylinder of burning gas, shared by `engine_cycle` and by scenes, where
@@ -785,6 +785,14 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   does not hold the part as well. A joint's `bearing` sets how it rubs from that load and its speed (Stribeck); a joint that closes a loop has none of it. A rider is a weight welded to the seat's piece (`WorldOptions.riders`). `wearOf` is the one fatigue sum, for `design_calculate` and for strength. Test: `tests/forces-3d.test.ts`.
 - **Form and Machine** (`autora-3d/src/autora/way.ts`, `core/starts.ts`): one tool, two ways in. `wayOf` works out which from the pick, then the model, unless `doc.way` holds the person's word; `piece.ts` leaves out the other way's entries
   (never what the model already has), and `CadWindow.tsx` `OWN_DEFAULTS` orders the icon row. A new tool belongs to one way or to both: say so there. `starts.ts` has the clay, `toClay`, and the ready-made parts a person can add, made by `project/makers.ts`. Test: `tests/way-3d.test.ts`.
+- **The solid core** (`autora-3d/src/utils/manifoldBoolean.ts`, `utils/outline.ts`, `utils/fine.ts`, `utils/bodyGeometry.ts`): sizes are kept to 0.0001 mm (`fine`, never a rounding of your own). A round is a true arc with as many
+  pieces as its size needs (`arcSegments`); files from before are mended on opening (`withTrueRounds`). Every exported solid function runs inside `tidy`, which frees the solids it made: they live in WebAssembly memory, which nothing else frees, so a
+  new one must do so too, and `keep` what outlives it. A lid the quick way leaves open is made again by the solid engine (`extrudeSolid`). A cut that meets nothing fails and says so. Test: `tests/solid-3d.test.ts`, random models against
+  their exact volume (`SEEDS=1000` for a long run) and a memory limit.
+- **Heat, X-ray, section, circuits, filling, graphics.** `autora/section.ts` cuts the model open as each frame is drawn (`createCutter`), so it holds when a material changes; never set clipping planes elsewhere. `physics/warm.ts` cuts the model into blocks (`blocks.ts`) and works out how hot each gets; `physics/seeThrough.ts` and `components/scanView.ts` are the X-ray, `project/xrayPicture.ts` the agent's
+  own picture of it; `autora/scanMenu.ts` is their menu. `physics/circuit.ts` works the circuit out as circuit programs do (`Doc.circuit`; `core/circuitOps.ts` changes it), and drives joints through `World.wind`. `core/fillOps.ts` puts a liquid in a vessel:
+  it is weight grouped with the vessel, and nothing flows. `components/quality.ts` holds the ten graphics steps and the pacer that goes up and down them; a step may make a shape plainer, never leave it out. Flames, sparks and
+  moving liquids were tried and taken out on purpose (2026-12-31): they cost speed and answer nothing an engineer asks. Test: `tests/works-3d.test.ts`.
 - **Small mechanical work** (`autora-3d/examples/watch`, a geared pocket watch, is the test for it): sizes given as numbers go to 0.1 mm
   (`MIN_GIVEN_*`), drawing by hand keeps 2 mm. A train of joints that only follow each other is swept exactly until its slowest wheel has gone
   round (`geared` in `sweep.ts`). A round shape with a hole on a hinge rolls as a plain disc in the physics, unless it is a housing (`holds` in

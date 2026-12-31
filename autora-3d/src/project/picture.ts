@@ -13,6 +13,9 @@ import { solidOf } from '../physics/solid';
 import { buildBodyGeometry } from '../utils/bodyGeometry';
 import { frameMatrix } from '../utils/frame';
 import { BOARDS, LAMP, ROOM, STUDIO_EXPOSURE } from '../utils/studio';
+import { readField, type Warm, type WarmField } from '../physics/warm';
+import { rampAt, scaleOf } from '../utils/ramp';
+import { xrayPixels } from './xrayPicture';
 import { patternPixels, resolveSurface, textureRepeat, type ResolvedSurface } from '../utils/surface';
 
 /**
@@ -33,6 +36,8 @@ export interface PictureOptions {
   background?: number;
   /** For a picture to keep: edges smoothed from nine spots and not four, and four times the directions of light and shade. */
   fine?: boolean;
+  /** Not how it looks: an X-ray (as film, or by kind of material), or the colours of its temperatures. */
+  as?: { kind: 'xray'; inks?: 'film' | 'kinds'; exposure?: number } | { kind: 'heat'; warm: Warm };
   /** Somebody using it: in its seat, or beside it when it has none. */
   person?: PersonSize;
 }
@@ -135,6 +140,10 @@ function see(table: Float32Array, x: number, y: number, z: number, much: number,
 interface Skin {
   s: ResolvedSurface;
   colour: V3;
+  /** Whose it is. */
+  of?: Doc['bodies'][number];
+  /** Its temperatures, when those are drawn. */
+  field?: WarmField;
   /** How much it hides of what is behind it, whatever it is made of (somebody using the model). */
   veil?: number;
   pattern?: { size: number; colour: Float32Array; repeat: number };
@@ -161,7 +170,7 @@ function* meshesOf(doc: Doc): Generator<number, { meshes: Mesh[]; skins: Skin[] 
     const flat = g.getIndex() ? g.toNonIndexed() : g;
     const floats = (name: string) => { const a = flat.getAttribute(name); return a ? (a.array as Float32Array) : undefined; };
     const s = resolveSurface(body);
-    const skin: Skin = { s, colour: linear(s.color) };
+    const skin: Skin = { s, colour: linear(s.color), of: body };
     const uv = floats('uv');
     if (s.pattern && uv) {
       const px = patternPixels(s.pattern.kind, s.color, s.pattern.color2);
@@ -390,6 +399,13 @@ export function* renderSteps(doc: Doc, opts: PictureOptions = {}): Generator<num
   const scale = Math.min((W * 0.88) / Math.max(1e-6, x1 - x0), (H * 0.88) / Math.max(1e-6, y1 - y0));
   const [cx, cy] = [(x0 + x1) / 2, (y0 + y1) / 2];
 
+  if (opts.as?.kind === 'xray') {
+    yield* xrayPixels({ W, H, side, pixels, away, scale, cx, cy, reach, sheets: placed.map((at, n) => ({ at, body: skins[meshes[n].skin].of })) }, opts.as);
+    return { width, height, pixels };
+  }
+  const heat = opts.as?.kind === 'heat' ? opts.as.warm : null;
+  const [cold, hot] = heat ? scaleOf(heat.coolest, heat.hottest, heat.ambientC) : [0, 1];
+  if (heat) for (const s of skins) if (s.of) { s.field = heat.fields.get(s.of.id); s.pattern = undefined; s.s = { ...s.s, opacity: 1, transmission: 0, metalness: 0, roughness: 0.7, clearcoat: 0, sheen: 0, glow: 0, scatter: 0 }; }
   // First who is seen at each spot: the triangle, and how near. Glass is kept apart, its nearest face alone.
   const near = new Float32Array(W * H).fill(-Infinity);
   const who = new Int32Array(W * H).fill(-1);
@@ -448,10 +464,28 @@ export function* renderSteps(doc: Doc, opts: PictureOptions = {}): Generator<num
   const T = studioTables();
   const dull = T[T.length - 1];
   const lampLight = linear(LAMP.color).map((v) => v * LAMP.intensity) as V3;
+  // What glows shines on the rest: the strongest few, each as if from its middle, and nothing stands in its way.
+  const lamps2 = meshes.flatMap((m) => {
+    const { s } = skins[m.skin];
+    if (s.glow < 0.05) return [];
+    const [at, all]: [V3, V3] = [[0, 0, 0], [Infinity, Infinity, Infinity]];
+    const most: V3 = [-Infinity, -Infinity, -Infinity];
+    let area = 0;
+    for (let i = 0; i < m.at.length; i += 9) {
+      const c = cross([m.at[i + 3] - m.at[i], m.at[i + 4] - m.at[i + 1], m.at[i + 5] - m.at[i + 2]], [m.at[i + 6] - m.at[i], m.at[i + 7] - m.at[i + 1], m.at[i + 8] - m.at[i + 2]]);
+      area += Math.hypot(...c) / 2;
+      for (let k = 0; k < 3; k++) { all[k] = Math.min(all[k], m.at[i + k]); most[k] = Math.max(most[k], m.at[i + k]); }
+    }
+    for (let k = 0; k < 3; k++) at[k] = (all[k] + most[k]) / 2;
+    const power = (s.glow * area) / 4;
+    return [{ skin: m.skin, at, power, color: s.glowColor ? linear(s.glowColor) : skins[m.skin].colour }];
+  }).sort((p, q) => q.power - p.power).slice(0, 4);
   const plain = opts.background === undefined ? null : ([16, 8, 0].map((k) => LINEAR[(opts.background! >> k) & 255]) as V3);
   const floor = lo[1];
   const out: V3 = [0, 0, 0];
 
+  /** How much the last spot hides what is behind it, when it is glass. */
+  let dense = 1;
   /** The colour of a spot on the model, into `out`. */
   const shine = (tri: number, sx: number, sy: number, turn: number, every: number) => {
     let n = starts.length - 1;
@@ -487,6 +521,13 @@ export function* renderSteps(doc: Doc, opts: PictureOptions = {}): Generator<num
       const wrap = (c: number) => Math.floor((c * pattern.repeat - Math.floor(c * pattern.repeat)) * pattern.size) % pattern.size;
       const at = (wrap(m.uv[q + 1] * u + m.uv[q + 3] * v + m.uv[q + 5] * w) * pattern.size + wrap(m.uv[q] * u + m.uv[q + 2] * v + m.uv[q + 4] * w)) * 3;
       r = pattern.colour[at]; g = pattern.colour[at + 1]; bl = pattern.colour[at + 2];
+    }
+    let own = 0;
+    const field = skins[m.skin].field;
+    if (field) {
+      const c = rampAt((readField(field, x, -z, y) - cold) / (hot - cold));
+      [r, g, bl] = c.map((v) => LINEAR[Math.round(v * 255)]);
+      own = 0.45;
     }
     const base: V3 = [r, g, bl];
     const rough = Math.max(0.05, s.roughness);
@@ -541,6 +582,16 @@ export function* renderSteps(doc: Doc, opts: PictureOptions = {}): Generator<num
     const lacquer = s.clearcoat > 0 ? s.clearcoat * (0.04 + 0.96 * (1 - facing) ** 5) : 0;
     const coat: V3 = [0, 0, 0];
     if (lacquer) { const keep: V3 = [...seen]; see(T[0], mx, my, mz, lacquer, false); coat[0] = seen[0]; coat[1] = seen[1]; coat[2] = seen[2]; seen[0] = keep[0]; seen[1] = keep[1]; seen[2] = keep[2]; }
+    const near: V3 = [0, 0, 0];
+    for (const l of lamps2) {
+      if (l.skin === m.skin) continue;
+      const [dx, dy, dz] = [l.at[0] - x, l.at[1] - y, l.at[2] - z];
+      const d2 = Math.max(1, dx * dx + dy * dy + dz * dz);
+      const c = Math.max(0, (nx * dx + ny * dy + nz * dz) / Math.sqrt(d2));
+      for (let k = 0; k < 3; k++) near[k] += (l.color[k] * l.power * c) / d2 / Math.PI;
+    }
+    const glowTint = s.glowColor ? linear(s.glowColor) : base;
+    if (s.opacity < 1) dense = Math.max(s.opacity + (1 - s.opacity) * 0.75 * (1 - facing) ** 3, Math.min(1, Math.max(...mirrored) * (0.04 * fa + fb) * veil * 0.8));
     for (let k = 0; k < 3; k++) {
       const f0 = 0.04 + (base[k] - 0.04) * s.metalness;
       const body = base[k] * (1 - s.metalness);
@@ -549,7 +600,9 @@ export function* renderSteps(doc: Doc, opts: PictureOptions = {}): Generator<num
         + mirrored[k] * (f0 * fa + fb) * veil
         + (lit ? direct * gleam * (f0 + (1 - f0) * edge) : 0)
         + base[k] * s.sheen * 0.35 * (1 - facing) ** 3 * seen[k]
-        + base[k] * s.glow
+        + glowTint[k] * (s.glow + own)
+        + body * near[k]
+        + base[k] * s.scatter * 0.32
         + coat[k];
     }
   };
@@ -593,7 +646,7 @@ export function* renderSteps(doc: Doc, opts: PictureOptions = {}): Generator<num
       shine(tri, sx, sy, turn, every);
       let n = starts.length - 1;
       while (starts[n] > tri) n--;
-      const much = skins[meshes[n].skin].veil ?? Math.max(0.1, clear[meshes[n].skin] * 0.35);
+      const much = skins[meshes[n].skin].veil ?? (skins[meshes[n].skin].s.transmission > 0 ? Math.max(0.1, clear[meshes[n].skin] * 0.35) : dense);
       out[0] = r * (1 - much) + out[0] * EXPOSURE * much; out[1] = g * (1 - much) + out[1] * EXPOSURE * much; out[2] = b * (1 - much) + out[2] * EXPOSURE * much;
     }
     if (plain && who[at] < 0 && !through) for (let c = 0; c < 3; c++) shown[c] = curve(out[c]);

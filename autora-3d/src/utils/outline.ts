@@ -4,9 +4,20 @@
  */
 
 import { Body3D, Point2D } from '../types';
+import { fine } from './fine';
 import { getPolygonSignedArea } from './geometry';
 
-const ARC_SEGMENTS = 8;
+/** An arc is drawn in straight pieces that stay this close to it, mm (or this share of its radius, when that is more). */
+const ARC_OFF = { mm: 0.01, share: 0.0005 };
+/** How many pieces for an arc: enough to look and fit round, and never so many that a big model crawls. */
+function arcSegments(radius: number, sweep: number): number {
+  const off = Math.min(radius / 2, Math.max(ARC_OFF.mm, radius * ARC_OFF.share));
+  const quarter = Math.min(25, Math.max(8, Math.PI / 2 / (2 * Math.acos(1 - off / radius))));
+  // Even, so that one point is the middle of it.
+  return Math.max(2, 2 * Math.ceil((quarter * sweep) / Math.PI - 1e-6));
+}
+/** Corners smaller than this stay sharp, mm. */
+const LEAST_RADIUS = 0.05;
 
 /** What a segment of the final outline belongs to: a flat side, or the rounding at a corner. */
 export type SegmentRole = { kind: 'side'; index: number } | { kind: 'corner'; index: number };
@@ -25,7 +36,7 @@ export interface Outline {
 
 /** Fillet geometry at `curr`, or null when the corner stays sharp. */
 function filletCorner(prev: Point2D, curr: Point2D, next: Point2D, radius: number) {
-  if (radius <= 0.5) return null;
+  if (radius < LEAST_RADIUS) return null;
   const v1 = { x: prev.x - curr.x, y: prev.y - curr.y };
   const v2 = { x: next.x - curr.x, y: next.y - curr.y };
   const len1 = Math.hypot(v1.x, v1.y);
@@ -38,9 +49,9 @@ function filletCorner(prev: Point2D, curr: Point2D, next: Point2D, radius: numbe
   if (angle < 0.1 || angle > Math.PI - 0.1) return null; // effectively straight
 
   const half = angle / 2;
-  const tangent = Math.min(radius / Math.tan(half), Math.min(len1, len2) * 0.48);
+  const tangent = Math.min(radius / Math.tan(half), Math.min(len1, len2) / 2);
   const actual = tangent * Math.tan(half);
-  if (actual < 0.5) return null;
+  if (actual < LEAST_RADIUS) return null;
 
   const t1 = { x: curr.x + u1.x * tangent, y: curr.y + u1.y * tangent };
   const t2 = { x: curr.x + u2.x * tangent, y: curr.y + u2.y * tangent };
@@ -58,12 +69,10 @@ function filletCorner(prev: Point2D, curr: Point2D, next: Point2D, radius: numbe
   while (diff < -Math.PI) diff += 2 * Math.PI;
 
   const points: Point2D[] = [];
-  for (let s = 0; s <= ARC_SEGMENTS; s++) {
-    const a = a1 + (diff * s) / ARC_SEGMENTS;
-    points.push({
-      x: Math.round((center.x + Math.cos(a) * actual) * 100) / 100,
-      y: Math.round((center.y + Math.sin(a) * actual) * 100) / 100,
-    });
+  const steps = arcSegments(actual, Math.abs(diff));
+  for (let s = 0; s <= steps; s++) {
+    const a = a1 + (diff * s) / steps;
+    points.push({ x: fine(center.x + Math.cos(a) * actual), y: fine(center.y + Math.sin(a) * actual) });
   }
   return { points, radius: actual };
 }
@@ -72,7 +81,7 @@ function filletCorner(prev: Point2D, curr: Point2D, next: Point2D, radius: numbe
 export function buildOutline(base: Point2D[], radii?: number[]): Outline {
   const n = base.length;
   const points: Point2D[] = [];
-  const owner: { v: number; arc: boolean }[] = [];
+  const roles: SegmentRole[] = [];
   const arcMid = new Map<number, Point2D>();
   const achieved: number[] = new Array(n).fill(0);
 
@@ -80,22 +89,21 @@ export function buildOutline(base: Point2D[], radii?: number[]): Outline {
     const arc = n >= 3 ? filletCorner(base[(i - 1 + n) % n], base[i], base[(i + 1) % n], radii?.[i] ?? 0) : null;
     if (!arc) {
       points.push({ ...base[i] });
-      owner.push({ v: i, arc: false });
-    } else {
-      arc.points.forEach((p) => {
-        points.push(p);
-        owner.push({ v: i, arc: true });
-      });
-      arcMid.set(i, arc.points[Math.floor(arc.points.length / 2)]);
-      achieved[i] = arc.radius;
+      roles.push({ kind: 'side', index: i });
+      continue;
     }
+    arc.points.forEach((p, k) => {
+      points.push(p);
+      roles.push(k < arc.points.length - 1 ? { kind: 'corner', index: i } : { kind: 'side', index: i });
+    });
+    arcMid.set(i, arc.points[(arc.points.length - 1) / 2]);
+    achieved[i] = arc.radius;
   }
-
-  const roles: SegmentRole[] = points.map((_, k) => {
-    const a = owner[k];
-    const b = owner[(k + 1) % points.length];
-    return a.arc && b.arc && a.v === b.v ? { kind: 'corner', index: a.v } : { kind: 'side', index: a.v };
-  });
+  // Two arcs that meet leave no side between them (a circle has none): one point there, not two on top of each other.
+  for (let k = points.length - 1; k >= 0 && points.length > 3; k--) {
+    const next = points[(k + 1) % points.length];
+    if (roles[k].kind === 'side' && Math.hypot(points[k].x - next.x, points[k].y - next.y) < 1e-3) { points.splice(k, 1); roles.splice(k, 1); }
+  }
 
   return {
     points,
@@ -250,4 +258,30 @@ export function wallEnds(
     b: outline.points[(idx[idx.length - 1] + 1) % outline.points.length],
     winding: (flip ? -outline.winding : outline.winding) as 1 | -1,
   };
+}
+
+/** How far a point is from the nearest side of a ring. */
+const offRing = (p: Point2D, ring: Point2D[]) => Math.min(...ring.map((a, i) => {
+  const b = ring[(i + 1) % ring.length];
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(p.x - a.x - dx * t, p.y - a.y - dy * t);
+}));
+
+/**
+ * A shape as older files have it, whose rounds were drawn rougher and up to 2 % too wide: drawn again from its corners and
+ * radii, so that a 40 mm shaft is 40 mm. One whose outline was changed since is left alone.
+ */
+export function withTrueRounds(body: Body3D): Body3D {
+  if (body.mesh) return body;
+  const again = (points: Point2D[], base?: Point2D[], radii?: number[]): Point2D[] => {
+    if (!base || !radii?.some((r) => r > 0) || base.length !== radii.length) return points;
+    const { points: fresh, radii: got } = buildOutline(base, radii);
+    const off = Math.max(0.05, 0.03 * Math.max(...got));
+    return points.length <= fresh.length && points.every((p) => offRing(p, fresh) < off) && fresh.every((p) => offRing(p, points) < off) ? fresh : points;
+  };
+  const points = again(body.points, body.basePoints, body.cornerRadii);
+  const holes = body.holes?.map((h, i) => again(h, body.holeBases?.[i], body.holeRadii?.[i]));
+  const same = points === body.points && (holes ?? []).every((h, i) => h === body.holes![i]);
+  return same ? body : { ...body, points, ...(holes ? { holes } : {}) };
 }

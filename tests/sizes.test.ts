@@ -25,7 +25,7 @@ const FILES: Record<string, number> = {
   "server/officedesk.ts": 1600,
   "server/pdf.ts": 3100,
   "server/state.ts": 1650,
-  "server/specs/cad.ts": 2550,
+  "server/specs/cad.ts": 2438,
   "server/tools.ts": 3400,
   "src/App.tsx": 3000,
   "src/components/Settings.tsx": 1850,

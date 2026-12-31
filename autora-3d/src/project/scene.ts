@@ -8,6 +8,8 @@ import type { Doc } from '../core/doc';
 import { settle } from '../core/doc';
 import { matterNamed } from '../physics/matter';
 import { planOf, list, type Plan } from '../physics/plan';
+import { wireUp, type Circuit } from '../physics/circuit';
+import { circuitReport } from '../physics/circuitRun';
 import { EARTH, PhysicsError, World, initPhysics } from '../physics/world';
 import type { V3 } from '../physics/solid';
 import { counterIds, emptyDoc } from '../core/doc';
@@ -60,6 +62,9 @@ export interface StepSpec {
   hand?: boolean;
   button?: string;
   release?: string;
+  /** Puts a switch of the circuit on or off (on: false). */
+  switch?: string;
+  on?: boolean;
   push?: string;
   force?: (number | string)[];
   carry?: string;
@@ -224,6 +229,7 @@ interface Actor { name: string; model: string; kg: number; tall: number; hips: V
 type Step =
   | { kind: 'drive'; t: number; for: number; joint: Joint; to: number; most: number; starter: boolean; label: string; button?: string }
   | { kind: 'release'; t: number; joint: Joint }
+  | { kind: 'switch'; t: number; id: string; on: boolean }
   | { kind: 'push'; t: number; for: number; part: number; at: V3; force: V3; label: string }
   | { kind: 'carry'; t: number; for: number; part: number; to: V3; label: string }
   | { kind: 'look'; t: number; for: number; label: string; spec: StepSpec };
@@ -407,6 +413,10 @@ export function prepare(doc: Doc, tab: TabFile, sceneIndex: number, set: Record<
     } else if (s.release !== undefined) {
       const j = jointNamed(finalDoc, s.release) ?? (() => { throw new SceneError(`${what}: no joint "${s.release}".`); })();
       steps.push({ kind: 'release', t, joint: j });
+    } else if (s.switch !== undefined) {
+      const all = (finalDoc.circuit ?? []).filter((c) => c.kind === 'switch');
+      const it = all.find((c) => c.name === s.switch || c.id === s.switch) ?? (() => { throw new SceneError(`${what}: no switch "${s.switch}" (switches: ${all.map((c) => c.name).join(', ') || 'none'}).`); })();
+      steps.push({ kind: 'switch', t, id: it.id, on: s.on !== false });
     } else if (s.push !== undefined) {
       const part = partNamed(finalDoc, plan, s.push);
       if (part === null) throw new SceneError(`${what}: no part "${s.push}" to push.`);
@@ -480,6 +490,8 @@ export class Player {
   readonly looks: { t: number; label: string; spec: StepSpec }[] = [];
   /** The gas and the loads. */
   readonly machine: Machine;
+  /** Its batteries, switches and motors. */
+  readonly circuit: Circuit | null;
   /** Whether parts run through each other, when the scene asks ("no overlaps"). */
   readonly clearance: Clearance | null;
 
@@ -498,6 +510,7 @@ export class Player {
       throw e instanceof MachineError || e instanceof FormulaError ? new SceneError(`${prepared.scene.title}: ${e.message}`) : e;
     }
     world.before = (dt) => this.machine.step(dt);
+    this.circuit = wireUp(world, prepared.doc.circuit, prepared.doc.joints);
     this.clearance = (prepared.scene.expect ?? []).some((l) => OVERLAPS.test(l.trim())) ? new Clearance(prepared.plan, prepared.duration) : null;
     // Actors' weight, for the whole scene.
     for (const a of prepared.actors) if (a.on !== null) world.push(a.on, a.hips, [0, 0, -a.kg * prepared.gravity]);
@@ -524,7 +537,8 @@ export class Player {
           if (old) this.finish(old, world);
           this.drives.delete(s.joint.id);
           world.drive(s.joint.id, null);
-        } else if (s.kind === 'push') world.push(s.part, s.at, s.force, s.t, s.t + s.for);
+        } else if (s.kind === 'switch') this.circuit?.toggle(s.id, s.on);
+        else if (s.kind === 'push') world.push(s.part, s.at, s.force, s.t, s.t + s.for);
         else if (s.kind === 'carry') {
           if (world.grab(s.part, world.pose(s.part).at, true)) this.carrying = { step: s, from: world.pose(s.part).at };
         } else this.looks.push({ t: s.t, label: s.label, spec: s.spec });
@@ -616,7 +630,7 @@ export class Player {
 
 /** A measure a scene can name: "turns of pedal", "travel of lever", "ratio of rear to pedal", "rise of saddle". */
 export function measure(text: string, player: Player, world: World | null): Quantity | null {
-  const m = /^\s*(turns|joint|travel|effort|load|speed|ratio|rise|tilt|moves|reach|settled_speed|power|fuel|efficiency|peak_pressure|peak_temperature|knock|fires)\s+of\s+([\w.-]+)(?:\s+to\s+([\w.-]+))?\s*$/i.exec(text);
+  const m = /^\s*(turns|joint|travel|effort|load|speed|ratio|rise|tilt|moves|reach|settled_speed|power|fuel|efficiency|peak_pressure|peak_temperature|knock|fires|volts|amps|watts|brightness|charge)\s+of\s+([\w.-]+)(?:\s+to\s+([\w.-]+))?\s*$/i.exec(text);
   if (!m) return null;
   const [, what, name, other] = m;
   const p = player.p;
@@ -671,6 +685,13 @@ export function measure(text: string, player: Player, world: World | null): Quan
       if (part === null) throw new SceneError(`"${text}": no part "${name}".`);
       const peak = player.partPeak[part];
       return { value: (what === 'rise' ? peak.rise : peak.moved) / 1000, dims: [1, 0, 0] };
+    }
+    case 'volts': case 'amps': case 'watts': case 'brightness': case 'charge': {
+      const plain = (x: string) => x.replace(/[^\w]+/g, '_').toLowerCase();
+      const s = player.circuit?.parts.find((x) => plain(x.part.name) === plain(name));
+      if (!s) throw new SceneError(`"${text}": the circuit has no "${name}".`);
+      const k = what.toLowerCase();
+      return { value: k === 'volts' ? s.volts : k === 'amps' ? Math.abs(s.amps) : k === 'watts' ? Math.abs(s.watts) : k === 'charge' ? s.charge ?? 0 : s.lit, dims: [0, 0, 0] };
     }
     case 'tilt': {
       const part = partNamed(p.doc, p.plan, name);
@@ -865,10 +886,12 @@ export async function runScene(prepared: Prepared, readouts: ReadoutSpec[] = [],
       ...(p.flexible.length ? [`${list(p.flexible)} NOT CHECKED: flexible, left out of the simulation.`] : []),
       ...(loops.length ? [`Forces in the closed linkage (${list(loops)}) are estimates: a loop is held by a stiff spring, not a pin.`] : []),
       ...(p.actors.length ? ['Actors only add their weight and are checked for reach; they do not push or pull.'] : []),
-      `${p.scene.engine ? 'How hot the parts get' : 'Heat'}, knocks, screws and welds are NOT CHECKED.`,
+      `${p.scene.engine ? 'How hot the parts get (physics_heat)' : 'Heat (physics_heat)'}, knocks, screws and welds are NOT CHECKED.`,
     ];
     const stalled = drives.filter((d) => d.stalled);
     const machine = player.machine.report((j) => jointLabel(p, j));
+    const electric = player.circuit ? circuitReport(player.circuit, p.doc.joints) : null;
+    machine.wrong.push(...(player.circuit?.parts.filter((s) => s.dead).map((s) => `${s.part.name} ${s.dead}`) ?? []));
     const failed = checks.filter((c) => !c.pass);
     const badInputs = inputs.filter((c) => !c.pass);
     const pass = !world.broke && !stalled.length && !failed.length && !badInputs.length && !machine.wrong.length;
@@ -889,7 +912,7 @@ export async function runScene(prepared: Prepared, readouts: ReadoutSpec[] = [],
       touch,
       reach,
       carries: p.plan.joints.flatMap(({ joint: j }) => { const c = world.bears(j.id); return c && c.peak > 0 ? [{ joint: jointLabel(p, j), id: j.id, peak: c.peak, mean: c.mean, way: c.way }] : []; }),
-      machine: machine.lines,
+      machine: [...machine.lines, ...(electric ? [...Object.entries(electric.parts).map(([n, x]) => `${n}: ${x}`), ...(electric.lasts ?? []), ...(electric.wrong ?? [])] : [])],
       looks: player.looks.map((l) => `${figure(l.t)} s ${l.label} (shown in the page, not simulated)`),
       notChecked,
       notes: [...p.notes, ...world.notes],

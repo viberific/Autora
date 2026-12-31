@@ -96,7 +96,7 @@ const written = JSON.parse(prefix(JSON.stringify(specs)).replace(/,?"additionalP
 written.find((t) => t.name === "cad_batch").description += " Inside commands, name a tool as shape_add or cad_shape_add; both work.";
 
 /* The physics tools are a file of their own, so neither grows past what a file here may hold (tests/sizes.test.ts). */
-const physics = (t) => /^cad_(physics|joint)_/.test(t.name);
+const physics = (t) => /^cad_(physics|joint|circuit|rig)_/.test(t.name);
 const design = (t) => /^cad_design_/.test(t.name);
 /** The choices a tool offers stand on one line, not a line each. */
 const lines = (tools) => JSON.stringify(tools, null, 2).replace(/\[\n\s+("[^"\n]*"(?:,\n\s+"[^"\n]*")*)\n\s+\]/g, (_, list) => `[${list.replace(/,\n\s+/g, ", ")}]`);
@@ -111,7 +111,7 @@ ${imports}
 export const ${name}: ToolSpec[] = ${lines(tools).replace(/\n\]$/, `${more}\n]`)} as ToolSpec[];
 `;
 const specsDir = path.join(root, "server", "specs");
-writeFileSync(path.join(specsDir, "cadphysics.ts"), file("Autora 3D's tools for what a model does: what its parts are made of, how they are joined, and trying it.", "", "cadPhysicsSPECS", written.filter(physics)));
+writeFileSync(path.join(specsDir, "cadphysics.ts"), file("Autora 3D's tools for what a model does: what its parts are made of, how they are joined, circuits, skeletons, and trying it.", "", "cadPhysicsSPECS", written.filter(physics)));
 writeFileSync(path.join(specsDir, "caddesign.ts"), file("Autora 3D's tools for a model as a design: its files, checks, saved tests, versions, comments and drawings.", "", "cadDesignSPECS", written.filter(design)));
 writeFileSync(path.join(specsDir, "cad.ts"), file(
   "Autora 3D's tools, as the agent sees them: one `cad_*` tool for every call the modeller declares.\n * (`export` is not here: it is `cad_export`, in server/caddesk.ts, because only the server can put the file somewhere.)",

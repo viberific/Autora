@@ -12,7 +12,7 @@ import { cleanPolygonPoints, ensureWinding } from './geometry';
 import { getOutline, outwardNormal, runId, runPath, sideRun } from './outline';
 import { loopFor, runLimit } from './edges';
 import { HEAL, healTriangles, weldVertices } from './meshHeal';
-import { manifoldReady, subtractAll } from './manifoldBoolean';
+import { manifoldReady, subtractAll, extrudeSolid, isClosed } from './manifoldBoolean';
 import { buildCornerCutter } from './cornerBevel';
 import { meshGeometry } from './meshImport';
 import { softSolid } from './softEdges';
@@ -24,13 +24,16 @@ const toPath = <T extends THREE.Path>(path: T, pts: { x: number; y: number }[]):
   return path;
 };
 
+/** Points nearer to each other than this are one, mm. */
+const SAME = 1e-3;
+
 /** The 2D outline (with holes) of a body as a three.js Shape, or null if degenerate. */
 export function buildBodyShape(body: Body3D): THREE.Shape | null {
-  const cleaned = cleanPolygonPoints(body.points);
+  const cleaned = cleanPolygonPoints(body.points, SAME);
   if (cleaned.length < 3) return null;
   const shape = toPath(new THREE.Shape(), ensureWinding(cleaned, false));
   for (const rawHole of body.holes ?? []) {
-    const hole = cleanPolygonPoints(rawHole);
+    const hole = cleanPolygonPoints(rawHole, SAME);
     if (hole.length >= 3) shape.holes.push(toPath(new THREE.Path(), ensureWinding(hole, true)));
   }
   return shape;
@@ -370,6 +373,11 @@ export function buildBodyGeometry(body: Body3D, options: { fast?: boolean; soft?
   } catch (err) {
     console.error(`Could not extrude "${body.name}"`, err);
     return null;
+  }
+  // The quick way of filling an outline can skip a point that lies in line with a hole's side, which leaves the lid open there.
+  if ((shape.holes.length || shape.curves.length > 4) && !isClosed(geometry)) {
+    const whole = extrudeSolid([shape, ...shape.holes].map((ring) => ring.getPoints()), height);
+    if (whole) { geometry.dispose(); geometry = whole; }
   }
   geometry.rotateX(-Math.PI / 2);
 

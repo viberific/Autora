@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { fine } from './fine';
 import { Body3D, MeshData, Point2D } from '../types';
 import { moveFrame } from './frame';
 import { holeLoops, withHoles, withOutline } from './outline';
@@ -17,7 +18,6 @@ export interface BodyTransform {
   cy: number;
 }
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /** A mesh with each of its ground points moved by `f` (heights untouched). */
 function mapMesh(mesh: MeshData, f: (p: Point2D) => Point2D): MeshData {
@@ -49,8 +49,8 @@ export function transformBody(body: Body3D, t: BodyTransform): Partial<Body3D> {
     const rx = p.x - t.cx;
     const ry = p.y - t.cy;
     return {
-      x: round2(t.cx + rx * cos - ry * sin + t.dx),
-      y: round2(t.cy + rx * sin + ry * cos + t.dy),
+      x: fine(t.cx + rx * cos - ry * sin + t.dx),
+      y: fine(t.cy + rx * sin + ry * cos + t.dy),
     };
   };
   return {
@@ -59,7 +59,7 @@ export function transformBody(body: Body3D, t: BodyTransform): Partial<Body3D> {
     basePoints: body.basePoints?.map(move),
     holes: body.holes?.map((h) => h.map(move)),
     holeBases: body.holeBases?.map((h) => h.map(move)),
-    elevation: Math.max(0, round2((body.elevation ?? 0) + t.dz)),
+    elevation: Math.max(0, fine((body.elevation ?? 0) + t.dz)),
   };
 }
 
@@ -98,8 +98,8 @@ export function selectionBounds(bodies: Body3D[]): SelectionBounds | null {
 /** Scales a body's footprint by (sx, sy) about the point (ax, ay), keeping corner radii and bevel indices valid. */
 export function scaleBodyAbout(body: Body3D, ax: number, ay: number, sx: number, sy: number): Partial<Body3D> {
   const scale = (p: Point2D): Point2D => ({
-    x: round2(ax + (p.x - ax) * sx),
-    y: round2(ay + (p.y - ay) * sy),
+    x: fine(ax + (p.x - ax) * sx),
+    y: fine(ay + (p.y - ay) * sy),
   });
   if (body.mesh) return { mesh: mapMesh(body.mesh, scale), points: body.points.map(scale), basePoints: body.basePoints?.map(scale) };
   const base = (body.basePoints ?? body.points).map(scale);

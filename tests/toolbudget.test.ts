@@ -68,7 +68,9 @@ const SCHEMA_BUDGET_CHARS = 52_000;
 // Raised again, to 39_500 (2026-12-21): talk mode's paragraph (a turn the person spoke is a line said out loud and the written
 // answer folded behind "more"; server/handbook.ts) adds 493. CI measured 38,939 on f7e8808, 439 over, and the test was green
 // on this box at 35,693, which has no browser or voice group. Not trimmed, for the reason above. CI's number, with room.
-const BRIEFING_BUDGET_CHARS = 39_500;
+// Raised again, to 41_500 (2026-12-31): CI measured 40,175 on main (beef1b5), over 39,500 on every push, and 40,361 with 3D's line on
+// Form and Machine. Not trimmed, for the reason above. CI's number, with room.
+const BRIEFING_BUDGET_CHARS = 41_500;
 
 console.log("tool budget");
 

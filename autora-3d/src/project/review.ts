@@ -175,7 +175,7 @@ function proofs(files: Files, plan: Plan, nameOf: (i: number) => string, parts: 
   const untested = tested.size ? moving : parts.filter((n) => !tested.has(n));
   if (untested.length) say('NOT PROVED', `Strength: no saved test covers ${untested.length > 8 ? `${untested.slice(0, 8).join(', ')} and ${untested.length - 8} more` : untested.join(', ')}.`, 'For each one that carries load, work the load out (design_calculate) and write <part>.test.json.');
   const engines = scenes.filter((s) => s.engine);
-  if (engines.length) say('NOT PROVED', 'How hot the parts of the engine get, its oil and its cooling are not worked out from the shapes.', 'Size them with design_calculate: engine_cycle (heat into the walls), fins, running_fit, plain_bearing.');
+  if (engines.length) say('NOT PROVED', 'How hot the parts of the engine get: run its scene, then physics_heat with the heat into its walls as extra. Its oil is not worked out from the shapes.', 'cooling in physics_set says what blows on it; size the rest with design_calculate: fins, running_fit, plain_bearing.');
 }
 
 const safely = <T,>(f: () => T): T | null => { try { return f(); } catch { return null; } };

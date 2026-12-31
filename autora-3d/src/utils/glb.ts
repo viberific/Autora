@@ -217,7 +217,8 @@ export function glbBytes(bodies: Body3D[], options: GlbOptions = {}): Uint8Array
     }
     if (s.subsurface > 0) ext.KHR_materials_diffuse_transmission = { diffuseTransmissionFactor: s.subsurface * 0.5, diffuseTransmissionColorFactor: [c.r, c.g, c.b] };
     if (s.glow > 0) {
-      m.emissiveFactor = [c.r, c.g, c.b];
+      const g = s.glowColor ? new THREE.Color(s.glowColor) : c;
+      m.emissiveFactor = [g.r, g.g, g.b];
       if (s.glow > 1) ext.KHR_materials_emissive_strength = { emissiveStrength: s.glow };
     }
     if (Object.keys(ext).length) {

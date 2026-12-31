@@ -8,7 +8,7 @@ import { figure } from '../project/quantity';
 import { CalcError, type Calc } from './calc';
 
 const melts = (m: Matter) => (m.meltC !== undefined ? `melts at ${m.meltC} °C` : `does not melt: soft or charred at ${m.softenC} °C`);
-const FAMILIES = ['metal', 'plastic', 'composite', 'rubber', 'ceramic', 'wood', 'any'];
+const FAMILIES = ['metal', 'plastic', 'composite', 'rubber', 'ceramic', 'wood', 'liquid', 'any'];
 
 /** Looking a material up, and choosing one. */
 export const MATERIAL_CALCS: Record<string, Calc> = {

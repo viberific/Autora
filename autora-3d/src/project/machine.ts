@@ -190,6 +190,7 @@ export class Machine {
       if (this.pots.some((p) => !p.gas.fired)) wrong.push('not every cylinder fired');
       const [before, after] = this.halves.map((h) => h.turned / Math.max(1e-6, h.t) / 6);
       if (Math.abs(after - before) > 0.04 * after) lines.push(`  NOT SETTLED: it was still ${after > before ? 'speeding up' : 'slowing down'}, from ${figure(before)} to ${figure(after)} rpm, so these are not its steady figures. Run the scene longer.`);
+      lines.push(`  Into the walls of each cylinder: ${this.pots.map((p, i) => figure((p.gas.books.walls - (this.book?.[i].walls ?? 0)) / this.span)).join(', ')} W. For how hot the parts get, give that to physics_heat as extra: about a third to the piston, half to the cylinder, the rest to its head`);
       const adds = work + walls + exhaust;
       if (this.pots.every((p) => p.gas.fired > 4) && Math.abs(adds - this.sum('fuel')) > 0.15 * this.sum('fuel')) lines.push('  It had not settled: the heat in and out still differ by more than 15%. Run it longer.');
       for (const [i, p] of this.pots.entries()) {

@@ -9,7 +9,7 @@
  * export and the headless engine share one idea of every surface.
  */
 import * as THREE from 'three';
-import { Body3D, MATERIAL_PRESETS, PICTURE_SLOTS, PatternKind, PictureSlot, Surface, SurfaceImage, SurfacePattern } from '../types';
+import { Body3D, Clarity, MATERIAL_PRESETS, PICTURE_SLOTS, PatternKind, PictureSlot, Surface, SurfaceImage, SurfacePattern } from '../types';
 
 import { madeFinish, type Grain } from './made';
 
@@ -26,6 +26,10 @@ export interface ResolvedSurface {
   sheen: number;
   sheenColor: string;
   glow: number;
+  /** Empty: its own colour. */
+  glowColor: string;
+  /** How much of the light in it is scattered, 0 (clear) to 1 (milk glass). */
+  scatter: number;
   subsurface: number;
   pattern?: SurfacePattern;
   image?: SurfaceImage;
@@ -45,11 +49,39 @@ export const SURFACE_RANGES = {
   thickness: [0, 200],
   clearcoat: [0, 1],
   sheen: [0, 1],
-  glow: [0, 5],
+  glow: [0, 20],
   subsurface: [0, 1],
 } as const satisfies Record<string, readonly [number, number]>;
 export type SurfaceNumber = keyof typeof SURFACE_RANGES;
 export const SURFACE_NUMBERS = Object.keys(SURFACE_RANGES) as SurfaceNumber[];
+
+/**
+ * How light goes through a glass or a plastic, as a person names it. Each is plain numbers on the surface, drawn without a
+ * second look at the scene (transmission, which bends light, costs that), so that a slow computer shows a window as easily as a wall.
+ */
+export const CLARITIES: Record<Clarity, { label: string; hint: string; opacity: number; roughness: number; scatter: number }> = {
+  solid: { label: 'Solid', hint: 'Nothing shows through', opacity: 1, roughness: 0.4, scatter: 0 },
+  clear: { label: 'Clear', hint: 'Window glass, clear acrylic', opacity: 0.2, roughness: 0.03, scatter: 0 },
+  tinted: { label: 'Tinted', hint: 'See-through, in its own colour', opacity: 0.45, roughness: 0.04, scatter: 0 },
+  smoked: { label: 'Smoked', hint: 'Dark and see-through', opacity: 0.74, roughness: 0.05, scatter: 0 },
+  frosted: { label: 'Frosted', hint: 'Ground or sandblasted: light comes through, shapes only just', opacity: 0.7, roughness: 0.62, scatter: 0.45 },
+  milky: { label: 'Milky', hint: 'Opal: light comes through, shapes do not', opacity: 0.9, roughness: 0.22, scatter: 0.85 },
+};
+export const CLARITY_KINDS = Object.keys(CLARITIES) as Clarity[];
+/** Which of them a surface is nearest to. */
+export function clarityOf(s: Pick<ResolvedSurface, 'opacity' | 'roughness' | 'scatter' | 'transmission'>): Clarity {
+  if (s.transmission > 0.5) return s.roughness > 0.3 ? 'frosted' : 'clear';
+  if (s.opacity >= 0.995) return 'solid';
+  if (s.scatter > 0.6) return 'milky';
+  if (s.scatter > 0.2 || s.roughness > 0.35) return 'frosted';
+  return s.opacity < 0.36 ? 'clear' : s.opacity < 0.6 ? 'tinted' : 'smoked';
+}
+/** The colours lamps come in. */
+export const LIGHT_COLOURS: { value: string; label: string; hint: string }[] = [
+  { value: '#ffb469', label: 'Warm', hint: '2,700 K, as a filament bulb' },
+  { value: '#ffe4ce', label: 'Neutral', hint: '4,000 K' },
+  { value: '#eaf0ff', label: 'Daylight', hint: '6,500 K' },
+];
 
 export const PATTERNS: { kind: PatternKind; label: string }[] = [
   { kind: 'none', label: 'None' },
@@ -95,6 +127,8 @@ export function resolveSurface(body: Pick<Body3D, 'materialType' | 'color' | 'su
     // Empty: a paler shade of the shape's own colour, as cloth has.
     sheenColor: s.sheenColor ?? '',
     glow: pick('glow', p.emissiveIntensity ?? 0),
+    glowColor: s.glowColor ?? '',
+    scatter: s.clarity ? CLARITIES[s.clarity].scatter : made && (p.opacity ?? 1) < 1 && p.roughness > 0.35 ? 0.6 : 0,
     subsurface: pick('subsurface', p.subsurface ?? 0),
     ...(s.pattern && s.pattern.kind !== 'none' ? { pattern: s.pattern } : woven && !s.image ? { pattern: { ...woven, color2: made.color2 ?? made.color } } : {}),
     ...(made && !woven && made.grain !== 'smooth' ? { grain: made.grain } : {}),
@@ -109,6 +143,8 @@ export function describeSurface(body: Pick<Body3D, 'materialType' | 'color' | 's
   const r = resolveSurface(body);
   const words: string[] = [presetOf(body).name];
   if (body.surface && SURFACE_NUMBERS.some((k) => body.surface![k] !== undefined)) words.push('adjusted');
+  if (clarityOf(r) !== 'solid') words.push(CLARITIES[clarityOf(r)].label.toLowerCase());
+  if (r.glow > 0) words.push('glowing');
   if (r.pattern) words.push(`${PATTERNS.find((p) => p.kind === r.pattern!.kind)?.label.toLowerCase()} pattern`);
   if (r.image) words.push('image');
   if (r.reliefImage) words.push('relief picture');

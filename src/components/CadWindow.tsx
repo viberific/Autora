@@ -56,7 +56,7 @@ const LATER: Array<[string, ReactNode]> = [["View", <IconEye key="v" size={15} /
 const SETTINGS: Array<[string, ReactNode, string[]]> = [
   ["Shape", <IconSliders key="sh" size={15} />, ["size", "props", "ready", "matter", "face", "edges", "sculpt"]],
   ["Surface", <IconPalette key="su" size={15} />, ["material", "texture", "hair"]],
-  ["Model", <IconGrid key="mo" size={15} />, ["parts", "try", "apart", "strength", "checks", "joints", "versions", "comments", "drawing", "library", "light", "rig"]],
+  ["Model", <IconGrid key="mo" size={15} />, ["parts", "try", "apart", "strength", "heat", "scan", "section", "checks", "joints", "circuit", "versions", "comments", "drawing", "library", "light", "graphics", "rig"]],
 ];
 /** The settings group a panel is in. */
 const settingsOf = (panel: string) => SETTINGS.find(([, , ids]) => ids.includes(panel))?.[0];
@@ -82,7 +82,7 @@ function SettingsSections({ panels, focus, set }: { panels: FramePanel[]; focus:
 const PANEL_ICON: Record<string, ReactNode> = {
   size: <IconSliders size={15} />, props: <IconTidy size={15} />, face: <IconArrowUp size={15} />, edges: <IconTidy size={15} />,
   sculpt: <IconHand size={15} />, material: <IconPalette size={15} />, texture: <IconImage size={15} />, hair: <IconSparkle size={15} />,
-  try: <IconPlay size={15} />, ready: <IconWrench size={15} />, apart: <IconLayers size={15} />, strength: <IconArrowDown size={15} />, checks: <IconTidy size={15} />, versions: <IconRotateCcw size={15} />, comments: <IconEdit size={15} />, drawing: <IconImage size={15} />, matter: <IconCube size={15} />, joints: <IconLink size={15} />, light: <IconSearch size={15} />, rig: <IconUser size={15} />, parts: <IconGrid size={15} />, library: <IconFolder size={15} />,
+  try: <IconPlay size={15} />, ready: <IconWrench size={15} />, apart: <IconLayers size={15} />, strength: <IconArrowDown size={15} />, checks: <IconTidy size={15} />, versions: <IconRotateCcw size={15} />, comments: <IconEdit size={15} />, drawing: <IconImage size={15} />, matter: <IconCube size={15} />, joints: <IconLink size={15} />, circuit: <IconSparkle size={15} />, heat: <IconSearch size={15} />, scan: <IconEye size={15} />, section: <IconEye size={15} />, light: <IconSearch size={15} />, graphics: <IconSliders size={15} />, rig: <IconUser size={15} />, parts: <IconGrid size={15} />, library: <IconFolder size={15} />,
 };
 /** An icon's glyph, by the entry or panel it stands for. */
 const quickIcon = (id: string, on = false): ReactNode => {
@@ -95,7 +95,7 @@ const quickIcon = (id: string, on = false): ReactNode => {
     case "apart": return on ? <IconStop size={16} /> : <IconLayers size={16} />;
     case "run": return on ? <IconStop size={16} /> : <IconPlay size={16} />;
     case "person": return <IconUser size={16} />;
-    case "eyes": case "xray": return <IconEye size={16} />;
+    case "eyes": case "xray": case "scan:xray": case "scan:heat": return <IconEye size={16} />;
     case "closer": return <IconMaximize size={16} />;
     case "again": return <IconRepeat size={16} />;
     case "way:form": case "clay": return <IconHand size={16} />;
@@ -152,7 +152,7 @@ function themeNow(): Record<string, string> {
  */
 /** 3D's ten defaults for the row along its menu's top (S-M2a), in their fixed order: Try it (Stop, what the tapped part can do, somebody in it and Start over while it runs,
     when the rest does not apply; Stop testing and the load's settings while its strength is tested; Put back together while it is taken apart), start a shape, draw, See through, Take apart, then what a picked shape needs. Save, Undo and Redo follow (lastIcons). */
-const CAD_DEFAULTS = ["try", "run", "person", "eyes", "closer", "again", "strength", "panel:strength", "shape:box", "draw", "xray", "apart", "panel:apart", "move", "panel:size", "panel:material", "group", "delete"];
+const CAD_DEFAULTS = ["try", "run", "person", "eyes", "closer", "again", "strength", "panel:strength", "panel:scan", "panel:heat", "panel:section", "shape:box", "draw", "xray", "apart", "panel:apart", "move", "panel:size", "panel:material", "group", "delete"];
 
 /** In Form or Machine (the frame says which: its Tools for entry that is on), what a picked shape needs there, and the way to the other. */
 const OWN_DEFAULTS: Record<"form" | "machine", string[]> = {

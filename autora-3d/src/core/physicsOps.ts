@@ -7,6 +7,7 @@ import { SWATCHES, type Body3D, type Joint, type JointKind, type NamedFrame, typ
 import { finishOfMatter } from '../utils/made';
 import { JOINT_KINDS, stance } from '../physics/joints';
 import { MATTER, matterNamed, matterOf } from '../physics/matter';
+import { COOLING } from '../physics/warm';
 import { planOf, spotFor } from '../physics/plan';
 import { BEARING_KINDS } from '../physics/bearing';
 import { aeroOf } from '../physics/aero';
@@ -40,7 +41,7 @@ export function physicsGet(doc: Doc) {
     parts: plan.parts.map((p) => ({
       name: p.name,
       shapes: p.bodies.map((b) => b.id),
-      madeOf: [...new Set(p.pieces.map((x) => x.matter.id))].join(', '),
+      madeOf: [...new Set(p.bodies.map((b) => matterOf(b).id))].join(', '),
       kg: Number(p.mass.toPrecision(3)),
       balance: point(p.centre),
       ...(p.fixed ? {} : (() => { const a = aeroOf(p); return a ? { wing: a.wing, area: Number((a.area / 100).toPrecision(3)), span: Number(a.span.toPrecision(3)), cl: a.clMax, cd: a.cd0, aeroFrom: a.from } : {}; })()),
@@ -53,7 +54,9 @@ export function physicsGet(doc: Doc) {
   };
 }
 
-export interface PhysicsArgs extends Omit<Physical, 'madeOf' | 'pressure'> {
+export interface PhysicsArgs extends Omit<Physical, 'madeOf' | 'pressure' | 'heat' | 'heldC'> {
+  heat?: number | null;
+  heldC?: number | null;
   /** A tyre's: bar, or with its unit ("80 psi"); 0 takes the air out of it. */
   pressure?: number | string;
   ids: string[];
@@ -76,18 +79,25 @@ export function setPhysics(doc: Doc, a: PhysicsArgs): OpResult<{ ids: string[]; 
     change.pressure = num(bar, 'pressure (bar)', 0, 25);
     for (const b of bodies) { const s = solidOf(b); if (!s || !drumsOf(s.soup, s.box.min, s.box.max)) return fail(`${b.name} is not a round tyre, so it takes no pressure.`, 'Give it to the tyre alone: one round shape lined up with x, y or z. For a tank or a pipe, see design_calculate pressure_wall.'); }
   }
+  if (a.heat) change.heat = num(a.heat, 'heat (W)', -1e6, 1e7);
+  if (typeof a.heldC === 'number') change.heldC = num(a.heldC, 'heldC (°C)', -270, 4000);
+  if (a.cooling !== undefined) change.cooling = a.cooling in COOLING ? a.cooling : fail(`cooling must be one of ${Object.keys(COOLING).join(', ')}.`);
+  const cleared = (a.heat !== undefined && !a.heat) || a.heldC === null;
   if (a.fixed !== undefined) change.fixed = a.fixed === true;
   if (a.wing !== undefined) change.wing = a.wing === true;
   if (a.area !== undefined) change.area = num(a.area, 'area (cm²)', 0.001, 1e7);
   if (a.cl !== undefined) change.cl = num(a.cl, 'cl (most lift coefficient)', 0, 3);
   if (a.cl0 !== undefined) change.cl0 = num(a.cl0, 'cl0 (lift coefficient at zero angle)', -1, 1);
   if (a.cd !== undefined) change.cd = num(a.cd, 'cd (drag coefficient)', 0, 5);
-  if (!a.reset && !Object.keys(change).length) return fail('Say what to change: madeOf, density, friction, bounce, pressure, fixed, wing, area, cl, cl0 or cd.');
+  if (!a.reset && !cleared && !Object.keys(change).length) return fail('Say what to change: madeOf, density, friction, bounce, pressure, heat, heldC, cooling, fixed, wing, area, cl, cl0 or cd.');
   const picked = new Set(bodies.map((b) => b.id));
   const apply = (b: Body3D): Body3D => {
     // A new material brings its own figures; the ones set by hand belonged to the old one.
     const { density: _d, friction: _f, bounce: _b, cl: _cl, cl0: _cl0, cd: _cd, ...kept } = b.physical ?? {};
     const next: Physical = { ...(a.reset ? {} : change.madeOf ? kept : b.physical), ...change };
+    if (a.heat !== undefined && !a.heat) delete next.heat;
+    if (a.heldC === null) delete next.heldC;
+    if (next.cooling === 'still') delete next.cooling;
     if (!next.fixed) delete next.fixed;
     if (!next.pressure) delete next.pressure;
     if (next.wing === undefined) delete next.wing;

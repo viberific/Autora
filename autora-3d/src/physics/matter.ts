@@ -31,7 +31,7 @@ export interface Matter {
   softenC: number;
   expand: number;
   /** What kind of thing it is, and whether it melts, °C (what chars, or only goes soft, has no melting point). */
-  family?: 'metal' | 'plastic' | 'composite' | 'rubber' | 'ceramic' | 'wood' | 'other';
+  family?: 'metal' | 'plastic' | 'composite' | 'rubber' | 'ceramic' | 'wood' | 'liquid' | 'other';
   meltC?: number;
   /** The hottest it should work at for long, °C. */
   hotC?: number;

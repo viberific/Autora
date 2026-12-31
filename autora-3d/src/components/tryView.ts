@@ -4,10 +4,12 @@
  */
 
 import * as THREE from 'three';
-import type { Body3D, Joint, ShapeGroup } from '../types';
+import type { Body3D, CircuitPart, Joint, ShapeGroup } from '../types';
 import type { DrawApi } from './drawTool';
 import { EARTH, PhysicsError, World, initPhysics } from '../physics/world';
 import { aboutOf, type PlaceKind } from '../physics/about';
+import { hook, wireUp, type Circuit } from '../physics/circuit';
+import { partSays } from '../physics/circuitSays';
 import { planOf, type Plan } from '../physics/plan';
 import { solidOf, type V3 } from '../physics/solid';
 import { fitText, personFor, poseOf, seatOf, weightOn, type Person, type PersonSize, type Pose } from '../physics/person';
@@ -46,7 +48,7 @@ export interface TryOptions {
 export interface TryHost {
   api: DrawApi;
   entries: () => Map<string, { body: Body3D; root: THREE.Object3D }>;
-  model: () => { bodies: Body3D[]; groups: ShapeGroup[]; joints?: Joint[] };
+  model: () => { bodies: Body3D[]; groups: ShapeGroup[]; joints?: Joint[]; circuit?: CircuitPart[] };
   picked: () => string[];
   /** Each tap adds to the pick, as Shift does (a phone's Pick several). */
   several: () => boolean;
@@ -62,6 +64,8 @@ export interface TryHost {
   onRoom: (box: THREE.Box3 | null) => void;
   /** A part that has something to do was tapped: its menu opens there. */
   onTap: (x: number, y: number) => void;
+  /** How brightly the lamps of its circuit shine now, by shape; null when it is over. */
+  onLit: (lit: Map<string, number> | null) => void;
   /** It stopped: what its joints carried meanwhile. */
   onCarried: (all: Carried[]) => void;
 }
@@ -131,6 +135,8 @@ export function createTryView(host: TryHost, options: TryOptions) {
   const { scene, camera, controls, dom } = api;
   let opts = options;
   let world: World | null = null;
+  let circuit: Circuit | null = null;
+  let shone = '';
   let gone = false;
   let last = 0;
   let grab: Grab | null = null;
@@ -181,7 +187,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
   /** The shape and the part under the pointer. */
   const under = (x: number, y: number): { part: number; shape: string; at: THREE.Vector3 } | null => {
     ray(x, y);
-    const hit = raycaster.intersectObjects(api.bodyGroup.children, true).find((h) => h.object instanceof THREE.Mesh);
+    const hit = raycaster.intersectObjects(api.bodyGroup.children, true).find((h) => { let x: THREE.Object3D | null = h.object; while (x && x.visible) x = x.parent; return h.object instanceof THREE.Mesh && !x; });
     let o: THREE.Object3D | null = hit?.object ?? null;
     while (o && !o.userData.bodyId) o = o.parent;
     const part = o && world ? world.plan.partOf.get(o.userData.bodyId) : undefined;
@@ -234,6 +240,20 @@ export function createTryView(host: TryHost, options: TryOptions) {
     const hit = down.intersectObjects(roots, true).find((h) => h.object instanceof THREE.Mesh);
     return hit ? hit.point.y : null;
   };
+  const wire = () => {
+    if (circuit) hook(world!, circuit);
+    else circuit = wireUp(world!, opts.motors ? host.model().circuit : undefined, host.model().joints);
+  };
+  /** Tells the window how brightly the lamps shine, when that changed enough to see. */
+  const shine = (): boolean => {
+    if (!circuit) return false;
+    const lit = circuit.lights();
+    const now = [...lit].map(([id, v]) => `${id}${Math.round(Math.min(3, v) * 24)}`).join();
+    if (now === shone) return false;
+    shone = now;
+    host.onLit(lit);
+    return true;
+  };
   const make = () => new World(planOf(host.model()), { gravity: GRAVITY[opts.gravity], motors: opts.motors, light: true, air: opts.air, ambientC: opts.ambientC, riders: rider ? [rider] : [] });
   /** Somebody got on or off: the same world, going on as it was, with their weight in it or out. */
   const weigh = (next: typeof rider) => {
@@ -244,6 +264,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
     drop();
     world.dispose();
     world = other;
+    wire();
     hold();
     runs();
   };
@@ -332,6 +353,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
       await new Promise((go) => requestAnimationFrame(go));
       if (gone) return;
       world = make();
+      wire();
       ({ balances, body: lead } = aboutOf(plan()));
       hold();
       runs();
@@ -549,6 +571,8 @@ export function createTryView(host: TryHost, options: TryOptions) {
           drop();
           world.dispose();
           world = next;
+          circuit = null;
+          wire();
           hold();
           runs();
           seat();
@@ -602,7 +626,11 @@ export function createTryView(host: TryHost, options: TryOptions) {
       const seconds = Math.min(0.05, took / 1000) * (opts.slow ? SLOW : 1);
       last = now;
       if (grab?.holds && grab.carry === null && now - grab.since > TAP_MS) take(grab);
-      if (world.still && !(grab && grab.carry !== null)) return false;
+      if (world.still && !(grab && grab.carry !== null)) {
+        // Nothing moves, but a capacitor may still be filling, or a light blinking.
+        circuit?.step(seconds || 0.001, (id) => world!.rate(id), (id, effort, less) => { world!.wind(id, effort, less); });
+        return shine();
+      }
       if (grab && grab.carry !== null) aim(grab, seconds);
       const began = performance.now();
       for (owed += seconds; owed >= 0.001; ) {
@@ -619,6 +647,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
         return true;
       }
       show();
+      shine();
       stand();
       follow(seconds);
       return true;
@@ -668,6 +697,13 @@ export function createTryView(host: TryHost, options: TryOptions) {
       drop();
       if (!tapped) return true;
       const extend = e.shiftKey || e.metaKey || e.ctrlKey || host.several();
+      const button = !extend && circuit?.parts.find((s) => s.part.kind === 'switch' && s.part.shape === g.shape);
+      if (button) {
+        circuit!.toggle(button.part.id);
+        world.wake();
+        api.invalidate();
+        return true;
+      }
       this.pick(g.part, g.shape, extend);
       // Something that runs, or is sat on, is asked what to do.
       if (!extend && (whatRuns(plan(), g.part) || seatOf(plan(), g.shape) === g.shape)) host.onTap(e.clientX, e.clientY);
@@ -712,6 +748,8 @@ export function createTryView(host: TryHost, options: TryOptions) {
       const part = hit?.part ?? -1;
       host.onHover(part < 0 ? [] : shapesOf(part));
       dom.style.cursor = !hit ? 'default' : plan().parts[part].fixed ? 'pointer' : 'grab';
+      const button = hit && circuit?.parts.find((s) => s.part.kind === 'switch' && s.part.shape === hit.shape);
+      if (button) { dom.style.cursor = 'pointer'; return `Click to turn it ${circuit!.isOn(button.part.id) ? 'off' : 'on'}`; }
       if (!hit) return 'Drag a part to move it · drag empty space to turn the view · Esc stops';
       if (plan().parts[part].fixed) return 'Bolted in place · click for what it does';
       return world.carries(part) ? 'Drag to pick it up, let go to drop it · scroll while holding to lift it · Shift-drag pulls it' : 'Drag to pull it along its joint · click for what it does';
@@ -728,6 +766,8 @@ export function createTryView(host: TryHost, options: TryOptions) {
         if (person) host.onRoom(null);
         person = null;
         host.onHover([]);
+        host.onLit(null);
+        circuit = null;
         if (world) {
           const entries = host.entries();
           const from = plan().parts.flatMap((p) => p.bodies).flatMap((b) => {
@@ -748,6 +788,9 @@ export function createTryView(host: TryHost, options: TryOptions) {
       api.invalidate();
     },
 
+    /** What the circuit's parts do now. */
+    get circuit() { return circuit; },
+
     /** Everything is back and nothing is left of it. */
     get done() {
       return placed;
@@ -756,7 +799,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
     /** For tests and the agent's eyes: where a shape's part is now (mm) and how far each joint has gone. */
     state() {
       if (!world) return null;
-      return { ...(person ? { person: { posture: person.who.posture, on: person.who.seat.name, says: fitText(person.who, person.short), eyes: !!inside } } : {}), time: world.time, still: world.still, parts: plan().parts.map((p, i) => ({ name: p.name, at: world!.pose(i).at, shapes: p.bodies.map((b) => b.id) })), joints: plan().joints.map((j) => ({ id: j.joint.id, value: world!.joint(j.joint.id) })), ...(world.flying.length ? { flying: world.flying.map((f) => ({ name: plan().parts[f.part].name, wing: f.aero.wing, area: Number((f.aero.area / 100).toPrecision(3)), span: Number(f.aero.span.toPrecision(3)), from: f.aero.from, distance: Math.round(f.distance), drop: Math.round(f.drop), sinkRate: Number(f.sink.toPrecision(3)) || 0, peakSpeed: Number(f.peakSpeed.toPrecision(3)) || 0, lifted: f.lifted, liftShare: Number(f.liftShare.toPrecision(2)) || 0, glided: f.aero.wing && f.liftShare >= 0.5 && f.distance > Math.max(f.drop, 1) })) } : {}) };
+      return { ...(person ? { person: { posture: person.who.posture, on: person.who.seat.name, says: fitText(person.who, person.short), eyes: !!inside } } : {}), ...(circuit ? { circuit: Object.fromEntries(circuit.parts.map((s) => [s.part.id, partSays(s, plan().joints.some((j) => j.joint.id === s.part.joint && j.joint.kind === 'slider'))])), wrong: circuit.notes } : {}), time: world.time, still: world.still, parts: plan().parts.map((p, i) => ({ name: p.name, at: world!.pose(i).at, shapes: p.bodies.map((b) => b.id) })), joints: plan().joints.map((j) => ({ id: j.joint.id, value: world!.joint(j.joint.id) })), ...(world.flying.length ? { flying: world.flying.map((f) => ({ name: plan().parts[f.part].name, wing: f.aero.wing, area: Number((f.aero.area / 100).toPrecision(3)), span: Number(f.aero.span.toPrecision(3)), from: f.aero.from, distance: Math.round(f.distance), drop: Math.round(f.drop), sinkRate: Number(f.sink.toPrecision(3)) || 0, peakSpeed: Number(f.peakSpeed.toPrecision(3)) || 0, lifted: f.lifted, liftShare: Number(f.liftShare.toPrecision(2)) || 0, glided: f.aero.wing && f.liftShare >= 0.5 && f.distance > Math.max(f.drop, 1) })) } : {}) };
     },
   };
 }

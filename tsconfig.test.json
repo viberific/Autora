@@ -17,6 +17,7 @@
     "tests/sculpt-brush.test.ts",
     "tests/sculpt.test.ts",
     "tests/sight-3d.test.ts",
-    "tests/surface-3d.test.ts"
+    "tests/surface-3d.test.ts",
+    "tests/works-3d.test.ts"
   ]
 }

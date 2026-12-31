@@ -32,7 +32,7 @@ const one = async (args: Record<string, unknown> = {}) => {
 
 await test("every material in the library has a look of its own", () => {
   assert.deepEqual(MATTER.filter((m) => !hasFinish(m.id)).map((m) => m.id), []);
-  for (const m of MATTER) assert.equal(finishOfMatter(m.id).metalness > 0.8, m.family === "metal", `${m.id} is drawn as ${m.family}`);
+  for (const m of MATTER) assert.equal(finishOfMatter(m.id).metalness > 0.8, m.family === "metal" || m.id === "mercury", `${m.id} is drawn as ${m.family}`);
 });
 
 await test("a shape said to be of steel looks like steel, and changes when its material does", async () => {

@@ -17,6 +17,20 @@ import { TOOL_SPECS, ToolSpec } from './tools';
  *   await model.execute('edge_bevel', { id: r.shapes![0].id, group: 'top', size: 4, style: 'round' });
  *   const stl = await model.execute('export', { format: 'stl' });
  */
+/** Whether two models are the same to the last number, so that a turn right round is no step to undo. What was not touched is the same object, so this is quick. */
+function sameModel(a: Doc, b: Doc): boolean {
+  if (a.bodies.length !== b.bodies.length) return false;
+  const same = (x: unknown, y: unknown) => x === y || JSON.stringify(x) === JSON.stringify(y);
+  const { bodies: _a, ...restA } = a;
+  const { bodies: _b, ...restB } = b;
+  return a.bodies.every((x, i) => {
+    const y = b.bodies[i];
+    if (x === y) return true;
+    if (x.id !== y.id || x.mesh !== y.mesh) return false;
+    return same({ ...x, mesh: undefined }, { ...y, mesh: undefined });
+  }) && [...new Set([...Object.keys(restA), ...Object.keys(restB)])].every((k) => same(restA[k as keyof typeof restA], restB[k as keyof typeof restB]));
+}
+
 export class Engine implements AgentHost {
   private doc: Doc;
   private past: Doc[] = [];
@@ -46,7 +60,7 @@ export class Engine implements AgentHost {
 
   /** Commits a model. With `who` the change is also logged as a command of that name (the window sends whole models, so it is described from the difference). */
   setDoc = (doc: Doc, who?: Who) => {
-    if (doc === this.doc) return;
+    if (doc === this.doc || sameModel(doc, this.doc)) return;
     const before = this.doc;
     this.past.push(this.doc);
     if (this.past.length > 200) this.past.shift();

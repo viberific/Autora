@@ -11,7 +11,7 @@
  */
 import React, { useRef, useState } from 'react';
 import { Body3D, Hair, MATERIAL_PRESETS, MaterialType, PatternKind, PictureSlot, SceneLook, SWATCHES } from '../types';
-import { DEFAULT_PATTERN, PATTERNS, SURFACE_RANGES, imageDataUrl, resolveSurface, type SurfaceNumber } from '../utils/surface';
+import { CLARITIES, CLARITY_KINDS, DEFAULT_PATTERN, PATTERNS, SURFACE_RANGES, clarityOf, imageDataUrl, resolveSurface, type SurfaceNumber } from '../utils/surface';
 import { GROOM_TOOLS, HAIR_RANGES, settleHair, type GroomBrush, type HairNumber } from '../utils/hair';
 import type { SurfaceArgs, HairArgs } from '../core/ops';
 import { Segmented } from './controls';
@@ -97,9 +97,14 @@ export function MaterialPanel({ selected, onSurface, onOpen }: SurfacePanelProps
           <input type="color" value={/^#[0-9a-f]{6}$/i.test(body.color) ? body.color : '#3b82f6'} onChange={(e) => onSurface({ id: body.id, color: e.target.value })} aria-label="Custom color" className="absolute inset-0 opacity-0 cursor-pointer" />
         </label>
       </div>
+      <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Light goes through it">
+        {CLARITY_KINDS.map((k) => (
+          <button key={k} type="button" aria-pressed={clarityOf(s) === k} title={CLARITIES[k].hint} onClick={() => onSurface({ id: body.id, clarity: k })} className={chip(clarityOf(s) === k)}>{CLARITIES[k].label}</button>
+        ))}
+      </div>
       <Slider label="Roughness" value={s.roughness} min={0} max={1} step={0.01} percent onChange={set('roughness')} />
       <Slider label="Metal" value={s.metalness} min={0} max={1} step={0.01} percent onChange={set('metalness')} />
-      <Slider label="Clear" value={s.transmission} min={0} max={1} step={0.01} percent onChange={set('transmission')} />
+      <Slider label="Refraction" value={s.transmission} min={0} max={1} step={0.01} percent onChange={set('transmission')} />
       {clear && <Slider label="Bends light" value={s.ior} min={range('ior')[0]} max={range('ior')[1]} step={0.01} onChange={set('ior')} />}
       <More open={more} onToggle={() => setMore((v) => !v)} />
       {more && (
@@ -109,7 +114,7 @@ export function MaterialPanel({ selected, onSurface, onOpen }: SurfacePanelProps
           <Slider label="Lacquer" value={s.clearcoat} min={0} max={1} step={0.01} percent onChange={set('clearcoat')} />
           <Slider label="Sheen" value={s.sheen} min={0} max={1} step={0.01} percent onChange={set('sheen')} />
           <Slider label="Light through" value={s.subsurface} min={0} max={1} step={0.01} percent onChange={set('subsurface')} />
-          <Slider label="Glow" value={s.glow} min={0} max={range('glow')[1]} step={0.05} onChange={set('glow')} />
+          <Slider label="Glow" value={s.glow} min={0} max={range('glow')[1]} step={0.1} onChange={set('glow')} />
           {body.surface && Object.keys(body.surface).some((k) => k !== 'pattern' && k !== 'image') && (
             <button type="button" className={quiet} onClick={() => onSurface({ id: body.id, reset: true })}>Back to the finish</button>
           )}

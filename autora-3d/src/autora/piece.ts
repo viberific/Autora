@@ -18,11 +18,17 @@
  * What does not apply now is left out, not greyed (S-M6). Every command the rail, its cards, the top bar and the parts pane
  * had is here (S-P7); `tests/ui-cad-piece.test.ts` in Autora holds that.
  */
+import { fine } from '../utils/fine';
 import type { Body3D, Rig, SceneLook, ShapeGroup } from '../types';
 import { MATERIAL_PRESETS, SWATCHES } from '../types';
 import type { RailProps } from '../components/Rail';
 import { SHAPE_LABELS, type ShapeKind } from '../utils/primitives';
-import { DEFAULT_PATTERN, PATTERNS, SURFACE_RANGES, imageDataUrl, resolveSurface, type SurfaceNumber } from '../utils/surface';
+import { circuitTroubles, type CircuitArgs } from '../core/circuitOps';
+import { circuitPanel } from './circuitMenu';
+import { graphicsPanel, scanMenu } from './scanMenu';
+import { sectionRange, sectionStart, type Section } from './section';
+import type { ScanState } from './useScan';
+import { CLARITIES, CLARITY_KINDS, DEFAULT_PATTERN, LIGHT_COLOURS, PATTERNS, clarityOf, SURFACE_RANGES, imageDataUrl, resolveSurface, type SurfaceNumber } from '../utils/surface';
 import { GROOM_TOOLS, HAIR_RANGES, settleHair, type HairNumber } from '../utils/hair';
 import { BRUSH_KINDS, MIN_RADIUS } from '../utils/sculpt';
 import { describeEdges, edgesOfKind, isWholeGroup, listFeatures, type EdgeGroup } from '../utils/edges';
@@ -36,7 +42,9 @@ import type { Carried, TryOptions } from '../components/tryView';
 import { CLAYS, READY, READY_SIZES, type Clay, type ReadyArgs } from '../core/starts';
 import type { Way } from './way';
 import type { JointArgs, PhysicsArgs } from '../core/physicsOps';
-import type { Joint, JointKind } from '../types';
+import type { FillArgs } from '../core/fillOps';
+import { litres } from '../core/fillOps';
+import type { CircuitPart, Joint, JointKind } from '../types';
 import { MATTER, matterOf, type Matter } from '../physics/matter';
 import { solidOf } from '../physics/solid';
 import { BEARINGS, BEARING_KINDS } from '../physics/bearing';
@@ -93,9 +101,13 @@ export interface PieceState extends RailProps {
   isolatedNames: string;
   xray: boolean;
   onXray: () => void;
+  /** X-ray and heat map (autora/useScan.ts). */
+  see: ScanState;
+  /** Heat a circuit makes, W by shape; null without one. */
+  circuitHeat: Map<string, number> | undefined;
   /** Section view: a cutting plane through the model, or null when off. */
-  section: { axis: 'x' | 'y' | 'z'; at: number } | null;
-  onSection: (next: { axis: 'x' | 'y' | 'z'; at: number } | null) => void;
+  section: Section | null;
+  onSection: (next: Section | null) => void;
   /** Leaving a comment: while true, a press on the model picks the point. */
   commentMode: boolean;
   onCommentMode: (on: boolean) => void;
@@ -203,6 +215,11 @@ onTry: () => void;
   onJoint: (id: string | null) => void;
   onSetJoint: (args: JointArgs) => void;
   onRemoveJoint: (id: string) => void;
+  circuit: CircuitPart[];
+  onCircuit: (args: CircuitArgs) => void;
+  /** What a part of the circuit does now. */
+  electric: (id: string) => string | null;
+  onFill: (args: FillArgs) => void;
   onPhysical: (args: PhysicsArgs) => void;
   /** The group being edited from the inside: its shapes are things of their own there. */
   enteredId: string | null;
@@ -245,7 +262,7 @@ const KINDS: { kind: JointKind; label: string; hint: string }[] = [
 ];
 /** The materials in kinds small enough to choose from: the metals by what they are mostly made of. */
 const kindOf = (m: Matter): string => (m.id.startsWith('stainless') ? 'Stainless steel' : m.id.startsWith('steel') ? 'Steel' : m.id.startsWith('aluminium') ? 'Aluminium'
-  : ({ plastic: 'Plastic', rubber: 'Rubber', wood: 'Wood', metal: 'Other metal', ceramic: 'Stone and glass', composite: 'Composite' } as Record<string, string>)[m.family ?? ''] ?? 'Other');
+  : ({ plastic: 'Plastic', rubber: 'Rubber', wood: 'Wood', metal: 'Other metal', ceramic: 'Stone and glass', liquid: 'Liquid', composite: 'Composite' } as Record<string, string>)[m.family ?? ''] ?? 'Other');
 const KINDS_OF = [...new Set(MATTER.map(kindOf))];
 const kg = (v: number) => (v >= 1 ? `${Number(v.toPrecision(3))} kg` : `${Number((v * 1000).toPrecision(3))} g`);
 
@@ -324,7 +341,7 @@ export function describePiece(p: PieceState): PieceModel {
   // ---- Shape: its size, its numbers, a face, edges, sculpting, the rig ---------------------------------------------------
   const b = selectionBounds(p.selected);
   if (b && n >= 1 && !alive) panel('size', 'Size & position', (c, on) => {
-    const mm = (v: number) => Math.round(v * 100) / 100;
+    const mm = fine;
     const width = mm(b.maxX - b.minX), depth = mm(b.maxY - b.minY);
     const onWall = !!one?.frame, walled = p.selected.some((x) => x.frame);
     if (one) {
@@ -447,9 +464,11 @@ export function describePiece(p: PieceState): PieceModel {
       c.push({ kind: 'slider', id: k, label, value: s[k], min: SURFACE_RANGES[k][0], max: SURFACE_RANGES[k][1], step: 0.01, ...extra });
       on(k, (v) => p.onSurface({ id: one.id, [k]: num(v) }));
     };
+    c.push({ kind: 'choice', id: 'clarity', label: 'Light goes through it', value: clarityOf(s), options: CLARITY_KINDS.map((k) => ({ value: k, label: CLARITIES[k].label, hint: CLARITIES[k].hint })) });
+    on('clarity', (v) => p.onSurface({ id: one.id, clarity: str(v) as (typeof CLARITY_KINDS)[number] }));
     slider('roughness', 'Roughness');
     slider('metalness', 'Metal');
-    slider('transmission', 'Clear');
+    slider('transmission', 'Real refraction');
     if (s.transmission > 0) {
       slider('ior', 'Bends light', { percent: false, step: 0.01 });
       slider('thickness', 'Thickness', { percent: false, step: 1, unit: 'mm', max: 100 });
@@ -458,7 +477,13 @@ export function describePiece(p: PieceState): PieceModel {
     slider('clearcoat', 'Lacquer');
     slider('sheen', 'Sheen');
     slider('subsurface', 'Light through');
-    slider('glow', 'Glow', { percent: false, step: 0.05 });
+    slider('glow', 'Glow', { percent: false, step: 0.1 });
+    if (s.glow > 0) {
+      c.push({ kind: 'choice', id: 'lamp', label: 'Light', value: s.glowColor, options: [{ value: '', label: 'Its own colour' }, ...LIGHT_COLOURS] });
+      on('lamp', (v) => p.onSurface({ id: one.id, glowColor: str(v) || null }));
+      c.push({ kind: 'colour', id: 'glowColor', label: 'Colour of its light', value: s.glowColor || s.color });
+      on('glowColor', (v) => p.onSurface({ id: one.id, glowColor: str(v) }));
+    }
     if (one.surface && Object.keys(one.surface).some((k) => k !== 'pattern' && k !== 'image')) {
       c.push({ kind: 'button', id: 'reset', label: 'Back to the finish' });
       on('reset', () => p.onSurface({ id: one.id, reset: true }));
@@ -697,8 +722,12 @@ export function describePiece(p: PieceState): PieceModel {
 const kind = all((i) => kindOf(m[i]));
     c.push({ kind: 'choice', id: 'kindOf', label: `Real material · ${kg(weight)}`, value: kind ?? '', options: KINDS_OF.map((k) => ({ value: k, label: k })) });
     on('kindOf', (v) => t.onPhysical({ ids, madeOf: MATTER.find((x) => kindOf(x) === str(v))!.id }));
-    if (kind) c.push({ kind: 'choice', id: 'madeOf', label: kind, value: all((i) => m[i].id) ?? '', options: MATTER.filter((x) => kindOf(x) === kind).map((x) => ({ value: x.id, label: x.name, hint: `${x.density.toLocaleString()} kg/m³, softens at ${x.softenC} °C` })) });
+    if (kind) c.push({ kind: 'choice', id: 'madeOf', label: kind, value: all((i) => m[i].id) ?? '', options: MATTER.filter((x) => kindOf(x) === kind).map((x) => ({ value: x.id, label: x.name, hint: `${x.density.toLocaleString()} kg/m³, ${x.family === 'liquid' ? 'boils' : 'softens'} at ${x.softenC} °C` })) });
     on('madeOf', (v) => t.onPhysical({ ids, madeOf: str(v) }));
+    const flows = m.every((x) => x.family === 'liquid');
+    if (flows) return void c.push({ kind: 'note', text: `${litres(p.selected.reduce((sum, x) => sum + (solidOf(x)?.volume ?? 0), 0))}. It weighs down what it is grouped with. Boils at ${m[0].softenC} °C.` });
+    c.push({ kind: 'choice', id: 'fill', label: 'Fill it with', value: '', options: MATTER.filter((x) => x.family === 'liquid').map((x) => ({ value: x.id, label: x.name })) });
+    on('fill', (v) => t.onFill({ in: ids, with: str(v) }));
     c.push({ kind: 'toggle', id: 'fixed', label: 'Bolted down', value: p.selected.every((x) => !!x.physical?.fixed), hint: 'Stays where it is when the model is tried' });
     on('fixed', (v) => t.onPhysical({ ids, fixed: !!v }));
     c.push({ kind: 'slider', id: 'friction', label: 'Grip', value: m[0].friction, min: 0, max: 1.5, step: 0.01 });
@@ -722,6 +751,7 @@ const kind = all((i) => kindOf(m[i]));
       on('reset', () => p.selected.forEach((x) => t.onPhysical({ ids: [x.id], madeOf: matterOf(x).id })));
     }
   });
+  if (one && !t.testing && !t.parting && (machine || t.circuit.length)) panel('circuit', 'Circuit', (c, on) => circuitPanel(c, on, { body: one, circuit: t.circuit, joints: t.joints, bodies: p.bodies, onCircuit: t.onCircuit, says: t.electric, troubles: circuitTroubles(t.circuit) }));
   if (t.joints.length || machine && things.length === 1 || machine && things.length === 2) panel('joints', 'Joints', (c, on) => {
     const name = (id: string | null) => {
       if (id === null) return 'the ground';
@@ -879,17 +909,19 @@ const kind = all((i) => kindOf(m[i]));
 
   // ---- View, Send to, File ---------------------------------------------------------------------------------------------
   if (p.bodyCount > 0 && !t.testing) entry('View', 'xray', p.xray ? 'See through: on' : 'See through', p.onXray, { on: p.xray });
+  if (p.bodyCount > 0) graphicsPanel(panel);
   if (several && !alive) entry('View', 'apart', 'Take apart', t.onApart);
-  if (p.bodyCount > 0 && !t.testing) entry('View', 'section', p.section ? 'Section: on' : 'Section view', () => p.onSection(p.section ? null : { axis: 'x', at: 0 }), { on: !!p.section });
+  if (p.bodyCount > 0 && !t.testing) entry('View', 'section', p.section ? 'Section: on' : 'Section view', () => p.onSection(p.section ? null : sectionStart(p.bodies)), { on: !!p.section });
+  if (!t.testing) scanMenu({ entry, panel, see: p.see, bodies: p.bodies, picked: p.selected, xray: p.xray, onXray: p.onXray, onPhysical: t.onPhysical, extra: p.circuitHeat });
   if (p.bodyCount > 0 && !t.testing) entry('View', 'comment', p.commentMode ? 'Comment: pick a point' : 'Leave a comment', () => p.onCommentMode(!p.commentMode), { on: p.commentMode });
   deskPanels(p, alive, panel);
   if (p.section) {
     panel('section', 'Section', (c, on) => {
-      c.push({ kind: 'heading', text: 'Cut plane' });
-      c.push({ kind: 'choice', id: 'axis', label: 'Faces', value: p.section!.axis, options: [{ value: 'x', label: 'X' }, { value: 'y', label: 'Y' }, { value: 'z', label: 'Z' }] });
-      on('axis', (v) => p.onSection({ axis: v as 'x' | 'y' | 'z', at: p.section!.at }));
-      c.push({ kind: 'slider', id: 'at', label: 'Position', value: p.section!.at, min: -300, max: 300, step: 1, unit: 'mm' });
-      on('at', (v) => p.onSection({ axis: p.section!.axis, at: Number(v) }));
+      const { axis, at } = p.section!;
+      c.push({ kind: 'choice', id: 'axis', label: 'Take away', value: axis, options: [{ value: 'x', label: 'The right' }, { value: 'y', label: 'The front' }, { value: 'z', label: 'The top' }] });
+      on('axis', (v) => p.onSection(sectionStart(p.bodies, v as Section['axis'])));
+      c.push({ kind: 'slider', id: 'at', label: 'Cut at', value: at, ...sectionRange(p.bodies, axis), unit: 'mm' });
+      on('at', (v) => p.onSection({ axis, at: Number(v) }));
       c.push({ kind: 'button', id: 'off', label: 'Turn section off' });
       on('off', () => p.onSection(null));
     });
@@ -926,6 +958,8 @@ const kind = all((i) => kindOf(m[i]));
   if (t.testing) { icon('strength', 'It is being tested'); icon('panel:strength', 'Its load'); }
   if (t.parting) { icon('apart', 'It is taken apart'); icon('panel:apart', 'How far'); }
   if (alive) icon('xray', 'To see inside');
+  if (p.see.scan.kind === 'xray') icon('panel:scan', 'How it is shown');
+  if (p.see.scan.kind === 'heat') icon('panel:heat', 'How hot it is');
   if (p.section) icon('panel:section', 'Its cut');
   if (p.face && one) icon('panel:face', 'For the picked face');
   if (p.edges.length && one) icon('panel:edges', 'For the picked edges');

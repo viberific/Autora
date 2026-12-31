@@ -64,6 +64,8 @@ export const PICTURE_SLOTS: PictureSlot[] = ['image', 'reliefImage', 'roughnessI
  * A shape's own surface: every number a finish has, each overriding its preset (`materialType`) when set. A preset chosen
  * again clears these, so a preset is a place to start and these are the person's own choices on top of it.
  */
+export type Clarity = 'solid' | 'clear' | 'tinted' | 'smoked' | 'frosted' | 'milky';
+
 export interface Surface {
   roughness?: number;
   metalness?: number;
@@ -77,8 +79,11 @@ export interface Surface {
   clearcoat?: number;
   sheen?: number;
   sheenColor?: string;
-  /** How brightly it glows in its own colour. */
+  /** How brightly it glows, and in what colour (its own when absent). */
   glow?: number;
+  glowColor?: string;
+  /** How light goes through it (utils/surface.ts CLARITIES); its numbers are set with it and may be changed after. */
+  clarity?: Clarity;
   subsurface?: number;
   pattern?: SurfacePattern;
   image?: SurfaceImage;
@@ -192,6 +197,12 @@ export interface Physical {
   bounce?: number;
   /** A tyre: the air in it over the air outside, bar. It then gives under a load as that air lets it. */
   pressure?: number;
+  /** Heat it makes, W (a heater, a chip, a lamp): physics/warm.ts. */
+  heat?: number;
+  /** Kept at this temperature whatever happens, °C (a hot plate, ice water behind it). */
+  heldC?: number;
+  /** What takes the heat off its outside: still air when absent. */
+  cooling?: 'still' | 'breeze' | 'wind' | 'water' | 'wrapped';
   /** Bolted to the world: it never moves. */
   fixed?: boolean;
   /** Air: whether this shape is a wing (makes lift), or only drags. Absent: it is one when it is flat enough. */
@@ -243,6 +254,22 @@ export interface Joint {
   rest?: number;
   /** Where shape `a` stood when `at` was last true, so the joint goes along when the shape is moved, turned or resized. */
   ref?: number[];
+}
+
+/** One part of an electric circuit: what it is, what its ends are joined to, and which shape of the model it is. */
+export interface CircuitPart {
+  id: string;
+  name: string;
+  kind: 'battery' | 'supply' | 'pulses' | 'switch' | 'lamp' | 'led' | 'resistor' | 'heater' | 'motor' | 'wire' | 'fuse' | 'capacitor' | 'coil' | 'diode' | 'dial' | 'transistor' | 'relay';
+  /** The net each of its ends is on, in the order of its kind (physics/circuit.ts): ends on the same net are joined. */
+  nets: string[];
+  values?: Record<string, number>;
+  /** A switch that is on as it is drawn. */
+  on?: boolean;
+  /** The shape it is, which then shines, gets warm and is tapped. */
+  shape?: string;
+  /** The joint a motor turns. */
+  joint?: string;
 }
 
 /** A named place and direction on a shape (`place(origin, z, x)`): where a joint goes, what a test holds. It goes along with its shape. */

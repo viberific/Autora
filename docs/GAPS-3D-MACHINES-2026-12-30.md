@@ -33,23 +33,22 @@ ground flew off; gears set wrong became one lump; an electric motor left on the 
 ## Still missing, by what it costs
 
 1. **A real CAD kernel.** No fillets over joined shapes, shells, sweeps along a path, threads, tapered or draughted walls, sketches with
-   constraints, or STEP in and out. 3D Builds has these. Castings here look like stacked blocks. OpenCascade would close it; its licence (LGPL) and size are
-   the person's to decide.
-2. **Heat in the parts.** A scene says how much heat goes into the walls, not how hot a piston crown or a valve gets, nor how that
-   weakens or bends it. The sums (`fins`, `heat_through`, `running_fit`) are for one simple shape at a time.
+   constraints, or STEP in and out. 3D Builds has these. Castings here look like stacked blocks. This is the next piece of work: `intent/2026-12-31-cad-kernel.md`.
+2. **Heat in the parts, by the engine.** How hot each part gets from the watts it is given is worked out now (`physics_heat`), and what that leaves of its strength. The engine's
+   scene does not yet hand its own heat over to it: the watts are typed in.
 3. **Loads, as far as they go.** What a joint carries now becomes a strength test's load, with how many times it may come and go. It is the hardest
    moment alone, held still: the part's own flinging about (a rod's own inertia along its length) is not spread through it.
 4. **Forces at a pin that closes a loop** are found to about a tenth; two such pins pulling against each other sideways cannot be told apart. Such a pin has no
    bearing of its own to rub, and the rider's weight is all on the seat, none on grips and pedals.
 5. **Springs are drawn stiff.** The coil does not shorten on screen while the joint it stands for moves.
-6. **Belts, chains, rope, oil and water (lubrication too), soft parts.** Only as sums (a pipe's flow and pump, an oil film in a bush, cooling fins), or as a `ratio` between joints. 3D Builds simulates liquids, air, soft bodies and magnets.
+6. **Belts, chains, rope, soft parts.** Only as sums, or as a `ratio` between joints. Liquids are weight in what holds them: they do not flow, and will not (see `intent/2026-12-31-cad-kernel.md`).
 7. **Touching costs too much**, and what touches has one grip figure whether it slides or not (only bearings tell the two apart). Cams and tappets touch as many-sided shapes, and each corner loses a little. The radial's 20 cam followers and rockers take
    about 13 kW at 1,480 rpm where the usual rule for an engine that size gives about 7 for everything that rubs. Power at the shaft reads low.
 8. **Speed.** The radial takes 26 s to compile and about 50 s for each second of running; the example engine 1 s and about 8 s.
 9. **In the window.** Try it plays a model with its motors, and turns over one that has none, but does not play a scene: a person cannot watch the gas run it, or see a graph of pressure or speed.
 10. **Making it.** No bought parts to pick (bearings, plugs, rings by number), no drawings with tolerances, no laser or mill files. 3D Builds makes cut files, build steps and
    costs.
-11. **Electronics, optics, control.** Only a motor's speed and strength, and the loss and heat in a wire: no batteries, circuits or switches. 3D Builds has boards, wiring and light.
+11. **Electronics and control.** Batteries, switches, lamps, motors and simple parts work (`circuit_*`); no boards, chips or programs.
 
 ## What is an estimate
 
