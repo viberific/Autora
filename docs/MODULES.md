@@ -781,6 +781,15 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   on a strong spring, or an engine), so a scene with those takes several times as long. A cam or gear with a bore is cut into wedges
   for touching and pushes unevenly: leave the bore out when the shaft is the same part. What is still missing: `docs/GAPS-3D-MACHINES-2026-12-30.md`.
   Tests: `tests/machines-3d.test.ts`, `tests/calc-3d.test.ts`.
+- **Any other machine** (`autora-3d/src/calc/`, `physics/chamber.ts`, `project/acting.ts`; what it closed and what is open: `docs/GAPS-3D-ENGINEERING-2026-12-31.md`).
+  No machine is built in: only what never changes, in pieces. `calc/laws/` holds the laws as text (`"stress = force / area"`), each name with its unit and where the
+  law holds; to add one, write it there, with a published answer in `tests/engineering-3d.test.ts`: units are checked when it is read, and it can be turned round, found, listed and asked for by itself.
+  `project/formula.ts` reads formulas (units in five kinds, compiled to plain functions), `calc/solver.ts` picks which equation gives which name and solves the rings,
+  `calc/sheet.ts`, `workout.ts`, `overtime.ts` and `best.ts` are `design_calculate {what: "work_out"}`, `calc/guides.ts` is `{what: "guide"}`: by what a machine does, never by its name. `physics/nature.ts` has air, gases, liquids, planets, threads.
+  In a scene, `chambers` and `forces` are `project/acting.ts`: a chamber is its volume as a formula of the joints, and its push on each joint is pressure times how that volume grows with it. Liquids are
+  solved together in one step (`LiquidChamber.together`); what is too light for the step is made as heavy as it can follow (`World.brace`). `physics/tied.ts` says which parts do not push each other by touching, since a joint already holds
+  them: "no overlaps" still looks at their true shapes. `project/curves.ts` turns `{x, y, t}` into points. `design_get {example: "rotary"}` is all of it in five files.
+  No propellants, explosives, weapons or guidance go in here. Tests: `tests/engineering-3d.test.ts`, `tests/any-machine-3d.test.ts`.
 - **What joints carry, and wear** (`physics/world.ts` `feel`, `physics/bearing.ts`, `calc/wear.ts`): after every step the world reads what each joint holds (`bears(id)`: now, mean, the most, and which way
   on its first part as it was drawn). Scenes expect it (`load of <joint>`), `physics_load` (`from_joint`) and a saved test (`from: {scene, joint}`) take it as their load, and the window's Strength offers it after a try. The pin a load comes through
   does not hold the part as well. A joint's `bearing` sets how it rubs from that load and its speed (Stribeck); a joint that closes a loop has none of it. A rider is a weight welded to the seat's piece (`WorldOptions.riders`). `wearOf` is the one fatigue sum, for `design_calculate` and for strength. Test: `tests/forces-3d.test.ts`.

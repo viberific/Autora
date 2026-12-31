@@ -10,7 +10,7 @@ import { matterOf } from '../physics/matter';
 import { planOf, type Plan } from '../physics/plan';
 import { near, solidOf } from '../physics/solid';
 import { gapBetween, meeting } from '../utils/manifoldBoolean';
-import { whose } from './clearance';
+import { leastFor, whose } from './clearance';
 import { matterFor, readJson, type Files, type PartFile } from './design';
 import { figure } from './quantity';
 import { parseTab, type TabFile } from './scene';
@@ -90,7 +90,8 @@ function clashes(plan: Plan, nameOf: (i: number) => string, say: Say) {
       const [s, t] = [solidOf(x), solidOf(y)];
       if (!s || !t || s.open || t.open || !near(s.box, t.box, 0) || left-- <= 0) continue;
       const hit = meeting(s.soup, t.soup);
-      if (!hit || hit.volume < 1 || hit.thick < 0.05) continue;
+      const least = leastFor(s, t);
+      if (!hit || hit.volume < least.volume || hit.thick < least.thick) continue;
       const how = `${whose(nameOf(i), x.name)} and ${whose(nameOf(k), y.name)} are drawn ${figure(hit.volume)} mm³ into each other, near [${hit.at.map((v) => figure(v)).join(', ')}]`;
       say('WRONG', passes.has(`${i},${k}`) ? `${how}; a joint holds them or gears them together, so they pass through each other here and would not in metal.` : `${how}, so they jam.`, 'Move or trim one of them (a gear: set its teeth with "meshes").');
     }
@@ -174,7 +175,7 @@ function proofs(files: Files, plan: Plan, nameOf: (i: number) => string, parts: 
   const moving = [...new Set(plan.parts.map((_, i) => i).filter((i) => !plan.parts[i].fixed).map(nameOf))].filter((n) => parts.includes(n) && !tested.has(n));
   const untested = tested.size ? moving : parts.filter((n) => !tested.has(n));
   if (untested.length) say('NOT PROVED', `Strength: no saved test covers ${untested.length > 8 ? `${untested.slice(0, 8).join(', ')} and ${untested.length - 8} more` : untested.join(', ')}.`, 'For each one that carries load, work the load out (design_calculate) and write <part>.test.json.');
-  const engines = scenes.filter((s) => s.engine);
+  const engines = scenes.filter((s) => s.engine || s.chambers?.some((c) => c.burn));
   if (engines.length) say('NOT PROVED', 'How hot the parts of the engine get: run its scene, then physics_heat with the heat into its walls as extra. Its oil is not worked out from the shapes.', 'cooling in physics_set says what blows on it; size the rest with design_calculate: fins, running_fit, plain_bearing.');
 }
 

@@ -1,0 +1,23 @@
+{
+  "part": "housing",
+  "material": "aluminium-cast",
+  "fixed": true,
+  "shapes": [
+    {
+      "make": "outline",
+      "name": "wall",
+      "points": {"x": "145 mm * cos(t)", "y": "130 mm * sin(t)", "t": ["0 deg", "360 deg"]},
+      "holes": [{"x": "throw_ * cos(3 * t) + (R + play) * cos(t)", "y": "throw_ * sin(3 * t) + (R + play) * sin(t)", "t": ["0 deg", "360 deg"]}],
+      "length": "W"
+    },
+    {
+      "make": "outline",
+      "name": "side",
+      "points": {"x": "145 mm * cos(t)", "y": "130 mm * sin(t)", "t": ["0 deg", "360 deg"]},
+      "holes": [{"at": [0, 0], "diameter": 46}],
+      "length": 12,
+      "at": [0, 0, -12]
+    },
+    {"make": "gear", "name": "fixed_gear", "teeth": 30, "module": 2, "width": 14, "bore": 46, "at": [0, 0, 0]}
+  ]
+}

@@ -4,6 +4,7 @@
  */
 
 import { CALCS } from '../calc';
+import { EXAMPLES } from '../project/examples';
 import { MAKERS, PLACING } from '../project/makers';
 import type { ToolSpec } from './tools';
 
@@ -15,8 +16,8 @@ export const DESIGN_SPECS: ToolSpec[] = [
   {
     name: 'design_get',
     description:
-      'The model as design files: text that says what it is, so measured things (a bracket, a mechanism, an enclosure) can be written, changed and checked by the numbers. Without file: the list of files with the parts, joints, params and what can be run (checks, saved tests, scenes). With file: that file\'s text. A model that was only modelled is written out whole. Read the files before you write any with design_set. With example "engine": all the files of a four-stroke engine that really runs, to learn the format from before writing a machine of your own.',
-    inputSchema: obj({ file: text('One of its files, e.g. "design.json" or "parts/lever.json".'), example: { type: 'string', enum: ['engine'], description: 'A working design to read; the model is left alone.' } }),
+      'The model as design files: text that says what it is, so measured things (a bracket, a mechanism, an enclosure) can be written, changed and checked by the numbers. Without file: the list of files with the parts, joints, params and what can be run (checks, saved tests, scenes). With file: that file\'s text. A model that was only modelled is written out whole. Read the files before you write any with design_set. With example: all the files of a machine that really runs, to learn the format from before writing one of your own ("rotary": short, all formulas, the way to write any new kind of machine; "engine": a four-stroke of many parts).',
+    inputSchema: obj({ file: text('One of its files, e.g. "design.json" or "parts/lever.json".'), example: { type: 'string', enum: Object.keys(EXAMPLES), description: 'A working design to read; the model is left alone.' } }),
     readOnly: true,
   },
   {
@@ -27,10 +28,14 @@ export const DESIGN_SPECS: ToolSpec[] = [
       'main.asm.json: { assembly, use: [{ name, part: "parts/x.json", at: [x, y, z], turn }], joints: [{ name, kind: "revolute" | "slider" | "ball" | "fixed", a: the holder ("part", "part.frame" or "ground"), b: what moves, point: [x, y, z], axis: [x, y, z], limit: [from, to], close, follows, ratio, bearing: { kind: "dry" | "greased" | "oiled" | "ball", across } }] }. ' +
       'parts/x.json: { part, material: "6061-T6" (any from design_calculate materials), friction, bounce, pressure (its tyre\'s, "80 psi"), madeBy: ["print"], fixed, shapes: [shape_add arguments with a name, { draw: shape_draw arguments }, or a ready-made { make, name, ... }], features: [{ tool: "shape_cut", args: { target: "@name", ... } }], frames: { pivot: { origin: [x, y, z] } }, checks: ["min_wall(2 mm)", "fits(220 mm, 220 mm, 250 mm)", "no_collisions(sweep: [lever])"] }. ' +
       'x.test.json: { title, target: 2, body: part, clamps: [{ name, faces: [[[x, y, z], ...]] }], forces: [{ name, faces: [[[x, y, z]]], force: [x, y, z] in N, or from: { scene: "run.tab.json", joint } for the hardest that joint pushes on it there }] }. ' +
-      'x.tab.json: { format: "autora-3d/1", title, scenes: [{ title, duration, steps: [{ t, for, drive: joint, to, most, starter }, { t, release: joint }], expect: ["no stalls", "no overlaps", "turns of crank over 2", "settled_speed of crank over 1000 rpm", "load of big_end under 9 kN"], loads: [{ joint, steady, viscous, square }], engine }] }; engine burns petrol in cylinders and pushes the pistons: { crank, bore, stroke, compression, cylinders: [{ piston: a slider, top: its reading at the top, fires: crank degrees, intake, exhaust: valve sliders }], valves: { intake, exhaust } (their size), manifold, spark, octane, from }, and then "power of engine", "efficiency of engine", "peak_pressure of engine", "knock of engine" can be expected. ' +
+      'x.tab.json: { format: "autora-3d/1", title, scenes: [{ title, duration, steps: [{ t, for, drive: joint, to, most, starter }, { t, release: joint }], expect: ["no stalls", "no overlaps", "turns of crank over 2", "settled_speed of crank over 1000 rpm", "load of big_end under 9 kN"], loads: [{ joint, steady, viscous, square }], chambers, forces, engine, outside, step }] }. ' +
+      'chambers are the general way for any gas or liquid that is shut in and pushes (rotary, vane, scroll and air motors, compressors, pumps, rams, bellows, steam): [{ name, times, volume: a formula of the joints, gas or liquid, pressure, at, openings: [{ area: a formula, to: "outside" | another chamber | { pressure, at }, way: "in" | "out" }], burn: { fuel, lights: a condition, by: joint, lasts }, walls, heat }]; the push on every joint follows from the volume alone. ' +
+      'forces are any other push (thrust, lift, a magnet, a kick): [{ on: part, at, push: [x, y, z], turn: [x, y, z], along: "part" | "world" } or { joint, effort }], each a formula of time, the joints (name, name.speed), the parts (name.x, .y, .z, .vx, .vy, .vz, .speed, .mass), the chambers (name.pressure) and the sums\' functions (air_density(body.z), open_between, if...). times: n writes one n times over with i = 0, 1, 2... "let" holds names of your own. ' +
+      'Also to expect: "power of chambers", "peak_pressure of a", "least_pressure of a", "temperature of a", "flow of a", "period of joint", "inertia of joint". ' +
+      'engine is the short way for a four-stroke of pistons only, petrol burning in its cylinders: { crank, bore, stroke, compression, cylinders: [{ piston: a slider, top: its reading at the top, fires: crank degrees, intake, exhaust: valve sliders }], valves: { intake, exhaust } (their size), manifold, spark, octane, from }, and then "power of engine", "efficiency of engine", "peak_pressure of engine", "knock of engine" can be expected. ' +
       `Ready-made shapes (make, and what each takes): ${Object.entries(MAKERS).map(([k, m]) => `${k} { ${m.takes} }`).join('; ')}. ${PLACING}. ` +
       'Give joints that follow each other for gears; a part on a gear, cam or shaft stays one solid (no bore) when the shaft is the same part, meeting it face to face. ' +
-      'Any size may be a formula of the params ("wall * 2 + 1 mm").',
+      'Any size may be a formula of the params ("wall * 2 + 1 mm"), and any outline a curve: { x: "r * cos(t)", y: "r * sin(t)", t: ["0 deg", "360 deg"] }, never points worked out by hand.',
     inputSchema: obj(
       {
         files: { type: 'object', description: 'By file name: the file as an object (or its text), or null to take it away.' },
@@ -53,8 +58,10 @@ export const DESIGN_SPECS: ToolSpec[] = [
   {
     name: 'design_calculate',
     description:
-      `Engineering sums with the formulas and figures built in: use it instead of working one out or remembering a figure. Without what: the list with a line on each. With only what: what it takes. With both: the answer, its limits, and whether it holds. Figures may carry units ("24 N·m", "3 mm", "200 °C"). Work sizes out here before drawing, then prove them with design_run. what: ${Object.keys(CALCS).join(', ')}. material gives everything known of one (melting point, strength hot and cold, stiffness, weight, heat, fatigue); materials lists them; choose_material finds those that stand a load, heat and wet; pressure_wall is how thick a wall must be, or what pressure breaks it.`,
-    inputSchema: obj({ what: { type: 'string', enum: Object.keys(CALCS), description: 'Which sum.' }, with: { type: 'object', description: 'Its figures, by name.' } }),
+      'Engineering worked out for you, with the physics, materials and units built in: use it instead of working anything out or remembering a figure. Start a machine with { what: "guide", with: { for: "what it is or has to do" } }: which laws, in what order, and what to watch, for anything from a watch to a rocket. ' +
+      'what: "work_out" is one sum for the whole chain: { given: { power: "5 kW", d: "20 mm ± 0.1" }, laws: ["shaft", { law: "belt", as: "b", with: { ... } }], equations: ["F = m * a"], find: ["d"] }. Any name can be the unknown, laws share names, units are checked, and it says OUTSIDE where a law stops holding and DISAGREES where figures clash. It also takes over_time (how something changes: a climb, warming up, a swing), table (over sizes or materials) and best (the lightest, smallest or strongest that holds). what: "find" looks a law up by words; a law\'s own name gives or works out that one. ' +
+      `Also ready sums, with only what for what each takes: ${Object.keys(CALCS).join(', ')}. material gives everything known of one (melting point, strength hot and cold, stiffness, weight, heat, fatigue); materials lists them; choose_material finds those that stand a load, heat and wet. Nothing named: the list. Prove the sizes afterwards with design_run.`,
+    inputSchema: obj({ what: text('"guide", "work_out", "find", a sum or a law by name.'), with: { type: 'object', description: 'Its figures, by name; they may carry units ("24 N·m", "3 mm", "200 °C").' } }),
     readOnly: true,
   },
   {

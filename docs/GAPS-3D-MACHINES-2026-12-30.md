@@ -32,6 +32,8 @@ ground flew off; gears set wrong became one lump; an electric motor left on the 
 
 ## Still missing, by what it costs
 
+Machines of other kinds, and the general maths behind all of them: `GAPS-3D-ENGINEERING-2026-12-31.md`.
+
 1. **A real CAD kernel.** No fillets over joined shapes, shells, sweeps along a path, threads, tapered or draughted walls, sketches with
    constraints, or STEP in and out. 3D Builds has these. Castings here look like stacked blocks. This is the next piece of work: `intent/2026-12-31-cad-kernel.md`.
 2. **Heat in the parts, by the engine.** How hot each part gets from the watts it is given is worked out now (`physics_heat`), and what that leaves of its strength. The engine's

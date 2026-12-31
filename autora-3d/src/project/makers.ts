@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { camCurve } from '../calc/cam';
 import type { Point2D } from '../types';
+import { along, drawn, fitted, isCurve, rangeOf, skin, strip } from './curves';
 import { DesignError } from './fault';
 import { FormulaError, amount, type Scope } from './quantity';
 
@@ -37,8 +38,9 @@ interface Basis { at: V3; n: THREE.Vector3; u: THREE.Vector3; v: THREE.Vector3 }
 
 const { PI } = Math;
 const RAD = PI / 180;
-const r3 = (v: number) => { const k = Math.round(v * 1000) / 1000; return k === 0 ? 0 : k; };
-const facets = (r: number) => (r > 30 ? 72 : r > 9 ? 48 : r > 3 ? 32 : 20);
+const near = (v: number, grain: number) => { const k = Math.round(v * grain) / grain; return k === 0 ? 0 : k; };
+const r3 = (v: number) => near(v, 1000);
+const facets = (r: number) => (r > 1000 ? 144 : r > 200 ? 96 : r > 30 ? 72 : r > 9 ? 48 : r > 3 ? 32 : 20);
 const round = (r: number, x = 0, y = 0, n = facets(r)): P2[] => Array.from({ length: n }, (_, i) => [x + r * Math.cos((2 * PI * i) / n), y + r * Math.sin((2 * PI * i) / n)]);
 const flat = (points: P2[], length: number, holes: P2[][] = [], from = 0): Solid => ({ points, holes, from, length });
 const bore = (g: In, within: number, key = 'bore'): P2[][] => {
@@ -66,8 +68,32 @@ export function gearOutline(teeth: number, module: number, more: number, tip = m
   return out;
 }
 
+/**
+ * A clock's gear, which runs lightly and mostly pushes as teeth part: straight flanks to the middle, and on a wheel tips that
+ * roll truly on its pinion's leaves (an epicycloid); a pinion's leaves are thin and round-topped. A tooth points along +x.
+ */
+export function clockOutline(teeth: number, module: number, mate: number): P2[] {
+  const r = (module * teeth) / 2;
+  const leaf = teeth < mate;
+  const half = ((leaf ? (teeth <= 10 ? 1.05 : 1.25) : 1.57) * module) / 2 / r;
+  const roll = (module * mate) / 4;
+  // Up one side of a tooth from the pitch circle: how far out, and how far from its middle.
+  const tip: P2[] = [];
+  if (leaf) for (let i = 0; i <= 5; i++) { const a = (PI / 2) * (i / 5); const h = r * half; tip.push([r + h * Math.sin(a), Math.max(0.002, (h * Math.cos(a)) / (r + h * Math.sin(a)))]); }
+  else for (let i = 0; i <= 60; i++) {
+    const t = (i / 60) * PI * (roll / r);
+    const [x, y] = [(r + roll) * Math.cos(t) - roll * Math.cos(((r + roll) / roll) * t), (r + roll) * Math.sin(t) - roll * Math.sin(((r + roll) / roll) * t)];
+    const a = Math.atan2(y, x);
+    if (a > 0.9 * half) break;
+    if (i % 3 === 0 || a > 0.7 * half) tip.push([Math.hypot(x, y), half - a]);
+  }
+  const root = r - (leaf ? 2 : 1.6) * module;
+  const side: P2[] = [[Math.max(0.2 * module, root), half], ...tip];
+  return Array.from({ length: teeth }, (_, k) => (k * 2 * PI) / teeth).flatMap((c) => [...side.map(([q, a]): P2 => [q * Math.cos(c - a), q * Math.sin(c - a)]), ...[...side].reverse().map(([q, a]): P2 => [q * Math.cos(c + a), q * Math.sin(c + a)])]);
+}
+
 /** A closed surface turned about the axis: the outline [out from the axis, along it]. */
-function turned(line: P2[], n = 72): Solid {
+function turned(line: P2[], n = Math.max(72, facets(Math.max(...line.map(([r]) => r))))): Solid {
   const area = line.reduce((s, [r, z], i) => { const [q, y] = line[(i + 1) % line.length]; return s + r * y - q * z; }, 0);
   const p = area > 0 ? line : [...line].reverse();
   const vertices: V3[] = [];
@@ -186,16 +212,31 @@ function pipe(line: THREE.Vector3[], r: number, inner: number, closed: boolean):
 }
 
 /** Across the flats and head height of a metric bolt, by its thread. */
-const HEX: Record<string, [number, number]> = { M3: [5.5, 2], M4: [7, 2.8], M5: [8, 3.5], M6: [10, 4], M8: [13, 5.3], M10: [16, 6.4], M12: [18, 7.5], M16: [24, 10], M20: [30, 12.5], M24: [36, 15] };
+const HEX: Record<string, [number, number]> = { M1: [2.5, 0.7], 'M1.2': [3, 0.8], 'M1.6': [3.2, 1.1], M2: [4, 1.4], 'M2.5': [5, 1.7], M3: [5.5, 2], M4: [7, 2.8], M5: [8, 3.5], M6: [10, 4], M8: [13, 5.3], M10: [16, 6.4], M12: [18, 7.5], M16: [24, 10], M20: [30, 12.5], M24: [36, 15], M30: [46, 18.7], M36: [55, 22.5], M42: [65, 26], M48: [75, 30], M56: [85, 35], M64: [95, 40] };
 const hex = (flats: number): P2[] => Array.from({ length: 6 }, (_, i) => [(flats / Math.sqrt(3)) * Math.cos((i * PI) / 3), (flats / Math.sqrt(3)) * Math.sin((i * PI) / 3)]);
 const threadOf = (g: In): [number, number, number] => {
   const size = String(g.raw('size') ?? '');
-  const h = HEX[size] ?? g.fail(`size must be one of ${Object.keys(HEX).join(', ')}.`);
-  return [Number(size.slice(1)), ...h];
+  const d = Number(/^M(\d+(?:\.\d+)?)$/.exec(size)?.[1] ?? NaN);
+  if (!(d >= 0.3 && d <= 200)) return g.fail(`size must be a metric thread, such as M0.6, M8 or M48.`);
+  // One that is in no table is made in the same proportions.
+  return [d, ...(HEX[size] ?? [r3(1.55 * d + 0.4), r3(0.625 * d)])];
 };
-const points = (v: unknown, g: In, what: string): P2[] => (Array.isArray(v) && v.length >= 3 ? v : g.fail(`${what} must be three or more points [a, b].`)).map((p: unknown) => {
-  if (!Array.isArray(p) || p.length !== 2) return g.fail(`${what}: each point is [a, b], mm.`);
-  return p.map((c) => amount(c, 'mm', what, g.scope)) as P2;
+/** Points written out, or a line by formula (project/curves.ts), or points with such lines among them. */
+const points = (v: unknown, g: In, what: string, least = 3): P2[] => {
+  if (isCurve(v)) return drawn(v, g.scope, what) as P2[];
+  const all = (Array.isArray(v) ? v : g.fail(`${what} must be points [[a, b], ...], or a line: { x: "R * cos(t)", y: "R * sin(t)", t: ["0 deg", "360 deg"] }.`)).flatMap((p: unknown): P2[] => {
+    if (isCurve(p)) return drawn(p, g.scope, what) as P2[];
+    if (!Array.isArray(p) || p.length !== 2) return g.fail(`${what}: each point is [a, b], mm.`);
+    return [p.map((c) => amount(c, 'mm', what, g.scope)) as P2];
+  });
+  return all.length >= least ? all : g.fail(`${what} must be ${least === 2 ? 'two' : 'three'} or more points [a, b].`);
+};
+/** Round holes and holes of any outline. */
+const cutouts = (g: In): P2[][] => ((g.raw('holes') as unknown[] | undefined) ?? []).map((h): P2[] => {
+  if (Array.isArray(h) || isCurve(h)) return points(h, g, 'holes');
+  const o = h as { at?: unknown[]; diameter?: unknown };
+  if (!Array.isArray(o?.at) || o.at.length !== 2) return g.fail('holes: a round one is { at: [across, up], diameter }.');
+  return round(amount(o.diameter, 'mm', 'diameter', g.scope) / 2, amount(o.at[0], 'mm', 'at', g.scope), amount(o.at[1], 'mm', 'at', g.scope));
 });
 
 /** Round holes that lighten a big gear, between its hub and its rim. */
@@ -230,10 +271,15 @@ function phase(me: { teeth: number; ring: boolean; at: V3 }, given: unknown, g: 
 
 export const MAKERS: Record<string, Maker> = {
   gear: {
-    takes: 'teeth, module, width, bore, backlash, windows (how many round holes lighten it); ring: "yes" with rim (outside across) for teeth on the inside; meshes: { teeth, at: [x, y, z] its middle, turn, ring } lines its teeth up with its mate\'s (turn, or meshes again when the mate is set by another)',
+    takes: 'teeth, module, width, bore, backlash, form ("clock", with mate, how many teeth it runs with: a watch\'s or a clock\'s, light and with thin pinions), windows (how many round holes lighten it); ring: "yes" with rim (outside across) for teeth on the inside; meshes: { teeth, at: [x, y, z] its middle, turn, ring } lines its teeth up with its mate\'s (turn, or meshes again when the mate is set by another)',
     work: (g) => {
       const [z, m, w] = [g.n('teeth', undefined, 'rad'), g.n('module'), g.n('width')];
       if (!Number.isInteger(z) || z < 6) g.fail('teeth must be a whole number, 6 or more.');
+      if (g.has('form')) {
+        if (g.raw('form') !== 'clock' || !g.has('mate')) g.fail('form is "clock", with mate, the teeth of the one it runs with.');
+        const line = clockOutline(z, m, g.n('mate', undefined, 'rad'));
+        return [flat(line, w, [...bore(g, 2 * Math.min(...line.map(([x, y]) => Math.hypot(x, y)))), ...windows(g, m, z)])];
+      }
       const slack = g.n('backlash', 0.05 * m);
       if (!isRing(g.raw('ring'))) return [flat(gearOutline(z, m, -slack), w, [...bore(g, m * (z - 2.5)), ...windows(g, m, z)])];
       const rim = g.n('rim', m * (z + 6));
@@ -274,7 +320,7 @@ export const MAKERS: Record<string, Maker> = {
     },
   },
   turned: {
-    takes: 'profile: [[out from the axis, along it], ...] once round the section, as on a lathe',
+    takes: 'profile: [[out from the axis, along it], ...] once round the section, as on a lathe; any stretch of it may be a line by formula { x (out), y (along), t: [from, to] }, such as a bell or a bowl',
     work: (g) => {
       const line = points(g.raw('profile'), g, 'profile');
       if (line.some(([r]) => r < 0)) g.fail('profile: nothing can be on the far side of the axis (the first number is 0 or more).');
@@ -282,7 +328,7 @@ export const MAKERS: Record<string, Maker> = {
     },
   },
   pipe: {
-    takes: 'diameter, bore, path: [[x, y, z], ...] (its corners, from at, z along the axis), bend (radius of its middle line at each corner; left out: 1.5 diameters), closed: yes (back to its start); or loop (radius of its middle line) for a whole ring round the axis. As smooth as it needs to be by itself',
+    takes: 'diameter, bore, path: [[x, y, z], ...] (its corners, from at, z along the axis) or a line by formula { x, y, z, t: [from, to] }, bend (radius of its middle line at each corner; left out: 1.5 diameters), closed: yes (back to its start); or loop (radius of its middle line) for a whole ring round the axis. As smooth as it needs to be by itself',
     work: (g) => {
       const r = g.n('diameter') / 2;
       const inner = g.n('bore', 0) / 2;
@@ -294,6 +340,7 @@ export const MAKERS: Record<string, Maker> = {
       }
       const path = g.raw('path');
       const closed = isRing(g.raw('closed'));
+      if (isCurve(path)) return [pipe(drawn({ ...path, z: path.z ?? 0 }, g.scope, 'path').map((q) => new THREE.Vector3(...(q as V3))), r, inner, closed)];
       if (!Array.isArray(path) || path.length < (closed ? 3 : 2)) return g.fail(`path must be ${closed ? 'three' : 'two'} or more points [x, y, z].`);
       const line = path.map((q: unknown) => (Array.isArray(q) && q.length === 3 ? (q.map((c) => amount(c, 'mm', 'path', g.scope)) as V3) : g.fail('path: each point is [x, y, z], mm.')));
       const bend = g.n('bend', 3 * r);
@@ -311,19 +358,44 @@ export const MAKERS: Record<string, Maker> = {
     },
   },
   outline: {
-    takes: 'points: [[across, up], ...], holes: [{ at: [across, up], diameter } or [[across, up], ...]], length',
+    takes: 'points: [[across, up], ...] or a line by formula { x, y, t: [from, to] }, holes: [{ at: [across, up], diameter } or points or a line by formula, ...], length',
+    work: (g) => [flat(points(g.raw('points'), g, 'points'), g.n('length'), cutouts(g))],
+  },
+  strip: {
+    takes: 'line: { x: "(5 mm + 0.4 mm * t / 1 rev) * cos(t)", y: "... * sin(t)", t: ["0 rev", "8 rev"] } or points, thick, length (its width, along the axis): a ribbon along an open line, such as a spiral or a leaf spring',
+    work: (g) => [flat(strip(points(g.raw('line'), g, 'line', 2), g.n('thick')), g.n('length'))],
+  },
+  fitted: {
+    takes: 'against (the other shape\'s outline: points, or { x, y, t }), moves: { x, y, turn, s: [from, to] } (where this one\'s middle is and how it is turned, seen from the other, as formulas of s), gap, most (diameter it is cut from), bore, holes, length: the biggest shape that never cuts the other all through the motion, such as a rotor in its case or a lobe beside its mate',
     work: (g) => {
-      const holes = ((g.raw('holes') as unknown[] | undefined) ?? []).map((h): P2[] => {
-        if (Array.isArray(h)) return points(h, g, 'holes');
-        const o = h as { at?: unknown[]; diameter?: unknown };
-        if (!Array.isArray(o?.at) || o.at.length !== 2) return g.fail('holes: a round one is { at: [across, up], diameter }.');
-        return round(amount(o.diameter, 'mm', 'diameter', g.scope) / 2, amount(o.at[0], 'mm', 'at', g.scope), amount(o.at[1], 'mm', 'at', g.scope));
-      });
-      return [flat(points(g.raw('points'), g, 'points'), g.n('length'), holes)];
+      const m = g.raw('moves') as Record<string, unknown> | undefined;
+      if (!m || typeof m !== 'object') return g.fail('moves must be { x, y, turn, s: ["0 deg", "360 deg"] }.');
+      const { from, to } = rangeOf(m.s, g.scope, 'moves.s');
+      const [x, y, turn] = [along(m.x ?? 0, { s: from }, g.scope, 'moves.x'), along(m.y ?? 0, { s: from }, g.scope, 'moves.y'), along(m.turn ?? 0, { s: from }, g.scope, 'moves.turn', true)];
+      const made = fitted(points(g.raw('against'), g, 'against'), (s) => [x(s) * 1000, y(s) * 1000, turn(s)], [from.value, to.value], g.n('gap', 0), g.has('most') ? g.n('most') / 2 : Infinity);
+      return [flat(made, g.n('length'), [...bore(g, 2 * Math.min(...made.map(([a, b]) => Math.hypot(a, b)))), ...cutouts(g)])];
     },
   },
-  bolt: { takes: `size (${Object.keys(HEX).join(', ')}), length (under the head, which stands behind the start)`, work: (g) => { const [d, flats, head] = threadOf(g); return [flat(hex(flats), head, [], -head), flat(round(d / 2), g.n('length'))]; } },
-  nut: { takes: `size (${Object.keys(HEX).join(', ')})`, work: (g) => { const [d, flats] = threadOf(g); return [flat(hex(flats), 0.8 * d, [round(d / 2)])]; } },
+  loft: {
+    takes: 'x and y (formulas of t, once round, and s, along it), t: ["0 deg", "360 deg"], s: ["0 mm", "300 mm"], turn (formula of s: twist), z (formula of s; left out: s itself), steps: [round, along]: a skin over sections that change, such as a blade, a wing, a horn, a hull or a duct. foil_x(t) and foil_y(t, thick, arch) are a wing section one long, nose at 0: x: "chord * (foil_x(t) - 0.25)", y: "chord * foil_y(t, 0.12, 0.04)"',
+    work: (g) => {
+      const [t, s] = [rangeOf(g.raw('t') ?? ['0 deg', '360 deg'], g.scope, 't'), rangeOf(g.raw('s'), g.scope, 's')];
+      const [x, y] = (['x', 'y'] as const).map((k) => along(g.raw(k), { t: t.from, s: s.from }, g.scope, k));
+      const turn = along(g.raw('turn') ?? 0, { s: s.from }, g.scope, 'turn', true);
+      const z = g.has('z') ? along(g.raw('z'), { s: s.from }, g.scope, 'z') : s.from.dims[0] === 1 ? (v: number) => v : g.fail('z must say how far along each s is, since s is not a length.');
+      const [n, m] = Array.isArray(g.raw('steps')) ? (g.raw('steps') as unknown[]).map((v) => amount(v, 'rad', 'steps', g.scope)) : [64, 24];
+      if (!(n >= 3 && n <= 400 && m >= 1 && m <= 400)) g.fail('steps are 3 to 400 round and 1 to 400 along.');
+      const rings = Array.from({ length: m + 1 }, (_, i) => {
+        const at = s.from.value + ((s.to.value - s.from.value) * i) / m;
+        const [c, d] = [Math.cos(turn(at)), Math.sin(turn(at))];
+        return Array.from({ length: n }, (__, k): V3 => { const q = t.from.value + ((t.to.value - t.from.value) * k) / n; const [a, b] = [x(q, at) * 1000, y(q, at) * 1000]; return [a * c - b * d, a * d + b * c, z(at) * 1000]; });
+      });
+      if (rings.flat(2).some((v) => !Number.isFinite(v))) g.fail('somewhere along it the formulas give no figure.');
+      return [skin(rings, (ring) => THREE.ShapeUtils.triangulateShape(ring.map(([a, b]) => new THREE.Vector2(a, b)), []) as [number, number, number][])];
+    },
+  },
+  bolt: { takes: `size (any metric thread: M0.6, M8, M48), length (under the head, which stands behind the start)`, work: (g) => { const [d, flats, head] = threadOf(g); return [flat(hex(flats), head, [], -head), flat(round(d / 2), g.n('length'))]; } },
+  nut: { takes: `size (any metric thread)`, work: (g) => { const [d, flats] = threadOf(g); return [flat(hex(flats), 0.8 * d, [round(d / 2)])]; } },
 };
 
 const isRing = (v: unknown) => v === true || v === 'yes';
@@ -408,6 +480,10 @@ export function makeShapes(spec: Record<string, unknown>, name: string, what: st
 
 /** One solid, set down: upright and level ones stay outlines that can be edited; a slanting or turned one is a mesh. */
 function set(s: Solid, at: THREE.Vector3, n: THREE.Vector3, across: THREE.Vector3, turn: number): { flat: Extract<Made, { flat: unknown }>['flat'] } | { mesh: { vertices: V3[]; triangles: V3[] } } {
+  // To a thousandth of a millimetre, and a watch's parts to a hundredth of that.
+  const spans = 'points' in s ? s.points.map(([x, y]) => Math.hypot(x, y)) : s.vertices.map((p) => Math.hypot(p[0], p[1]));
+  const grain = spans.reduce((a, b) => Math.max(a, b), 0) < 12 ? 1e5 : 1000;
+  const r3 = (v: number) => near(v, grain);
   const level = Math.abs(n.z) < 1e-7;
   const upright = Math.abs(n.z) > 1 - 1e-12;
   const [c, d] = [Math.cos(turn), Math.sin(turn)];

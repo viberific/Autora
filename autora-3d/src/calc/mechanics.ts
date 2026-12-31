@@ -5,6 +5,7 @@
 
 import { wearOf, type FINISHES } from './wear';
 import type { Matter } from '../physics/matter';
+import { THREADS } from '../physics/nature';
 import { CalcError, YIELD, hotStrength, over, safe, shearStiff, under, warmLimit, type Calc, type Given, type Need } from './calc';
 
 const { PI } = Math;
@@ -31,7 +32,6 @@ function section(g: Given, weaker = false) {
 }
 
 /** Coarse metric threads: pitch, mm. */
-const PITCH: Record<string, number> = { M2: 0.4, 'M2.5': 0.45, M3: 0.5, M4: 0.7, M5: 0.8, M6: 1, M8: 1.25, M10: 1.5, M12: 1.75, M14: 2, M16: 2, M20: 2.5, M24: 3, M30: 3.5, M36: 4 };
 /** What a bolt's class takes: proof and breaking stress, MPa. */
 const CLASS: Record<string, [number, number]> = { 4.6: [225, 400], 5.8: [380, 520], 8.8: [600, 830], 10.9: [830, 1040], 12.9: [970, 1220], 'A2-70': [450, 700] };
 /** Plain bearings run dry or barely wet: the most pressure MPa, rubbing speed m/s, and the two together, MPa·m/s. */
@@ -175,10 +175,10 @@ export const MECHANICS: Record<string, Calc> = {
   },
   bolt: {
     about: 'Bolts that hold two things together against a pull: how tight, and whether they hold and stay shut',
-    needs: { size: { what: 'thread', pick: Object.keys(PITCH) }, class: { what: 'strength class', pick: Object.keys(CLASS), or: '8.8' }, count: { what: 'how many', or: 1 }, pull: { what: 'force pulling the joint apart, on them all', unit: 'N' }, into: material('what they screw into', 'steel'), depth: { what: 'how deep they screw in', unit: 'mm', may: true }, safety: SAFETY(1.5) },
+    needs: { size: { what: 'thread', pick: Object.keys(THREADS) }, class: { what: 'strength class', pick: Object.keys(CLASS), or: '8.8' }, count: { what: 'how many', or: 1 }, pull: { what: 'force pulling the joint apart, on them all', unit: 'N' }, into: material('what they screw into', 'steel'), depth: { what: 'how deep they screw in', unit: 'mm', may: true }, safety: SAFETY(1.5) },
     work: (g) => {
       const d = Number(g.s('size').slice(1));
-      const area = (PI / 4) * (d - 0.9382 * PITCH[g.s('size')]) ** 2;
+      const area = (PI / 4) * (d - 0.9382 * THREADS[g.s('size')]) ** 2;
       const [proof, parts] = CLASS[g.s('class')];
       const each = g.n('pull') / g.n('count');
       const tight = 0.75 * proof * area;

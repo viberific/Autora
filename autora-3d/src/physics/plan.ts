@@ -247,7 +247,7 @@ function partFrom(bodies: Body3D[], solids: Map<string, Solid>, fixed: boolean, 
       box.min[k] = Math.min(box.min[k], s.box.min[k]);
       box.max[k] = Math.max(box.max[k], s.box.max[k]);
     }
-    return { s, matter, kg, pressure: b.physical?.pressure, touch: matter.family === 'liquid' ? [] : discs.has(b.id) ? [discs.get(b.id)!] : s.pieces };
+    return { s, matter, kg, pressure: b.physical?.pressure, touch: () => (matter.family === 'liquid' ? [] : discs.has(b.id) ? [discs.get(b.id)!] : s.pieces) };
   });
   for (let k = 0; k < 3; k++) centre[k] /= mass;
   const inertia: Part['inertia'] = [0, 0, 0, 0, 0, 0];
@@ -259,7 +259,9 @@ function partFrom(bodies: Body3D[], solids: Map<string, Solid>, fixed: boolean, 
   // Named after the group it is, or its biggest shape.
   const same = groups.find((g) => g.bodyIds.length === bodies.length && bodies.every((b) => g.bodyIds.includes(b.id)));
   const biggest = bodies.filter((b) => matterOf(b).family !== 'liquid').reduce((a, b) => (solids.get(b.id)!.volume > solids.get(a.id)!.volume ? b : a));
-  return { bodies, name: same?.name ?? biggest.name, fixed, mass, centre, inertia, box, pieces: each.flatMap(({ touch, matter, pressure }) => touch.map((piece) => ({ piece, matter, ...(pressure !== undefined ? { pressure } : {}) }))) };
+  // In pieces only when something has to touch it.
+  let pieces: Part['pieces'] | null = null;
+  return { bodies, name: same?.name ?? biggest.name, fixed, mass, centre, inertia, box, get pieces() { return (pieces ??= each.flatMap(({ touch, matter, pressure }) => touch().map((piece) => ({ piece, matter, ...(pressure !== undefined ? { pressure } : {}) })))); } };
 }
 
 /**

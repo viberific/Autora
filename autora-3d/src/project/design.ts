@@ -100,7 +100,7 @@ export interface JointSpec {
   sameWay?: boolean;
   free?: boolean;
   follows?: string;
-  ratio?: number;
+  ratio?: Num;
   close?: boolean;
   /** Moves the moving part so its frame sits on the holder's (with `offset`, in the holder frame's axes). */
   mate?: boolean;
@@ -615,7 +615,7 @@ export function compile(files: Files, options: CompileOptions = {}): Compiled {
     if (!j.follows) continue;
     const lead = jointIds[j.follows] ?? (() => { throw new DesignError(where(asmFile, `joint ${j.name} follows "${j.follows}", which is not a joint that moves.`)); })();
     if (!jointIds[j.name]) throw new DesignError(where(asmFile, `joint ${j.name} cannot follow: it does not move.`));
-    tool(b, asmFile, 'joint_set', { id: jointIds[j.name], follows: { joint: lead, ratio: j.ratio ?? 1 } });
+    tool(b, asmFile, 'joint_set', { id: jointIds[j.name], follows: { joint: lead, ratio: j.ratio === undefined ? 1 : amount(j.ratio, 'rad', `joint ${j.name} ratio`, scopeFor(params)) } });
   }
 
   // Its circuit: the parts and joints it names are all there by now.

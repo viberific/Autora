@@ -9,7 +9,7 @@ import type { Body3D, Point2D } from '../types';
 import { buildBodyGeometry } from '../utils/bodyGeometry';
 import { frameMatrix } from '../utils/frame';
 import { getPolygonSignedArea } from '../utils/geometry';
-import { convexSplit, overlapVolume } from '../utils/manifoldBoolean';
+import { convexSplit, overlapVolume, shuts } from '../utils/manifoldBoolean';
 
 /**
  * A shape as the physics sees it: the real solid it fills (whatever it was made with: an outline, a blend, an imported mesh),
@@ -44,6 +44,20 @@ export interface Solid {
 const built = new WeakMap<Body3D, Solid | null>();
 /** Splitting a mesh is the slow part, and the same mesh is asked about again after every small change elsewhere. */
 const splits = new WeakMap<object, { hulls: number[][] | null; at: V3 }>();
+/** The same by what the shape is, wherever it stands: a design is made anew at every edit, and most of its shapes are as they were. */
+const alike = new Map<string, { hulls?: number[][] | null; closed?: boolean; at: V3 }>();
+function likeOf(soup: Float64Array, at: V3): { hulls?: number[][] | null; closed?: boolean; at: V3 } {
+  let [a, b] = [0x811c9dc5, 0x1b873593];
+  for (let i = 0; i < soup.length; i++) { const v = Math.round((soup[i] - at[i % 3]) * 1e5) | 0; a = Math.imul(a ^ v, 0x01000193); b = Math.imul(b + v, 0x5bd1e995) ^ (b >>> 13); }
+  const key = `${soup.length} ${a} ${b}`;
+  const had = alike.get(key);
+  if (had) return had;
+  const made = { at };
+  if (alike.size > 400) alike.delete(alike.keys().next().value!);
+  alike.set(key, made);
+  return made;
+}
+const middleOf = (min: V3, max: V3) => min.map((v, k) => (v + max[k]) / 2) as V3;
 
 /** The solid a shape fills; null for one with nothing in it. Kept for as long as the shape is the same object. */
 export function solidOf(body: Body3D): Solid | null {
@@ -79,7 +93,9 @@ function make(body: Body3D): Solid | null {
   // Worked out when something has to touch it: weighing a sculpted shape should not wait for it to be split up.
   let touch: ReturnType<typeof piecesOf> | null = null;
   const parts = () => (touch ??= piecesOf(body, soup, min, max, balance.volume));
-  return { soup, box: { min, max }, ...balance, get pieces() { return parts().pieces; }, get open() { return parts().open; } };
+  // Whether it is shut can be told long before it is in pieces.
+  const open = () => { const like = likeOf(soup, middleOf(min, max)); if (like.hulls !== undefined) return like.hulls === null || undefined; return !(like.closed ??= shuts(soup) ?? undefined) || undefined; };
+  return { soup, box: { min, max }, ...balance, get pieces() { return parts().pieces; }, get open() { return !body.mesh ? undefined : touch ? touch.open : open(); } };
 }
 
 /** Volume, centre and inertia, summed over the tetrahedra each triangle makes with a point inside (exact for a closed surface). */
@@ -152,12 +168,16 @@ export function axleOf(body: Body3D): { at: V3; axis: V3; radius: number; half: 
 
 function piecesOf(body: Body3D, soup: Float64Array, min: V3, max: V3, volume: number): { pieces: Piece[]; open?: boolean } {
   if (body.mesh) {
-    const at = min.map((v, k) => (v + max[k]) / 2) as V3;
+    const at = middleOf(min, max);
     const ball = ballOf(soup, at, volume);
     if (ball) return { pieces: [ball] };
     // The mesh keeps its triangles when the shape is only moved up or down, so its pieces are kept with it.
     let kept = splits.get(body.mesh);
-    if (!kept) splits.set(body.mesh, (kept = { hulls: convexSplit(soup), at }));
+    if (!kept) {
+      const like = likeOf(soup, at);
+      if (like.hulls === undefined) { const hulls = convexSplit(soup); if (shuts(soup) === null) return { pieces: [{ kind: 'hull', points: distinct(soup) }], open: true }; like.hulls = hulls; like.at = at; }
+      splits.set(body.mesh, (kept = { hulls: like.hulls, at: like.at }));
+    }
     // A wheel's own round is exact where it rolls. One that is a ring stays a ring in pieces, unless it is a tyre, whose wheel fills it.
     if (kept.hulls && (body.physical?.pressure !== undefined || kept.hulls.length <= 2)) {
       const drums = drumsOf(soup, min, max);

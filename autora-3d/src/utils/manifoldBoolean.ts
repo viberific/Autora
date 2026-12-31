@@ -275,6 +275,9 @@ export function gapBetween(a: Float64Array, b: Float64Array, most: number): numb
 const MOST_PIECES = 24;
 const SPARE = 0.04;
 
+/** Whether triangles close round something; null while the kernel is not running yet, and nobody can say. */
+export const shuts = (soup: Float64Array): boolean | null => (wasm ? tidy(() => soupSolid(soup) !== null) : null);
+
 /**
  * A solid as convex pieces that nearly fill it, for a physics engine to touch things with: the corners of each piece. The
  * piece with the most empty space in it is cut where that empties it most, until little is left. Null when it is not closed.

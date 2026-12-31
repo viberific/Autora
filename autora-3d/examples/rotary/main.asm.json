@@ -1,0 +1,17 @@
+{
+  "assembly": "Rotary",
+  "use": [{"name": "housing", "part": "parts/housing.json"}, {"name": "shaft", "part": "parts/shaft.json"}, {"name": "rotor", "part": "parts/rotor.json"}],
+  "joints": [
+    {"name": "shaft", "kind": "revolute", "a": "housing", "b": "shaft", "axis": [0, 0, 1], "point": [0, 0, 0]},
+    {
+      "name": "rotor",
+      "kind": "revolute",
+      "a": "shaft",
+      "b": "rotor",
+      "axis": [0, 0, 1],
+      "point": ["throw_", 0, 0],
+      "follows": "shaft",
+      "ratio": "-30 / 45"
+    }
+  ]
+}
