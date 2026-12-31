@@ -130,6 +130,34 @@ function treeOf(items: BoardMenuItem[], piece: boolean, docked: boolean, askRow:
   ];
 }
 
+/** What a phone's bar holds (S-F2b): of the menu's icons, or of its entries where it has none. */
+function barFor(row: BarIcon[], root: MenuNode[], open: (i: number) => void): BarIcon[] {
+  const own: BarIcon[] = row.length ? row : root.map((n, i) => ({ label: n.label, icon: n.icon, noPicture: !n.icon, why: "",
+    ...("act" in n ? { act: n.act, on: n.on, keys: n.keys } : { act: () => open(i), opens: "\u0000group" }) }));
+  const ends = { [FILE_WORDS.undo]: "undo", [FILE_WORDS.redo]: "redo", [FILE_WORDS.save]: "save" } as Record<string, "undo" | "redo" | "save">;
+  return barOf(own, (it) => (it.why === "Pinned" ? null : ends[it.label] ?? null));
+}
+
+/** Docked: its head pulled down puts it away, as the conversation's sheet goes. */
+const pullToClose = (onClose: () => void) => (e: ReactPointerEvent<HTMLElement>) => {
+  const from = e.clientY;
+  const up = (ev: PointerEvent) => { stopPull(); if (ev.type === "pointerup" && ev.clientY - from > 40) onClose(); };
+  const stopPull = () => { window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); };
+  window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", up);
+};
+
+/** A phone's bar: the icons, More, and the way out; pulled down, the menu goes. */
+function Bar({ icons, onPull, onMore, onClose }: { icons: ReactNode; onPull: (e: ReactPointerEvent<HTMLDivElement>) => void; onMore: () => void; onClose: () => void }) {
+  return (
+    <div className="pa-board-menu-bar" onPointerDown={onPull}>
+      <div className="pa-board-menu-icons" role="group" aria-label="Quick icons">{icons}</div>
+      <button type="button" aria-label="More" title="More" aria-haspopup="menu" onClick={onMore}><IconMoreH size={22} /></button>
+      <button type="button" className="is-out" aria-label="Close the menu" onClick={onClose}><IconX size={18} /></button>
+    </div>
+  );
+}
+
 const coarse = () => { try { return window.matchMedia("(pointer: coarse)").matches; } catch { return false; } };
 
 /** Gives the menu the keys as it opens, and puts it away on what is not about it (S-M4). */
@@ -523,14 +551,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
     ];
   };
 
-  /** Docked: its head pulled down puts it away, as the conversation's sheet goes. */
-  const pull = (e: ReactPointerEvent<HTMLElement>) => {
-    const from = e.clientY;
-    const up = (ev: PointerEvent) => { stopPull(); if (ev.type === "pointerup" && ev.clientY - from > 40) onClose(); };
-    const stopPull = () => { window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); };
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
-  };
+  const pull = pullToClose(onClose);
 
   const openNode = docked && path.length ? nodeAt(path) : null;
   const flow = docked && path.length === 1 ? settingsAfter(root, path[0]!) : [];
@@ -581,9 +602,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
 
   /* On a phone the first level is a bar (S-F2b): seven tools for what is picked, More, and the way out. A menu with no icons of its own has its entries there. */
   const barred = docked && !openNode && !more;
-  const own7: BarIcon[] = row.length ? row : root.filter((n) => n !== reset).map((n, i) => ({ label: n.label, icon: n.icon, noPicture: !n.icon, why: "",
-    ...("act" in n ? { act: n.act, on: n.on, keys: n.keys } : { act: () => openPath([i]), opens: "\u0000group" }) }));
-  const bar = docked ? barOf(own7, (it) => (it.why === "Pinned" ? null : it.label === FILE_WORDS.undo ? "undo" : it.label === FILE_WORDS.redo ? "redo" : it.label === FILE_WORDS.save ? "save" : null)) : [];
+  const bar = docked ? barFor(row, root.filter((n) => n !== reset), (i) => openPath([i])) : [];
   /** An icon that no group has an entry for is a row under More, unless the bar has it. */
   const extra = docked && more ? row.filter((it) => !bar.includes(it) && !it.opens && ![...entries.values()].some((e) => e.label === it.label)) : [];
   /** Docked, a menu of a few groups and no icons (the canvas's) shows what is in them at once (S-F2b). */
@@ -617,11 +636,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
       <div className="pa-board-menu-list" data-root role="menu" aria-label={label} onScroll={(e) => edges(e.currentTarget)}>
         {!docked && askForm}
         {barred && (
-          <div className="pa-board-menu-bar" onPointerDown={pull}>
-            <div className="pa-board-menu-icons" role="group" aria-label="Quick icons">{bar.map(iconButton)}</div>
-            <button type="button" aria-label="More" title="More" aria-haspopup="menu" onClick={() => { setMore(true); land(0); }}><IconMoreH size={22} /></button>
-            <button type="button" className="is-out" aria-label="Close the menu" onClick={onClose}><IconX size={18} /></button>
-          </div>
+          <Bar icons={bar.map(iconButton)} onPull={pull} onMore={() => { setMore(true); land(0); }} onClose={onClose} />
         )}
         {docked && found}
         {row.length > 0 && !docked && (

@@ -335,6 +335,55 @@ function putAt(main: HTMLElement, x: number, y: number, s: number, about: Range 
 /* ---------------------------------------------------------------- the menu */
 interface RowOf { key?: string; hint?: string; opens?: boolean; on?: boolean; id?: string; pin?: boolean }
 
+/** Tells the page when a finger is on the work, and when it has been off it for long enough that no menu comes of it. */
+function sayFinger(say: (down: boolean) => void): void {
+  let lifted: ReturnType<typeof setTimeout> | undefined;
+  window.addEventListener("pointerdown", (e) => { if (e.pointerType !== "touch") return; clearTimeout(lifted); say(true); }, true);
+  for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, (e) => { if ((e as PointerEvent).pointerType !== "touch") return; clearTimeout(lifted); lifted = setTimeout(() => say(false), 350); }, true);
+}
+
+/** What stands in the quick icons now: on a phone the bar's seven for what is picked (S-F2b), else the ten. */
+function rowFor(host: MenuHost, all: ReadonlyMap<string, MenuEntry>, pins: readonly string[], use: Readonly<Record<string, number>>, docked: boolean) {
+  const own = typeof host.defaults === "function" ? host.defaults() : host.defaults, mine = docked ? host.bar?.() : null;
+  const quick = quickRow(all, pins, mine ? [...new Set([...mine.slice(0, BAR), "undo", "cmd:undo", ...own])] : own, use);
+  if (!docked) return quick;
+  return barOf(quick, (it) => (it.why === "pinned" ? null : /^(cmd:)?undo$/.test(it.id) ? "undo" : /^(cmd:)?redo$/.test(it.id) ? "redo" : it.id === "@save" ? "save" : null));
+}
+
+/** A phone's bar: the icons, More, and the way out. */
+function barWith(icons: HTMLElement, unfold: () => void, out: HTMLElement): HTMLElement {
+  const bar = make("div", "pm-bar"), more = button("", "More");
+  more.className = "pm-to-more"; more.innerHTML = glyph("ellipsis"); more.setAttribute("aria-haspopup", "menu"); more.title = "More";
+  more.addEventListener("click", unfold);
+  bar.append(icons, more, out);
+  return bar;
+}
+
+/** Not seen until the page has made room for it, or has none to make: it would flash over the work. */
+function seenOnceRoomIsMade(el: HTMLElement): void {
+  el.style.visibility = "hidden";
+  const seen = () => { el.style.visibility = ""; };
+  window.addEventListener("resize", seen, { once: true }); setTimeout(seen, 150);
+}
+
+/** What the keys step through in a panel. */
+const stops = (pn: HTMLElement) => [...pn.querySelectorAll<HTMLButtonElement>(".pm-row > button:first-child, .pm-icons button")].filter((b) => !b.disabled && !b.hidden);
+
+/** One row: its icon, its name, its keys and its pin; a chevron when it opens something beside it. */
+const rowMaker = (phone: boolean, pins: () => string[], setPin: (id: string) => void) => (label: string, icon: string, { key = "", hint = "", opens = false, on, id = "", pin = true }: RowOf = {}) => {
+  const r = make("div", "pm-row"), b = button("");
+  b.setAttribute("role", on !== undefined ? "menuitemcheckbox" : "menuitem");
+  b.innerHTML = icon;
+  b.append(make("span", "", label));
+  if (hint) b.append(make("small", "", hint));
+  if (on !== undefined) { b.insertAdjacentHTML("beforeend", glyph("check", "pm-check")); b.setAttribute("aria-pressed", String(!!on)); }
+  if (key && !phone) b.append(make("kbd", "", keyLabel(key)));
+  if (opens) { b.insertAdjacentHTML("beforeend", glyph("chevron-right")); b.classList.add("pm-group"); b.setAttribute("aria-haspopup", "menu"); b.setAttribute("aria-expanded", "false"); }
+  r.append(b);
+  if (pin) r.append(pinOf(id, label, pins, setPin)); else b.classList.add("pm-plain");
+  return { r, b };
+};
+
 export function pieceMenu(host: MenuHost) {
   const { phone, store } = host;
   let open: OpenMenu | null = null, gone = () => {};
@@ -344,11 +393,7 @@ export function pieceMenu(host: MenuHost) {
   /* On a phone it is docked (S-F2a): not at the finger but along the foot of the frame, over the conversation, which moves down for it, one level at a
      time with the way back in its head, and no taller than what is in it (S-F2b). menu.css, .is-docked. */
   const docked = phone;
-  if (docked && host.finger) {
-    let lifted: ReturnType<typeof setTimeout> | undefined;
-    window.addEventListener("pointerdown", (e) => { if (e.pointerType !== "touch") return; clearTimeout(lifted); host.finger?.(true); }, true);
-    for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, (e) => { if ((e as PointerEvent).pointerType !== "touch") return; clearTimeout(lifted); lifted = setTimeout(() => host.finger?.(false), 350); }, true);
-  }
+  if (docked && host.finger) sayFinger(host.finger);
   /** The frame's height with no menu in it, so the work keeps it while the page makes the frame taller for one; and when the last one went. */
   let work = 0, shutAt = -Infinity;
   const scale = () => { const v = view(); return Math.max(0.5, Math.min(1 / zoom, 1.5, (v.width - 16) / 248, (v.height - 16) / 260)); };
@@ -377,22 +422,7 @@ export function pieceMenu(host: MenuHost) {
   let real = false, last = { x: NaN, y: NaN };
   window.addEventListener("pointermove", (e) => { real = e.clientX !== last.x || e.clientY !== last.y; last = { x: e.clientX, y: e.clientY }; }, true);
 
-  /** One row: its icon, its name, its keys and its pin; a chevron when it opens something beside it. */
-  function rowOf(label: string, icon: string, { key = "", hint = "", opens = false, on, id = "", pin = true }: RowOf = {}) {
-    const r = make("div", "pm-row"), b = button("");
-    b.setAttribute("role", on !== undefined ? "menuitemcheckbox" : "menuitem");
-    b.innerHTML = icon;
-    b.append(make("span", "", label));
-    if (hint) b.append(make("small", "", hint));
-    if (on !== undefined) { b.insertAdjacentHTML("beforeend", glyph("check", "pm-check")); b.setAttribute("aria-pressed", String(!!on)); }
-    if (key && !phone) b.append(make("kbd", "", keyLabel(key)));
-    if (opens) { b.insertAdjacentHTML("beforeend", glyph("chevron-right")); b.classList.add("pm-group"); b.setAttribute("aria-haspopup", "menu"); b.setAttribute("aria-expanded", "false"); }
-    r.append(b);
-    if (pin) r.append(pinOf(id, label, pins, setPin)); else b.classList.add("pm-plain");
-    return { r, b };
-  }
-  /** What the keys step through in a panel. */
-  const stops = (pn: HTMLElement) => [...pn.querySelectorAll<HTMLButtonElement>(".pm-row > button:first-child, .pm-icons button")].filter((b) => !b.disabled && !b.hidden);
+  const rowOf = rowMaker(phone, pins, setPin);
   const labelled = (e: MenuEntry) => `${e.label}${e.key && !phone ? `  ${keyLabel(e.key)}` : ""}`;
 
   /** Opens it at a place in the window, about what is picked. */
@@ -648,9 +678,7 @@ export function pieceMenu(host: MenuHost) {
         else { const rows = stops(main); (e.key === "ArrowDown" ? rows[0] : rows[rows.length - 1])?.focus({ preventScroll: true }); }
       } else if (e.key === "Escape") { e.preventDefault(); if (field.value) { field.value = ""; search(); } else close(); }
     });
-    const own = typeof host.defaults === "function" ? host.defaults() : host.defaults, mine = docked ? host.bar?.() : null;
-    const quick = quickRow(all, pins(), mine ? [...new Set([...mine.slice(0, BAR), "undo", "cmd:undo", ...own])] : own, uses());
-    const row = docked ? barOf(quick, (it) => (it.why === "pinned" ? null : /^(cmd:)?undo$/.test(it.id) ? "undo" : /^(cmd:)?redo$/.test(it.id) ? "redo" : it.id === "@save" ? "save" : null)) : quick;
+    const row = rowFor(host, all, pins(), uses(), docked);
     if (row.length) {
       const icons = make("div", "pm-icons");
       icons.setAttribute("role", "group"); icons.setAttribute("aria-label", "Quick icons");
@@ -667,19 +695,14 @@ export function pieceMenu(host: MenuHost) {
         icons.append(b);
       }
       if (docked) {
-        const bar = make("div", "pm-bar"), more = button("", "More"), out = shut();
-        more.className = "pm-to-more"; more.innerHTML = glyph("ellipsis"); more.setAttribute("aria-haspopup", "menu"); more.title = "More";
-        more.addEventListener("click", () => unfoldMore(true));
-        bar.append(icons, more, out); main.append(bar);
+        main.append(barWith(icons, () => unfoldMore(true), shut()));
       } else main.append(icons);
     } else main.classList.add("is-more");
     // The root is short on every piece (S-M2): what it can do under All commands, and Autora.
     const autora = groups.find((g) => g.name === "Autora"), rest = groups.filter((g) => g !== autora);
     if (docked) {
-      const tiles = make("div", "pm-groups");
-      tiles.append(...groups.map((g) => groupRow(g, 0)));
-      if (pins().length) tiles.append(resetRow()[1]!);
-      main.append(tiles);
+      main.append(make("div", "pm-groups"));
+      main.lastElementChild!.append(...groups.map((g) => groupRow(g, 0)), ...(pins().length ? [resetRow()[1]!] : []));
     } else if (rest.length) main.append(groupRow({ id: "group:", path: [], name: "All commands", icon: glyph("layout-grid"), items: rest }, 0));
     if (autora && !docked) main.append(groupRow(autora, 0));
     el.append(main); panels.push(main);
@@ -733,12 +756,7 @@ export function pieceMenu(host: MenuHost) {
     // While quick icons are being chosen, a press on an entry pins it.
     if (docked) el.addEventListener("click", pinPressed, true);
     document.body.append(el);
-    if (docked) {
-      // Not seen until the page has made room for it, or has none to make: it would flash over the work.
-      el.style.visibility = "hidden";
-      const seen = () => { el.style.visibility = ""; };
-      window.addEventListener("resize", seen, { once: true }); setTimeout(seen, 150);
-    }
+    if (docked) seenOnceRoomIsMade(el);
     place();
     const vv = window.visualViewport;
     vv?.addEventListener("resize", place); vv?.addEventListener("scroll", place);

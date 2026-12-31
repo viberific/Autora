@@ -316,6 +316,8 @@ try {
     const box = m.box!;
     assert.ok(box.right - box.left > m.vw - 30 && box.top > m.vh * 0.35, `a card as wide as the frame, at its foot (S-F2a): ${JSON.stringify(box)}`);
     assert.ok(box.top >= 0 && box.bottom <= m.vh + 0.5 && box.left >= 0 && box.right <= m.vw + 0.5, `inside the screen: ${JSON.stringify(box)}`);
+    await frame.tap("#autora-pmenu .pm-to-more");
+    await frame.waitForTimeout(250);
     await frame.tap("#autora-pmenu .pm-group[data-group='Text']");
     await frame.waitForTimeout(250);
     assert.equal(await frame.locator("#autora-pmenu .pm-panel:visible").count(), 1, "one level at a time");
@@ -410,6 +412,9 @@ try {
     assert.equal(after.menu, true, "the lift opened the menu");
     assert.equal(after.picked, "", "no words picked");
     assert.equal(await frame.evaluate(() => document.activeElement?.classList.contains("pm-launch-in") ?? false), false, "the Ask box waits for a tap");
+    await frame.tap("#autora-pmenu .pm-to-more");
+    await page.waitForTimeout(150);
+    assert.equal(await frame.evaluate(() => document.activeElement?.classList.contains("pm-launch-in") ?? false), false, "nor does More bring the keyboard");
     await frame.tap("#autora-pmenu .pm-launch-in");
     await page.waitForTimeout(150);
     assert.equal(await frame.evaluate(() => document.activeElement?.classList.contains("pm-launch-in") ?? false), true, "a tap on it gives it the caret, and the keyboard with it");
