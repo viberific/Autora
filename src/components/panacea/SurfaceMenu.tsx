@@ -10,7 +10,7 @@ import { bindsOf } from "../../lib/panacea/recipe";
 import { recipeContext } from "../../lib/panacea/rules";
 import { treeLive } from "../../lib/panacea/wiring";
 import { WORKSPACE_MODES, type WorkspaceMode } from "../../lib/workspace";
-import { IconBulb, IconCrop, IconDownload, IconEdit, IconEye, IconFile, IconFilter, IconImage, IconLooks, IconPalette, IconPlus, IconReload, IconSliders, IconSort, IconSparkle, IconSun, IconTidy, IconX, IconArrowRight } from "../Icons";
+import { IconBulb, IconCrop, IconDownload, IconEdit, IconEye, IconFile, IconFilter, IconImage, IconLooks, IconPalette, IconPlus, IconReload, IconSliders, IconSort, IconSparkle, IconSun, IconTidy, IconX, IconSend } from "../Icons";
 import { Atom } from "./Atoms";
 import { autoraGroup, fileGroup, lastIcons } from "./pieceMenu";
 import { addCardOn } from "./BoardView";
@@ -134,7 +134,7 @@ export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMa
     ...(b && doing.length ? [{ label: flow ? "Nodes" : "Cards", icon: <IconEdit size={15} />, items: doing }] : []),
     ...settings,
     ...(!b && doing.length ? [{ label: "Edit", icon: <IconEdit size={15} />, items: doing }] : []),
-    ...(sendTo.length ? [{ label: "Send to", icon: <IconArrowRight size={15} />, items: sendTo.map((m) => ({ label: WORKSPACE_MODES[m].name, icon: workIcon(m, 15), act: () => onSend(m) })) }] : []),
+    ...(sendTo.length ? [{ label: "Send to", icon: <IconSend size={15} />, items: sendTo.map((m) => ({ label: WORKSPACE_MODES[m].name, icon: workIcon(m, 15), act: () => onSend(m) })) }] : []),
     // The one File group (S-W3), the same order as every piece's; Close puts the piece away and asks first when it holds
     // work (S-W8).
     file,

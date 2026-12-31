@@ -14,7 +14,7 @@ import { useWrites } from "../lib/useWrites";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
 import { UNSENT, sendWords } from "../lib/sendWords";
 import { IconArrowLeft, IconCode, IconCube, IconDownload, IconEye, IconImage, IconList, IconPlay, IconPlus,
-  IconSlides, IconSliders, IconStop, IconTrash, IconZap, IconGrid, IconLayers, IconMaximize, IconReload, IconSearch, IconGear } from "./Icons";
+  IconSlides, IconSliders, IconStop, IconTrash, IconZap, IconGrid, IconLayers, IconMaximize, IconReload, IconSearch, IconGear, IconGame, IconWand, IconWrench } from "./Icons";
 
 /** What the editor says its entries should say now (gdevelop-editor/overlay/.../Autora/rail.js, `stateOf`). */
 type GameRailState = {
@@ -273,9 +273,11 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
       if (r.picked || r.panels.properties) icons.push({ label: "Properties", icon: <IconSliders size={16} />, on: r.panels.properties, act: go("properties"), why });
       icons.push({ label: "Rules", icon: <IconCode size={16} />, on: r.on === "events", act: go("rules"), why });
       if (r.instances > 0) icons.push({ label: "Delete", icon: <IconTrash size={16} />, act: go("delete"), why });
+      // A phone's bar has seven places (S-F2b): with an object picked, what is done to it comes before what adds another.
+      if (phone && r.picked) { const own = ["Play", "Stop", "Delete", "Properties", "Abilities"], at = (i: BoardMenuIcon) => (own.indexOf(i.label) + 1 || own.length + 1); icons.sort((a, b) => at(a) - at(b)); }
       icons.push(...lastIcons({ why, save: saveNow, undo: { act: go("undo"), off: scene && !r.canUndo }, redo: { act: go("redo"), off: scene && !r.canRedo } }));
 
-      items.push({ label: "Build", icon: <IconCube size={15} />, items: [
+      items.push({ label: "Build", icon: <IconWrench size={15} />, items: [
         { label: "Add object", icon: <IconPlus size={15} />, act: go("addObject") },
         { label: show(r.panels.objects, "objects"), icon: <IconCube size={15} />, act: go("objects") },
         { label: show(r.panels.properties, "properties"), icon: <IconSliders size={15} />, act: go("properties") },
@@ -284,7 +286,7 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
         { label: show(r.panels.groups, "object groups"), icon: <IconGrid size={15} />, act: go("groups") },
         ...(r.instances > 0 ? [{ label: "Delete", icon: <IconTrash size={15} />, act: go("delete"), keys: "Delete" }] : []),
       ] });
-      items.push({ label: "Make it do things", icon: <IconZap size={15} />, items: [
+      items.push({ label: "Make it do things", icon: <IconWand size={15} />, items: [
         ...(r.picked ? [{ label: `Abilities of ${r.picked.slice(0, 40)}`, icon: <IconZap size={15} />, act: go("abilities") }] : []),
         { label: r.on === "events" ? "Back to the scene" : "Rules", icon: <IconCode size={15} />, act: go("rules") },
         { label: "Search the rules…", icon: <IconSearch size={15} />, act: go("search") },
@@ -300,7 +302,7 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
         { label: "Grid", icon: <IconGrid size={15} />, on: r.grid, act: go("grid") },
         { label: "Fit everything in view", icon: <IconMaximize size={15} />, act: go("fit") },
       ] });
-      items.push({ label: "Game", icon: <IconImage size={15} />, items: [
+      items.push({ label: "Game", icon: <IconGame size={15} />, items: [
         { label: "Pictures & sounds", icon: <IconImage size={15} />, act: go("pictures") },
         { label: r.projectManager ? "Close game settings" : "Game settings", icon: <IconSliders size={15} />, act: go("project") },
         { label: "Preferences", icon: <IconGear size={15} />, act: go("preferences") },
@@ -317,7 +319,7 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
     if (ag) items.push(ag);
     // BoardMenu closes itself before an entry runs: put the keys back in the editor too.
     const told = (it: BoardMenuItem): BoardMenuItem => ("items" in it ? { ...it, items: it.items.map((e) => ({ ...e, act: () => { closeMenu(); e.act(); } })) } : "act" in it ? { ...it, act: () => { closeMenu(); it.act(); } } : it);
-    return { icons: icons.map((i) => ({ ...i, act: () => { closeMenu(); i.act(); } })), items: items.map(told) };
+    return { icons: phone ? icons : icons.map((i) => ({ ...i, act: () => { closeMenu(); i.act(); } })), items: items.map(told) };
   };
 
   return (

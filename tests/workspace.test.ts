@@ -208,7 +208,8 @@ test("the room for work is the canvas less the handle's strip and the dock's sid
   /** What stands on the canvas, by a word of the selector it is found with. */
   const room = (on: Record<string, DOMRect>) => {
     (globalThis as any).document = {
-      querySelector: (q: string) => { const it = Object.keys(on).find((word) => q.includes(word)); return it ? { getBoundingClientRect: () => on[it] } : null; },
+      // No menu is over the conversation here (`data-pressed`).
+      querySelector: (q: string) => { if (q.includes("data-pressed")) return null; const it = Object.keys(on).find((word) => q.includes(word)); return it ? { getBoundingClientRect: () => on[it] } : null; },
     };
     try { return workViewport(board); } finally { delete (globalThis as any).document; }
   };

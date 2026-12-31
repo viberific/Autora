@@ -11,6 +11,7 @@ import { Bespoke } from "./Bespoke";
 import { imageStats, onImageStats } from "./imagegl";
 import { usePanacea, type PanaceaApi } from "./context";
 import { clamp, roundTo } from "../../lib/num";
+import { useScrub } from "../../lib/useScrub";
 
 const decimals = (step: number) => (step >= 1 ? 0 : Math.min(4, Math.ceil(-Math.log10(step))));
 const fmt = (v: number, step: number) => v.toFixed(decimals(step));
@@ -59,6 +60,13 @@ function useImageStats(): number {
 let statsTick = 0;
 onImageStats(() => { statsTick++; });
 
+/** A stepper's number: typed, or slid along with a finger (S-F2c). */
+function StepField({ v, lo, hi, step, label, set }: { v: number; lo: number; hi: number; step: number; label: string; set: (v: number) => void }) {
+  const [slid, setSlid] = useState<number | null>(null);
+  const field = useScrub({ now: () => v, min: lo, max: hi, step, show: setSlid, give: (n) => { setSlid(null); set(n); } });
+  return <input ref={field} type="number" value={slid ?? v} min={lo} max={hi} step={step} aria-label={label} onChange={(e) => { const n = Number(e.target.value); if (Number.isFinite(n)) set(clamp(n, lo, hi)); }} />;
+}
+
 type AtomProps = { node: Node; panel: Panel };
 
 /** One atom of a panel, and the atoms inside it. */
@@ -101,7 +109,7 @@ export function Atom({ node, panel }: AtomProps): ReactNode {
           <span className="pa-cap">{label}</span>
           <span className="pa-step">
             <button type="button" data-act="less" aria-label={`Less ${label}`} disabled={v <= lo} onClick={() => set(clamp(roundTo(v - step, step), lo, hi))}>−</button>
-            <input type="number" value={v} min={lo} max={hi} step={step} aria-label={label} onChange={(e) => { const n = Number(e.target.value); if (Number.isFinite(n)) set(clamp(n, lo, hi)); }} />
+            <StepField v={v} lo={lo} hi={hi} step={step} label={label} set={set} />
             <button type="button" data-act="more" aria-label={`More ${label}`} disabled={v >= hi} onClick={() => set(clamp(roundTo(v + step, step), lo, hi))}>+</button>
           </span>
           {node.props?.unit ? <span className="pa-unit">{String(node.props.unit)}</span> : null}

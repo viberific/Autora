@@ -10,6 +10,8 @@
  * The PDF editor bundles it; for the Office editors it is made into a plain script at the top of their page (office/shims.mjs), as
  * `__autoraPieceMenu`. It imports only what stands beside it.
  */
+import { BAR, barOf } from "./bar";
+import { scrubField } from "./scrub";
 import { meanings, means } from "./words";
 
 export interface Box { left: number; top: number; right: number; bottom: number; width: number; height: number }
@@ -59,6 +61,8 @@ export interface MenuHost {
   phone: boolean;
   /** Ids of the quick icons it starts with, in order, or what says them as the menu opens (what is picked has its own). */
   defaults: readonly string[] | (() => readonly string[]);
+  /** On a phone: what its bar starts with, by what is picked (S-F2b); the quick icons without it. */
+  bar?: () => readonly string[] | null;
   /** What an entry was called before, so what a person pinned stays where they put it. */
   was?: Readonly<Record<string, string>>;
   store: { get(name: string, otherwise: unknown): unknown; set(name: string, value: unknown): void };
@@ -83,6 +87,10 @@ export interface MenuHost {
   native?: RegExp;
   /** On a phone: the menu is docked at the foot of the frame, or gone. */
   docked?(up: boolean): void;
+  /** How tall the docked menu is with nothing in it cut off, in the frame's pixels: the page makes the room for it (S-F2a). */
+  tall?(px: number): void;
+  /** On a phone: a finger is on the work, or has been off it for long enough that no menu comes of it. The page moves nothing under it (lib/reach.ts). */
+  finger?(down: boolean): void;
   /** Marks the menu for the editor it is in. */
   mark?(el: HTMLElement): void;
 }
@@ -289,13 +297,17 @@ function groupsAfter(groups: readonly MenuGroup[], g: MenuGroup): MenuGroup[] {
 }
 /** Docked, every level stands in one place: half of the frame and a little, at its foot; on its side a phone has it at the left, for the whole
     height. The work ends where it starts (menu.css), with the words it is about scrolled over it. */
-function dockPanels(panels: readonly HTMLElement[], v: ReturnType<typeof view>, s: number, about: Range | null | undefined): void {
-  const aside = v.width > 480 && v.width > v.height * 1.4, high = aside ? v.height - 16 : Math.min(v.height - 16, Math.max(LEAST, v.height * 0.54));
-  const wide = aside ? Math.min(320, v.width * 0.42) : v.width - 16, top = v.top + v.height - 8 - high;
-  for (const pn of panels) Object.assign(pn.style, { left: `${Math.round(v.left + 8)}px`, top: `${Math.round(top)}px`, width: `${Math.round(wide / s)}px`, height: `${Math.round(high / s)}px`, maxHeight: "none" });
+function dockPanels(panels: readonly HTMLElement[], v: ReturnType<typeof view>, s: number, about: Range | null | undefined, rest: number): number {
+  const aside = v.width > 480 && v.width > v.height * 1.4, most = aside ? v.height - 16 : Math.min(v.height - 16, Math.max(LEAST, v.height * 0.54, v.height - rest - 8));
+  const wide = aside ? Math.min(320, v.width * 0.42) : v.width - 16;
+  for (const pn of panels) Object.assign(pn.style, { left: `${Math.round(v.left + 8)}px`, width: `${Math.round(wide / s)}px`, height: "auto", maxHeight: "none" });
+  // As tall as the level that shows, up to that.
+  const whole = Math.ceil((panels[panels.length - 1]?.offsetHeight ?? 0) * s), high = Math.min(most, whole), top = v.top + v.height - 8 - high;
+  for (const pn of panels) Object.assign(pn.style, { top: `${Math.round(top)}px`, maxHeight: `${Math.floor(high / s)}px` });
   document.documentElement.style.setProperty("--pm-dock", aside ? "0px" : `${Math.round(window.innerHeight - top)}px`);
   const words = about && !about.collapsed ? about.getBoundingClientRect() : null;
   if (!aside && words?.height && words.bottom > top) toSight(about!, words.bottom - top + 24);
+  return whole;
 }
 /** A level beside the row that opened it: at the right, or the left, or over the menu a little in when there is no room. */
 function putBeside(pn: HTMLElement, b: HTMLElement, parent: HTMLElement, s: number): void {
@@ -323,15 +335,67 @@ function putAt(main: HTMLElement, x: number, y: number, s: number, about: Range 
 /* ---------------------------------------------------------------- the menu */
 interface RowOf { key?: string; hint?: string; opens?: boolean; on?: boolean; id?: string; pin?: boolean }
 
+/** Tells the page when a finger is on the work, and when it has been off it for long enough that no menu comes of it. */
+function sayFinger(say: (down: boolean) => void): void {
+  let lifted: ReturnType<typeof setTimeout> | undefined;
+  window.addEventListener("pointerdown", (e) => { if (e.pointerType !== "touch") return; clearTimeout(lifted); say(true); }, true);
+  for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, (e) => { if ((e as PointerEvent).pointerType !== "touch") return; clearTimeout(lifted); lifted = setTimeout(() => say(false), 350); }, true);
+}
+
+/** What stands in the quick icons now: on a phone the bar's seven for what is picked (S-F2b), else the ten. */
+function rowFor(host: MenuHost, all: ReadonlyMap<string, MenuEntry>, pins: readonly string[], use: Readonly<Record<string, number>>, docked: boolean) {
+  const own = typeof host.defaults === "function" ? host.defaults() : host.defaults, mine = docked ? host.bar?.() : null;
+  const quick = quickRow(all, pins, mine ? [...new Set([...mine.slice(0, BAR), "undo", "cmd:undo", ...own])] : own, use);
+  if (!docked) return quick;
+  return barOf(quick, (it) => (it.why === "pinned" ? null : /^(cmd:)?undo$/.test(it.id) ? "undo" : /^(cmd:)?redo$/.test(it.id) ? "redo" : it.id === "@save" ? "save" : null));
+}
+
+/** A phone's bar: the icons, More, and the way out. */
+function barWith(icons: HTMLElement, unfold: () => void, out: HTMLElement): HTMLElement {
+  const bar = make("div", "pm-bar"), more = button("", "More");
+  more.className = "pm-to-more"; more.innerHTML = glyph("ellipsis"); more.setAttribute("aria-haspopup", "menu"); more.title = "More";
+  more.addEventListener("click", unfold);
+  bar.append(icons, more, out);
+  return bar;
+}
+
+/** Not seen until the page has made room for it, or has none to make: it would flash over the work. */
+function seenOnceRoomIsMade(el: HTMLElement): void {
+  el.style.visibility = "hidden";
+  const seen = () => { el.style.visibility = ""; };
+  window.addEventListener("resize", seen, { once: true }); setTimeout(seen, 150);
+}
+
+/** What the keys step through in a panel. */
+const stops = (pn: HTMLElement) => [...pn.querySelectorAll<HTMLButtonElement>(".pm-row > button:first-child, .pm-icons button")].filter((b) => !b.disabled && !b.hidden);
+
+/** One row: its icon, its name, its keys and its pin; a chevron when it opens something beside it. */
+const rowMaker = (phone: boolean, pins: () => string[], setPin: (id: string) => void) => (label: string, icon: string, { key = "", hint = "", opens = false, on, id = "", pin = true }: RowOf = {}) => {
+  const r = make("div", "pm-row"), b = button("");
+  b.setAttribute("role", on !== undefined ? "menuitemcheckbox" : "menuitem");
+  b.innerHTML = icon;
+  b.append(make("span", "", label));
+  if (hint) b.append(make("small", "", hint));
+  if (on !== undefined) { b.insertAdjacentHTML("beforeend", glyph("check", "pm-check")); b.setAttribute("aria-pressed", String(!!on)); }
+  if (key && !phone) b.append(make("kbd", "", keyLabel(key)));
+  if (opens) { b.insertAdjacentHTML("beforeend", glyph("chevron-right")); b.classList.add("pm-group"); b.setAttribute("aria-haspopup", "menu"); b.setAttribute("aria-expanded", "false"); }
+  r.append(b);
+  if (pin) r.append(pinOf(id, label, pins, setPin)); else b.classList.add("pm-plain");
+  return { r, b };
+};
+
 export function pieceMenu(host: MenuHost) {
   const { phone, store } = host;
   let open: OpenMenu | null = null, gone = () => {};
   /* A piece is drawn at the canvas's zoom, and its menu with it. The menu keeps the size the page's own menus have on the screen, as
      far as the piece has room for it. */
   let zoom = 1;
-  /* On a phone it is docked (S-F2a): not at the finger but along the foot of the frame, over where the conversation was, one level at a
-     time with the way back in its head, and laid out to fill its card (S-F2b). menu.css, .is-docked. */
+  /* On a phone it is docked (S-F2a): not at the finger but along the foot of the frame, over the conversation, which moves down for it, one level at a
+     time with the way back in its head, and no taller than what is in it (S-F2b). menu.css, .is-docked. */
   const docked = phone;
+  if (docked && host.finger) sayFinger(host.finger);
+  /** The frame's height with no menu in it, so the work keeps it while the page makes the frame taller for one; and when the last one went. */
+  let work = 0, shutAt = -Infinity;
   const scale = () => { const v = view(); return Math.max(0.5, Math.min(1 / zoom, 1.5, (v.width - 16) / 248, (v.height - 16) / 260)); };
 
   const pins = () => { const kept = store.get("pins", []); return (Array.isArray(kept) ? kept : []).filter((id): id is string => typeof id === "string").map((id) => host.was?.[id] ?? id); };
@@ -345,7 +409,7 @@ export function pieceMenu(host: MenuHost) {
     if (!open) return;
     const was = open, hadFocus = !!document.activeElement && was.el.contains(document.activeElement);
     open = null;
-    if (docked) { document.documentElement.style.removeProperty("--pm-dock"); host.docked?.(false); }
+    if (docked) { document.documentElement.style.removeProperty("--pm-dock"); host.docked?.(false); shutAt = performance.now(); }
     unpaintPick();
     was.el.remove();
     gone();
@@ -358,28 +422,15 @@ export function pieceMenu(host: MenuHost) {
   let real = false, last = { x: NaN, y: NaN };
   window.addEventListener("pointermove", (e) => { real = e.clientX !== last.x || e.clientY !== last.y; last = { x: e.clientX, y: e.clientY }; }, true);
 
-  /** One row: its icon, its name, its keys and its pin; a chevron when it opens something beside it. */
-  function rowOf(label: string, icon: string, { key = "", hint = "", opens = false, on, id = "", pin = true }: RowOf = {}) {
-    const r = make("div", "pm-row"), b = button("");
-    b.setAttribute("role", on !== undefined ? "menuitemcheckbox" : "menuitem");
-    b.innerHTML = icon;
-    b.append(make("span", "", label));
-    if (hint) b.append(make("small", "", hint));
-    if (on !== undefined) { b.insertAdjacentHTML("beforeend", glyph("check", "pm-check")); b.setAttribute("aria-pressed", String(!!on)); }
-    if (key && !phone) b.append(make("kbd", "", keyLabel(key)));
-    if (opens) { b.insertAdjacentHTML("beforeend", glyph("chevron-right")); b.classList.add("pm-group"); b.setAttribute("aria-haspopup", "menu"); b.setAttribute("aria-expanded", "false"); }
-    r.append(b);
-    if (pin) r.append(pinOf(id, label, pins, setPin)); else b.classList.add("pm-plain");
-    return { r, b };
-  }
-  /** What the keys step through in a panel. */
-  const stops = (pn: HTMLElement) => [...pn.querySelectorAll<HTMLButtonElement>(".pm-row > button:first-child, .pm-icons button")].filter((b) => !b.disabled && !b.hidden);
+  const rowOf = rowMaker(phone, pins, setPin);
   const labelled = (e: MenuEntry) => `${e.label}${e.key && !phone ? `  ${keyLabel(e.key)}` : ""}`;
 
   /** Opens it at a place in the window, about what is picked. */
   function show(x: number, y: number, finger = false): void {
     close();
-    const words = host.words(), groups = host.groups();
+    const words = host.words();
+    // Docked, the message box is right under the menu: no row for Ask Autora (S-F2b).
+    const groups = docked ? host.groups().map((g) => ({ ...g, items: g.items.filter((it) => !("id" in it && it.id === "ask")) })).filter((g) => g.items.length) : host.groups();
     const all = new Map<string, MenuEntry>();
     const gather = (g: MenuGroup) => {
       for (const it of g.items) { if (isGroup(it)) gather(it); else if (!all.has(it.id)) all.set(it.id, { ...it, group: g.name }); }
@@ -566,8 +617,17 @@ export function pieceMenu(host: MenuHost) {
     const askRow = button(""), askSpan = make("span");
     askRow.className = "pm-askrow"; askRow.id = "pm-hit-ask"; askRow.hidden = true; askRow.tabIndex = -1; askRow.innerHTML = glyph("sparkles");
     askRow.setAttribute("role", "option"); askRow.append(askSpan);
-    if (docked) { const top = make("div", "pm-top"); top.append(field, shut()); launch.append(top, found, askRow); } else launch.append(field, found, askRow);
+    if (docked) {
+      field.placeholder = "Find a tool…"; field.setAttribute("aria-label", "Find a tool");
+      const top = make("div", "pm-top"); const to = button("", "Back");
+      to.innerHTML = glyph("chevron-left"); to.addEventListener("click", () => unfoldMore(false));
+      top.append(to, field, shut()); launch.append(top, found, askRow);
+    } else launch.append(field, found, askRow);
     main.append(launch);
+    /** Docked, the first level is a bar; what it has no place for is under More, with the field that finds a tool over it. */
+    const unfoldMore = (on: boolean) => { main.classList.toggle("is-more", on); if (!on && field.value) { field.value = ""; search(); } place(); };
+    /** To the field. */
+    const toField = () => { if (docked) unfoldMore(true); field.focus({ preventScroll: true }); };
     let hits: MenuEntry[] = [], chosen = 0;
     const offers = () => [...found.children, askRow] as HTMLElement[];
     const send = () => { const said = field.value.trim(), range = open?.words?.range ?? null, about = open?.picked ?? picked; close(); host.ask(said, about, range); };
@@ -618,15 +678,13 @@ export function pieceMenu(host: MenuHost) {
         else { const rows = stops(main); (e.key === "ArrowDown" ? rows[0] : rows[rows.length - 1])?.focus({ preventScroll: true }); }
       } else if (e.key === "Escape") { e.preventDefault(); if (field.value) { field.value = ""; search(); } else close(); }
     });
-    const row = quickRow(all, pins(), typeof host.defaults === "function" ? host.defaults() : host.defaults, uses());
+    const row = rowFor(host, all, pins(), uses(), docked);
     if (row.length) {
       const icons = make("div", "pm-icons");
-      if (docked) icons.style.gridTemplateColumns = `repeat(${row.length > 5 ? Math.ceil(row.length / 2) : row.length}, minmax(0, 1fr))`;
       icons.setAttribute("role", "group"); icons.setAttribute("aria-label", "Quick icons");
       for (const { e, why: w } of row) {
         const b = button("");
         b.dataset.entry = e.id; b.innerHTML = `${e.icon}<i class="pm-why ${w}"></i>`;
-        if (docked) b.append(make("span", "", e.label));
         b.setAttribute("role", e.on !== undefined ? "menuitemcheckbox" : "menuitem");
         b.title = `${labelled(e)}\n${why(w)}`; b.setAttribute("aria-label", `${e.label}. ${why(w)}.`);
         if (e.on !== undefined) b.setAttribute("aria-pressed", String(!!e.on));
@@ -636,26 +694,30 @@ export function pieceMenu(host: MenuHost) {
         b.addEventListener("contextmenu", (ev) => { ev.preventDefault(); ev.stopPropagation(); setPin(e.id); redraw(); });
         icons.append(b);
       }
-      main.append(icons);
-    }
+      if (docked) {
+        main.append(barWith(icons, () => unfoldMore(true), shut()));
+      } else main.append(icons);
+    } else main.classList.add("is-more");
     // The root is short on every piece (S-M2): what it can do under All commands, and Autora.
     const autora = groups.find((g) => g.name === "Autora"), rest = groups.filter((g) => g !== autora);
     if (docked) {
-      const tiles = make("div", "pm-groups");
-      tiles.append(...groups.map((g) => groupRow(g, 0)));
-      if (pins().length) tiles.append(resetRow()[1]);
-      main.append(tiles);
+      main.append(make("div", "pm-groups"));
+      main.lastElementChild!.append(...groups.map((g) => groupRow(g, 0)), ...(pins().length ? [resetRow()[1]!] : []));
     } else if (rest.length) main.append(groupRow({ id: "group:", path: [], name: "All commands", icon: glyph("layout-grid"), items: rest }, 0));
     if (autora && !docked) main.append(groupRow(autora, 0));
     el.append(main); panels.push(main);
 
     /** At the pointer, clear of the words it is about: a menu over them hides what the person is about to work on. Placed again as it
         grows and as a phone's keyboard comes and goes, so it is never under the keyboard. */
+    let asked = 0;
+    // Drawn again at once (a pin), the frame still has the room it was given for the last one.
+    if (docked && performance.now() - shutAt > 600) work = view().height;
     const place = () => {
       const s = scale(), v = view(), about = open?.words?.range ?? words?.range;
       document.documentElement.style.setProperty("--pm-scale", s.toFixed(3));
       if (docked) {
-        dockPanels(panels, v, s, about);
+        const whole = dockPanels(panels, v, s, about, work);
+        if (whole !== asked) { asked = whole; host.tall?.(whole); }
         panels.forEach(edges);
         return;
       }
@@ -675,10 +737,10 @@ export function pieceMenu(host: MenuHost) {
       if (inIcons && /^Arrow/.test(e.key)) {
         const n = rows.filter((b) => b.closest(".pm-icons")).length;
         const to = i + (({ ArrowRight: 1, ArrowLeft: -1, ArrowDown: 5, ArrowUp: -5 } as Record<string, number>)[e.key]);
-        if (e.key === "ArrowUp" && to < 0) go(field); else if (e.key === "ArrowDown" && to >= n) go(rows[n]); else go(rows[(to + n) % n]);
+        if (e.key === "ArrowUp" && to < 0) { mine(); toField(); } else if (e.key === "ArrowDown" && to >= n) go(rows[n]); else go(rows[(to + n) % n]);
         return;
       }
-      if (e.key === "ArrowUp" && !depth && !inIcons && !rows[i - 1]) { go(field); return; }
+      if (e.key === "ArrowUp" && !depth && !inIcons && !rows[i - 1]) { mine(); toField(); return; }
       if (e.key === "ArrowDown" || e.key === "ArrowUp") { go(rows[(i + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length]); return; }
       if (e.key === "Home" || e.key === "End") { go(e.key === "Home" ? rows[0] : rows[rows.length - 1]); return; }
       const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
@@ -688,12 +750,13 @@ export function pieceMenu(host: MenuHost) {
         if (inIcons) { mine(); setPin(cur?.dataset.entry ?? ""); redraw(); return; }
       }
       // Any other letter goes into the field, so the menu can be typed into from anywhere in its first panel.
-      if (plain && !depth && e.key.length === 1 && e.key !== " ") { mine(); field.focus({ preventScroll: true }); field.value += e.key; search(); }
+      if (plain && !depth && e.key.length === 1 && e.key !== " ") { mine(); toField(); field.value += e.key; search(); }
     }
     lastWord(el, () => clearTimeout(hover));
     // While quick icons are being chosen, a press on an entry pins it.
     if (docked) el.addEventListener("click", pinPressed, true);
     document.body.append(el);
+    if (docked) seenOnceRoomIsMade(el);
     place();
     const vv = window.visualViewport;
     vv?.addEventListener("resize", place); vv?.addEventListener("scroll", place);
@@ -705,8 +768,8 @@ export function pieceMenu(host: MenuHost) {
        different (Brian, 2026-12-12: "the keyboard and popup menu fight for space even when the keyboard isn't needed"): nothing takes
        the caret, the page gives its up so the keyboard goes down, and it comes only when the field is tapped. Text being typed on a
        slide keeps it: without it the typing would end. */
-    if (!finger) { const over = gone, rest = holdCaret(field, el, () => open?.el === el); gone = () => { rest(); over(); }; }
-    else if (!host.keepsCaret?.(words)) { const a = document.activeElement; if (a instanceof HTMLElement && a !== document.body && !el.contains(a)) a.blur(); }
+    if (!finger && !docked) { toField(); const over = gone, rest = holdCaret(field, el, () => open?.el === el); gone = () => { rest(); over(); }; }
+    else if (finger && !host.keepsCaret?.(words)) { const a = document.activeElement; if (a instanceof HTMLElement && a !== document.body && !el.contains(a)) a.blur(); }
   }
 
   /** A value goes through the editor like a command, one at a time; the menu stays open. */
@@ -738,6 +801,7 @@ function controls(setting: (job: () => unknown) => void) {
     field.setAttribute("aria-label", tool.label);
     const go = (v: number) => { if (!(v >= least && v <= most)) { field.value = shown(); return; } field.value = String(v); setting(() => set(v)); };
     const from = () => { const v = parseFloat(field.value); return Number.isFinite(v) ? v : now() || least; };
+    scrubField(field, () => ({ now: () => { const v = from(); return Number.isFinite(v) ? v : null; }, min: least, max: most, step: by, show: (v) => { field.value = String(v); }, give: go }));
     const down = button("−", "Less"), up = button("+", "More");
     down.addEventListener("click", () => { const v = from(); go(steps ? [...steps].reverse().find((x) => x < v) ?? Math.max(least, v - by) : Math.max(least, Math.round((v - by) * 100) / 100)); });
     up.addEventListener("click", () => { const v = from(); go(steps ? steps.find((x) => x > v) ?? Math.min(most, v + by) : Math.round((v + by) * 100) / 100); });

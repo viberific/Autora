@@ -21,8 +21,8 @@ import { EngineFrame, useWindowFull } from "../lib/fullscreen";
 import { usePageRoom, useViewLease } from "../lib/pageRoom";
 import { useDecodedSrc } from "./Frame";
 import { UNSENT, sendWords } from "../lib/sendWords";
-import { IconAlert, IconArrowLeft, IconGlobe, IconHand, IconMaximize, IconMinimize, IconMonitor, IconRotateCcw,
-  IconTerminal, IconX, IconReload } from "./Icons";
+import { IconAlert, IconArrowLeft, IconHand, IconMaximize, IconMinimize, IconMonitor, IconRotateCcw,
+  IconTerminal, IconX, IconReload, IconFile, IconLink } from "./Icons";
 
 /**
  * The app window: the thing being built, live, with a way to point at it.
@@ -624,7 +624,6 @@ export function AppPreview({ sessionId, phone, piece = false }: { sessionId: str
       holdTimer.current = null;
       heldOpen.current = true;
       gesture.current = null;
-      navigator.vibrate?.(10);
       openMenuAt(x, y);
     }, 500) };
   };
@@ -661,11 +660,11 @@ export function AppPreview({ sessionId, phone, piece = false }: { sessionId: str
       { label: mine ? "Hand back" : "Take control", icon: <IconHand size={16} />, on: mine, act: () => void holdSurface(sessionId, "app", !mine), why: "A default for apps" },
     ];
     const items: BoardMenuItem[] = [
-      { label: "Page", icon: <IconGlobe size={15} />, items: [
+      { label: "Page", icon: <IconFile size={15} />, items: [
         { label: "Back", icon: <IconArrowLeft size={15} />, act: run(back) },
         { label: "Reload", icon: <IconReload size={15} />, act: run(reload) },
       ] },
-      { label: "Address", icon: <IconGlobe size={15} />, controls: () => (
+      { label: "Address", icon: <IconLink size={15} />, controls: () => (
         <form className="app-menu-address" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); goTo(String(f.get("address") ?? "").trim()); close(); }}>
           <input name="address" defaultValue={state.url ?? ""} aria-label="Address in the app" inputMode="url" enterKeyHint="go"
             autoCapitalize="off" autoCorrect="off" autoComplete="off" spellCheck={false} onFocus={(e) => e.currentTarget.select()} />

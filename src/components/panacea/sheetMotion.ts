@@ -7,10 +7,13 @@
  *   - The message list is laid out once, at the tallest height of the move, and the sheet's own list box clips it. A frame
  *     moves that box's top edge; it never lays the thread out.
  *   - The steps behind the conversation are laid out once too, and slide out from behind the bubbles by transform.
+ *   - A menu over it leaves it less height (chatLayout.ts, leaveSheet): it rests at that, with `data-pressed` and a height of its own,
+ *     until the menu goes and it has glided back. The work keeps the room of a half sheet all that while (frameCoordinates.ts).
  *   - Every height it settles at is worked out before it moves (`rest`), so the last frame of a move is the resting sheet and
  *     nothing jumps when it settles.
  */
-import { SHEET_MOVED } from "./chatLayout";
+import { SHEET_MOVED, onSheetRoom, sheetRoomNow } from "./chatLayout";
+import { menuFoot } from "../../lib/frameCoordinates";
 import { sheetHeights } from "./sheetHeights";
 
 /** A finger must move this far before a press is a drag rather than a tap. */
@@ -77,9 +80,11 @@ export function sheetMotion(root: HTMLElement, host: SheetHost): SheetMotion {
     const at = sheetHeights(parentH);
     const half = Math.min(at.half, full), strip = Math.min(box + tall(".conversation-flow__preview"), half);
     const middle = host.empty() ? strip : half;
+    // Under a menu: never less than the message box needs.
+    const left = sheetRoomNow(), around = box + px(inner?.rowGap ?? ""), most = left === null ? Infinity : Math.max(left, around);
     return {
-      parentH, parentTop: root.parentElement?.getBoundingClientRect().top ?? 0, foot, half, full, peek: at.peek, around: box + px(inner?.rowGap ?? ""),
-      rest: [host.locked() ? middle : strip, middle, full],
+      parentH, parentTop: root.parentElement?.getBoundingClientRect().top ?? 0, foot, half, full, peek: at.peek, around,
+      rest: [host.locked() ? middle : strip, middle, full].map((h) => Math.min(h, most)),
     };
   };
 
@@ -158,7 +163,8 @@ export function sheetMotion(root: HTMLElement, host: SheetHost): SheetMotion {
     if (!card) return;
     // Or where a menu docked over the conversation starts (menuDock.ts): folding the sheet under it leaves the piece alone.
     const docked = px(document.querySelector<HTMLElement>(".pa-board-menu.is-docked")?.style.top ?? "") - at.parentTop;
-    const end = at.parentH - at.foot - Math.min(h, at.half);
+    const own = menuFoot();
+    const end = own !== null ? own - at.parentTop : at.parentH - at.foot - ("pressed" in root.dataset ? at.half : Math.min(h, at.half));
     card.style.height = `${Math.max(120, Math.round((docked > 0 ? Math.min(end, docked) : end) - 16))}px`;
   };
 
@@ -188,7 +194,14 @@ export function sheetMotion(root: HTMLElement, host: SheetHost): SheetMotion {
     }
     find(".thread-wrap")?.style.removeProperty("--flow-glide-h");
     find(".conversation-flow__preview")?.style.removeProperty("opacity");
-    root.style.removeProperty("height");
+    // Under a menu it keeps the height it was left; else the stylesheet's.
+    if (sheetRoomNow() !== null && host.level() > 0 && !host.empty()) {
+      root.dataset.pressed = "";
+      root.style.height = `${measure().rest[host.level()]}px`;
+    } else {
+      delete root.dataset.pressed;
+      root.style.removeProperty("height");
+    }
     delete root.dataset.gliding;
     room = null;
     toNewest();
@@ -228,6 +241,14 @@ export function sheetMotion(root: HTMLElement, host: SheetHost): SheetMotion {
     // A page put in the background may never be told that it finished.
     guard = window.setTimeout(settle, duration + 1200);
   };
+
+  /** A menu came over it, changed its height or went. */
+  const unhear = onSheetRoom(() => {
+    if (root.classList.contains("is-beside") || !host.level() || host.empty()) { if ("pressed" in root.dataset) settle(); return; }
+    root.dataset.pressed = "";
+    room = null;
+    toLevel();
+  });
 
   const release = () => {
     const was = press, at = room;
@@ -292,6 +313,7 @@ export function sheetMotion(root: HTMLElement, host: SheetHost): SheetMotion {
     },
     drag, release, toLevel, place,
     stop: () => {
+      unhear();
       if (room) settle();
       watch.disconnect();
       history?.style.removeProperty("--flow-history-height");

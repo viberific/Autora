@@ -37,6 +37,7 @@ export async function openPdfMenu(page: Page): Promise<Frame> {
 export async function openPdfGroup(frame: Frame, group: string): Promise<Frame> {
   // On a phone the groups are at the root (S-F2b).
   if (await frame.locator("#autora-pmenu.is-docked").count()) {
+    if (!(await frame.locator("#autora-pmenu .is-more").count())) await pressIn(frame, "#autora-pmenu .pm-to-more");
     await pressIn(frame, `#autora-pmenu .pm-groups .pm-group[data-group='${group}']`);
     await frame.waitForSelector(`#autora-pmenu .pm-panel[data-depth='1'] [data-entry]`, { timeout: 5_000 });
     return frame;

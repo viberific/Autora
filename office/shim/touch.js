@@ -67,7 +67,7 @@ function hold({ on, open }) {
     if (fingers.size > 1) return;
     const at = { x: e.clientX, y: e.clientY, el: e.target }, down = e.timeStamp;
     making = at;
-    timer = setTimeout(() => { heldAt = at; navigator.vibrate?.(10); }, HOLD_MS);
+    timer = setTimeout(() => { heldAt = at; }, HOLD_MS);
     const move = (ev) => { if (!heldAt && Math.hypot(ev.clientX - at.x, ev.clientY - at.y) > SLOP) none(); };
     const lift = (ev) => {
       if (making === at && heldFor(down, ev)) heldAt = at;
@@ -378,7 +378,6 @@ function words({ phone, view, menu, on }) {
     if (!ps) return;
     ps.timer = 0;
     pmHeld = true;
-    navigator.vibrate?.(10);
     const { sx, sy } = ps;
     const p = psPicked();
     if (p && !p.collapsed && psNear(p.rects, sx, sy, 6)) { ps.mode = "keep"; return; }

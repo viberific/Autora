@@ -20,7 +20,7 @@ import { installEdgeFade } from "./edgefade";
 import { installFingers, letGo } from "./fingers";
 import { ICONS } from "./icons";
 import { choosePages, pagesDark } from "./paper";
-import { COMMANDS, KEPT_GREYED, MEASURES, OWN, PDF_AUTORA, PDF_DEFAULT, PDF_GROUPS, TOOLS, WAS, commandOf, describe, pickWords, type PdfGroup } from "./piece-menu";
+import { COMMANDS, KEPT_GREYED, MEASURES, OWN, PDF_AUTORA, PDF_DEFAULT, PDF_GROUPS, PDF_WORDS_BAR, TOOLS, WAS, commandOf, describe, pickWords, type PdfGroup } from "./piece-menu";
 import { FIGURES, VALUES, armValues, colourOf, figureNow, setColour, setFigure, setWidth, widthOf, type Colour } from "./tool-values";
 import { until } from "./wait";
 
@@ -334,7 +334,7 @@ const store = {
   set(name: string, value: unknown): void { try { localStorage.setItem(`autora-piece-pdf-${name}`, JSON.stringify(value)); } catch { /* not kept */ } },
 };
 const menu = pieceMenu({
-  what: "PDF", phone: PHONE, defaults: PDF_DEFAULT, was: WAS, store, groups: groupsNow, picked: readPick,
+  what: "PDF", phone: PHONE, defaults: PDF_DEFAULT, bar: () => (readPick() ? PDF_WORDS_BAR : null), was: WAS, store, groups: groupsNow, picked: readPick,
   words: () => { const range = pickedRange(); return range && { el: null, range }; },
   ask: (instruction, picked) => { if (instruction) tell("ask", { instruction, picked }); },
   closed: (was, back) => {
@@ -344,6 +344,8 @@ const menu = pieceMenu({
   },
   // What a command changed is drawn a moment after it: what is on and off is read once it is.
   settled: () => new Promise((r) => setTimeout(r, 60)),
+  finger: (down) => { tell("finger", { down }); },
+  tall: (px) => { tell("menu-up", { up: true, tall: px }); },
   // The page keeps the room for it as its keyboard comes and goes; the editor draws to the room it has now (menu.css, --pm-dock).
   docked: (up) => { tell("menu-up", { up }); requestAnimationFrame(() => window.dispatchEvent(new Event("resize"))); },
   // Ctrl+C is the browser's own; Ctrl+A picks every page, which only the editor can do.
@@ -406,7 +408,6 @@ function listen(): void {
       letGo();
       heldAt = Date.now();
       onLift(() => { heldAt = Date.now(); });
-      navigator.vibrate?.(8);
       open(x, y, true);
     }, 480);
     onLift(stop);
