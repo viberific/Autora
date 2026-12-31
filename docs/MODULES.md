@@ -631,7 +631,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   drawn that pick, posts `menu`; while it is open each change posts `menu-update`. `CadWindow` draws it with `BoardMenu`
   (`pins="cad"`; an icon with `opens` opens a panel), its panels with `MenuControls` (which posts `set`, a file as its bytes),
   and adds File's own entries (Save, Rename, Link to…, Open a file…, Maximise, Close). The handle's name is kept by
-  `server/piecefile.ts` (the model has none). On a phone the menu is drawn over the page, since the chat's sheet covers the board.
+  `server/piecefile.ts` (the model has none). On a phone the menu is docked over the chat (S-F2a; `BoardMenu`'s `docked`, placed by `panacea/menuDock.ts`): not in the top layer, so what the app opens over everything is over it too, and the piece ends at its top (`phoneRoom`, and `sheetMotion.ts` while the sheet glides). It stays through touches in the frame and in the message box; any other press outside puts it away. Test: `tests/ui-phone-3d-menu.test.ts`.
   Modes that outlast the menu (Sculpting, a Groom brush, Show the bones) are switches in their panels. Tests:
   `tests/ui-cad-piece.test.ts`, `tests/ui-cad-parts.test.ts`. The patch is to be applied to the 3D-Modeling repository, or the
   next sync loses it.

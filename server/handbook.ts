@@ -480,7 +480,7 @@ const CAD = [
     "theirs; the geometry is yours. What the person sees: the 3D window is a Panacea piece with no window bar, top bar, tool " +
     "bar, All tools grid, parts pane, settings cards, view cube or starting text. The model floats on the board with nothing drawn round it; its " +
     "name is on the handle that shows on hover. Every tool and setting is in its right-click menu, the same menu as every piece (a finger held " +
-    "still on a phone, on a handle too, Shift+F10 or the menu key, or a right-click on the handle). A right-click picks what is under the pointer first (a shape, " +
+    "still on a phone, on a handle too, Shift+F10 or the menu key, or a right-click on the handle). On a phone the menu stands over the chat, under the model: one list at a time, with Back and × at its top; the model can be turned and another part tapped while it is open, and a tap in the message box moves it up. A right-click picks what is under the pointer first (a shape, " +
     "its face or an edge; on one of several picked shapes it keeps them all), so the menu is about that. At its top is Ask Autora, then a row " +
     "of up to ten icons for what is picked (Try it first, once there is a model; nothing picked: Box, Draw, Library, Fit, Undo; one shape: Move, Size & position, Material, Repeat, Delete, " +
     "Sculpt for a mesh, Hair when it has hair (Form and Machine each have their own row, below); several: Group, Join, Subtract, Move, Delete; a picked face: Push & pull; picked edges: Edges; then " +

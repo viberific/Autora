@@ -164,6 +164,8 @@
   right: 0;
   height: var(--flow-history-height);
   content-visibility: hidden;
+  /* Its empty box still stands over the work above the strip and took the touches meant for it. Not inherited, as pointer-events is. */
+  clip-path: inset(100%);
 }
 
 /* Inherited, so every message is styled again for it: only where there is no other way. */
@@ -591,6 +593,7 @@
     overflow: hidden;
     overflow: clip;
     content-visibility: visible;
+    clip-path: none;
     visibility: visible;
   }
 

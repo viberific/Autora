@@ -385,6 +385,13 @@ grid or panels must be in one of these groups (S-P7). Lists marked *(draft)* sti
   leaves, and the page behind it is not dimmed. Not a sheet from the bottom: the person, 2026-12-10, "On a press and hold on
   mobile, the menu slides up from the bottom and is covered by the keyboard. The menu should show the same way it does on
   desktop."
+- **S-F2a. 3D's menu on a phone stands over the conversation.** The exception to S-F2: a card over the chat area, never over the model,
+  which ends where the menu starts. It has the same Ask field, icons and groups, one level at a time in the same card, with Back and
+  Close at its top. The model can be turned, and another part tapped, with it open. The message box stays in sight under it; a tap
+  there moves the menu up with the box, above the keyboard, and the model keeps the room over it. While one of the menu's own fields
+  is typed in, the menu ends at the keyboard. On a phone on its side it stands at the left. The person, 2026-12-31: "the 3d menu
+  should show over the chat area as a hovering modal. If the user taps the Autora chat area, then it moves up so the user can type.
+  Unless you have a better way. The floating menu on mobile makes it difficult to control and fully use minimal screen real estate."
 - **S-F3.** On a phone there is no hover: a tap picks a piece and shows its handle and node (S-W2); the node can be dragged to
   link, or **Link to…** (S-L1a) used instead.
 - **S-F4.** Picking words with a finger in a document: a press and hold on words picks the word under it, and sliding the
@@ -557,3 +564,6 @@ Each step updates `server/handbook.ts` and its test (S-G4) and keeps the spec's 
 - 2026-12-23: on a phone the piece being worked on has all the room between the header and the message box (S-F1a, S-W4,
   S-C1a). From the person's words that day (quoted there): that no grid shows behind a tool is theirs; the handle in the
   header, the canvas by Show all work, and the tap on a piece there are Autora's choice, for the person to change.
+- 2026-12-31: on a phone 3D's menu stands over the conversation and moves up for typing (S-F2a), from the person's words that day
+  (quoted there). That the menu stays open while the model is turned, one level at a time with Back, and the model keeping a share of
+  the room above the keyboard are Autora's choice, for the person to change. The other pieces keep S-F2.

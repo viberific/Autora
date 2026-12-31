@@ -1,11 +1,12 @@
-import { cloneElement, isValidElement, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { cloneElement, isValidElement, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { closeOnResize, menuTop, roomLeft } from "../../lib/panacea/menuResize";
 import { usePointing } from "../../lib/panacea/menuPointer";
 import { useRaised } from "../../lib/topLayer";
 import { keepAndShare } from "../../lib/frameStore";
+import { useMenuDock } from "./menuDock";
 import { topMatches } from "../../lib/panacea/menuSearch";
 import { keyLabel } from "../../lib/panacea/keys";
-import { IconCheck, IconChevron, IconGrid, IconPin, IconRotateCcw, IconSparkle } from "../Icons";
+import { IconCheck, IconChevron, IconGrid, IconPin, IconRotateCcw, IconSparkle, IconX } from "../Icons";
 
 /** One thing the menu can do. `keys`: its shortcut, shown beside it (S-S4): "Ctrl+Z", "F2". `heading`: in a group's list,
     the small heading the entry sits under (New's Write, Media, Build, Think & data, S-C3a), shown once above the first that
@@ -123,8 +124,11 @@ function treeOf(items: BoardMenuItem[], piece: boolean, askRow: BoardMenuEntry |
  * its real controls beside that. The keys work it: up and down, right into a group, left out of it, Enter, P to pin, Escape,
  * and a letter typed anywhere in its first list goes into Ask Autora.
  * It goes on a click elsewhere, a wheel, a resize, or the board moving under it (S-M4).
+ *
+ * `docked` (a phone's 3D, S-F2a): not at the pointer but over the conversation, one level at a time under a head with Back and
+ * Close. The work above it can be turned, and another part tapped, with the menu open; writing to Autora moves it up.
  */
-export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, ask, pins: pinKind }: {
+export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, ask, pins: pinKind, docked = false }: {
   x: number; y: number; at?: { x: number; y: number }; items: BoardMenuItem[]; onClose: () => void;
   label?: string;
   /** The kind's own icons for the row along the top, its defaults (S-M2a): a piece's menu. Without them, the canvas's. */
@@ -133,9 +137,12 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
   pins?: string;
   /** "Ask Autora about this": the words go to the chat. */
   ask?: (text: string) => void;
+  /** A phone: it stands over the conversation, clear of the work (menuDock.ts). */
+  docked?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  const { host, from } = useRaised(box);
+  const { host, from } = useRaised(box, !docked);
+  const dock = useMenuDock(docked, box);
   /** The groups open, by name from the root (the path below is where each is now). */
   const [openNames, setOpenNames] = useState<string[]>([]);
   const [question, setQuestion] = useState("");
@@ -173,18 +180,19 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
   // At the pointer, kept inside the board and inside what the keyboard leaves (S-F2, MN-11).
   useLayoutEffect(() => {
     const el = box.current, within = host.current, list = el?.querySelector<HTMLElement>(":scope > .pa-board-menu-list");
-    if (!el || !within) return;
+    if (!el || !within || docked) return;
     const room = roomLeft({ top: within.getBoundingClientRect().top, height: within.clientHeight }, window.visualViewport);
     // Taller than the room (a phone on its side): it scrolls.
     if (list) { list.style.maxHeight = `${Math.max(160, room.bottom - room.top - 16)}px`; edges(list); }
     const w = list?.offsetWidth ?? el.offsetWidth;
     setWhere({ x: Math.max(8, Math.min(x, within.clientWidth - w - 8)), y: menuTop(y, el.offsetHeight, room, typing) });
-  }, [host, x, y, items, view, typing]);
+  }, [host, x, y, items, view, typing, docked]);
   // Each open level beside the one it came from, level with its row: on the right where there is room, else on the left, else
   // (a phone) over it a little in, so it is never off the edge. Placed before the frame is painted, by measuring.
   const narrow = useRef(false);
   useLayoutEffect(() => {
     const el = box.current, within = host.current;
+    if (docked) { narrow.current = true; el?.querySelectorAll<HTMLElement>(":scope > .pa-board-menu-list").forEach(edges); return; }
     if (!el || !within) return;
     const b = el.getBoundingClientRect(), hr = within.getBoundingClientRect();
     narrow.current = hr.width < 560;
@@ -215,17 +223,20 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
   useEffect(() => {
     const close = () => closeRef.current();
     // The caret waits in Ask Autora when the menu has it, so typing goes straight there; the down key reaches the entries.
-    box.current?.querySelector<HTMLElement>(".pa-board-menu-ask input, .pa-board-menu-main > button")?.focus({ preventScroll: true });
-    const away = (e: Event) => { if (!box.current?.contains(e.target as Node)) close(); };
+    // Docked, no field takes it: that would bring the keyboard up.
+    (docked ? box.current : box.current?.querySelector<HTMLElement>(".pa-board-menu-ask input, .pa-board-menu-main > button"))?.focus({ preventScroll: true });
+    // Docked, it stays while the work is turned or a message is written: neither is under it.
+    const beside = (t: Node) => docked && t instanceof Element && !!t.closest(".pa-board, .conversation-flow__entry textarea");
+    const away = (e: Event) => { const t = e.target as Node; if (!box.current?.contains(t) && !beside(t)) close(); };
     document.addEventListener("pointerdown", away, true);
     document.addEventListener("wheel", away, { capture: true, passive: true });
     // The board itself can move under it (a pan, the camera): it is never left behind pointing at nothing.
     // Only what holds the menu: the chat beside it scrolling as a reply arrives leaves it open.
-    const moved = (e: Event) => { const t = e.target; if (t instanceof Node && box.current && t.contains(box.current)) close(); };
+    const moved = (e: Event) => { const t = e.target; if (!docked && t instanceof Node && box.current && t.contains(box.current)) close(); };
     document.addEventListener("scroll", moved, { capture: true, passive: true });
     // The window losing focus closes it on a desktop; on a touch screen the keyboard or the app switcher takes the focus, which
     // is no reason to put it away (as the Documents menu does, office/shim/rail.js pmTouch).
-    const blur = () => { if (!coarse()) close(); };
+    const blur = () => { if (!docked && !coarse()) close(); };
     window.addEventListener("blur", blur);
     // A resize closes it too (S-M4): it was placed for the old size.
     const unResize = closeOnResize(close);
@@ -240,7 +251,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
       window.removeEventListener("blur", blur);
       unResize();
     };
-  }, []);
+  }, [docked]);
 
   const piece = icons !== undefined;
   const focusAsk = () => { setPath([]); box.current?.querySelector<HTMLElement>(".pa-board-menu-ask input")?.focus(); };
@@ -290,22 +301,31 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
     const i = all.indexOf(document.activeElement as HTMLElement);
     all[(i + dir + all.length) % all.length]!.focus();
   };
+  /** Put the keys in the level just opened; docked, on the menu itself, since a field would bring the keyboard up. */
+  const land = (d: number) => requestAnimationFrame(() => {
+    if (docked) box.current?.focus({ preventScroll: true });
+    else rows(FOCUSABLE.split(", ").map((s) => `.pa-board-menu-sub[data-depth="${d}"] ${s}`).join(", "))[0]?.focus();
+  });
   /** Open the row `i` at level `d`, and put the keys in what it opened. */
   const into = (d: number, i: number) => {
+    if (d === 0) jumped.current = 0;
     setPath((p) => [...p.slice(0, d), i]);
-    requestAnimationFrame(() => rows(FOCUSABLE.split(", ").map((s) => `.pa-board-menu-sub[data-depth="${d + 1}"] ${s}`).join(", "))[0]?.focus());
+    land(d + 1);
   };
+  /** The level an icon or a find went straight to: Back from there is back to the icons, not to lists the person never opened. */
+  const jumped = useRef(0);
   /** Open the path to a group (a pinned group's icon, a find). */
   const openPath = (p: number[]) => {
+    jumped.current = p.length;
     setPath(p);
-    requestAnimationFrame(() => rows(FOCUSABLE.split(", ").map((s) => `.pa-board-menu-sub[data-depth="${p.length}"] ${s}`).join(", "))[0]?.focus());
+    land(p.length);
   };
   const back = (d: number) => {
     const i = path[d - 1];
     setPath((p) => p.slice(0, d - 1));
     if (i !== undefined) requestAnimationFrame(() => rows(d - 1 === 0 ? ".pa-board-menu-main > button" : `.pa-board-menu-sub[data-depth="${d - 1}"] > button`)[i]?.focus());
   };
-  const depthOf = (t: HTMLElement) => Number(t.closest<HTMLElement>(".pa-board-menu-sub")?.dataset.depth ?? 0);
+  const depthOf = (t: HTMLElement) => (t === box.current ? path.length : Number(t.closest<HTMLElement>(".pa-board-menu-sub")?.dataset.depth ?? 0));
   const key = (e: ReactKeyboardEvent) => {
     stop();
     // The row in the keys is the one that is lit: not the one the mouse was left on as well (styles/18-panacea.css).
@@ -442,6 +462,15 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
     ];
   };
 
+  /** Docked: its head pulled down puts it away, as the conversation's sheet goes. */
+  const pull = (e: ReactPointerEvent<HTMLElement>) => {
+    const from = e.clientY;
+    const up = (ev: PointerEvent) => { stopPull(); if (ev.type === "pointerup" && ev.clientY - from > 40) onClose(); };
+    const stopPull = () => { window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); };
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  };
+
   // The levels open now, each beside the last.
   const panels: ReactNode[] = [];
   let list: MenuNode[] = root;
@@ -469,10 +498,18 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
   }
 
   return (
-    <div ref={box} className="pa-board-menu pa-chrome" style={{ left: from.x + where.x, top: from.y + where.y }} onKeyDown={key} onContextMenu={(e) => e.preventDefault()}
+    <div ref={box} className={`pa-board-menu pa-chrome${docked ? " is-docked" : ""}`} tabIndex={docked ? -1 : undefined}
+      style={docked ? dock ?? { visibility: "hidden" } : { left: from.x + where.x, top: from.y + where.y }} onKeyDown={key} onContextMenu={(e) => e.preventDefault()}
       onClickCapture={stop} onPointerMoveCapture={() => { if (real()) box.current?.removeAttribute("data-keys"); }}>
       {/* Where it is about: a dot at the point a right-click fell on, moved back inside the board from an edge. */}
-      {at && <i className="pa-board-menu-at" style={{ left: Math.max(8, Math.min(at.x, x)) - where.x, top: Math.max(8, Math.min(at.y, y)) - where.y }} aria-hidden="true" />}
+      {docked && (
+        <div className="pa-board-menu-head" onPointerDown={pull}>
+          {path.length > 0 && <button type="button" className="is-back" aria-label="Back" onClick={() => { if (path.length === jumped.current) { setPath([]); land(0); } else back(path.length); }}><IconChevron size={18} /></button>}
+          <b>{path.length > 0 ? openNames[path.length - 1] : label}</b>
+          <button type="button" aria-label="Close the menu" onClick={onClose}><IconX size={18} /></button>
+        </div>
+      )}
+      {at && !docked && <i className="pa-board-menu-at" style={{ left: Math.max(8, Math.min(at.x, x)) - where.x, top: Math.max(8, Math.min(at.y, y)) - where.y }} aria-hidden="true" />}
       <div className="pa-board-menu-list" role="menu" aria-label={label} onScroll={(e) => edges(e.currentTarget)}>
         {/* Ask Autora is at the top of every menu: type, press Enter, and it is said in the chat. */}
         {ask && (

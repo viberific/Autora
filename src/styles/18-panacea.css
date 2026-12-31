@@ -170,7 +170,7 @@ a.history-act { padding: 0; }
 .history-trouble { flex: none; border-top: 1px solid var(--glass-line); color: var(--warn); }
 /* The board's right-click menu (BoardMenu.tsx): the same glass as Send to, a short list with groups that open beside it. */
 /* A finger that taps the work puts the menu away. An editor in a frame would keep the tap to itself: with the menu open it does not get it. */
-@media (pointer: coarse) { body:has(.pa-board-menu) iframe { pointer-events: none; } }
+@media (pointer: coarse) { body:has(.pa-board-menu:not(.is-docked)) iframe { pointer-events: none; } }
 .pa-board-menu { position: absolute; z-index: var(--z-menu); }
 /* Above the conversation too (lib/topLayer.ts): placed on the window then, from the board it belongs to. */
 :is(.pa-board-menu, .pa-link-menu, .pa-summon)[popover] { position: fixed; right: auto; bottom: auto; }
@@ -265,6 +265,26 @@ a.history-act { padding: 0; }
   :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls)) > button > i.pa-board-menu-pin { width: 34px; height: 34px; margin: -7px 0; align-items: center; justify-content: center; opacity: 0.45; }
   :is(.pa-board-menu-main, .pa-board-menu-sub:not(.pa-board-menu-controls), .pa-board-menu-hits) > button > kbd { display: none; }
 }
+/* Docked on a phone (S-F2a, menuDock.ts): one card over the conversation, placed and sized there. One level shows at a time, under the head. Not in
+   the browser's top layer: what the app opens over everything (a dialog, the drawer) is over this too. */
+.pa-board-menu.is-docked {
+  position: fixed; display: flex; flex-direction: column; overflow: hidden; outline: none;
+  border: 1px solid var(--border-strong); border-radius: var(--r-lg); background: var(--solid-2); box-shadow: var(--glass-shadow);
+  animation: paArrive var(--dur-2) var(--ease) both;
+}
+/* The folded conversation's last lines, which would show as a sliver under it. */
+body:has(.pa-board-menu.is-docked) .conversation-flow__preview { visibility: hidden; }
+.pa-board-menu-head { flex: none; display: flex; align-items: center; height: 40px; padding-left: 12px; touch-action: none; border-bottom: 1px solid var(--glass-line); }
+.pa-board-menu-head > b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); font-weight: 600; color: var(--text); }
+.pa-board-menu-head > button { flex: none; display: grid; place-items: center; width: 44px; height: 40px; padding: 0; border: 0; background: transparent; color: var(--text-2); cursor: pointer; }
+.pa-board-menu-head > button:focus-visible { color: var(--accent-light); outline: none; }
+.pa-board-menu-head > .is-back { margin-left: -12px; }
+.pa-board-menu-head > .is-back > svg { transform: rotate(180deg); }
+.pa-board-menu.is-docked > .pa-board-menu-list {
+  position: absolute; inset: 41px 0 0; width: auto; max-width: none; max-height: none; border: 0; border-radius: 0; box-shadow: none; animation: none;
+}
+.pa-board-menu.is-docked > .pa-board-menu-list:not(:last-child) { visibility: hidden; }
+.pa-board-menu.is-docked > .pa-board-menu-controls > .pa-board-menu-h { display: none; }
 .pa-board-menu-controls {
   --pa-ctl-h: 30px; --pa-field: var(--s2); --pa-line: var(--glass-line);
   --pad-x: 12px; --pad-y: 12px; --between: var(--pa-gap);

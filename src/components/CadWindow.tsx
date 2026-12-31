@@ -468,7 +468,7 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
       {menu && (() => {
         const { icons, items } = buildMenu(menu);
         const host = menuHost();
-        const m = <BoardMenu x={menu.x} y={menu.y} at={menu.at} label={status ? `${name || "3D"}: ${status}` : name || "3D"} icons={icons} items={items} pins="cad"
+        const m = <BoardMenu x={menu.x} y={menu.y} at={menu.at} label={status ? `${name || "3D"}: ${status}` : name || "3D"} icons={icons} items={items} pins="cad" docked={phone}
           onClose={closeMenu} ask={ask} />;
         return host && host !== root.current ? createPortal(m, host) : m;
       })()}
