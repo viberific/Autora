@@ -18,11 +18,17 @@
  * What does not apply now is left out, not greyed (S-M6). Every command the rail, its cards, the top bar and the parts pane
  * had is here (S-P7); `tests/ui-cad-piece.test.ts` in Autora holds that.
  */
+import { fine } from '../utils/fine';
 import type { Body3D, Rig, SceneLook, ShapeGroup } from '../types';
 import { MATERIAL_PRESETS, SWATCHES } from '../types';
 import type { RailProps } from '../components/Rail';
 import { SHAPE_LABELS, type ShapeKind } from '../utils/primitives';
-import { DEFAULT_PATTERN, PATTERNS, SURFACE_RANGES, imageDataUrl, resolveSurface, type SurfaceNumber } from '../utils/surface';
+import { circuitTroubles, type CircuitArgs } from '../core/circuitOps';
+import { circuitPanel } from './circuitMenu';
+import { graphicsPanel, scanMenu } from './scanMenu';
+import { sectionRange, sectionStart, type Section } from './section';
+import type { ScanState } from './useScan';
+import { CLARITIES, CLARITY_KINDS, DEFAULT_PATTERN, LIGHT_COLOURS, PATTERNS, clarityOf, SURFACE_RANGES, imageDataUrl, resolveSurface, type SurfaceNumber } from '../utils/surface';
 import { GROOM_TOOLS, HAIR_RANGES, settleHair, type HairNumber } from '../utils/hair';
 import { BRUSH_KINDS, MIN_RADIUS } from '../utils/sculpt';
 import { describeEdges, edgesOfKind, isWholeGroup, listFeatures, type EdgeGroup } from '../utils/edges';
@@ -32,11 +38,17 @@ import { sculptable } from '../components/TopBar';
 import type { CubeFace } from '../components/ViewCube';
 import { bendText, verdict, weightText, type StrengthFound, type StrengthOptions } from '../components/strengthView';
 import type { ApartOptions } from '../components/apartView';
-import type { TryOptions } from '../components/tryView';
+import type { Carried, TryOptions } from '../components/tryView';
+import { CLAYS, READY, READY_SIZES, type Clay, type ReadyArgs } from '../core/starts';
+import type { Way } from './way';
 import type { JointArgs, PhysicsArgs } from '../core/physicsOps';
-import type { Joint, JointKind } from '../types';
-import { MATTER, matterOf } from '../physics/matter';
+import type { FillArgs } from '../core/fillOps';
+import { litres } from '../core/fillOps';
+import type { CircuitPart, Joint, JointKind } from '../types';
+import { MATTER, matterOf, type Matter } from '../physics/matter';
 import { solidOf } from '../physics/solid';
+import { BEARINGS, BEARING_KINDS } from '../physics/bearing';
+import { couldBeTyre, drumsOf, tyreUnder } from '../physics/tyre';
 import { groupChain } from '../utils/groups';
 import type { Desk } from './useDesk';
 
@@ -71,6 +83,17 @@ export interface PieceModel {
 /** Everything the menu reads and does: the rail's own props (one list, so the rail and the menu cannot drift), and what the
     top bar, the parts pane, the view cube and the export card held. */
 export interface PieceState extends RailProps {
+  /** Which way in the menu is for now (autora/way.ts); null: nothing says, so it holds both. */
+  way: Way | null;
+  /** What the person asked for; null: it follows the work. */
+  wayChosen: Way | null;
+  onWay: (way: Way | null) => void;
+  onClay: (kind: Clay) => void;
+  onToClay: (id: string) => void;
+  /** The ready-made part being set, and adding it. */
+  ready: ReadyArgs;
+  onReady: (next: ReadyArgs) => void;
+  onAddReady: () => void;
   bodies: Body3D[];
   groups: ShapeGroup[];
   selectedBodyIds: string[];
@@ -78,9 +101,13 @@ export interface PieceState extends RailProps {
   isolatedNames: string;
   xray: boolean;
   onXray: () => void;
+  /** X-ray and heat map (autora/useScan.ts). */
+  see: ScanState;
+  /** Heat a circuit makes, W by shape; null without one. */
+  circuitHeat: Map<string, number> | undefined;
   /** Section view: a cutting plane through the model, or null when off. */
-  section: { axis: 'x' | 'y' | 'z'; at: number } | null;
-  onSection: (next: { axis: 'x' | 'y' | 'z'; at: number } | null) => void;
+  section: Section | null;
+  onSection: (next: Section | null) => void;
   /** Leaving a comment: while true, a press on the model picks the point. */
   commentMode: boolean;
   onCommentMode: (on: boolean) => void;
@@ -92,6 +119,8 @@ export interface PieceState extends RailProps {
   onPartSave: (kind: 'shape' | 'object', id: string) => void;
   onEnterGroupId: (id: string) => void;
   onClone: (id: string) => void;
+  /** A finished picture from where the eye is, to keep. */
+  onRender: () => void;
   onExport: (as: 'stl' | '3mf' | 'glb' | 'obj' | 'json') => void;
   onSendToGame?: (physics: 'none' | 'falls' | 'fixed') => void;
   onClearAll: () => void;
@@ -149,6 +178,14 @@ function flightText(f: TryFlight): string {
 
 /** What the model does when it is tried, and how its parts are joined. */
 export interface Motion {
+  /** What the picked part runs on while it is tried: its motor, or the shaft it turns. */
+  runs: { id: string; name: string; motor: boolean; on: boolean } | null;
+  /** The model has a seat. */
+  seated: boolean | null;
+  /** How the person in it fits, in a sentence. */
+  fit: () => string | null;
+  /** Goes in close on what is picked. */
+  onCloser: () => void;
 trying: boolean;
 options: TryOptions;
 /** While it is tried in air: how each part has flown so far. */
@@ -170,12 +207,19 @@ onTry: () => void;
   found: StrengthFound | null;
   onTest: () => void;
   onStrength: (patch: Partial<StrengthOptions>) => void;
+  /** What each joint carried when it was last tried, while the joints are as they were. */
+  carried: Carried[];
   joints: Joint[];
   /** The joint being set. */
   jointId: string | null;
   onJoint: (id: string | null) => void;
   onSetJoint: (args: JointArgs) => void;
   onRemoveJoint: (id: string) => void;
+  circuit: CircuitPart[];
+  onCircuit: (args: CircuitArgs) => void;
+  /** What a part of the circuit does now. */
+  electric: (id: string) => string | null;
+  onFill: (args: FillArgs) => void;
   onPhysical: (args: PhysicsArgs) => void;
   /** The group being edited from the inside: its shapes are things of their own there. */
   enteredId: string | null;
@@ -216,6 +260,10 @@ const KINDS: { kind: JointKind; label: string; hint: string }[] = [
   { kind: 'ball', label: 'Ball joint', hint: 'Turns every way, like a shoulder' },
   { kind: 'fixed', label: 'Fixed', hint: 'Holds the two together as one piece' },
 ];
+/** The materials in kinds small enough to choose from: the metals by what they are mostly made of. */
+const kindOf = (m: Matter): string => (m.id.startsWith('stainless') ? 'Stainless steel' : m.id.startsWith('steel') ? 'Steel' : m.id.startsWith('aluminium') ? 'Aluminium'
+  : ({ plastic: 'Plastic', rubber: 'Rubber', wood: 'Wood', metal: 'Other metal', ceramic: 'Stone and glass', liquid: 'Liquid', composite: 'Composite' } as Record<string, string>)[m.family ?? ''] ?? 'Other');
+const KINDS_OF = [...new Set(MATTER.map(kindOf))];
 const kg = (v: number) => (v >= 1 ? `${Number(v.toPrecision(3))} kg` : `${Number((v * 1000).toPrecision(3))} g`);
 
 /** The menu as it stands now, and what each of its ids does. */
@@ -235,6 +283,8 @@ export function describePiece(p: PieceState): PieceModel {
     build(controls, (cid, fn) => sets.set(`${id}:${cid}`, fn));
     if (controls.length) panels.push({ id, label, controls });
   };
+  /** What the other way in is for is put away, unless the model already has it. */
+  const [form, machine] = [p.way !== 'machine', p.way !== 'form'];
   const has = (id: string) => entries.some((e) => e.id === id);
 
   // ---- Try it (while it runs, what would change the shapes is put by: S-M6) ----------------------------------------------
@@ -246,8 +296,15 @@ export function describePiece(p: PieceState): PieceModel {
   if (p.bodyCount > 0) {
     if (t.parting) entry('', 'apart', 'Put back together', t.onApart, { on: true });
     if (!t.testing && !t.parting) entry('', 'try', t.trying ? 'Stop' : 'Try it', t.onTry, { on: t.trying });
-    if (!t.trying && !t.parting) entry('', 'strength', t.testing ? 'Stop testing' : 'Test its strength', t.onTest, { on: t.testing });
-    if (t.trying) entry('', 'again', 'Start over', t.onAgain);
+    if (!t.trying && !t.parting && (machine || t.testing)) entry('', 'strength', t.testing ? 'Stop testing' : 'Test its strength', t.onTest, { on: t.testing });
+    if (t.trying) {
+      const { runs, options: o } = t;
+      if (runs) entry('', 'run', runs.on ? (runs.motor ? 'Stop its motor' : 'Stop turning it') : runs.motor ? 'Run its motor' : 'Turn it over', () => t.onOptions({ run: { ...o.run, [runs.id]: !runs.on } }), { on: runs.on });
+      entry('', 'person', o.person ? 'Take the person out' : t.seated ? 'Put someone in the seat' : 'Stand someone beside it', () => t.onOptions(o.person ? { person: null, eyes: false } : { person: { shape: p.selected[0]?.id ?? null, size: 'adult' } }), { on: !!o.person });
+      if (o.person) entry('', 'eyes', o.eyes ? 'Look from outside' : 'Look through their eyes', () => t.onOptions({ eyes: !o.eyes }), { on: o.eyes });
+      if (n) entry('', 'closer', 'Go in closer', t.onCloser);
+      entry('', 'again', 'Start over', t.onAgain);
+    }
   }
 
   // ---- Add -------------------------------------------------------------------------------------------------------------
@@ -256,11 +313,13 @@ export function describePiece(p: PieceState): PieceModel {
   for (const k of Object.keys(SHAPE_LABELS) as ShapeKind[]) {
     entry('Add', `shape:${k}`, `${SHAPE_LABELS[k]}${onTop}`, () => p.onAddShape(k), { heading: 'Shapes' });
   }
+  if (form) for (const k of Object.keys(CLAYS) as Clay[]) entry('Add', `clay:${k}`, CLAYS[k], () => p.onClay(k), { heading: 'To sculpt' });
   entry('Add', 'draw', p.drawOn ? 'Stop drawing' : 'Draw a shape', p.onDraw, { on: p.drawOn, heading: 'Draw' });
   if (p.bodyCount === 0) entry('Add', 'starter', 'Starter block', p.onStarter, { heading: 'Draw' });
 
   // ---- Edit ------------------------------------------------------------------------------------------------------------
   if (n >= 1) entry('Edit', 'move', p.moveOn ? 'Hide the move arrows' : 'Move', p.onToggleMove, { on: p.moveOn });
+  if (form && one && !one.mesh && !one.repeatOf && !one.instanceOf) entry('Edit', 'clay', 'Turn into clay', () => p.onToClay(one.id));
   if (one) entry('Edit', 'duplicate', 'Duplicate', () => p.onClone(one.id));
   if (p.grouped || n >= 2) entry('Edit', 'group', p.grouped ? 'Ungroup' : 'Group', p.onGroup);
   if (p.entered || p.grouped) entry('Edit', 'enter', p.entered ? 'Exit group' : 'Edit inside', p.onEnterGroup, { on: p.entered });
@@ -282,7 +341,7 @@ export function describePiece(p: PieceState): PieceModel {
   // ---- Shape: its size, its numbers, a face, edges, sculpting, the rig ---------------------------------------------------
   const b = selectionBounds(p.selected);
   if (b && n >= 1 && !alive) panel('size', 'Size & position', (c, on) => {
-    const mm = (v: number) => Math.round(v * 100) / 100;
+    const mm = fine;
     const width = mm(b.maxX - b.minX), depth = mm(b.maxY - b.minY);
     const onWall = !!one?.frame, walled = p.selected.some((x) => x.frame);
     if (one) {
@@ -303,6 +362,21 @@ export function describePiece(p: PieceState): PieceModel {
       on('y', (v) => p.onMove(0, num(v, b.centerY) - b.centerY, 0));
       on('z', (v) => p.onMove(0, 0, Math.max(0, num(v, b.minElevation)) - b.minElevation));
     }
+  });
+  if (!alive && machine) panel('ready', 'Ready-made parts', (c, on) => {
+    const r = READY[p.ready.kind];
+    c.push({ kind: 'choice', id: 'kind', label: 'Part', value: p.ready.kind, options: Object.entries(READY).map(([value, x]) => ({ value, label: x.label, hint: x.hint })) });
+    on('kind', (v) => p.onReady({ kind: READY[str(v)] ? str(v) : 'gear' }));
+    if (r.size) {
+      c.push({ kind: 'choice', id: 'size', label: 'Size', value: p.ready.size ?? r.size, options: READY_SIZES.map((x) => ({ value: x, label: x })) });
+      on('size', (v) => p.onReady({ ...p.ready, size: str(v) }));
+    }
+    for (const [id, x] of Object.entries(r.numbers)) {
+      c.push({ kind: 'number', id, label: x.label, value: p.ready.numbers?.[id] ?? x.value, min: 0, unit: x.unit });
+      on(id, (v) => p.onReady({ ...p.ready, numbers: { ...p.ready.numbers, [id]: num(v, x.value) } }));
+    }
+    c.push({ kind: 'button', id: 'add', label: `Add the ${r.label.toLowerCase()}`, hint: 'In steel, beside what is there' });
+    on('add', p.onAddReady);
   });
   if (one && !alive) panel('props', 'Properties', (c, on) => {
     const stats = bodyStats(one);
@@ -390,9 +464,11 @@ export function describePiece(p: PieceState): PieceModel {
       c.push({ kind: 'slider', id: k, label, value: s[k], min: SURFACE_RANGES[k][0], max: SURFACE_RANGES[k][1], step: 0.01, ...extra });
       on(k, (v) => p.onSurface({ id: one.id, [k]: num(v) }));
     };
+    c.push({ kind: 'choice', id: 'clarity', label: 'Light goes through it', value: clarityOf(s), options: CLARITY_KINDS.map((k) => ({ value: k, label: CLARITIES[k].label, hint: CLARITIES[k].hint })) });
+    on('clarity', (v) => p.onSurface({ id: one.id, clarity: str(v) as (typeof CLARITY_KINDS)[number] }));
     slider('roughness', 'Roughness');
     slider('metalness', 'Metal');
-    slider('transmission', 'Clear');
+    slider('transmission', 'Real refraction');
     if (s.transmission > 0) {
       slider('ior', 'Bends light', { percent: false, step: 0.01 });
       slider('thickness', 'Thickness', { percent: false, step: 1, unit: 'mm', max: 100 });
@@ -401,7 +477,13 @@ export function describePiece(p: PieceState): PieceModel {
     slider('clearcoat', 'Lacquer');
     slider('sheen', 'Sheen');
     slider('subsurface', 'Light through');
-    slider('glow', 'Glow', { percent: false, step: 0.05 });
+    slider('glow', 'Glow', { percent: false, step: 0.1 });
+    if (s.glow > 0) {
+      c.push({ kind: 'choice', id: 'lamp', label: 'Light', value: s.glowColor, options: [{ value: '', label: 'Its own colour' }, ...LIGHT_COLOURS] });
+      on('lamp', (v) => p.onSurface({ id: one.id, glowColor: str(v) || null }));
+      c.push({ kind: 'colour', id: 'glowColor', label: 'Colour of its light', value: s.glowColor || s.color });
+      on('glowColor', (v) => p.onSurface({ id: one.id, glowColor: str(v) }));
+    }
     if (one.surface && Object.keys(one.surface).some((k) => k !== 'pattern' && k !== 'image')) {
       c.push({ kind: 'button', id: 'reset', label: 'Back to the finish' });
       on('reset', () => p.onSurface({ id: one.id, reset: true }));
@@ -450,7 +532,7 @@ export function describePiece(p: PieceState): PieceModel {
       on('norough', () => p.onSurface({ id: one.id, roughnessImage: null }));
     }
   });
-  if (one && !alive && !one.frame) panel('hair', 'Hair', (c, on) => {
+  if (one && !alive && !one.frame && (form || one.hair)) panel('hair', 'Hair', (c, on) => {
     if (!one.hair) {
       c.push({ kind: 'button', id: 'grow', label: 'Grow hair' });
       on('grow', () => p.onHair({ id: one.id, style: 'strands' }));
@@ -507,7 +589,7 @@ export function describePiece(p: PieceState): PieceModel {
     c.push({ kind: 'slider', id: 'exposure', label: 'Brightness', value: p.look?.exposure ?? 1, min: 0.3, max: 2, step: 0.05 });
     on('exposure', (v) => p.onLook({ exposure: num(v) }));
   });
-  if (p.bodyCount > 0 && !alive) panel('rig', 'Rig', (c, on) => {
+  if (p.bodyCount > 0 && !alive && (form || p.rig)) panel('rig', 'Rig', (c, on) => {
     const rig = p.rig;
     if (!rig) {
       c.push({ kind: 'button', id: 'add', label: 'Add skeleton' });
@@ -571,6 +653,13 @@ export function describePiece(p: PieceState): PieceModel {
       c.push({ kind: 'toggle', id: 'upright', label: 'Held upright', value: t.options.upright ?? true, hint: 'As a rider would. Off, it falls over, as it does by itself' });
       on('upright', (v) => t.onOptions({ upright: !!v }));
     }
+    if (t.trying && t.options.person) {
+      const { person } = t.options;
+      c.push({ kind: 'choice', id: 'size', label: 'Who', value: person.size, options: [{ value: 'adult', label: 'A grown-up', hint: '175 cm' }, { value: 'child', label: 'A child', hint: '126 cm' }] });
+      on('size', (v) => t.onOptions({ person: { ...person, size: v === 'child' ? 'child' : 'adult' } }));
+      const says = t.fit();
+      if (says) c.push({ kind: 'note', text: says });
+    }
     c.push({ kind: 'toggle', id: 'slow', label: 'Slow motion', value: t.options.slow });
     on('slow', (v) => t.onOptions({ slow: !!v }));
     c.push({ kind: 'toggle', id: 'air', label: 'Air', value: t.options.air, hint: 'Still air: lift and drag on each part, so a wing glides' });
@@ -586,7 +675,7 @@ export function describePiece(p: PieceState): PieceModel {
       on('motors', (v) => t.onOptions({ motors: !!v }));
     }
   });
-  if (p.bodyCount > 0 && !t.trying && !t.parting) panel('strength', 'Strength', (c, on) => {
+  if (p.bodyCount > 0 && !t.trying && !t.parting && (machine || t.testing)) panel('strength', 'Strength', (c, on) => {
     const [o, f] = [t.strength, t.found];
     c.push({ kind: 'button', id: 'go', label: t.testing ? 'Stop testing' : 'Test its strength', hint: t.testing ? 'The model is as it was (Esc)' : 'Put a load on what is picked, or on the whole model, and see where it strains and bends' });
     on('go', t.onTest);
@@ -602,6 +691,17 @@ export function describePiece(p: PieceState): PieceModel {
       c.push({ kind: 'number', id: 'exact', label: 'Exactly', value: Number(kg.toPrecision(4)), min: 0, unit: 'kg' });
       for (const id of ['load', 'exact']) on(id, (v) => t.onStrength({ newtons: Math.max(num(v, kg), most / 1e4) * 9.81 }));
     }
+    // What its own joints did to it when it was tried: the load it really has to take.
+    const own = f ? t.carried.filter((x) => f.shapes.includes(x.a) !== (x.b !== null && f.shapes.includes(x.b))).sort((a, b) => b.newtons - a.newtons).slice(0, 8) : [];
+    // Hanging on that joint alone there is nothing left to hold it against the push, so it is not offered.
+    if (own.length > (o.held === 'joints' ? 1 : 0)) {
+      c.push({ kind: 'choice', id: 'from', label: 'As hard as when it was tried', value: o.from?.id ?? '', options: [{ value: '', label: 'My own load' }, ...own.map((x) => ({ value: x.id, label: x.name, hint: `${weightText(x.newtons)} at its hardest` }))] });
+      on('from', (v) => {
+        const x = own.find((y) => y.id === v);
+        t.onStrength(x ? { from: { id: x.id, at: x.at }, newtons: x.newtons, way: x.way.map((k) => (f!.shapes.includes(x.a) ? k : -k)) as StrengthOptions['way'] } : { from: null });
+      });
+    }
+    if (f?.lasts) c.push({ kind: 'note', text: f.lasts });
     c.push({ kind: 'choice', id: 'way', label: 'It pushes', value: WAYS.find(([, , w]) => w.every((v, k) => v === o.way[k]))?.[0] ?? '', options: WAYS.map(([value, label]) => ({ value, label })) });
     on('way', (v) => t.onStrength({ way: (WAYS.find(([id]) => id === v) ?? WAYS[0])[2] }));
     c.push({ kind: 'choice', id: 'over', label: 'Spread over', value: o.over, options: [{ value: 'spot', label: 'A spot' }, { value: 'face', label: 'The whole face' }] });
@@ -614,19 +714,35 @@ export function describePiece(p: PieceState): PieceModel {
   });
   const things = pickedThings(p.bodies, p.groups, p.selectedBodyIds, t.enteredId);
   // What is picked may have just gone (an undo): only what is there is asked about.
-  if (p.selected.length) panel('matter', 'Made of', (c, on) => {
+  if (p.selected.length && (machine || p.selected.some((x) => x.physical))) panel('matter', 'Made of', (c, on) => {
     const ids = p.selected.map((x) => x.id);
     const m = p.selected.map(matterOf);
     const all = <T,>(of: (i: number) => T): T | undefined => (m.every((_, i) => of(i) === of(0)) ? of(0) : undefined);
     const weight = p.selected.reduce((sum, x, i) => sum + (solidOf(x)?.volume ?? 0) * m[i].density * 1e-9, 0);
-    c.push({ kind: 'choice', id: 'madeOf', label: `Real material · ${kg(weight)}`, value: all((i) => m[i].id) ?? '', options: MATTER.map((x) => ({ value: x.id, label: x.name, hint: `${x.density.toLocaleString()} kg/m³, softens at ${x.softenC} °C` })) });
+const kind = all((i) => kindOf(m[i]));
+    c.push({ kind: 'choice', id: 'kindOf', label: `Real material · ${kg(weight)}`, value: kind ?? '', options: KINDS_OF.map((k) => ({ value: k, label: k })) });
+    on('kindOf', (v) => t.onPhysical({ ids, madeOf: MATTER.find((x) => kindOf(x) === str(v))!.id }));
+    if (kind) c.push({ kind: 'choice', id: 'madeOf', label: kind, value: all((i) => m[i].id) ?? '', options: MATTER.filter((x) => kindOf(x) === kind).map((x) => ({ value: x.id, label: x.name, hint: `${x.density.toLocaleString()} kg/m³, ${x.family === 'liquid' ? 'boils' : 'softens'} at ${x.softenC} °C` })) });
     on('madeOf', (v) => t.onPhysical({ ids, madeOf: str(v) }));
+    const flows = m.every((x) => x.family === 'liquid');
+    if (flows) return void c.push({ kind: 'note', text: `${litres(p.selected.reduce((sum, x) => sum + (solidOf(x)?.volume ?? 0), 0))}. It weighs down what it is grouped with. Boils at ${m[0].softenC} °C.` });
+    c.push({ kind: 'choice', id: 'fill', label: 'Fill it with', value: '', options: MATTER.filter((x) => x.family === 'liquid').map((x) => ({ value: x.id, label: x.name })) });
+    on('fill', (v) => t.onFill({ in: ids, with: str(v) }));
     c.push({ kind: 'toggle', id: 'fixed', label: 'Bolted down', value: p.selected.every((x) => !!x.physical?.fixed), hint: 'Stays where it is when the model is tried' });
     on('fixed', (v) => t.onPhysical({ ids, fixed: !!v }));
     c.push({ kind: 'slider', id: 'friction', label: 'Grip', value: m[0].friction, min: 0, max: 1.5, step: 0.01 });
     on('friction', (v) => t.onPhysical({ ids, friction: num(v) }));
     c.push({ kind: 'slider', id: 'bounce', label: 'Bounce', value: m[0].bounce, min: 0, max: 0.95, step: 0.01 });
     on('bounce', (v) => t.onPhysical({ ids, bounce: num(v) }));
+    // Only a round of rubber, or what has air in it already, is asked for a pressure.
+    const tyres = p.selected.map((x, i) => { const s = couldBeTyre(m[i], x.physical?.pressure) ? solidOf(x) : null; return s && drumsOf(s.soup, s.box.min, s.box.max); });
+    if (tyres.every(Boolean)) {
+      const psi = Math.round((p.selected[0].physical?.pressure ?? 0) * 14.5038);
+      c.push({ kind: 'slider', id: 'pressure', label: 'Air pressure', value: psi, min: 0, max: 150, step: 1, unit: 'psi' });
+      on('pressure', (v) => t.onPhysical({ ids, pressure: num(v) / 14.5038 }));
+      const round = tyres[0]!;
+      if (psi) c.push({ kind: 'note', text: `${(psi / 14.5038).toFixed(1)} bar. Goes down about ${tyreUnder(psi / 14.5038, round[0].radius, 2 * Math.max(...round.map((d) => d.half)), 50 * 9.81).sag.toFixed(1)} mm under 50 kg.` });
+    }
     c.push({ kind: 'number', id: 'density', label: 'Density', value: m[0].density, min: 1, max: 25000, unit: 'kg/m³' });
     on('density', (v) => t.onPhysical({ ids, density: num(v, m[0].density) }));
     c.push({ kind: 'note', text: `Softens at ${m[0].softenC} °C (room temperature is 20 °C). Try it at a temperature in Try it.` });
@@ -635,7 +751,8 @@ export function describePiece(p: PieceState): PieceModel {
       on('reset', () => p.selected.forEach((x) => t.onPhysical({ ids: [x.id], madeOf: matterOf(x).id })));
     }
   });
-  if (t.joints.length || things.length === 1 || things.length === 2) panel('joints', 'Joints', (c, on) => {
+  if (one && !t.testing && !t.parting && (machine || t.circuit.length)) panel('circuit', 'Circuit', (c, on) => circuitPanel(c, on, { body: one, circuit: t.circuit, joints: t.joints, bodies: p.bodies, onCircuit: t.onCircuit, says: t.electric, troubles: circuitTroubles(t.circuit) }));
+  if (t.joints.length || machine && things.length === 1 || machine && things.length === 2) panel('joints', 'Joints', (c, on) => {
     const name = (id: string | null) => {
       if (id === null) return 'the ground';
       const x = p.bodies.find((q) => q.id === id);
@@ -714,6 +831,12 @@ export function describePiece(p: PieceState): PieceModel {
       on('spring', (v) => set({ spring: num(v) || null }));
       c.push({ kind: 'number', id: 'resist', label: 'Stiff to move', value: j.resist ?? 0, min: 0, unit: turns ? 'N·m' : 'N' });
       on('resist', (v) => set({ resist: num(v) || null }));
+      c.push({ kind: 'choice', id: 'bearing', label: 'Runs on', value: j.bearing?.kind ?? '', options: [{ value: '', label: 'Nothing said' }, ...BEARING_KINDS.map((k) => ({ value: k, label: BEARINGS[k].label, hint: BEARINGS[k].hint }))] });
+      on('bearing', (v) => set({ bearing: str(v) ? { kind: str(v) } : null }));
+      if (j.bearing && turns) {
+        c.push({ kind: 'number', id: 'across', label: 'Pin across', value: j.bearing.across, min: 0.05, unit: 'mm' });
+        on('across', (v) => set({ bearing: { across: num(v, j.bearing!.across) } }));
+      }
       const others = t.joints.filter((x) => x.id !== j.id && (x.kind === 'hinge' || x.kind === 'slider') && x.follows?.joint !== j.id);
       if (others.length && !j.motor) {
         c.push({ kind: 'choice', id: 'follows', label: 'Goes with', value: j.follows?.joint ?? '', options: [{ value: '', label: 'Nothing' }, ...others.map((x) => ({ value: x.id, label: x.name }))] });
@@ -786,20 +909,28 @@ export function describePiece(p: PieceState): PieceModel {
 
   // ---- View, Send to, File ---------------------------------------------------------------------------------------------
   if (p.bodyCount > 0 && !t.testing) entry('View', 'xray', p.xray ? 'See through: on' : 'See through', p.onXray, { on: p.xray });
+  if (p.bodyCount > 0) graphicsPanel(panel);
   if (several && !alive) entry('View', 'apart', 'Take apart', t.onApart);
-  if (p.bodyCount > 0 && !t.testing) entry('View', 'section', p.section ? 'Section: on' : 'Section view', () => p.onSection(p.section ? null : { axis: 'x', at: 0 }), { on: !!p.section });
+  if (p.bodyCount > 0 && !t.testing) entry('View', 'section', p.section ? 'Section: on' : 'Section view', () => p.onSection(p.section ? null : sectionStart(p.bodies)), { on: !!p.section });
+  if (!t.testing) scanMenu({ entry, panel, see: p.see, bodies: p.bodies, picked: p.selected, xray: p.xray, onXray: p.onXray, onPhysical: t.onPhysical, extra: p.circuitHeat });
   if (p.bodyCount > 0 && !t.testing) entry('View', 'comment', p.commentMode ? 'Comment: pick a point' : 'Leave a comment', () => p.onCommentMode(!p.commentMode), { on: p.commentMode });
   deskPanels(p, alive, panel);
   if (p.section) {
     panel('section', 'Section', (c, on) => {
-      c.push({ kind: 'heading', text: 'Cut plane' });
-      c.push({ kind: 'choice', id: 'axis', label: 'Faces', value: p.section!.axis, options: [{ value: 'x', label: 'X' }, { value: 'y', label: 'Y' }, { value: 'z', label: 'Z' }] });
-      on('axis', (v) => p.onSection({ axis: v as 'x' | 'y' | 'z', at: p.section!.at }));
-      c.push({ kind: 'slider', id: 'at', label: 'Position', value: p.section!.at, min: -300, max: 300, step: 1, unit: 'mm' });
-      on('at', (v) => p.onSection({ axis: p.section!.axis, at: Number(v) }));
+      const { axis, at } = p.section!;
+      c.push({ kind: 'choice', id: 'axis', label: 'Take away', value: axis, options: [{ value: 'x', label: 'The right' }, { value: 'y', label: 'The front' }, { value: 'z', label: 'The top' }] });
+      on('axis', (v) => p.onSection(sectionStart(p.bodies, v as Section['axis'])));
+      c.push({ kind: 'slider', id: 'at', label: 'Cut at', value: at, ...sectionRange(p.bodies, axis), unit: 'mm' });
+      on('at', (v) => p.onSection({ axis, at: Number(v) }));
       c.push({ kind: 'button', id: 'off', label: 'Turn section off' });
       on('off', () => p.onSection(null));
     });
+  }
+  if (!alive) {
+    const heading = 'Tools for';
+    entry('View', 'way:form', 'Form: clay, hair, skeletons', () => p.onWay('form'), { on: p.way === 'form', heading });
+    entry('View', 'way:machine', 'Machine: parts, joints, strength', () => p.onWay('machine'), { on: p.way === 'machine', heading });
+    if (p.wayChosen) entry('View', 'way:auto', 'Follow what I pick', () => p.onWay(null), { heading });
   }
   for (const [face, label] of VIEWS) entry('View', `view:${face}`, label, () => p.onView(face));
   if (p.onSendToGame && p.bodyCount > 0 && !alive) {
@@ -811,6 +942,7 @@ export function describePiece(p: PieceState): PieceModel {
   if (p.canUndo) entry('File', 'undo', 'Undo', p.onUndo);
   if (p.canRedo) entry('File', 'redo', 'Redo', p.onRedo);
   if (p.bodyCount > 0) {
+    entry('File', 'export:picture', 'Render a picture (PNG)', p.onRender);
     entry('File', 'export:stl', 'Export STL (3D printing)', () => p.onExport('stl'));
     entry('File', 'export:3mf', 'Export 3MF (3D printing, by part)', () => p.onExport('3mf'));
     entry('File', 'export:glb', p.rig ? 'Export GLB (with the skeleton)' : 'Export GLB (games, the web)', () => p.onExport('glb'));
@@ -826,13 +958,16 @@ export function describePiece(p: PieceState): PieceModel {
   if (t.testing) { icon('strength', 'It is being tested'); icon('panel:strength', 'Its load'); }
   if (t.parting) { icon('apart', 'It is taken apart'); icon('panel:apart', 'How far'); }
   if (alive) icon('xray', 'To see inside');
+  if (p.see.scan.kind === 'xray') icon('panel:scan', 'How it is shown');
+  if (p.see.scan.kind === 'heat') icon('panel:heat', 'How hot it is');
   if (p.section) icon('panel:section', 'Its cut');
   if (p.face && one) icon('panel:face', 'For the picked face');
   if (p.edges.length && one) icon('panel:edges', 'For the picked edges');
   if (n >= 2) {
     for (const id of ['group', 'join', 'subtract', 'move', 'delete']) icon(id, 'For the picked shapes');
   } else if (n === 1) {
-    for (const id of ['move', 'panel:size', 'panel:material', 'repeat', 'delete']) icon(id, 'For the picked shape');
+    const own = p.way === 'form' ? ['move', 'panel:size', 'panel:sculpt', 'panel:material', 'panel:hair', 'delete'] : p.way === 'machine' ? ['move', 'panel:size', 'panel:matter', 'panel:joints', 'strength', 'delete'] : ['move', 'panel:size', 'panel:material', 'repeat', 'delete'];
+    for (const id of own) icon(id, 'For the picked shape');
     if (one && sculptable(one)) icon('panel:sculpt', 'For a mesh shape');
     if (one?.hair) icon('panel:hair', 'It has hair');
     if (p.grouped) icon('enter', 'For the picked object');
@@ -840,6 +975,7 @@ export function describePiece(p: PieceState): PieceModel {
   } else {
     for (const [id, why] of [['shape:box', 'To start'], ['draw', 'To start'], ['try', 'To play with it'], ['panel:library', 'Your objects'], ['view:fit', 'To see it all'], ['undo', 'To take back']] as const) icon(id, why);
   }
+  if (!alive && p.way) icon(p.way === 'form' ? 'way:machine' : 'way:form', p.way === 'form' ? 'To make it to size' : 'To shape it by hand');
   if (p.entered) icon('enter', 'Editing inside');
   if (p.isolated) icon('isolate', 'Isolated');
 
@@ -847,6 +983,7 @@ export function describePiece(p: PieceState): PieceModel {
   const parts = [p.bodyCount === 1 ? '1 shape' : `${p.bodyCount} shapes`];
   if (n > 1) parts.push(`${n} picked`);
   else if (one) parts.push(one.name);
+  if (p.way && p.bodyCount) parts.push(p.way === 'form' ? 'Form' : 'Machine');
   if (t.trying) parts.push('trying it');
   if (t.parting) parts.push('taken apart');
   if (t.testing) parts.push(t.found ? `under ${weightText(t.found.newtons)}: ${verdict(t.found)}` : 'testing its strength');
@@ -869,7 +1006,7 @@ export function describePiece(p: PieceState): PieceModel {
 function deskPanels(p: PieceState, alive: boolean, panel: (id: string, label: string, build: (c: Control[], on: (cid: string, fn: (v: unknown) => void) => void) => void) => void) {
   const d = p.desk;
   if (alive) return;
-  if (p.bodyCount > 0) panel('checks', 'Checks', (c, on) => {
+  if (p.bodyCount > 0 && p.way !== 'form') panel('checks', 'Checks', (c, on) => {
     const button = (id: string, label: string, act: () => void, hint?: string) => { c.push({ kind: 'button', id, label, hint }); on(id, act); };
     if (d.checks) button('checks', 'Run its checks', () => d.run(['checks']), 'Wall thickness, whether it fits a size, and whether parts run into each other as they move');
     d.tests.forEach((t, i) => button(`test:${i}`, `Test: ${t.title}`, () => d.run(['tests'], t.file)));
@@ -903,7 +1040,7 @@ function deskPanels(p: PieceState, alive: boolean, panel: (id: string, label: st
       else if (x?.bodyId && p.bodies.some((b) => b.id === x.bodyId)) p.onPickParts([x.bodyId], false);
     });
   });
-  panel('drawing', 'Drawing', (c, on) => {
+  if (p.way !== 'form') panel('drawing', 'Drawing', (c, on) => {
     c.push({ kind: 'file', id: 'file', label: 'Bring in a DXF or SVG…', accept: '.dxf,.svg' });
     on('file', (v) => { if (v instanceof Uint8Array) d.bring(v); });
   });

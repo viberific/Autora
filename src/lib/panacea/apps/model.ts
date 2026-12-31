@@ -23,7 +23,7 @@ const FINISH = {
   "model.opacity": ["opacity", 0.05, 1],
   "model.sheen": ["sheen", 0, 1],
   "model.through": ["subsurface", 0, 1],
-  "model.glow": ["glow", 0, 5],
+  "model.glow": ["glow", 0, 20],
 } as const;
 type FinishBind = keyof typeof FINISH;
 
@@ -50,10 +50,12 @@ export const MODEL_BINDS = [
 /** Every `model.*` value something acts on: the adapter's, and what the Shapes and Export panels hold for the agent. */
 export const MODEL_WIRED: readonly string[] = [...MODEL_BINDS, "model.shape", "model.format"];
 
-export const MATERIALS = ["matte", "metal", "glossy", "glass", "neon", "frosted", "velvet", "skin", "rubber"] as const;
+export const MATERIALS = ["made", "matte", "metal", "glossy", "glass", "neon", "frosted", "velvet", "skin", "rubber"] as const;
 
 /** Each material's numbers before a part sets its own (the modeller's MATERIAL_PRESETS; tests/panacea-model.test.ts holds them equal). */
 export const FINISH_OF: Record<(typeof MATERIALS)[number], { roughness: number; metalness: number; transmission: number; ior: number; opacity: number; sheen: number; subsurface: number; glow: number }> = {
+  // Its own material decides once it has one (the modeller's utils/made.ts); these stand until then.
+  made: { roughness: 0.46, metalness: 0, transmission: 0, ior: 1.5, opacity: 1, sheen: 0, subsurface: 0, glow: 0 },
   matte: { roughness: 0.8, metalness: 0.1, transmission: 0, ior: 1.5, opacity: 1, sheen: 0, subsurface: 0, glow: 0 },
   metal: { roughness: 0.2, metalness: 0.95, transmission: 0, ior: 1.5, opacity: 1, sheen: 0, subsurface: 0, glow: 0 },
   glossy: { roughness: 0.05, metalness: 0, transmission: 0, ior: 1.5, opacity: 1, sheen: 0, subsurface: 0, glow: 0 },

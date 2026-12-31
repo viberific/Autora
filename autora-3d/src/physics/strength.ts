@@ -112,14 +112,18 @@ export class StrengthTest {
   private feet: number[];
   private settled = '';
 
-  /** `bodies` are tested as one piece; `others` are what else is there, for it to stand on. `ambientC` is the temperature
+  /** `bodies` are tested as one piece; `others` are what else is there, for it to stand on. `ambientC` is the temperature (or each shape's own)
       it is tested at, °C: at or past a material's softening point it has given up its stiffness and strength. */
-  constructor(bodies: Body3D[], others: Body3D[], budget = 5000, ambientC = 20) {
+  constructor(bodies: Body3D[], others: Body3D[], budget = 5000, ambientC: number | ((body: Body3D) => number) = 20) {
+    // A liquid holds nothing up and has nothing to break.
+    const firm = (b: Body3D) => matterOf(b).family !== 'liquid';
+    if (bodies.length && !bodies.some(firm)) throw new StrengthError('A liquid has no strength to test: test what holds it.');
+    [bodies, others] = [bodies.filter(firm), others.filter(firm)];
     let lumps = bodies.flatMap((body) => { const solid = solidOf(body); return solid ? [{ body, solid, matter: matterOf(body) }] : []; });
     // Warmth scales what the material can take: at room temperature (20 °C) nothing changes.
     for (const l of lumps) {
-      const k = warmthOf(l.matter, ambientC).keeps;
-      if (k < 1) l.matter = { ...l.matter, stiff: l.matter.stiff * Math.max(0.02, k), strength: l.matter.strength * Math.max(0.02, k), ...(l.matter.crush !== undefined ? { crush: l.matter.crush * Math.max(0.02, k) } : {}) };
+      const { keeps: k, stiffKeeps } = warmthOf(l.matter, typeof ambientC === 'number' ? ambientC : ambientC(l.body));
+      if (k < 1) l.matter = { ...l.matter, stiff: l.matter.stiff * Math.max(0.02, stiffKeeps), strength: l.matter.strength * Math.max(0.02, k), ...(l.matter.crush !== undefined ? { crush: l.matter.crush * Math.max(0.02, k) } : {}) };
     }
     if (!lumps.length) throw new StrengthError('There is nothing solid here to test.');
     if (lumps.length > 250) throw new StrengthError('That is too many shapes to test at once. Pick a few of them.');

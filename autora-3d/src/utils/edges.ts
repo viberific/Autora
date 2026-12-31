@@ -240,7 +240,8 @@ export function edgeSize(body: Body3D, sel: EdgeSel): number {
 
 export function edgeStyle(body: Body3D, sel: EdgeSel): BevelStyle | undefined {
   if (sel.kind === 'corner' && isHoleIndex(sel.index)) return holeRadius(body, sel.index) > 0 ? 'round' : undefined;
-  return sel.kind === 'corner' ? cornerBevelAt(body, sel.index)?.style : findBevel(body, sel.kind, sel.index)?.style;
+  if (sel.kind === 'corner') return cornerBevelAt(body, sel.index)?.style ?? ((body.cornerRadii?.[sel.index] ?? 0) > 0 ? 'round' : undefined);
+  return findBevel(body, sel.kind, sel.index)?.style;
 }
 
 /** Applies a size/style change to the given edges of `body` and returns the update. */
@@ -272,14 +273,17 @@ export function applyEdgeChange(
     if (sel.kind === 'corner') {
       const v = sel.index;
       const cb = corners.find((c) => c.vertex === v);
-      if (cb || (hasRim && (radii[v] ?? 0) === 0)) {
+      // Cut flat it is a bevel too: a radius can only be round.
+      if (cb || (hasRim && (radii[v] ?? 0) === 0) || (!hasRim && patch.style === 'chamfer' && (patch.size ?? radii[v] ?? 0) > 0)) {
+        const was = radii[v] ?? 0;
+        if (was > 0) { radii[v] = 0; radiiChanged = true; }
         // A corner bevel: cut along the corner and on around any bevel above or below it.
         if (patch.size !== undefined && patch.size <= 0) {
           corners = corners.filter((c) => c.vertex !== v);
-        } else if (cb || patch.size !== undefined) {
+        } else if (cb || was > 0 || patch.size !== undefined) {
           const next: CornerBevel = {
             vertex: v,
-            size: Math.min(MAX_BEVEL_SIZE, patch.size ?? cb?.size ?? DEFAULT_BEVEL_SIZE),
+            size: Math.min(MAX_BEVEL_SIZE, patch.size ?? cb?.size ?? (was || DEFAULT_BEVEL_SIZE)),
             style: patch.style ?? cb?.style ?? 'round',
           };
           corners = cb ? corners.map((c) => (c === cb ? next : c)) : [...corners, next];

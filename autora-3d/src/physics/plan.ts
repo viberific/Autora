@@ -26,7 +26,8 @@ export interface Part {
   centre: V3;
   /** Inertia about its centre, kg·mm²: xx, yy, zz, xy, xz, yz. */
   inertia: [number, number, number, number, number, number];
-  pieces: { piece: Piece; matter: Matter }[];
+  /** `pressure`: of the tyre this is, bar. */
+  pieces: { piece: Piece; matter: Matter; pressure?: number }[];
   box: { min: V3; max: V3 };
 }
 
@@ -58,18 +59,21 @@ export function planOf(doc: Doc): Plan {
   const notes: string[] = [];
   const solids = new Map<string, Solid>();
   const open: string[] = [];
+  const liquids: Body3D[] = [];
   for (const b of doc.bodies) {
     if (!b.visible) continue;
     const s = solidOf(b);
     if (!s) continue;
     solids.set(b.id, s);
+    // A liquid is only the weight of it, in what it is grouped with: it does not flow, and nothing touches it.
+    if (matterOf(b).family === 'liquid') { liquids.push(b); continue; }
     if (s.open) open.push(b.name);
   }
   if (open.length) notes.push(`${list(open)} ${open.length > 1 ? 'are not closed solids, so they are' : 'is not a closed solid, so it is'} taken as filled in.`);
-  const bodies = doc.bodies.filter((b) => solids.has(b.id));
+  const bodies = doc.bodies.filter((b) => solids.has(b.id) && !liquids.includes(b));
   const joints = (doc.joints ?? []).filter((j) => {
-    const missing = [j.a, j.b].find((id) => id !== null && !solids.has(id));
-    if (missing) notes.push(`${j.name} is left out: ${doc.bodies.find((b) => b.id === missing)?.name ?? missing} is hidden.`);
+    const missing = [j.a, j.b].find((id) => id !== null && !bodies.some((b) => b.id === id));
+    if (missing) notes.push(liquids.some((b) => b.id === missing) ? `${j.name} does nothing: a liquid is held by what it is in, not by joints.` : `${j.name} is left out: ${doc.bodies.find((b) => b.id === missing)?.name ?? missing} is hidden.`);
     return !missing;
   });
 
@@ -90,6 +94,13 @@ export function planOf(doc: Doc): Plan {
     parent[p] = q;
     return true;
   };
+  /** Two units geared together: one's joint follows the other's. Drawn into each other they are gears set wrong, never one piece. */
+  const geared = (x: number, y: number): boolean => joints.some((j) => {
+    const lead = j.follows && joints.find((k) => k.id === j.follows!.joint);
+    if (!lead) return false;
+    const [m, n] = [find(unitOf.get(j.a)!), find(unitOf.get(lead.a)!)];
+    return (m === find(x) && n === find(y)) || (m === find(y) && n === find(x));
+  });
   const bolted = new Set<number>();
   for (const b of bodies) if (b.physical?.fixed) bolted.add(unitOf.get(b.id)!);
   for (const j of joints) {
@@ -109,7 +120,7 @@ export function planOf(doc: Doc): Plan {
   for (const m of meets.sort((x, y) => y.share - x.share)) {
     const [x, y] = [unitOf.get(m.a.id)!, unitOf.get(m.b.id)!];
     if (find(x) === find(y)) continue;
-    if (unite(x, y)) stuck.push({ a: m.a.name, b: m.b.name });
+    if (!geared(x, y) && unite(x, y)) stuck.push({ a: m.a.name, b: m.b.name });
     else through.push([m.a.id, m.b.id]);
   }
 
@@ -123,6 +134,17 @@ export function planOf(doc: Doc): Plan {
       members.push([]);
     }
     const n = numbers.get(root)!;
+    members[n].push(b);
+    partOf.set(b.id, n);
+  }
+  for (const b of liquids) {
+    const mates = bodies.filter((x) => x.id !== b.id && doc.groups.some((g) => g.bodyIds.includes(b.id) && g.bodyIds.includes(x.id)));
+    // The closest round it: a bottle, not the crate it stands in.
+    const room = (x: Body3D) => { const { min, max } = solids.get(x.id)!.box; return (max[0] - min[0]) * (max[1] - min[1]) * (max[2] - min[2]); };
+    const round = mates.filter((x) => { const o = solids.get(x.id)!.box; return solids.get(b.id)!.centre.every((v, k) => v > o.min[k] && v < o.max[k]); });
+    const vessel = (round.length ? round : mates).sort((x, y) => room(x) - room(y))[0];
+    if (!vessel) { notes.push(`${b.name} is left out: a liquid needs a vessel (physics_fill), or to be grouped with what holds it.`); continue; }
+    const n = partOf.get(vessel.id)!;
     members[n].push(b);
     partOf.set(b.id, n);
   }
@@ -225,7 +247,7 @@ function partFrom(bodies: Body3D[], solids: Map<string, Solid>, fixed: boolean, 
       box.min[k] = Math.min(box.min[k], s.box.min[k]);
       box.max[k] = Math.max(box.max[k], s.box.max[k]);
     }
-    return { s, matter, kg, touch: discs.has(b.id) ? [discs.get(b.id)!] : s.pieces };
+    return { s, matter, kg, pressure: b.physical?.pressure, touch: matter.family === 'liquid' ? [] : discs.has(b.id) ? [discs.get(b.id)!] : s.pieces };
   });
   for (let k = 0; k < 3; k++) centre[k] /= mass;
   const inertia: Part['inertia'] = [0, 0, 0, 0, 0, 0];
@@ -236,8 +258,8 @@ function partFrom(bodies: Body3D[], solids: Map<string, Solid>, fixed: boolean, 
   }
   // Named after the group it is, or its biggest shape.
   const same = groups.find((g) => g.bodyIds.length === bodies.length && bodies.every((b) => g.bodyIds.includes(b.id)));
-  const biggest = bodies.reduce((a, b) => (solids.get(b.id)!.volume > solids.get(a.id)!.volume ? b : a));
-  return { bodies, name: same?.name ?? biggest.name, fixed, mass, centre, inertia, box, pieces: each.flatMap(({ touch, matter }) => touch.map((piece) => ({ piece, matter }))) };
+  const biggest = bodies.filter((b) => matterOf(b).family !== 'liquid').reduce((a, b) => (solids.get(b.id)!.volume > solids.get(a.id)!.volume ? b : a));
+  return { bodies, name: same?.name ?? biggest.name, fixed, mass, centre, inertia, box, pieces: each.flatMap(({ touch, matter, pressure }) => touch.map((piece) => ({ piece, matter, ...(pressure !== undefined ? { pressure } : {}) }))) };
 }
 
 /**
@@ -250,11 +272,11 @@ function passingPairs(joints: PlannedJoint[], parts: Part[], solids: Map<string,
   const floor = Math.min(0, ...parts.map((p) => p.box.min[2]));
   const turning = new Map<string, PlannedJoint>();
   for (const p of joints) {
-    if (p.b < 0) {
-      // Held by the ground and sliding or turning flat on it: the floor must not drag on it.
+    if (p.b < 0 || parts[p.b].fixed) {
+      // Held by the ground, or by what is bolted to it, and sliding or turning flat on it: the floor must not drag on it.
       const flat = p.joint.kind === 'hinge' ? Math.abs(p.joint.axis[2]) > 0.9 : p.joint.kind === 'slider' && Math.abs(p.joint.axis[2]) < 0.1;
       if (flat || parts[p.a].box.min[2] < floor + 0.01 && p.joint.kind === 'ball') out.push([p.a, -1]);
-      continue;
+      if (p.b < 0) continue;
     }
     turning.set(`${p.a},${p.b}`, p);
     if (!feels(p, parts, solids)) out.push([p.a, p.b]);

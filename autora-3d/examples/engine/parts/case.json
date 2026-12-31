@@ -1,0 +1,36 @@
+{
+  "part": "case",
+  "material": "A356 cast aluminium",
+  "color": "#6f8078",
+  "madeBy": ["cast", "machine"],
+  "fixed": true,
+  "shapes": [
+    {"kind": "box", "name": "base", "x": 0, "y": 0, "width": 230, "depth": 180, "height": 10},
+    {
+      "make": "outline",
+      "name": "wall_front",
+      "at": [0, 26, 0],
+      "axis": [0, 1, 0],
+      "length": 12,
+      "points": [[-75, 10], [75, 10], [75, 205], [-75, 205]],
+      "holes": [{"at": [0, 130], "diameter": 40.4}]
+    },
+    {
+      "make": "outline",
+      "name": "wall_back",
+      "at": [0, -38, 0],
+      "axis": [0, 1, 0],
+      "length": 12,
+      "points": [[-75, 10], [75, 10], [75, 205], [-75, 205]],
+      "holes": [{"at": [0, 130], "diameter": 40.4}]
+    },
+    {
+      "make": "outline",
+      "name": "deck",
+      "at": [0, 0, 205],
+      "length": 10,
+      "points": [[-75, -56], [75, -56], [75, 56], [-75, 56]],
+      "holes": [{"at": [0, 0], "diameter": 84}]
+    }
+  ]
+}

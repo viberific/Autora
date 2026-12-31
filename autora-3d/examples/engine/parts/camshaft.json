@@ -1,0 +1,16 @@
+{
+  "part": "camshaft",
+  "material": "8620 case hardened",
+  "color": "#9aa3a8",
+  "friction": 0.05,
+  "bounce": 0,
+  "madeBy": ["machine"],
+  "shapes": [
+    {"make": "rod", "name": "shaft_back", "from": [0, -48, 430], "to": [0, -25.5, 430], "diameter": 20},
+    {"make": "rod", "name": "shaft_middle", "from": [0, -13.5, 430], "to": [0, 13.5, 430], "diameter": 20},
+    {"make": "rod", "name": "shaft_front", "from": [0, 25.5, 430], "to": [0, 80, 430], "diameter": 20},
+    {"make": "cam", "axis": [0, 1, 0], "base": 24, "lift": 8, "opens": 125, "roller": 0, "width": 12, "name": "intake_cam", "at": [0, -25.5, 430], "turn": 215, "color": "#5b86a8"},
+    {"make": "cam", "axis": [0, 1, 0], "base": 24, "lift": 8, "opens": 125, "roller": 0, "width": 12, "name": "exhaust_cam", "at": [0, 13.5, 430], "turn": 325, "color": "#b0523a"},
+    {"make": "gear", "name": "cam_gear", "at": [0, 65, 430], "axis": [0, 1, 0], "teeth": 48, "windows": 5, "module": 2.5, "width": 15, "bore": 20, "color": "#b08d46", "meshes": {"teeth": 84, "at": [0, 65, 265], "turn": 0}}
+  ]
+}

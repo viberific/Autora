@@ -47,8 +47,10 @@ export function buildCornerCutter(body: Body3D, cb: CornerBevel): THREE.BufferGe
 
   const lenA = Math.hypot(V.x - prev.x, V.y - prev.y);
   const lenB = Math.hypot(next.x - V.x, next.y - V.y);
-  const r = Math.min(cb.size, height / 2 - 0.05, lenA * 0.45, lenB * 0.45);
-  if (r < 0.2) return null;
+  // Only where it runs on round a bevel above or below does the height hold it back.
+  const rims = body.edgeBevels?.some((b) => b.size > 0);
+  const r = Math.min(cb.size, rims ? height / 2 - 0.05 : Infinity, lenA * 0.49, lenB * 0.49);
+  if (r < 0.05) return null;
   const nA = dir3(nA2);
   const nB = dir3(nB2);
 

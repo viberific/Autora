@@ -3,11 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { fine } from './fine';
 import { Body3D, Point2D, RepeatLink, RepeatSession } from '../types';
 import { BodyTransform, selectionBounds, transformBody } from './transform';
 
 const SAMPLES = 240;
-const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export interface PathStop {
   x: number;
@@ -107,8 +107,8 @@ export function defaultSession(body: Body3D): RepeatSession {
   const b = selectionBounds([body])!;
   const count = 4;
   const gap = Math.max(10, (b.maxX - b.minX) * 1.3);
-  const start = { x: round2(b.centerX), y: round2(b.centerY) };
-  return { bodyId: body.id, kind: 'path', start, end: { x: round2(start.x + gap * (count - 1)), y: start.y }, bend: null, count, follow: false };
+  const start = { x: fine(b.centerX), y: fine(b.centerY) };
+  return { bodyId: body.id, kind: 'path', start, end: { x: fine(start.x + gap * (count - 1)), y: start.y }, bend: null, count, follow: false };
 }
 
 /** Changes the distance between copies by stretching the path (or circle) about its start. */
@@ -116,13 +116,13 @@ export function withSpacing(s: RepeatSession, gap: number): RepeatSession {
   const now = spacing(s);
   if (now < 1e-6 || gap <= 0) return s;
   const k = gap / now;
-  const scale = (p: Point2D): Point2D => ({ x: round2(s.start.x + (p.x - s.start.x) * k), y: round2(s.start.y + (p.y - s.start.y) * k) });
+  const scale = (p: Point2D): Point2D => ({ x: fine(s.start.x + (p.x - s.start.x) * k), y: fine(s.start.y + (p.y - s.start.y) * k) });
   return { ...s, end: scale(s.end), bend: s.bend ? scale(s.bend) : null };
 }
 
 /** Quadratic control point that makes the curve pass through `through` at its middle. */
 export function bendThrough(s: RepeatSession, through: Point2D): Point2D {
-  return { x: round2(2 * through.x - (s.start.x + s.end.x) / 2), y: round2(2 * through.y - (s.start.y + s.end.y) / 2) };
+  return { x: fine(2 * through.x - (s.start.x + s.end.x) / 2), y: fine(2 * through.y - (s.start.y + s.end.y) / 2) };
 }
 
 /** Where the middle of the curve is (the bend handle). */
@@ -153,7 +153,6 @@ export function withCopies(ids: string[], bodies: Body3D[]): string[] {
   return [...new Set([...ids, ...bodies.filter((b) => b.repeatOf && set.has(b.repeatOf)).map((b) => b.id)])];
 }
 
-const round2b = (n: number) => Math.round(n * 100) / 100;
 
 /** The same rigid move/turn a body gets, applied to a repeat's path so the whole row travels with its shape. */
 export function transformLink<T extends RepeatSession>(link: T, t: BodyTransform): T {
@@ -162,7 +161,7 @@ export function transformLink<T extends RepeatSession>(link: T, t: BodyTransform
   const move = (p: Point2D): Point2D => {
     const rx = p.x - t.cx;
     const ry = p.y - t.cy;
-    return { x: round2b(t.cx + rx * cos - ry * sin + t.dx), y: round2b(t.cy + rx * sin + ry * cos + t.dy) };
+    return { x: fine(t.cx + rx * cos - ry * sin + t.dx), y: fine(t.cy + rx * sin + ry * cos + t.dy) };
   };
   return { ...link, start: move(link.start), end: move(link.end), bend: link.bend ? move(link.bend) : null };
 }
@@ -202,13 +201,13 @@ export function syncRepeats(bodies: Body3D[], repeats: RepeatLink[]): { bodies: 
 /** Switches a path repeat to going round a circle, keeping about the same gap between copies. */
 export function toAround(s: RepeatSession): RepeatSession {
   const r = Math.max(10, (spacing(s) * s.count) / (2 * Math.PI));
-  return { ...s, kind: 'around', bend: null, end: { x: s.start.x, y: round2(s.start.y + r) } };
+  return { ...s, kind: 'around', bend: null, end: { x: s.start.x, y: fine(s.start.y + r) } };
 }
 
 /** Switches back to a straight path along +X with the same gap. */
 export function toPath(s: RepeatSession): RepeatSession {
   const gap = spacing(s);
-  return { ...s, kind: 'path', bend: null, end: { x: round2(s.start.x + gap * (s.count - 1)), y: s.start.y } };
+  return { ...s, kind: 'path', bend: null, end: { x: fine(s.start.x + gap * (s.count - 1)), y: s.start.y } };
 }
 
 /** Changes how many copies there are, keeping the gap (a path grows or shrinks; a circle just re-divides). */

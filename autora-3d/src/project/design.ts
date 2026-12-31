@@ -3,13 +3,18 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { fine } from '../utils/fine';
 import type { Body3D, DesignPart, DesignState, Joint, NamedFrame, Point2D } from '../types';
 import { Doc, IdGen, counterIds, emptyDoc, savedDoc, settle } from '../core/doc';
 import { AgentError } from '../core/errors';
 import { runDocTool } from '../core/tools';
 import { setFrame, setJoint, setPhysics } from '../core/physicsOps';
 import { solidOf } from '../physics/solid';
-import { matterById } from '../physics/matter';
+import { wearMatter } from '../utils/made';
+import { matterById, matterNamed } from '../physics/matter';
+import type { CircuitPartArgs } from '../core/circuitOps';
+import { DesignError } from './fault';
+import { makeShapes } from './makers';
 import { DEG, FormulaError, MM, Quantity, Scope, amount, evaluate, unitOf } from './quantity';
 
 /**
@@ -40,7 +45,7 @@ export interface DesignFile {
   notes?: string[];
   couldInjure?: boolean;
   /** What a model kept that is not parts: its light, its library, live repeats and a skeleton (written back out as they are). */
-  keep?: Partial<Pick<Doc, 'look' | 'library' | 'repeats' | 'rig'>>;
+  keep?: Partial<Pick<Doc, 'look' | 'way' | 'library' | 'repeats' | 'rig'>>;
 }
 
 type V3 = [number, number, number];
@@ -67,6 +72,11 @@ export interface PartFile {
   com?: [Num, Num, Num];
   /** Bolted to the world. */
   fixed?: boolean;
+  /** How it grips and bounces, over its material's: oiled metal grips at about 0.05. */
+  friction?: number;
+  bounce?: number;
+  /** The air in the part's tyre (its shape named tyre or tire): "80 psi". */
+  pressure?: number | string;
   qty?: number;
   bought?: boolean;
   designation?: string;
@@ -98,6 +108,8 @@ export interface JointSpec {
   motor?: { speed: Num; strength: Num };
   spring?: Num;
   resist?: Num;
+  /** What it runs on, and its pin or shaft across. */
+  bearing?: { kind: string; across?: Num };
 }
 
 export interface AssemblyFile {
@@ -105,10 +117,11 @@ export interface AssemblyFile {
   use?: UseSpec[];
   frames?: Record<string, FrameSpec>;
   joints?: JointSpec[];
+  /** Its electric circuit: shape is a part's name, joint a joint's. */
+  circuit?: CircuitPartArgs[];
 }
 
-/** What compiling found wrong, with where. */
-export class DesignError extends AgentError {}
+export { DesignError };
 
 const where = (file: string, what: string) => `${file}: ${what}`;
 
@@ -131,7 +144,7 @@ export function markOf(value: unknown): string {
 }
 
 export const partMark = (doc: Doc, ids: string[]) => markOf(ids.map((id) => doc.bodies.find((b) => b.id === id) ?? null).map((b) => (b ? { ...b, createdAt: undefined } : null)));
-export const builtMark = (doc: Doc) => markOf({ b: doc.bodies.filter((b) => !b.repeatOf).map((b) => ({ ...b, createdAt: undefined })), j: (doc.joints ?? []).map(({ ref: _r, ...j }) => j) });
+export const builtMark = (doc: Doc) => markOf({ b: doc.bodies.filter((b) => !b.repeatOf).map((b) => ({ ...b, createdAt: undefined })), j: (doc.joints ?? []).map(({ ref: _r, ...j }) => j), c: doc.circuit?.length ? doc.circuit : undefined });
 
 // ------------------------------------------------------------------------------------------------- params --
 
@@ -226,31 +239,11 @@ const unitVec = (v: unknown, file: string, what: string): V3 => {
 
 /** Which matter (for weight, grip and strength) a design's material name is, and whether its breaking strength is known. */
 export function matterFor(material: string | undefined): { id: string; known: boolean } {
-  const m = (material ?? '').toLowerCase();
-  if (!m) return { id: 'plastic', known: true };
-  const table: [RegExp, string][] = [
-    [/6061|7075|2024|alumin/, 'aluminium'],
-    [/steel|4130|4140|1018|1045|stainless|304|316|iron/, 'steel'],
-    [/brass|bronze/, 'brass'],
-    [/\bpla\b|petg|pet-g|resin/, 'plastic'],
-    [/\babs\b|asa/, 'abs'],
-    [/nylon|pa12|pa6|\bpa\b|polyamide/, 'nylon'],
-    [/tpu|rubber|silicone|neoprene/, 'rubber'],
-    [/foam|eva/, 'foam'],
-    [/cardboard|paper|card/, 'cardboard'],
-    [/plywood|mdf/, 'plywood'],
-    [/pine|spruce|fir|softwood/, 'pine'],
-    [/oak|beech|maple|walnut|hardwood|wood/, 'oak'],
-    [/glass/, 'glass'],
-    [/concrete/, 'concrete'],
-    [/stone|granite|marble/, 'stone'],
-    [/ceramic|porcelain/, 'ceramic'],
-    [/leather|cloth|fabric|textile/, 'rubber'],
-  ];
-  const hit = table.find(([re]) => re.test(m));
-  if (hit) return { id: hit[1], known: !/leather|cloth|fabric|textile|resin/.test(m) };
-  const direct = matterById(m);
-  return direct ? { id: direct.id, known: true } : { id: 'plastic', known: false };
+  if (!material?.trim()) return { id: 'plastic', known: true };
+  // Cloth and leather have no breaking strength here: they weigh and grip about as rubber does.
+  if (/leather|cloth|fabric|textile/i.test(material)) return { id: 'rubber', known: false };
+  const hit = matterNamed(material);
+  return hit ? { id: hit.id, known: true } : { id: 'plastic', known: false };
 }
 
 interface Built { doc: Doc; ids: IdGen }
@@ -337,7 +330,7 @@ export function compile(files: Files, options: CompileOptions = {}): Compiled {
   // Shapes written out whole keep their ids, so no new shape may be given one of those.
   const whole = [...partFiles.values()];
   const spoken: Doc = { ...emptyDoc(), bodies: whole.flatMap((f) => (Array.isArray(f.bodies) ? f.bodies : [])), groups: whole.flatMap((f) => (Array.isArray(f.groups) ? f.groups : [])) };
-  const b: Built = { doc: { ...emptyDoc(), ...(keep.look ? { look: keep.look } : {}), ...(keep.library ? { library: keep.library } : {}), ...(keep.repeats ? { repeats: keep.repeats } : {}), ...(keep.rig ? { rig: keep.rig } : {}) }, ids: counterIds(spoken) };
+  const b: Built = { doc: { ...emptyDoc(), ...(keep.look ? { look: keep.look } : {}), ...(keep.way ? { way: keep.way } : {}), ...(keep.library ? { library: keep.library } : {}), ...(keep.repeats ? { repeats: keep.repeats } : {}), ...(keep.rig ? { rig: keep.rig } : {}) }, ids: counterIds(spoken) };
   const parts: DesignPart[] = [];
   const frameSpecs: { name: string; part: string | null; spec: FrameSpec; file: string; place?: { at: V3; turn: number } }[] = [];
   const placeOf = new Map<string, { at: V3; turn: number }>();
@@ -355,7 +348,7 @@ export function compile(files: Files, options: CompileOptions = {}): Compiled {
       const idFor = (id: string) => fresh.get(id) ?? (fresh.set(id, taken.has(id) ? b.ids('body') : id), fresh.get(id)!);
       const groups = (pf.groups ?? []).map((g) => ({ ...g, id: b.doc.groups.some((x) => x.id === g.id) ? b.ids('group') : g.id }));
       const gid = new Map((pf.groups ?? []).map((g, i) => [g.id, groups[i].id]));
-      const raw = pf.bodies.filter((x) => !x.repeatOf && !x.instanceOf).map((x) => ({ ...x, id: idFor(x.id), groupId: x.groupId ? gid.get(x.groupId) : undefined }));
+      const raw = pf.bodies.filter((x) => !x.repeatOf && !x.instanceOf).map((x) => ({ ...wearMatter(x), id: idFor(x.id), groupId: x.groupId ? gid.get(x.groupId) : undefined }));
       for (const x of raw) taken.add(x.id);
       b.doc = settle({ ...b.doc, bodies: [...b.doc.bodies, ...raw], groups: [...b.doc.groups, ...groups.map((g) => ({ ...g, parentId: g.parentId ? gid.get(g.parentId) : undefined, bodyIds: g.bodyIds.map(idFor) }))] });
       for (const x of raw) names.set(x.name, x.id);
@@ -366,8 +359,28 @@ export function compile(files: Files, options: CompileOptions = {}): Compiled {
       const s = raw as Record<string, unknown>;
       const local = typeof s.name === 'string' ? s.name : `${u.name}_${i + 1}`;
       let id: string;
+      if (s.make !== undefined) {
+        const color = s.color ?? pf.color;
+        for (const m of makeShapes(s, local, what, scope)) {
+          if (names.has(m.name)) throw new DesignError(`${what}: two shapes in ${u.name} are called "${m.name}".`);
+          if ('flat' in m) {
+            const plain = tool(b, what, 'shape_add', { kind: 'box', x: 0, y: 0, width: 1, depth: 1, height: 1, name: m.name, ...(color ? { color } : {}) }) as { id: string };
+            id = plain.id;
+            const { holes, ...flat } = m.flat;
+            const { basePoints: _p, cornerRadii: _r, holes: _h, ...bare } = b.doc.bodies.find((x) => x.id === id)!;
+            b.doc = settle({ ...b.doc, bodies: b.doc.bodies.map((x) => (x.id === id ? { ...bare, ...flat, ...(holes.length ? { holes } : {}) } : x)) });
+          } else {
+            id = (tool(b, what, 'mesh_build', { ...m.mesh, name: m.name, ...(color ? { color } : {}) }) as { id: string }).id;
+            // A mesh is stood on the ground when it goes below it; here it stays where it was put.
+            const low = m.mesh.vertices.reduce((z, q) => Math.min(z, q[2]), Infinity);
+            if (low < 0) b.doc = settle({ ...b.doc, bodies: b.doc.bodies.map((x) => (x.id === id ? { ...x, elevation: fine(low) } : x)) });
+          }
+          names.set(m.name, id);
+        }
+        return;
+      }
       if (s.body) {
-        const body = { ...(s.body as Body3D), id: b.ids('body'), name: local };
+        const body = { ...wearMatter(s.body as Body3D), id: b.ids('body'), name: local };
         b.doc = settle({ ...b.doc, bodies: [...b.doc.bodies, body] });
         id = body.id;
       } else if (s.draw) {
@@ -376,7 +389,7 @@ export function compile(files: Files, options: CompileOptions = {}): Compiled {
         id = r.id;
       } else {
         const { axis, turn, name: _n, z, center: _c, ...rest } = worked(s, scope, what) as Record<string, unknown>;
-        if (typeof rest.kind !== 'string') throw new DesignError(`${what}: say its kind (box, cylinder, sphere, …), or draw an outline with "draw", or give a "body".`);
+        if (typeof rest.kind !== 'string') throw new DesignError(`${what}: say its kind (box, cylinder, sphere, …), a machine shape to "make" (gear, cam, rod, tube, link, turned, spring, …), or draw an outline with "draw".`);
         const lying = axis === 'x' || axis === 'y' ? axis : null;
         if (axis !== undefined && axis !== 'z' && !lying) throw new DesignError(`${what}: axis must be "x", "y" or "z".`);
         const height = (rest.length ?? rest.height) as number | undefined;
@@ -411,7 +424,19 @@ export function compile(files: Files, options: CompileOptions = {}): Compiled {
     if (pf.material && !matter.known) notes.push(`${u.name}: "${pf.material}" has no known breaking strength here; it weighs and grips as ${matter.id}.`);
     // Shapes written out with figures of their own keep them; the rest are what the file says they are made of.
     const plain = shapes.filter((id) => !b.doc.bodies.find((x) => x.id === id)!.physical);
-    if (plain.length) tool(b, file, 'physics_set', { ids: plain, madeOf: matter.id });
+    if (plain.length) {
+      const was = new Map(b.doc.bodies.map((x) => [x.id, x.color]));
+      tool(b, file, 'physics_set', { ids: plain, madeOf: matter.id });
+      // A colour the file gives stays (a colour on a metal is paint); with no material named, so does the one it was handed.
+      const given = new Set([pf.color, ...(pf.shapes ?? []).flatMap((s) => { const x = s as { color?: string; draw?: { color?: string } } | null; return [x?.color, x?.draw?.color]; })].filter((c) => typeof c === 'string').map((c) => String(c).toLowerCase()));
+      b.doc = { ...b.doc, bodies: b.doc.bodies.map((x) => { const own = was.get(x.id)!; return plain.includes(x.id) && x.color !== own && (!pf.material || given.has(own.toLowerCase())) ? { ...x, color: own } : x; }) };
+    }
+    if (pf.friction !== undefined || pf.bounce !== undefined) tool(b, file, 'physics_set', { ids: shapes, ...(pf.friction !== undefined ? { friction: pf.friction } : {}), ...(pf.bounce !== undefined ? { bounce: pf.bounce } : {}) });
+    if (pf.pressure !== undefined) {
+      const blown = shapes.filter((id) => /\bt[yi]re/i.test(b.doc.bodies.find((x) => x.id === id)!.name));
+      if (!blown.length) throw new DesignError(`${file}: pressure is for a tyre, and no shape here has tyre in its name.`);
+      tool(b, file, 'physics_set', { ids: blown, pressure: String(pf.pressure) });
+    }
     if (pf.fixed) tool(b, file, 'physics_set', { ids: shapes, fixed: true });
     if (pf.mass !== undefined) {
       const kg = amount(pf.mass, 'kg', `${file} mass`, scope);
@@ -579,6 +604,7 @@ export function compile(files: Files, options: CompileOptions = {}): Compiled {
       args.motor = { speed, strength };
     }
     if (j.spring !== undefined) args.spring = turns ? amount(j.spring, 'N·mm/deg', `joint ${j.name} spring`, scope) : amount(j.spring, 'N/mm', `joint ${j.name} spring`, scope);
+    if (j.bearing) args.bearing = { kind: j.bearing.kind, ...(j.bearing.across !== undefined ? { across: amount(j.bearing.across, 'mm', `joint ${j.name} bearing`, scope) } : {}) };
     if (j.resist !== undefined) args.resist = turns ? amount(j.resist, 'N·m', `joint ${j.name} resist`, scope) : amount(j.resist, 'N', `joint ${j.name} resist`, scope);
     const r = tool(b, asmFile, 'joint_set', args) as { joint: { id: string }; note?: string };
     jointIds[j.name] = r.joint.id;
@@ -591,6 +617,13 @@ export function compile(files: Files, options: CompileOptions = {}): Compiled {
     if (!jointIds[j.name]) throw new DesignError(where(asmFile, `joint ${j.name} cannot follow: it does not move.`));
     tool(b, asmFile, 'joint_set', { id: jointIds[j.name], follows: { joint: lead, ratio: j.ratio ?? 1 } });
   }
+
+  // Its circuit: the parts and joints it names are all there by now.
+  if (assembly.circuit?.length) tool(b, asmFile, 'circuit_set', { parts: assembly.circuit.map((c) => ({
+    ...c,
+    ...(c.shape ? { shape: partByName.has(c.shape) ? anchor(c.shape) : c.shape } : {}),
+    ...(c.joint ? { joint: jointIds[c.joint] ?? (() => { throw new DesignError(where(asmFile, `circuit ${c.name}: "${c.joint}" is not a joint that moves.`)); })() } : {}),
+  })) });
 
   // 6. Kept with the model: the files, and marks to tell later whether a part was changed by hand.
   const doc = settle(b.doc);
@@ -727,17 +760,20 @@ export function decompile(doc: Doc): { files: Files; rewritten: string[]; asWrit
             ...(j.close ? { close: true } : {}),
             ...(j.motor ? { motor: { speed: `${j.motor.speed} ${j.kind === 'slider' ? 'mm/s' : 'rpm'}`, strength: `${j.motor.strength} ${j.kind === 'slider' ? 'N' : 'N·m'}` } } : {}),
             ...(j.spring ? { spring: `${j.spring} ${j.kind === 'slider' ? 'N/mm' : 'N·mm/deg'}` } : {}),
+            ...(j.bearing ? { bearing: { kind: j.bearing.kind, across: `${j.bearing.across} mm` } } : {}),
             ...(j.resist ? { resist: `${j.resist} ${j.kind === 'slider' ? 'N' : 'N·m'}` } : {}),
           };
         }),
+    ...(doc.circuit?.length ? { circuit: doc.circuit.map(({ id: _id, shape, joint, ...c }) => ({ ...c, ...(shape && byName(shape) !== 'ground' ? { shape: byName(shape) } : {}), ...(joint ? { joint: doc.joints?.find((j) => j.id === joint)?.name } : {}) })) } : {}),
   };
   // Parts bolted to the ground that no joint names stay bolted by their file's "fixed".
-  if (!sameJoints || out.some((o) => rewritten.includes(o.file)) || !files[asmPath]) {
+  if (!sameJoints || JSON.stringify(asm.circuit) !== JSON.stringify(asmOld.circuit) || out.some((o) => rewritten.includes(o.file)) || !files[asmPath]) {
     files[asmPath] = pretty(asm);
     if (!rewritten.includes(asmPath)) rewritten.push(asmPath);
   }
   const keep: DesignFile['keep'] = {
     ...(doc.look ? { look: doc.look } : {}),
+    ...(doc.way ? { way: doc.way } : {}),
     ...(doc.library.length ? { library: doc.library } : {}),
     ...(doc.repeats.length ? { repeats: doc.repeats } : {}),
     ...(doc.rig ? { rig: doc.rig } : {}),

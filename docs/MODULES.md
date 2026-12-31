@@ -683,7 +683,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   tinted on screen (transmission at most 0.94, opacity 0.92) so it reads against the dark studio. Tests: `tests/surface-3d.test.ts`, `tests/cad-pictures.test.ts`.
   **Trying it: physics** (`autora-3d/src/physics/`, `core/physicsOps.ts`, `components/tryView.ts`, `components/jointMarks.ts`,
   `autora-3d/patches/physics.patch`, applied after the undo patch; why it is so: `intent/2026-12-25-3d-builds.md`): `Body3D.physical`
-  is what a shape is really made of (`matter.ts`, 18 materials: density, grip, bounce, or figures of its own, `fixed`), `doc.joints`
+  is what a shape is really made of (`matter.ts`, the first 18 materials, and `materials.ts`, the grades, 95 in all: density, grip, bounce, or figures of its own, `fixed`), `doc.joints`
   what holds shapes together (`joints.ts`: hinge, slider, ball, fixed; stops, motor, spring, `follows`; `followShapes`, run by
   `settle`, moves a joint with its shape and drops it with it). `solidOf` gives any shape, exact or sculpted, as one closed solid
   with its volume, and as convex pieces only when asked (slow); `planOf` says which shapes are one moving part (a group, unless a
@@ -699,6 +699,17 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   metres; `selectedBodyIds` may name a shape that has just gone (an undo), so a menu panel asks about `selected`. The engine is an
   estimate for stiff solids: it never says a thing is strong (that is the strength test, below). Tests: `tests/physics-3d.test.ts`, `tests/cad.test.ts`,
   `tests/ui-cad-piece.test.ts`.
+  **Playing with it** (`physics/runs.ts`, `person.ts`, `body.ts`, `components/figure.ts`, in `tryView.ts`): a tap on a part `whatRuns`
+  finds a drive for opens the ordinary right-click menu (nothing else appears); `World.spin` turns a joint that has no motor. `personFor`
+  finds a seat, holds and pedals by name (`SEATS`, `HOLDS`, `STEPS`; a valve seat is no chair), `poseOf` works out the pose each frame, and
+  `body.ts` bends the body, one skin in `bodyMesh.ts` ("Human Figure T-Pose" from mint.gg, CC0, chosen by the person; 19,192
+  triangles). The agent sees the same person with `render {person}`. On a mechanism of over 2,000 pieces the window's `World` is `light`:
+  pairs in a closed ring of joints, or that follow one another (`guided`), are not tested for contact, which is most of the work (the
+  radial engine: 230 ms to 66 ms for 10 ms of motion, the same angle to every digit). `physics_try` never is. Tests: `tests/play-3d.test.ts`.
+  **Tyres** (`physics/tyre.ts`): `drumsOf` turns a round lined up with x, y or z into stacked cylinders, so a wheel rolls on its true round
+  (MuJoCo cuts a hull to 64 corners, which sank it by millimetres). `physical.pressure` (bar) makes its contact as soft as
+  `tyreStiffness` says, by its share of the model's weight; somebody in the seat is drawn, not weighed. Overlays on the ground in
+  `places.ts` keep a `polygonOffset` factor of 1.5 at most: more paints the road over what stands on it. The sum: `design_calculate tyre`.
   **Looking inside, and where it is tried** (`autora-3d/patches/apart.patch`, applied after the strength patch): `aboutOf`
   (`physics/about.ts`) tells from the plan what the wheels are, which way they roll, whether it needs balancing, which part a rider
   would hold (`body`; never a wheel, which would then not turn) and where it would be at home; `createPlace` (`components/places.ts`)
@@ -718,6 +729,17 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   `softSolid`
   (`utils/softEdges.ts`) shades a drawn solid's edges as a little rounded, for the view alone (`buildBodyGeometry`'s `soft`): never
   for what is measured, cut or exported, nor with a skeleton, which holds the plain solid's points. Tests: `tests/finish-3d.test.ts`.
+  **How a material looks** (`autora-3d/src/utils/made.ts`): the finish `made` ("As made") reads the look from `physical.madeOf`: a row for each
+  material (colour, roughness, metal, grain), a strong colour on a metal, wood or stone is paint, near black is a coat. `physics_set` puts a
+  shape in it unless a finish was chosen; `wearMatter` does so for older models as they open, and Matte chosen by hand is therefore kept in
+  numbers (`setSurface`). Metal is only as good as what it mirrors, so the studio's boards are in `utils/studio.ts`, read by the window
+  (`surfaceLook.ts`) and by the pictures: change them there, for both. Costs held down for computers with no graphics chip: no clearcoat or
+  transmission in any row (transmission draws the scene twice), one shared 256-dot grain picture, and `keepPace` in `ModelViewer3D` draws
+  coarser while the view turns when a frame takes over 45 ms (490 shapes on a processor alone: 67 ms a frame, 133 before).
+  **Pictures without a browser** (`autora-3d/src/project/picture.ts`, `png.ts`): the agent's `render`, and File, Render a picture
+  (`utils/renderPicture.ts`: `fine`, 1920 x 1440, in 24 ms turns of the page's own thread through `renderSteps`). A dot whose four spots see the
+  same triangle is lit once; shade comes from 32 small shadow pictures (128 when fine). Named sides are square on, so they can be measured by;
+  other angles have a vanishing point. Pictures laid on a shape, hair, a pose and Take apart are not in it. Tests: `tests/looks-3d.test.ts`.
   **Testing strength** (`autora-3d/src/physics/strength.ts` and the files it stands on, `loadtest.ts`, `components/strengthView.ts`,
   `autora-3d/patches/strength.patch`, applied after the physics patch): our own small finite element solver, for one glued piece
   under a steady load. `cutUp` (`blocks.ts`) fills any closed solid, exact or sculpted, with blocks whose cuts follow its flat faces,
@@ -747,6 +769,30 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   and they are refused inside a batch. `drawing.ts` reads DXF and SVG: an outline inside another is a hole, SVG is turned over.
   These changes, like the air and temperature ones before them, have no file in `autora-3d/patches/`: a sync from upstream would lose them.
   Tests: `tests/design-3d.test.ts`, `tests/cad.test.ts`, `tests/ui-cad-piece.test.ts`.
+- **Machines that work** (`autora-3d/examples/engine`, a four-stroke engine that runs on its own, is the test for it and what `design_get {example}`
+  gives an agent; `project/examples.ts` names it). `autora-3d/src/calc/`: the engineering sums behind `design_calculate`, one `Calc` each (its needs
+  with units, what it gives, checks, what it assumes); a new one goes in the file of its kind and is listed by itself. `project/makers.ts`: ready-made shapes
+  (`make` in a part file), each worked out flat and set down along any axis; a slanting or turned one is a mesh, and the physics
+  fills in a slanting one's holes. `physics/gas.ts`: one cylinder of burning gas, shared by `engine_cycle` and by scenes, where
+  `project/machine.ts` pushes the pistons with it before every step (`World.before`, `effortOn`) and keeps the books of heat and work: they must add up.
+  `project/clearance.ts` is "no overlaps": the physics never lets jointed parts or meshing gears touch, so only this sees them clash.
+  `project/review.ts` is what `design_run` says was forgotten. The step is worked out from the design (`stepOf`: down to 0.25 ms for a light part
+  on a strong spring, or an engine), so a scene with those takes several times as long. A cam or gear with a bore is cut into wedges
+  for touching and pushes unevenly: leave the bore out when the shaft is the same part. What is still missing: `docs/GAPS-3D-MACHINES-2026-12-30.md`.
+  Tests: `tests/machines-3d.test.ts`, `tests/calc-3d.test.ts`.
+- **What joints carry, and wear** (`physics/world.ts` `feel`, `physics/bearing.ts`, `calc/wear.ts`): after every step the world reads what each joint holds (`bears(id)`: now, mean, the most, and which way
+  on its first part as it was drawn). Scenes expect it (`load of <joint>`), `physics_load` (`from_joint`) and a saved test (`from: {scene, joint}`) take it as their load, and the window's Strength offers it after a try. The pin a load comes through
+  does not hold the part as well. A joint's `bearing` sets how it rubs from that load and its speed (Stribeck); a joint that closes a loop has none of it. A rider is a weight welded to the seat's piece (`WorldOptions.riders`). `wearOf` is the one fatigue sum, for `design_calculate` and for strength. Test: `tests/forces-3d.test.ts`.
+- **Form and Machine** (`autora-3d/src/autora/way.ts`, `core/starts.ts`): one tool, two ways in. `wayOf` works out which from the pick, then the model, unless `doc.way` holds the person's word; `piece.ts` leaves out the other way's entries
+  (never what the model already has), and `CadWindow.tsx` `OWN_DEFAULTS` orders the icon row. A new tool belongs to one way or to both: say so there. `starts.ts` has the clay, `toClay`, and the ready-made parts a person can add, made by `project/makers.ts`. Test: `tests/way-3d.test.ts`.
+- **The solid core** (`autora-3d/src/utils/manifoldBoolean.ts`, `utils/outline.ts`, `utils/fine.ts`, `utils/bodyGeometry.ts`): sizes are kept to 0.0001 mm (`fine`, never a rounding of your own). A round is a true arc with as many
+  pieces as its size needs (`arcSegments`); files from before are mended on opening (`withTrueRounds`). Every exported solid function runs inside `tidy`, which frees the solids it made: they live in WebAssembly memory, which nothing else frees, so a
+  new one must do so too, and `keep` what outlives it. A lid the quick way leaves open is made again by the solid engine (`extrudeSolid`). A cut that meets nothing fails and says so. Test: `tests/solid-3d.test.ts`, random models against
+  their exact volume (`SEEDS=1000` for a long run) and a memory limit.
+- **Heat, X-ray, section, circuits, filling, graphics.** `autora/section.ts` cuts the model open as each frame is drawn (`createCutter`), so it holds when a material changes; never set clipping planes elsewhere. `physics/warm.ts` cuts the model into blocks (`blocks.ts`) and works out how hot each gets; `physics/seeThrough.ts` and `components/scanView.ts` are the X-ray, `project/xrayPicture.ts` the agent's
+  own picture of it; `autora/scanMenu.ts` is their menu. `physics/circuit.ts` works the circuit out as circuit programs do (`Doc.circuit`; `core/circuitOps.ts` changes it), and drives joints through `World.wind`. `core/fillOps.ts` puts a liquid in a vessel:
+  it is weight grouped with the vessel, and nothing flows. `components/quality.ts` holds the ten graphics steps and the pacer that goes up and down them; a step may make a shape plainer, never leave it out. Flames, sparks and
+  moving liquids were tried and taken out on purpose (2026-12-31): they cost speed and answer nothing an engineer asks. Test: `tests/works-3d.test.ts`.
 - **Small mechanical work** (`autora-3d/examples/watch`, a geared pocket watch, is the test for it): sizes given as numbers go to 0.1 mm
   (`MIN_GIVEN_*`), drawing by hand keeps 2 mm. A train of joints that only follow each other is swept exactly until its slowest wheel has gone
   round (`geared` in `sweep.ts`). A round shape with a hole on a hinge rolls as a plain disc in the physics, unless it is a housing (`holds` in

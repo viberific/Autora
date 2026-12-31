@@ -1,0 +1,54 @@
+{
+  "part": "head",
+  "material": "A356 cast aluminium",
+  "color": "#b9c0c4",
+  "madeBy": ["cast", "machine"],
+  "fixed": true,
+  "shapes": [
+    {
+      "make": "outline",
+      "name": "seats",
+      "at": [0, 0, 351.4],
+      "length": 9.6,
+      "points": [[-60, -56], [60, -56], [60, 56], [-60, 56]],
+      "holes": [{"at": [0, -19.5], "diameter": 30}, {"at": [0, 19.5], "diameter": 26}, {"at": [29, -4], "diameter": 10}]
+    },
+    {
+      "make": "outline",
+      "name": "ports",
+      "at": [0, 0, 361],
+      "length": 24,
+      "points": [[-60, -56], [60, -56], [60, 8.5], [-11, 8.5], [-11, 30.5], [60, 30.5], [60, 56], [-60, 56], [-60, -7.5], [12, -7.5], [12, -31.5], [-60, -31.5]],
+      "holes": [{"at": [29, -4], "diameter": 10}]
+    },
+    {
+      "make": "outline",
+      "name": "guides",
+      "at": [0, 0, 385],
+      "length": 7,
+      "points": [[-60, -56], [60, -56], [60, 56], [-60, 56]],
+      "holes": [{"at": [0, -19.5], "diameter": 6.4}, {"at": [0, 19.5], "diameter": 6.4}, {"at": [29, -4], "diameter": 10}]
+    },
+    {
+      "make": "outline",
+      "name": "cam_bearing",
+      "at": [0, 34, 392],
+      "axis": [0, 1, 0],
+      "length": 10,
+      "points": [[-18, 0], [18, 0], [18, 48], [10, 56], [-10, 56], [-18, 48]],
+      "holes": [{"at": [0, 38], "diameter": 20.3}],
+      "along": {"count": 2, "step": -78}
+    },
+    {"make": "rod", "name": "spark_plug", "from": [29, -4, 350], "to": [29, -4, 412], "diameter": 10, "color": "#f2efe6"},
+    {"make": "tube", "name": "intake_pipe", "from": [-60, -19.5, 373], "to": [-115, -19.5, 373], "diameter": 32, "bore": 24},
+    {
+      "make": "turned",
+      "name": "carburettor",
+      "at": [-115, -19.5, 373],
+      "axis": [-1, 0, 0],
+      "color": "#c7a35a",
+      "profile": [[12, 0], [22, 0], [22, 8], [17, 12], [17, 34], [27, 46], [27, 50], [20, 50], [12, 34]]
+    },
+    {"make": "tube", "name": "exhaust_pipe", "from": [60, 19.5, 373], "to": [150, 19.5, 373], "diameter": 32, "bore": 24, "color": "#a5512f"}
+  ]
+}

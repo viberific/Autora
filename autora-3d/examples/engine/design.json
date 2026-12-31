@@ -1,0 +1,14 @@
+{
+  "format": "autora-3d/1",
+  "title": "Single-cylinder four-stroke engine",
+  "assembly": "main.asm.json",
+  "params": {
+    "bore": {"value": 80, "unit": "mm", "min": 80, "max": 80, "label": "Cylinder"},
+    "throw": {"value": 40, "unit": "mm", "min": 40, "max": 40, "label": "Crank throw"}
+  },
+  "notes": [
+    "Checked with design_calculate: engine_cycle, engine_loads, gear_pair, cam, spring, shaft, pressure_wall, running_fit, flywheel. The fins (fins) need 12 m/s of air at full throttle.",
+    "Drawn with the piston at the top, between breathing out and in: it fires at 360 degrees.","A small industrial engine, about 4.5 kW at 1,500 rpm.",
+    "Not here: oil, a real carburettor, ignition wiring, rings, seals, bolts. The gas is worked out by the scene, not drawn."
+  ]
+}

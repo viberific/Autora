@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { fine } from '../utils/fine';
 import * as THREE from 'three';
 import { Body3D, EdgeBevel, Frame, Physical, Point2D, SceneLook } from '../types';
 import { buildBodyGeometry } from '../utils/bodyGeometry';
@@ -17,7 +18,7 @@ import { getBase, holeIndex, holeLoops, outwardNormal, wallEnds } from '../utils
 import { Doc } from './doc';
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
-const round2 = (n: number) => Math.round(n * 100) / 100;
+const round2 = fine;
 
 export interface Vec3 {
   x: number;
@@ -193,7 +194,7 @@ export interface MeshReport {
   /** Cubic millimetres. */
   volume: number;
   surfaceArea: number;
-  /** True when every edge is shared by exactly two triangles: the shape would print. */
+  /** True when every edge is gone along as often one way as the other: the surface is closed, and the shape would print. */
   watertight: boolean;
   openEdges: number;
 }
@@ -223,13 +224,14 @@ export function meshReport(body: Body3D): MeshReport | null {
       const p = k[e];
       const q = k[(e + 1) % 3];
       if (p === q) continue;
+      // Once each way: where two corners of a solid touch along a line, four triangles meet and it is as closed as ever.
       const id = p < q ? `${p}|${q}` : `${q}|${p}`;
-      edges.set(id, (edges.get(id) ?? 0) + 1);
+      edges.set(id, (edges.get(id) ?? 0) + (p < q ? 1 : -1));
     }
   }
   let open = 0;
   edges.forEach((n) => {
-    if (n !== 2) open++;
+    if (n !== 0) open++;
   });
   const report = { triangles: count / 3, volume: round1(Math.abs(volume)), surfaceArea: round1(area), watertight: open === 0, openEdges: open };
   g.dispose();
@@ -256,6 +258,7 @@ export function sceneSummary(doc: Doc, options: { includeCopies?: boolean } = {}
     bounds: boundsOf(doc.bodies.filter((b) => b.visible)),
     units: 'millimetres. x is to the right, y is away from the front of the view, z is up. A shape stands on its bottom (z) and rises to its top.',
     ...(doc.look ? { light: doc.look } : {}),
+    ...(doc.way ? { workedOnAs: doc.way } : {}),
     ...(doc.joints?.length ? { joints: doc.joints.map(({ id, name, kind, a, b }) => ({ id, name, kind, a, b })) } : {}),
   };
   return out;

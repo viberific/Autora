@@ -3,7 +3,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { fine } from './utils/fine';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { setCircuit } from './core/circuitOps';
+import { circuitHeat } from './physics/circuit';
+import { graphics } from './components/quality';
+import { circuitSays } from './physics/circuitSays';
+import type { Section } from './autora/section';
+import { useScan } from './autora/useScan';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   BevelStyle,
@@ -23,8 +30,11 @@ import {
 import ModelViewer3D, { ViewerApi } from './components/ModelViewer3D';
 import { installBridge } from './core/bridge';
 import { embedded, sendToGame, useAutoraEmbed, usePieceBridge } from './embed';
+import { wayOf } from './autora/way';
+import { addClay, addReady, toClay, type ReadyArgs } from './core/starts';
 import { describePiece, isPiece } from './autora/piece';
-import { export3MF, exportGLB, exportJSON, exportOBJ, exportSTL } from './utils/exporters';
+import { renderPicture } from './utils/renderPicture';
+import { download, export3MF, exportGLB, exportJSON, exportOBJ, exportSTL } from './utils/exporters';
 import type { AgentHost } from './core/agent';
 import Sidebar from './components/Sidebar';
 import Rail, { type RailProps, usePhone } from './components/Rail';
@@ -38,12 +48,16 @@ import { DEFAULT_GROOM, type GroomBrush } from './utils/hair';
 import { useHistory } from './hooks/useHistory';
 import * as rigOps from './core/rigOps';
 import * as physicsOps from './core/physicsOps';
+import { fillVessel } from './core/fillOps';
 import type { StrengthFound, StrengthOptions } from './components/strengthView';
 import type { TryFlight } from './autora/piece';
 import type { ApartOptions } from './components/apartView';
-import type { TryOptions } from './components/tryView';
+import type { Carried, TryOptions } from './components/tryView';
+import type { Joint } from './types';
 import { aboutOf } from './physics/about';
 import { planOf } from './physics/plan';
+import { seatOf } from './physics/person';
+import { whatRuns } from './physics/runs';
 import { moveBoneHead } from './utils/rig';
 import { defaultSession } from './utils/repeat';
 import { thumbnailUrl } from './utils/thumbnail';
@@ -243,7 +257,7 @@ export default function App() {
   /** See-through mode: shapes turn glassy so what is inside another shape can be picked. */
   const [xray, setXray] = useState(false);
   /** Section view: a cutting plane through the model, or null when off. */
-  const [section, setSection] = useState<{ axis: 'x' | 'y' | 'z'; at: number } | null>(null);
+  const [section, setSection] = useState<Section | null>(null);
   /** Leaving a comment: a press on the model picks the point, then the note is typed here. */
   const [commentMode, setCommentMode] = useState(false);
   const [commentDraft, setCommentDraft] = useState<{ at: [number, number, number]; bodyId: string | null } | null>(null);
@@ -251,11 +265,13 @@ export default function App() {
 
   /** Try it: the model is alive on the canvas. Nothing of it is kept; how it is tried is remembered while the page is open. */
   const [trying, setTrying] = useState(false);
-  const [tryOptions, setTryOptions] = useState<TryOptions>({ gravity: 'earth', motors: true, slow: false, again: 0, place: 'auto', upright: null, air: false, ambientC: 20 });
+  const [tryOptions, setTryOptions] = useState<TryOptions>({ gravity: 'earth', motors: true, slow: false, again: 0, place: 'auto', upright: null, air: false, ambientC: 20, run: {}, person: null, eyes: false });
   const tryout = useMemo(() => (trying ? tryOptions : null), [trying, tryOptions]);
   /** A strength test: a load on the model, and what came of it. The load starts afresh each time; how it is held is remembered. */
   const [testing, setTesting] = useState(false);
   const [strengthOptions, setStrengthOptions] = useState<StrengthOptions>({ newtons: null, way: [0, 0, -1], held: 'stands', over: 'spot', big: true });
+  /** What the joints carried the last time it was tried, and the model that was. */
+  const [carried, setCarried] = useState<{ of: Joint[] | undefined; all: Carried[] }>({ of: undefined, all: [] });
   const [strengthFound, setStrengthFound] = useState<StrengthFound | null>(null);
   /** While it is tried in air: how each part has flown so far, read from the view a few times a second. */
   const [tryFlying, setTryFlying] = useState<TryFlight[] | null>(null);
@@ -267,16 +283,27 @@ export default function App() {
     }, 250);
     return () => window.clearInterval(id);
   }, [trying, tryOptions.air]);
+  /** The ready-made part being set in the menu. */
+  const [ready, setReady] = useState<ReadyArgs>({ kind: 'gear' });
   const strength = useMemo(() => (testing ? strengthOptions : null), [testing, strengthOptions]);
   /** Taken apart, to look at how it is put together. */
   const [parting, setParting] = useState(false);
   const [apartOptions, setApartOptions] = useState<ApartOptions>({ amount: 1, into: 'parts' });
   const apart = useMemo(() => (parting ? apartOptions : null), [parting, apartOptions]);
   /** Wheels in one line: it is held upright, and the menu can let go of it. */
-  const balances = useMemo(() => {
-    if (!trying) return false;
-    try { return aboutOf(planOf(doc), doc.groups).balances; } catch { return false; }
+  const tryPlan = useMemo(() => {
+    if (!trying) return null;
+    try { return planOf(doc); } catch { return null; }
   }, [trying, doc]);
+  const balances = useMemo(() => !!tryPlan && aboutOf(tryPlan, doc.groups).balances, [tryPlan, doc.groups]);
+  /** What tapping the picked part can do: run (or stop) it, and be sat on. */
+  const runs = useMemo(() => {
+    const part = tryPlan?.partOf.get(selectedBodyId ?? '') ?? -1;
+    const p = tryPlan && whatRuns(tryPlan, part);
+    if (!p) return null;
+    const { joint } = p;
+    return { id: joint.id, name: joint.name, motor: !!joint.motor, on: tryOptions.run[joint.id] ?? (!!joint.motor && tryOptions.motors) };
+  }, [tryPlan, selectedBodyId, tryOptions.run, tryOptions.motors]);
   /** The joint being set in the menu. */
   const [jointId, setJointId] = useState<string | null>(null);
   const told = useRef(false);
@@ -359,6 +386,8 @@ export default function App() {
   // ---- Agent access ---------------------------------------------------------
   // The same tools the headless engine has, run on the live document so the person sees every change as it lands.
   const viewerApi = useRef<ViewerApi | null>(null);
+  /** A picture is being made (File, Render a picture). */
+  const rendering = useRef(false);
   const hostRef = useRef<AgentHost>(null!);
   hostRef.current = {
     getDoc: () => docRef.current,
@@ -395,6 +424,15 @@ export default function App() {
         const around = args.around;
         if (typeof around === 'string') setTryOptions((o) => ({ ...o, place: around as TryOptions['place'] }));
         if (args.on !== undefined && !!args.on !== trying) toggleTry();
+        if (args.person === 'adult' || args.person === 'child') { const size = args.person; setTryOptions((o) => ({ ...o, person: { shape: selectedBodyId, size } })); }
+        else if (args.person === 'none') setTryOptions((o) => ({ ...o, person: null, eyes: false }));
+        if (args.eyes !== undefined) setTryOptions((o) => ({ ...o, eyes: !!args.eyes }));
+        if (typeof args.run === 'string') {
+          const turns = tryPlan && whatRuns(tryPlan, tryPlan.partOf.get(args.run) ?? -1);
+          if (!turns) throw new AgentError('That shape has nothing to run: no motor, and no shaft it turns.', 'Start with on: true, and give the id of a shape on a wheel, a crank or a motor.');
+          const { id, motor } = turns.joint;
+          setTryOptions((o) => ({ ...o, run: { ...o.run, [id]: !(o.run[id] ?? (!!motor && o.motors)) } }));
+        }
         return { trying: args.on === undefined ? trying : !!args.on, around: api?.place() ?? null, ...(api?.tried() ?? {}) };
       }
       if (name === 'ui_strength') {
@@ -410,8 +448,10 @@ export default function App() {
         return { apart: args.on === undefined ? parting : !!args.on, ...(api?.parted() ?? {}) };
       }
       if (name === 'ui_xray') {
-        setXray(!!args.on);
-        return { xray: !!args.on };
+        const as = args.as === 'film' || args.as === 'heat' ? args.as : null;
+        see.onScan({ kind: !args.on || !as ? null : as === 'film' ? 'xray' : 'heat' });
+        setXray(!!args.on && !as);
+        return { xray: !!args.on, ...(as ? { as } : {}) };
       }
       if (name === 'ui_screenshot') {
         if (!api) throw new AgentError('The 3D view is not ready yet.');
@@ -441,6 +481,9 @@ export default function App() {
     return installBridge(host, subscribe, origins);
   }, []);
 
+  /** Shapes a design made or a joint holds: parts, whatever they look like. */
+  const built = useMemo(() => new Set([...(doc.design?.parts ?? []).flatMap((p) => p.shapes), ...(doc.joints ?? []).flatMap((j) => (j.b ? [j.a, j.b] : [j.a]))]), [doc.design, doc.joints]);
+  const way = useMemo(() => wayOf({ bodies, selected: selectedBodies, built, chosen: doc.way }), [bodies, selectedBodies, built, doc.way]);
   // Inside Autora: take the agent's changes, send the person's.
   const pickedWords = useMemo(() => {
     const ids = selectedBodyIds.length ? selectedBodyIds : selectedBodyId ? [selectedBodyId] : [];
@@ -449,8 +492,9 @@ export default function App() {
     if (ids.length) parts.push(`${ids.length === 1 ? 'the shape' : 'the shapes'} ${ids.map(named).join(', ')}`);
     if (selectedFace) parts.push(`the ${selectedFace.kind} face of ${named(selectedFace.bodyId)}`);
     if (selectedEdges.length) parts.push(`${selectedEdges.length === 1 ? 'an edge' : `${selectedEdges.length} edges`} of ${[...new Set(selectedEdges.map((e) => e.bodyId))].map(named).join(', ')}`);
-    return parts.join('; ');
-  }, [doc.bodies, selectedBodyId, selectedBodyIds, selectedEdges, selectedFace]);
+    // Which way in the menu is for goes with it, so the agent works the same way (handbook, Form and Machine).
+    return parts.length && way ? `${parts.join('; ')} (the window is in ${way === 'form' ? 'Form' : 'Machine'}${doc.way ? ', by their choice' : ''})` : parts.join('; ');
+  }, [doc.bodies, doc.way, selectedBodyId, selectedBodyIds, selectedEdges, selectedFace, way]);
   useAutoraEmbed(doc, (d) => hostRef.current.setDoc(d), pickedWords);
 
   // ---- Selection ----------------------------------------------------------
@@ -785,7 +829,7 @@ export default function App() {
     }
     setDraw({
       form: 'shape',
-      planeY: frame ? 0 : host && face?.kind === 'top' ? Math.round(((host.elevation ?? 0) + host.extrusionHeight) * 100) / 100 : null,
+      planeY: frame ? 0 : host && face?.kind === 'top' ? fine((host.elevation ?? 0) + host.extrusionHeight) : null,
       hostId: host && face?.kind === 'top' && !host.frame ? host.repeatOf ?? host.id : undefined,
       points: [],
       bends: [],
@@ -932,7 +976,7 @@ export default function App() {
     setStrengthFound(null);
     if (testing) return setTesting(false);
     if (!handsOff()) return;
-    setStrengthOptions((o) => ({ ...o, newtons: null, way: [0, 0, -1] }));
+    setStrengthOptions((o) => ({ ...o, newtons: null, way: [0, 0, -1], from: null }));
     setTesting(true);
     if (!toldTest.current) notify('Press a spot to put the load there. Drag the end of the arrow for more or less.');
     toldTest.current = true;
@@ -945,11 +989,12 @@ export default function App() {
       return;
     }
     if (!handsOff()) return;
+    setTryOptions((o) => ({ ...o, run: {}, person: null, eyes: false }));
     setTrying(true);
     if (!told.current) notify(phone ? 'Drag any part. Stop, in the menu, puts everything back.' : 'Drag any part. Esc puts everything back.');
     told.current = true;
   };
-  const tryAgain = () => setTryOptions((o) => ({ ...o, again: o.again + 1 }));
+  const tryAgain = () => setTryOptions((o) => ({ ...o, run: {}, again: o.again + 1 }));
 
   const doUndo = () => {
     if (!history.undo()) notify('Nothing to undo.');
@@ -1273,15 +1318,28 @@ export default function App() {
   };
 
   // ---- Autora's piece: the menu the window draws (autora/piece.ts) --------------------------------------------------------
+  const losses = useMemo(() => circuitHeat({ circuit: doc.circuit, joints: doc.joints }), [doc.circuit, doc.joints]);
+  const see = useScan(doc, losses, trying);
+  useSyncExternalStore(graphics.subscribe, graphics.get);
   const pieceModel = describePiece({
     ...railProps,
+    way,
+    wayChosen: doc.way ?? null,
+    onWay: (next) => { hostRef.current.setDoc({ ...hostRef.current.getDoc(), way: next ?? undefined }); },
+    onClay: (kind) => { const made = runOp((d, ids) => addClay(d, ids, kind)); if (made) selectOnly(made.id); },
+    onToClay: (id) => { if (runOp((d, ids) => toClay(d, ids, id))) notify('It can be sculpted now. Undo brings its sizes back.'); },
+    ready,
+    onReady: setReady,
+    onAddReady: () => { const made = runOp((d, ids) => addReady(d, ids, ready)); if (made) pickParts(made.ids, false); },
     bodies,
     groups,
     selectedBodyIds,
     enteredName: enteredGroup ? groups.find((g) => g.id === enteredGroup)?.name ?? null : null,
     isolatedNames,
     xray,
-    onXray: () => setXray((v) => !v),
+    onXray: () => { if (!xray) see.onScan({ kind: null }); setXray((v) => !v); },
+    see,
+    circuitHeat: losses,
     section,
     onSection: setSection,
     commentMode,
@@ -1293,6 +1351,21 @@ export default function App() {
     onPartSave: handlePaneSave,
     onEnterGroupId: (id) => (enteredGroup === id ? exitGroup() : enterGroup(id)),
     onClone: handleCloneBody,
+    onRender: () => {
+      if (rendering.current) return notify('It is still rendering the last picture.');
+      if (!bodies.some((b) => b.visible)) return notify('Nothing visible to render.');
+      rendering.current = true;
+      let told = 0;
+      const name = `autora-3d-${new Date().toISOString().slice(0, 10)}.png`;
+      notify('Rendering a picture from here. You can go on working.');
+      renderPicture(docRef.current, { width: 1920, height: 1440, from: viewerApi.current?.eye() }, (done) => {
+        if (done < told + 0.25) return;
+        told = done;
+        notify(`Rendering: ${Math.round(done * 100)}%`);
+      })
+        .then((png) => { download(png, name, 'image/png'); notify(`The picture is ready: ${name}.`); }, () => notify('The picture could not be made.'))
+        .finally(() => { rendering.current = false; });
+    },
     onExport: (as) => {
       const ok = as === 'stl' ? exportSTL(bodies) : as === '3mf' ? export3MF(doc) : as === 'obj' ? exportOBJ(bodies) : as === 'glb' ? exportGLB(bodies, { groups, rig: doc.rig }) : (exportJSON(bodies), true);
       if (ok === false) notify('Nothing visible to export.');
@@ -1319,7 +1392,11 @@ export default function App() {
       flying: tryFlying,
       onTry: toggleTry,
       onAgain: tryAgain,
-      onOptions: (patch) => setTryOptions((o) => ({ ...o, ...patch })),
+      onOptions: (patch) => setTryOptions((o) => ({ ...o, ...patch, ...(patch.motors !== undefined ? { run: {} } : {}) })),
+      runs,
+      seated: tryPlan && (seatOf(tryPlan, selectedBodyId) !== null),
+      fit: () => (viewerApi.current?.tried() as { person?: { says: string } } | null)?.person?.says ?? null,
+      onCloser: () => viewerApi.current?.closer(selectedBodyIds),
       balances,
       parting,
       apart: apartOptions,
@@ -1328,6 +1405,7 @@ export default function App() {
       testing,
       strength: strengthOptions,
       found: strengthFound,
+      carried: carried.of === doc.joints ? carried.all : [],
       onTest: toggleStrength,
       onStrength: (patch) => setStrengthOptions((o) => ({ ...o, ...patch })),
       joints: doc.joints ?? [],
@@ -1342,6 +1420,13 @@ export default function App() {
       onRemoveJoint: (id) => {
         if (runOp((d) => physicsOps.removeJoint(d, { id }))) setJointId((now) => (now === id ? null : now));
       },
+      circuit: doc.circuit ?? [],
+      onCircuit: (args) => {
+        const r = runOp((d, ids) => setCircuit(d, ids, args));
+        if (r?.troubles?.length && !args.remove) notify(r.troubles[0]);
+      },
+      electric: (id) => (viewerApi.current?.tried() as { circuit?: Record<string, string> } | null)?.circuit?.[id] ?? circuitSays(doc).get(id) ?? null,
+      onFill: (args) => void runOp((d, ids) => fillVessel(d, ids, args)),
       onPhysical: (args) => void runOp((d) => physicsOps.setPhysics(d, args)),
       enteredId: enteredGroup,
     },
@@ -1404,6 +1489,8 @@ export default function App() {
                   onFinishRepeat={handleFinishRepeat}
                   apiRef={viewerApi}
                   xray={xray}
+                  scan={see.scan.kind ? see.scan : null}
+                  warm={see.warm}
                   onToggleXray={() => setXray((v) => !v)}
                   section={section}
                   onSection={setSection}
@@ -1442,6 +1529,7 @@ export default function App() {
                   onMenu={showMenu}
                   pickSeveral={piece && pickSeveral}
                   joints={doc.joints}
+                  circuit={doc.circuit}
                   jointId={jointId}
                   tryout={tryout}
                   onTryEnd={(why) => {
@@ -1455,6 +1543,7 @@ export default function App() {
                   apart={apart}
                   onStrength={(patch) => setStrengthOptions((o) => ({ ...o, ...patch }))}
                   onStrengthFound={setStrengthFound}
+                  onCarried={(all) => setCarried({ of: docRef.current.joints, all })}
                   onPickParts={pickParts}
                 />
 

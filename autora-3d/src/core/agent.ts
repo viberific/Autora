@@ -7,6 +7,7 @@ import type { Rig } from '../types';
 import { glbBytes } from '../utils/glb';
 import { objText, stlBytes, toBase64 } from '../utils/serialize';
 import { initManifold } from '../utils/manifoldBoolean';
+import { runCircuit, type CircuitRunArgs } from '../physics/circuitRun';
 import { Doc, IdGen, emptyDoc, parseDoc, savedDoc, settle } from './doc';
 import type { CommandEntry, Who } from './commands';
 import { AgentError } from './errors';
@@ -83,6 +84,8 @@ export async function execute(host: AgentHost, name: string, args: unknown = {},
     if (name === 'physics_try') return { ok: true, result: await tryOut(host.getDoc(), ((args && typeof args === 'object' ? args : {}) as TryArgs)), changed: false, revision: host.revision() };
 
     if (name === 'physics_load') return { ok: true, result: await loadTest(host.getDoc(), ((args && typeof args === 'object' ? args : {}) as LoadArgs)), changed: false, revision: host.revision() };
+
+    if (name === 'circuit_run') return { ok: true, result: await runCircuit(host.getDoc(), ((args && typeof args === 'object' ? args : {}) as CircuitRunArgs)), changed: false, revision: host.revision() };
 
     // A design is checked, tested and compiled in its own time too.
     if (name.startsWith('design_')) {

@@ -9,6 +9,7 @@ import { addComment, commentsText, readComments, resolveComment, type Comment } 
 import { DesignError, builtMark, compile, decompile, markOf, partMark, readJson, summary, type AssemblyFile, type DesignFile, type Files } from './design';
 import { drawingPart, drawingText, parseDrawing } from './drawing';
 import { isTryTab, parseTab, runTab, sceneText } from './scene';
+import { review, reviewText } from './review';
 import { runTest, testText } from './stress';
 import { bedText, layOut } from './threemf';
 import { compareVersions, diffText, listVersions, restoreVersion, saveVersion, type VersionEntry } from './versions';
@@ -107,7 +108,7 @@ export function bringDrawing(doc: Doc, file: string, text: string, height = 6, c
   return { doc: settle(compile(files).doc), part: name, lines: drawingText(drawing).map((l) => l.trim()) };
 }
 
-export type RunKind = 'checks' | 'tests' | 'scenes' | 'build';
+export type RunKind = 'review' | 'checks' | 'tests' | 'scenes' | 'build';
 export interface Ran { what: RunKind; name: string; pass: boolean | null; lines: string[] }
 
 /** The files of the design that are saved strength tests, and those with scenes to try. */
@@ -138,6 +139,7 @@ export async function runDesign(given: Doc, what: RunKind[], only?: string, bed?
       out.push({ what: kind, name, pass: false, lines: [`Could not be run: ${e instanceof Error ? e.message : String(e)}`] });
     }
   };
+  if (what.includes('review')) await one('review', 'Review', async () => { const r = review(doc); return { pass: r.pass, lines: reviewText(r) }; });
   if (what.includes('checks')) await one('checks', 'Checks', async () => { const r = await runChecks(doc); return { pass: r.length ? r.every((c) => c.pass) : null, lines: checksText(r) }; });
   if (what.includes('tests')) for (const f of testsIn(files).filter(wanted)) await one('tests', f, async () => { const r = await runTest(doc, files[f], f); return { pass: r.pass, lines: testText(r) }; });
   if (what.includes('scenes')) {

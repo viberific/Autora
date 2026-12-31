@@ -1,0 +1,50 @@
+{
+  "part": "crankshaft",
+  "material": "4340",
+  "color": "#8f979d",
+  "friction": 0.05,
+  "bounce": 0,
+  "madeBy": ["forge", "machine"],
+  "shapes": [
+    {"make": "rod", "name": "crankpin", "at": [0, -11, "130 mm + throw"], "axis": [0, 1, 0], "diameter": 43.8, "length": 22},
+    {
+      "make": "link",
+      "name": "web",
+      "at": [0, 11, 130],
+      "axis": [0, 1, 0],
+      "turn": 90,
+      "apart": "throw",
+      "big": 60,
+      "small": 54,
+      "width": 12,
+      "along": {"count": 2, "step": -34}
+    },
+    {
+      "make": "sector",
+      "name": "counterweight",
+      "at": [0, 11, 130],
+      "axis": [0, 1, 0],
+      "turn": 270,
+      "diameter": 130,
+      "inner": 30,
+      "sweep": 140,
+      "width": 12,
+      "along": {"count": 2, "step": -34}
+    },
+    {"make": "rod", "name": "front_journal", "from": [0, 23, 130], "to": [0, 80, 130], "diameter": 40},
+    {"make": "rod", "name": "back_journal", "from": [0, -23, 130], "to": [0, -90, 130], "diameter": 40},
+    {
+      "make": "gear",
+      "name": "crank_gear",
+      "at": [0, 65, 130],
+      "axis": [0, 1, 0],
+      "teeth": 24,
+      "module": 2.5,
+      "width": 15,
+      "bore": 40,
+      "color": "#b08d46",
+      "meshes": {"teeth": 84, "at": [0, 65, 265], "turn": 0}
+    },
+    {"make": "tube", "name": "flywheel", "from": [0, -60, 130], "to": [0, -90, 130], "diameter": 180, "bore": 40, "color": "#3f4a52"}
+  ]
+}

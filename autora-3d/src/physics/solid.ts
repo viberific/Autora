@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { drumsOf } from './tyre';
 import * as THREE from 'three';
 import type { Body3D, Point2D } from '../types';
 import { buildBodyGeometry } from '../utils/bodyGeometry';
@@ -157,6 +158,11 @@ function piecesOf(body: Body3D, soup: Float64Array, min: V3, max: V3, volume: nu
     // The mesh keeps its triangles when the shape is only moved up or down, so its pieces are kept with it.
     let kept = splits.get(body.mesh);
     if (!kept) splits.set(body.mesh, (kept = { hulls: convexSplit(soup), at }));
+    // A wheel's own round is exact where it rolls. One that is a ring stays a ring in pieces, unless it is a tyre, whose wheel fills it.
+    if (kept.hulls && (body.physical?.pressure !== undefined || kept.hulls.length <= 2)) {
+      const drums = drumsOf(soup, min, max);
+      if (drums) return { pieces: drums.map((d) => ({ kind: 'cylinder', ...d })) };
+    }
     if (!kept.hulls) return { pieces: [{ kind: 'hull', points: distinct(soup) }], open: true };
     const shift = at.map((v, k) => v - kept.at[k]);
     return { pieces: kept.hulls.map((h) => ({ kind: 'hull', points: h.map((v, i) => v + shift[i % 3]) })) };
@@ -173,7 +179,8 @@ function piecesOf(body: Body3D, soup: Float64Array, min: V3, max: V3, volume: nu
   const hi = lo + body.extrusionHeight;
   const m = body.frame ? frameMatrix(body.frame) : null;
   const v = new THREE.Vector3();
-  const pieces = convexPieces(body.points, holes).map((poly): Piece => {
+  // What touches need not be as fine as what is drawn and weighed: each piece more is time in every step.
+  const pieces = convexPieces(coarse(body.points), holes.map(coarse)).map((poly): Piece => {
     const box = boxOf(poly, lo, hi, m);
     if (box) return box;
     const points: number[] = [];
@@ -244,6 +251,21 @@ function convex(points: Point2D[]): boolean {
     side = Math.sign(t);
   }
   return true;
+}
+
+/** A ring without the points that hardly bend it: a finely drawn circle keeps about 36. */
+function coarse(ring: Point2D[]): Point2D[] {
+  if (ring.length <= 40) return ring;
+  const xs = ring.map((p) => p.x), ys = ring.map((p) => p.y);
+  const off = 0.002 * Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+  const kept = [ring[0]];
+  for (let from = 0, i = 2; i <= ring.length; i++) {
+    const a = ring[from], b = ring[i % ring.length];
+    const long = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const strays = i - from > 1 && ring.slice(from + 1, i).some((p) => Math.abs((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / long > off);
+    if (strays) { from = i - 1; kept.push(ring[from]); }
+  }
+  return kept.length >= 3 ? kept : ring;
 }
 
 /** An outline with holes, as convex polygons that fill it exactly: cut into triangles, then joined back up while they stay convex. */

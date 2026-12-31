@@ -55,8 +55,10 @@ export async function sweepOf(plan: Plan, mover: number, other: number): Promise
   const between = from === to ? [] : way(from, to);
   const moving = (between ?? []).filter((p) => p.joint.kind !== 'fixed');
   if (!moving.length) throw new DesignError(`no joint moves ${names} next to each other, so there is nothing to sweep`);
+  // Where joints close a loop, what is linked says how far a slider can go; by itself, only its limits can.
+  const closed = plan.joints.some((p) => p.joint.close) || moving.some((p) => way(node(p.a), node(p.b), p) !== null);
   for (const { joint: j } of moving) {
-    if (j.kind === 'slider' && (j.min === undefined || j.max === undefined)) throw new DesignError(`${j.name} slides with no end: give it limits to sweep between`);
+    if (!closed && j.kind === 'slider' && (j.min === undefined || j.max === undefined)) throw new DesignError(`${j.name} slides with no end: give it limits to sweep between`);
     if (j.kind === 'ball' && j.max === undefined) throw new DesignError(`${j.name} is a ball joint with no limit: give it one to sweep to`);
   }
   const range = (j: Joint): [number, number] => (j.kind === 'hinge' ? [j.min ?? -180, j.max ?? 180] : [j.min ?? 0, j.max ?? 0]);

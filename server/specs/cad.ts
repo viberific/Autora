@@ -36,13 +36,7 @@ export const cadSPECS: ToolSpec[] = [
           "type": "array",
           "items": {
             "type": "string",
-            "enum": [
-              "front",
-              "back",
-              "left",
-              "right",
-              "top"
-            ]
+            "enum": ["front", "back", "left", "right", "top"]
           },
           "description": "Default front, right, top."
         },
@@ -88,10 +82,7 @@ export const cadSPECS: ToolSpec[] = [
                   "description": "Height above the ground (default 0)."
                 }
               },
-              "required": [
-                "x",
-                "y"
-              ],
+              "required": ["x", "y"],
               "description": "One corner of the box, mm."
             },
             "max": {
@@ -108,10 +99,7 @@ export const cadSPECS: ToolSpec[] = [
                   "description": "Height above the ground (default 0)."
                 }
               },
-              "required": [
-                "x",
-                "y"
-              ],
+              "required": ["x", "y"],
               "description": "The opposite corner, mm."
             },
             "center": {
@@ -128,10 +116,7 @@ export const cadSPECS: ToolSpec[] = [
                   "description": "Height above the ground (default 0)."
                 }
               },
-              "required": [
-                "x",
-                "y"
-              ],
+              "required": ["x", "y"],
               "description": "The middle of the box, mm (with size)."
             },
             "size": {
@@ -197,9 +182,7 @@ export const cadSPECS: ToolSpec[] = [
           "type": "string"
         }
       },
-      "required": [
-        "id"
-      ]
+      "required": ["id"]
     }
   },
   {
@@ -213,9 +196,7 @@ export const cadSPECS: ToolSpec[] = [
           "type": "string"
         }
       },
-      "required": [
-        "id"
-      ]
+      "required": ["id"]
     }
   },
   {
@@ -229,9 +210,7 @@ export const cadSPECS: ToolSpec[] = [
           "type": "string"
         }
       },
-      "required": [
-        "id"
-      ]
+      "required": ["id"]
     }
   },
   {
@@ -245,9 +224,7 @@ export const cadSPECS: ToolSpec[] = [
           "type": "string"
         }
       },
-      "required": [
-        "id"
-      ]
+      "required": ["id"]
     }
   },
   {
@@ -259,18 +236,7 @@ export const cadSPECS: ToolSpec[] = [
       "properties": {
         "kind": {
           "type": "string",
-          "enum": [
-            "box",
-            "roundedBox",
-            "sphere",
-            "cylinder",
-            "triangle",
-            "wedge",
-            "pentagon",
-            "hexagon",
-            "octagon",
-            "star"
-          ]
+          "enum": ["box", "roundedBox", "sphere", "cylinder", "triangle", "wedge", "pentagon", "hexagon", "octagon", "star"]
         },
         "x": {
           "type": "number"
@@ -307,23 +273,11 @@ export const cadSPECS: ToolSpec[] = [
         },
         "material": {
           "type": "string",
-          "enum": [
-            "matte",
-            "metal",
-            "glossy",
-            "glass",
-            "neon",
-            "frosted",
-            "velvet",
-            "skin",
-            "rubber"
-          ],
-          "description": "A finish to start from: matte, metal, glossy, glass, neon, frosted (frosted glass), velvet (cloth with a soft sheen), skin (soft, light glows through) or rubber. cad_surface_set fine-tunes it."
+          "enum": ["made", "matte", "metal", "glossy", "glass", "neon", "frosted", "velvet", "skin", "rubber"],
+          "description": "A finish to start from: made (looks like what it is made of, cad_physics_set madeOf; what a shape gets when that is set), matte, metal, glossy, glass, neon, frosted (frosted glass), velvet (cloth with a soft sheen), skin (soft, light glows through) or rubber. cad_surface_set fine-tunes it."
         }
       },
-      "required": [
-        "kind"
-      ]
+      "required": ["kind"]
     }
   },
   {
@@ -335,11 +289,7 @@ export const cadSPECS: ToolSpec[] = [
       "properties": {
         "form": {
           "type": "string",
-          "enum": [
-            "polygon",
-            "rectangle",
-            "circle"
-          ]
+          "enum": ["polygon", "rectangle", "circle"]
         },
         "points": {
           "type": "array",
@@ -353,10 +303,7 @@ export const cadSPECS: ToolSpec[] = [
                 "type": "number"
               }
             },
-            "required": [
-              "x",
-              "y"
-            ],
+            "required": ["x", "y"],
             "description": "A point on the ground plane, mm."
           },
           "minItems": 3,
@@ -376,10 +323,7 @@ export const cadSPECS: ToolSpec[] = [
                     "type": "number"
                   }
                 },
-                "required": [
-                  "x",
-                  "y"
-                ],
+                "required": ["x", "y"],
                 "description": "A point on the ground plane, mm."
               },
               {
@@ -399,10 +343,7 @@ export const cadSPECS: ToolSpec[] = [
               "type": "number"
             }
           },
-          "required": [
-            "x",
-            "y"
-          ],
+          "required": ["x", "y"],
           "description": "rectangle: one corner."
         },
         "to": {
@@ -415,10 +356,7 @@ export const cadSPECS: ToolSpec[] = [
               "type": "number"
             }
           },
-          "required": [
-            "x",
-            "y"
-          ],
+          "required": ["x", "y"],
           "description": "rectangle: the opposite corner."
         },
         "center": {
@@ -431,10 +369,7 @@ export const cadSPECS: ToolSpec[] = [
               "type": "number"
             }
           },
-          "required": [
-            "x",
-            "y"
-          ],
+          "required": ["x", "y"],
           "description": "circle: its centre."
         },
         "radius": {
@@ -446,9 +381,7 @@ export const cadSPECS: ToolSpec[] = [
           "oneOf": [
             {
               "type": "string",
-              "enum": [
-                "ground"
-              ]
+              "enum": ["ground"]
             },
             {
               "type": "object",
@@ -457,9 +390,7 @@ export const cadSPECS: ToolSpec[] = [
                   "type": "string"
                 }
               },
-              "required": [
-                "topOf"
-              ]
+              "required": ["topOf"]
             },
             {
               "type": "object",
@@ -468,9 +399,7 @@ export const cadSPECS: ToolSpec[] = [
                   "type": "number"
                 }
               },
-              "required": [
-                "z"
-              ]
+              "required": ["z"]
             },
             {
               "type": "object",
@@ -488,10 +417,7 @@ export const cadSPECS: ToolSpec[] = [
                   "type": "number"
                 }
               },
-              "required": [
-                "wallOf",
-                "wall"
-              ]
+              "required": ["wallOf", "wall"]
             }
           ]
         },
@@ -508,23 +434,11 @@ export const cadSPECS: ToolSpec[] = [
         },
         "material": {
           "type": "string",
-          "enum": [
-            "matte",
-            "metal",
-            "glossy",
-            "glass",
-            "neon",
-            "frosted",
-            "velvet",
-            "skin",
-            "rubber"
-          ],
-          "description": "A finish to start from: matte, metal, glossy, glass, neon, frosted (frosted glass), velvet (cloth with a soft sheen), skin (soft, light glows through) or rubber. cad_surface_set fine-tunes it."
+          "enum": ["made", "matte", "metal", "glossy", "glass", "neon", "frosted", "velvet", "skin", "rubber"],
+          "description": "A finish to start from: made (looks like what it is made of, cad_physics_set madeOf; what a shape gets when that is set), matte, metal, glossy, glass, neon, frosted (frosted glass), velvet (cloth with a soft sheen), skin (soft, light glows through) or rubber. cad_surface_set fine-tunes it."
         }
       },
-      "required": [
-        "form"
-      ]
+      "required": ["form"]
     }
   },
   {
@@ -539,11 +453,7 @@ export const cadSPECS: ToolSpec[] = [
         },
         "form": {
           "type": "string",
-          "enum": [
-            "polygon",
-            "rectangle",
-            "circle"
-          ]
+          "enum": ["polygon", "rectangle", "circle"]
         },
         "points": {
           "type": "array",
@@ -557,10 +467,7 @@ export const cadSPECS: ToolSpec[] = [
                 "type": "number"
               }
             },
-            "required": [
-              "x",
-              "y"
-            ],
+            "required": ["x", "y"],
             "description": "A point on the ground plane, mm."
           },
           "minItems": 3,
@@ -580,10 +487,7 @@ export const cadSPECS: ToolSpec[] = [
                     "type": "number"
                   }
                 },
-                "required": [
-                  "x",
-                  "y"
-                ],
+                "required": ["x", "y"],
                 "description": "A point on the ground plane, mm."
               },
               {
@@ -603,10 +507,7 @@ export const cadSPECS: ToolSpec[] = [
               "type": "number"
             }
           },
-          "required": [
-            "x",
-            "y"
-          ],
+          "required": ["x", "y"],
           "description": "rectangle: one corner."
         },
         "to": {
@@ -619,10 +520,7 @@ export const cadSPECS: ToolSpec[] = [
               "type": "number"
             }
           },
-          "required": [
-            "x",
-            "y"
-          ],
+          "required": ["x", "y"],
           "description": "rectangle: the opposite corner."
         },
         "center": {
@@ -635,10 +533,7 @@ export const cadSPECS: ToolSpec[] = [
               "type": "number"
             }
           },
-          "required": [
-            "x",
-            "y"
-          ],
+          "required": ["x", "y"],
           "description": "circle: its centre."
         },
         "radius": {
@@ -650,9 +545,7 @@ export const cadSPECS: ToolSpec[] = [
           "oneOf": [
             {
               "type": "string",
-              "enum": [
-                "ground"
-              ]
+              "enum": ["ground"]
             },
             {
               "type": "object",
@@ -661,9 +554,7 @@ export const cadSPECS: ToolSpec[] = [
                   "type": "string"
                 }
               },
-              "required": [
-                "topOf"
-              ]
+              "required": ["topOf"]
             },
             {
               "type": "object",
@@ -672,9 +563,7 @@ export const cadSPECS: ToolSpec[] = [
                   "type": "number"
                 }
               },
-              "required": [
-                "z"
-              ]
+              "required": ["z"]
             },
             {
               "type": "object",
@@ -692,10 +581,7 @@ export const cadSPECS: ToolSpec[] = [
                   "type": "number"
                 }
               },
-              "required": [
-                "wallOf",
-                "wall"
-              ]
+              "required": ["wallOf", "wall"]
             }
           ]
         },
@@ -703,10 +589,7 @@ export const cadSPECS: ToolSpec[] = [
           "type": "number"
         }
       },
-      "required": [
-        "target",
-        "form"
-      ]
+      "required": ["target", "form"]
     }
   },
   {
@@ -728,18 +611,8 @@ export const cadSPECS: ToolSpec[] = [
         },
         "material": {
           "type": "string",
-          "enum": [
-            "matte",
-            "metal",
-            "glossy",
-            "glass",
-            "neon",
-            "frosted",
-            "velvet",
-            "skin",
-            "rubber"
-          ],
-          "description": "A finish to start from: matte, metal, glossy, glass, neon, frosted (frosted glass), velvet (cloth with a soft sheen), skin (soft, light glows through) or rubber. cad_surface_set fine-tunes it."
+          "enum": ["made", "matte", "metal", "glossy", "glass", "neon", "frosted", "velvet", "skin", "rubber"],
+          "description": "A finish to start from: made (looks like what it is made of, cad_physics_set madeOf; what a shape gets when that is set), matte, metal, glossy, glass, neon, frosted (frosted glass), velvet (cloth with a soft sheen), skin (soft, light glows through) or rubber. cad_surface_set fine-tunes it."
         },
         "visible": {
           "type": "boolean"
@@ -768,10 +641,7 @@ export const cadSPECS: ToolSpec[] = [
                     "type": "number"
                   }
                 },
-                "required": [
-                  "x",
-                  "y"
-                ],
+                "required": ["x", "y"],
                 "description": "A point on the ground plane, mm."
               },
               "minItems": 3
@@ -783,14 +653,10 @@ export const cadSPECS: ToolSpec[] = [
               }
             }
           },
-          "required": [
-            "points"
-          ]
+          "required": ["points"]
         }
       },
-      "required": [
-        "id"
-      ]
+      "required": ["id"]
     }
   },
   {
@@ -839,9 +705,7 @@ export const cadSPECS: ToolSpec[] = [
           "required": []
         }
       },
-      "required": [
-        "ids"
-      ]
+      "required": ["ids"]
     }
   },
   {
@@ -872,17 +736,11 @@ export const cadSPECS: ToolSpec[] = [
               "type": "number"
             }
           },
-          "required": [
-            "x",
-            "y"
-          ],
+          "required": ["x", "y"],
           "description": "A point on the ground plane, mm."
         }
       },
-      "required": [
-        "ids",
-        "degrees"
-      ]
+      "required": ["ids", "degrees"]
     }
   },
   {
@@ -898,11 +756,7 @@ export const cadSPECS: ToolSpec[] = [
         },
         "format": {
           "type": "string",
-          "enum": [
-            "glb",
-            "obj",
-            "stl"
-          ],
+          "enum": ["glb", "obj", "stl"],
           "description": "Only if the file name does not say (glTF counts as glb)."
         },
         "size": {
@@ -911,10 +765,7 @@ export const cadSPECS: ToolSpec[] = [
         },
         "up": {
           "type": "string",
-          "enum": [
-            "y",
-            "z"
-          ],
+          "enum": ["y", "z"],
           "description": "Which axis is up in the file. Default: y for GLB and OBJ, z for STL. Use it when the model arrives lying down."
         },
         "x": {
@@ -936,18 +787,8 @@ export const cadSPECS: ToolSpec[] = [
         },
         "material": {
           "type": "string",
-          "enum": [
-            "matte",
-            "metal",
-            "glossy",
-            "glass",
-            "neon",
-            "frosted",
-            "velvet",
-            "skin",
-            "rubber"
-          ],
-          "description": "A finish to start from: matte, metal, glossy, glass, neon, frosted (frosted glass), velvet (cloth with a soft sheen), skin (soft, light glows through) or rubber. cad_surface_set fine-tunes it."
+          "enum": ["made", "matte", "metal", "glossy", "glass", "neon", "frosted", "velvet", "skin", "rubber"],
+          "description": "A finish to start from: made (looks like what it is made of, cad_physics_set madeOf; what a shape gets when that is set), matte, metal, glossy, glass, neon, frosted (frosted glass), velvet (cloth with a soft sheen), skin (soft, light glows through) or rubber. cad_surface_set fine-tunes it."
         }
       },
       "required": []
@@ -968,12 +809,7 @@ export const cadSPECS: ToolSpec[] = [
             "properties": {
               "kind": {
                 "type": "string",
-                "enum": [
-                  "sphere",
-                  "capsule",
-                  "ellipsoid",
-                  "box"
-                ]
+                "enum": ["sphere", "capsule", "ellipsoid", "box"]
               },
               "at": {
                 "type": "object",
@@ -989,10 +825,7 @@ export const cadSPECS: ToolSpec[] = [
                     "description": "Height above the ground (default 0)."
                   }
                 },
-                "required": [
-                  "x",
-                  "y"
-                ],
+                "required": ["x", "y"],
                 "description": "Sphere, ellipsoid or box centre, or a capsule's first end, mm."
               },
               "to": {
@@ -1009,10 +842,7 @@ export const cadSPECS: ToolSpec[] = [
                     "description": "Height above the ground (default 0)."
                   }
                 },
-                "required": [
-                  "x",
-                  "y"
-                ],
+                "required": ["x", "y"],
                 "description": "A capsule's other end."
               },
               "radius": {
@@ -1037,10 +867,7 @@ export const cadSPECS: ToolSpec[] = [
                     "description": "Height above the ground (default 0)."
                   }
                 },
-                "required": [
-                  "x",
-                  "y"
-                ],
+                "required": ["x", "y"],
                 "description": "An ellipsoid's or box's half-sizes along x, y and z."
               },
               "round": {
@@ -1061,10 +888,7 @@ export const cadSPECS: ToolSpec[] = [
                     "description": "Height above the ground (default 0)."
                   }
                 },
-                "required": [
-                  "x",
-                  "y"
-                ],
+                "required": ["x", "y"],
                 "description": "An ellipsoid or box turned about x, then y, then z, in degrees (a tilted head, a foot pointing out)."
               },
               "carve": {
@@ -1084,10 +908,7 @@ export const cadSPECS: ToolSpec[] = [
                 "description": "A name for the part (\"left thigh\"), so a list can be read and changed; it does not change the form."
               }
             },
-            "required": [
-              "kind",
-              "at"
-            ]
+            "required": ["kind", "at"]
           }
         },
         "smooth": {
@@ -1103,20 +924,14 @@ export const cadSPECS: ToolSpec[] = [
           "properties": {
             "axis": {
               "type": "string",
-              "enum": [
-                "x",
-                "y",
-                "z"
-              ]
+              "enum": ["x", "y", "z"]
             },
             "at": {
               "type": "number",
               "description": "Where the mirror plane is on that axis. Default: the middle of the parts."
             }
           },
-          "required": [
-            "axis"
-          ]
+          "required": ["axis"]
         },
         "replace": {
           "type": "string",
@@ -1131,23 +946,11 @@ export const cadSPECS: ToolSpec[] = [
         },
         "material": {
           "type": "string",
-          "enum": [
-            "matte",
-            "metal",
-            "glossy",
-            "glass",
-            "neon",
-            "frosted",
-            "velvet",
-            "skin",
-            "rubber"
-          ],
-          "description": "A finish to start from: matte, metal, glossy, glass, neon, frosted (frosted glass), velvet (cloth with a soft sheen), skin (soft, light glows through) or rubber. cad_surface_set fine-tunes it."
+          "enum": ["made", "matte", "metal", "glossy", "glass", "neon", "frosted", "velvet", "skin", "rubber"],
+          "description": "A finish to start from: made (looks like what it is made of, cad_physics_set madeOf; what a shape gets when that is set), matte, metal, glossy, glass, neon, frosted (frosted glass), velvet (cloth with a soft sheen), skin (soft, light glows through) or rubber. cad_surface_set fine-tunes it."
         }
       },
-      "required": [
-        "parts"
-      ]
+      "required": ["parts"]
     }
   },
   {
@@ -1159,12 +962,7 @@ export const cadSPECS: ToolSpec[] = [
       "properties": {
         "plan": {
           "type": "string",
-          "enum": [
-            "biped",
-            "quadruped",
-            "bird",
-            "fish"
-          ]
+          "enum": ["biped", "quadruped", "bird", "fish"]
         },
         "size": {
           "type": "number",
@@ -1172,11 +970,7 @@ export const cadSPECS: ToolSpec[] = [
         },
         "style": {
           "type": "string",
-          "enum": [
-            "realistic",
-            "stylized",
-            "chibi"
-          ],
+          "enum": ["realistic", "stylized", "chibi"],
           "description": "realistic (a person 7.5 heads tall), stylized (5.5 heads, rounder) or chibi (3 heads, big head and eyes). Default realistic."
         },
         "head": {
@@ -1213,40 +1007,22 @@ export const cadSPECS: ToolSpec[] = [
         },
         "ears": {
           "type": "string",
-          "enum": [
-            "none",
-            "round",
-            "pointed",
-            "long"
-          ],
+          "enum": ["none", "round", "pointed", "long"],
           "description": "Default: round on a biped, pointed on a quadruped; birds and fish have none."
         },
         "snout": {
           "type": "string",
-          "enum": [
-            "none",
-            "short",
-            "long"
-          ],
+          "enum": ["none", "short", "long"],
           "description": "A muzzle or a beak. Default: none on a biped, short otherwise."
         },
         "tailKind": {
           "type": "string",
-          "enum": [
-            "none",
-            "short",
-            "long",
-            "bushy"
-          ],
+          "enum": ["none", "short", "long", "bushy"],
           "description": "Default: long on a quadruped, none on a biped."
         },
         "horns": {
           "type": "string",
-          "enum": [
-            "none",
-            "small",
-            "long"
-          ]
+          "enum": ["none", "small", "long"]
         },
         "eyes": {
           "type": "boolean",
@@ -1277,23 +1053,11 @@ export const cadSPECS: ToolSpec[] = [
         },
         "material": {
           "type": "string",
-          "enum": [
-            "matte",
-            "metal",
-            "glossy",
-            "glass",
-            "neon",
-            "frosted",
-            "velvet",
-            "skin",
-            "rubber"
-          ],
-          "description": "A finish to start from: matte, metal, glossy, glass, neon, frosted (frosted glass), velvet (cloth with a soft sheen), skin (soft, light glows through) or rubber. cad_surface_set fine-tunes it."
+          "enum": ["made", "matte", "metal", "glossy", "glass", "neon", "frosted", "velvet", "skin", "rubber"],
+          "description": "A finish to start from: made (looks like what it is made of, cad_physics_set madeOf; what a shape gets when that is set), matte, metal, glossy, glass, neon, frosted (frosted glass), velvet (cloth with a soft sheen), skin (soft, light glows through) or rubber. cad_surface_set fine-tunes it."
         }
       },
-      "required": [
-        "plan"
-      ]
+      "required": ["plan"]
     }
   },
   {
@@ -1323,10 +1087,7 @@ export const cadSPECS: ToolSpec[] = [
                     "description": "Height above the ground (default 0)."
                   }
                 },
-                "required": [
-                  "x",
-                  "y"
-                ],
+                "required": ["x", "y"],
                 "description": "A point in the model, mm: x, y on the ground and z up."
               },
               "radius": {
@@ -1336,10 +1097,7 @@ export const cadSPECS: ToolSpec[] = [
                 "type": "number"
               }
             },
-            "required": [
-              "at",
-              "radius"
-            ]
+            "required": ["at", "radius"]
           }
         },
         "sides": {
@@ -1359,23 +1117,11 @@ export const cadSPECS: ToolSpec[] = [
         },
         "material": {
           "type": "string",
-          "enum": [
-            "matte",
-            "metal",
-            "glossy",
-            "glass",
-            "neon",
-            "frosted",
-            "velvet",
-            "skin",
-            "rubber"
-          ],
-          "description": "A finish to start from: matte, metal, glossy, glass, neon, frosted (frosted glass), velvet (cloth with a soft sheen), skin (soft, light glows through) or rubber. cad_surface_set fine-tunes it."
+          "enum": ["made", "matte", "metal", "glossy", "glass", "neon", "frosted", "velvet", "skin", "rubber"],
+          "description": "A finish to start from: made (looks like what it is made of, cad_physics_set madeOf; what a shape gets when that is set), matte, metal, glossy, glass, neon, frosted (frosted glass), velvet (cloth with a soft sheen), skin (soft, light glows through) or rubber. cad_surface_set fine-tunes it."
         }
       },
-      "required": [
-        "sections"
-      ]
+      "required": ["sections"]
     }
   },
   {
@@ -1444,24 +1190,11 @@ export const cadSPECS: ToolSpec[] = [
         },
         "material": {
           "type": "string",
-          "enum": [
-            "matte",
-            "metal",
-            "glossy",
-            "glass",
-            "neon",
-            "frosted",
-            "velvet",
-            "skin",
-            "rubber"
-          ],
-          "description": "A finish to start from: matte, metal, glossy, glass, neon, frosted (frosted glass), velvet (cloth with a soft sheen), skin (soft, light glows through) or rubber. cad_surface_set fine-tunes it."
+          "enum": ["made", "matte", "metal", "glossy", "glass", "neon", "frosted", "velvet", "skin", "rubber"],
+          "description": "A finish to start from: made (looks like what it is made of, cad_physics_set madeOf; what a shape gets when that is set), matte, metal, glossy, glass, neon, frosted (frosted glass), velvet (cloth with a soft sheen), skin (soft, light glows through) or rubber. cad_surface_set fine-tunes it."
         }
       },
-      "required": [
-        "vertices",
-        "triangles"
-      ]
+      "required": ["vertices", "triangles"]
     }
   },
   {
@@ -1487,15 +1220,13 @@ export const cadSPECS: ToolSpec[] = [
           "description": "0, 1 or 2 (default 0)."
         }
       },
-      "required": [
-        "id"
-      ]
+      "required": ["id"]
     }
   },
   {
     "name": "cad_surface_set",
     "group": "files",
-    "description": "Change what shapes are made of, beyond the material presets: start from a preset (it clears earlier fine-tuning) and/or set any number of the finish, a pattern the modeller draws itself, or a picture laid on it. Glass: transmission 1, roughness 0 (clear) to 0.5 (frosted), ior 1.33 water / 1.5 glass / 2.4 diamond, thickness in mm. Cloth and fuzz: sheen. Skin, wax, leaves, marble: subsurface. Light: glow. A pattern is in the shape's colour and color2, repeating every scale mm, with bump for relief. A picture: image (an artifact id or path; the host reads it, PNG or JPEG), repeating every imageScale mm (a mesh whose file had a layout fits it once); a grey reliefImage gives it relief and a grey roughnessImage rough and polished patches. A GLB carries the colour and (on a non-metal) the roughness picture; relief shows in Autora only, as glTF has no relief picture. Several shapes at once with ids.",
+    "description": "Change what shapes are made of, beyond the material presets: start from a preset (it clears earlier fine-tuning) and/or set any number of the finish, a pattern the modeller draws itself, or a picture laid on it. Glass and clear plastics: clarity (clear, tinted, smoked, frosted, milky, solid) is quick to draw and what a machine's windows, tubes and covers want; for one showpiece that bends what is behind it, transmission 1, roughness 0 (clear) to 0.5 (frosted), ior 1.33 water / 1.5 glass / 2.4 diamond, thickness in mm. Cloth and fuzz: sheen. Skin, wax, leaves, marble: subsurface. Light: glow with glowColor; what glows lights what is near it, seen best with cad_scene_look night. A pattern is in the shape's colour and color2, repeating every scale mm, with bump for relief. A picture: image (an artifact id or path; the host reads it, PNG or JPEG), repeating every imageScale mm (a mesh whose file had a layout fits it once); a grey reliefImage gives it relief and a grey roughnessImage rough and polished patches. A GLB carries the colour and (on a non-metal) the roughness picture; relief shows in Autora only, as glTF has no relief picture. Several shapes at once with ids.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -1512,18 +1243,8 @@ export const cadSPECS: ToolSpec[] = [
         },
         "preset": {
           "type": "string",
-          "enum": [
-            "matte",
-            "metal",
-            "glossy",
-            "glass",
-            "neon",
-            "frosted",
-            "velvet",
-            "skin",
-            "rubber"
-          ],
-          "description": "A finish to start from: matte, metal, glossy, glass, neon, frosted (frosted glass), velvet (cloth with a soft sheen), skin (soft, light glows through) or rubber. cad_surface_set fine-tunes it."
+          "enum": ["made", "matte", "metal", "glossy", "glass", "neon", "frosted", "velvet", "skin", "rubber"],
+          "description": "A finish to start from: made (looks like what it is made of, cad_physics_set madeOf; what a shape gets when that is set), matte, metal, glossy, glass, neon, frosted (frosted glass), velvet (cloth with a soft sheen), skin (soft, light glows through) or rubber. cad_surface_set fine-tunes it."
         },
         "color": {
           "type": "string",
@@ -1581,11 +1302,20 @@ export const cadSPECS: ToolSpec[] = [
           "type": "string",
           "description": "Hex colour such as \"#3b82f6\"."
         },
+        "clarity": {
+          "type": "string",
+          "enum": ["solid", "clear", "tinted", "smoked", "frosted", "milky"],
+          "description": "How light goes through it. frosted and milky let light through but not shapes; colour tints them."
+        },
         "glow": {
           "type": "number",
           "minimum": 0,
-          "maximum": 5,
-          "description": "How brightly it glows in its own colour."
+          "maximum": 20,
+          "description": "How brightly it glows: 1 a screen, 3 a lamp shade, 8 and more a bare bulb."
+        },
+        "glowColor": {
+          "type": "string",
+          "description": "The colour of its light (default: its own colour). A filament bulb #ffb469, daylight #eaf0ff."
         },
         "subsurface": {
           "type": "number",
@@ -1598,34 +1328,14 @@ export const cadSPECS: ToolSpec[] = [
           "oneOf": [
             {
               "type": "string",
-              "enum": [
-                "none",
-                "wood",
-                "marble",
-                "noise",
-                "weave",
-                "scales",
-                "brushed",
-                "checker",
-                "dots"
-              ]
+              "enum": ["none", "wood", "marble", "noise", "weave", "scales", "brushed", "checker", "dots"]
             },
             {
               "type": "object",
               "properties": {
                 "kind": {
                   "type": "string",
-                  "enum": [
-                    "none",
-                    "wood",
-                    "marble",
-                    "noise",
-                    "weave",
-                    "scales",
-                    "brushed",
-                    "checker",
-                    "dots"
-                  ]
+                  "enum": ["none", "wood", "marble", "noise", "weave", "scales", "brushed", "checker", "dots"]
                 },
                 "color2": {
                   "type": "string",
@@ -1729,10 +1439,7 @@ export const cadSPECS: ToolSpec[] = [
         },
         "style": {
           "type": "string",
-          "enum": [
-            "strands",
-            "fur"
-          ]
+          "enum": ["strands", "fur"]
         },
         "length": {
           "type": "number",
@@ -1815,12 +1522,7 @@ export const cadSPECS: ToolSpec[] = [
       "properties": {
         "environment": {
           "type": "string",
-          "enum": [
-            "studio",
-            "daylight",
-            "sunset",
-            "night"
-          ]
+          "enum": ["studio", "daylight", "sunset", "night"]
         },
         "exposure": {
           "type": "number",
@@ -1851,9 +1553,7 @@ export const cadSPECS: ToolSpec[] = [
           "type": "number"
         }
       },
-      "required": [
-        "id"
-      ]
+      "required": ["id"]
     }
   },
   {
@@ -1871,10 +1571,7 @@ export const cadSPECS: ToolSpec[] = [
           "oneOf": [
             {
               "type": "string",
-              "enum": [
-                "top",
-                "bottom"
-              ]
+              "enum": ["top", "bottom"]
             },
             {
               "type": "object",
@@ -1886,10 +1583,7 @@ export const cadSPECS: ToolSpec[] = [
                   "type": "integer"
                 }
               },
-              "required": [
-                "kind",
-                "index"
-              ]
+              "required": ["kind", "index"]
             }
           ]
         },
@@ -1897,11 +1591,7 @@ export const cadSPECS: ToolSpec[] = [
           "type": "number"
         }
       },
-      "required": [
-        "id",
-        "face",
-        "value"
-      ]
+      "required": ["id", "face", "value"]
     }
   },
   {
@@ -1919,10 +1609,7 @@ export const cadSPECS: ToolSpec[] = [
           "oneOf": [
             {
               "type": "string",
-              "enum": [
-                "top",
-                "bottom"
-              ]
+              "enum": ["top", "bottom"]
             },
             {
               "type": "object",
@@ -1934,10 +1621,7 @@ export const cadSPECS: ToolSpec[] = [
                   "type": "integer"
                 }
               },
-              "required": [
-                "kind",
-                "index"
-              ]
+              "required": ["kind", "index"]
             }
           ]
         },
@@ -1945,11 +1629,7 @@ export const cadSPECS: ToolSpec[] = [
           "type": "number"
         }
       },
-      "required": [
-        "id",
-        "face",
-        "by"
-      ]
+      "required": ["id", "face", "by"]
     }
   },
   {
@@ -1969,40 +1649,25 @@ export const cadSPECS: ToolSpec[] = [
             "properties": {
               "kind": {
                 "type": "string",
-                "enum": [
-                  "top",
-                  "bottom",
-                  "corner"
-                ]
+                "enum": ["top", "bottom", "corner"]
               },
               "index": {
                 "type": "integer"
               }
             },
-            "required": [
-              "kind",
-              "index"
-            ]
+            "required": ["kind", "index"]
           }
         },
         "group": {
           "type": "string",
-          "enum": [
-            "top",
-            "bottom",
-            "corner",
-            "all"
-          ]
+          "enum": ["top", "bottom", "corner", "all"]
         },
         "aroundFace": {
           "description": "A face: \"top\", \"bottom\", or {\"kind\":\"wall\",\"index\":n}. cad_shape_faces lists them with their indices.",
           "oneOf": [
             {
               "type": "string",
-              "enum": [
-                "top",
-                "bottom"
-              ]
+              "enum": ["top", "bottom"]
             },
             {
               "type": "object",
@@ -2014,10 +1679,7 @@ export const cadSPECS: ToolSpec[] = [
                   "type": "integer"
                 }
               },
-              "required": [
-                "kind",
-                "index"
-              ]
+              "required": ["kind", "index"]
             }
           ]
         },
@@ -2026,16 +1688,10 @@ export const cadSPECS: ToolSpec[] = [
         },
         "style": {
           "type": "string",
-          "enum": [
-            "round",
-            "chamfer"
-          ]
+          "enum": ["round", "chamfer"]
         }
       },
-      "required": [
-        "id",
-        "size"
-      ]
+      "required": ["id", "size"]
     }
   },
   {
@@ -2054,9 +1710,7 @@ export const cadSPECS: ToolSpec[] = [
           "description": "Shape ids."
         }
       },
-      "required": [
-        "ids"
-      ]
+      "required": ["ids"]
     }
   },
   {
@@ -2087,9 +1741,7 @@ export const cadSPECS: ToolSpec[] = [
           "required": []
         }
       },
-      "required": [
-        "ids"
-      ]
+      "required": ["ids"]
     }
   },
   {
@@ -2111,9 +1763,7 @@ export const cadSPECS: ToolSpec[] = [
           "type": "string"
         }
       },
-      "required": [
-        "ids"
-      ]
+      "required": ["ids"]
     }
   },
   {
@@ -2127,9 +1777,7 @@ export const cadSPECS: ToolSpec[] = [
           "type": "string"
         }
       },
-      "required": [
-        "group"
-      ]
+      "required": ["group"]
     }
   },
   {
@@ -2156,10 +1804,7 @@ export const cadSPECS: ToolSpec[] = [
           "type": "string"
         }
       },
-      "required": [
-        "group",
-        "name"
-      ]
+      "required": ["group", "name"]
     }
   },
   {
@@ -2230,9 +1875,7 @@ export const cadSPECS: ToolSpec[] = [
           "type": "boolean"
         }
       },
-      "required": [
-        "item"
-      ]
+      "required": ["item"]
     }
   },
   {
@@ -2249,9 +1892,7 @@ export const cadSPECS: ToolSpec[] = [
           "type": "boolean"
         }
       },
-      "required": [
-        "group"
-      ]
+      "required": ["group"]
     }
   },
   {
@@ -2293,9 +1934,7 @@ export const cadSPECS: ToolSpec[] = [
           "description": "Default true."
         }
       },
-      "required": [
-        "item"
-      ]
+      "required": ["item"]
     }
   },
   {
@@ -2329,9 +1968,7 @@ export const cadSPECS: ToolSpec[] = [
           }
         }
       },
-      "required": [
-        "items"
-      ]
+      "required": ["items"]
     }
   },
   {
@@ -2348,10 +1985,7 @@ export const cadSPECS: ToolSpec[] = [
           "type": "string"
         }
       },
-      "required": [
-        "item",
-        "name"
-      ]
+      "required": ["item", "name"]
     }
   },
   {
@@ -2365,9 +1999,7 @@ export const cadSPECS: ToolSpec[] = [
           "type": "string"
         }
       },
-      "required": [
-        "item"
-      ]
+      "required": ["item"]
     }
   },
   {
@@ -2381,9 +2013,7 @@ export const cadSPECS: ToolSpec[] = [
           "type": "string"
         }
       },
-      "required": [
-        "group"
-      ]
+      "required": ["group"]
     }
   },
   {
@@ -2402,9 +2032,7 @@ export const cadSPECS: ToolSpec[] = [
           "description": "Shape ids."
         }
       },
-      "required": [
-        "ids"
-      ]
+      "required": ["ids"]
     }
   },
   {
@@ -2431,10 +2059,7 @@ export const cadSPECS: ToolSpec[] = [
           "description": "Shape ids."
         }
       },
-      "required": [
-        "from",
-        "cutters"
-      ]
+      "required": ["from", "cutters"]
     }
   },
   {
@@ -2450,10 +2075,7 @@ export const cadSPECS: ToolSpec[] = [
         },
         "kind": {
           "type": "string",
-          "enum": [
-            "path",
-            "around"
-          ]
+          "enum": ["path", "around"]
         },
         "count": {
           "type": "integer"
@@ -2472,10 +2094,7 @@ export const cadSPECS: ToolSpec[] = [
               "type": "number"
             }
           },
-          "required": [
-            "x",
-            "y"
-          ],
+          "required": ["x", "y"],
           "description": "A point on the ground plane, mm."
         },
         "direction": {
@@ -2493,10 +2112,7 @@ export const cadSPECS: ToolSpec[] = [
                   "type": "number"
                 }
               },
-              "required": [
-                "x",
-                "y"
-              ],
+              "required": ["x", "y"],
               "description": "A point on the ground plane, mm."
             },
             {
@@ -2514,10 +2130,7 @@ export const cadSPECS: ToolSpec[] = [
               "type": "number"
             }
           },
-          "required": [
-            "x",
-            "y"
-          ],
+          "required": ["x", "y"],
           "description": "A point on the ground plane, mm."
         },
         "follow": {
@@ -2525,9 +2138,7 @@ export const cadSPECS: ToolSpec[] = [
           "description": "Turn each copy to face along the path."
         }
       },
-      "required": [
-        "id"
-      ]
+      "required": ["id"]
     }
   },
   {
@@ -2541,9 +2152,7 @@ export const cadSPECS: ToolSpec[] = [
           "type": "string"
         }
       },
-      "required": [
-        "id"
-      ]
+      "required": ["id"]
     }
   },
   {
@@ -2558,10 +2167,7 @@ export const cadSPECS: ToolSpec[] = [
           "description": "Usually the part's name and its own: \"frame.steer\"."
         },
         "on": {
-          "type": [
-            "string",
-            "null"
-          ],
+          "type": ["string", "null"],
           "description": "The shape or group it is on (null: the world)."
         },
         "origin": {
@@ -2586,11 +2192,7 @@ export const cadSPECS: ToolSpec[] = [
           "oneOf": [
             {
               "type": "string",
-              "enum": [
-                "x",
-                "y",
-                "z"
-              ]
+              "enum": ["x", "y", "z"]
             },
             {
               "type": "object",
@@ -2613,11 +2215,7 @@ export const cadSPECS: ToolSpec[] = [
           "oneOf": [
             {
               "type": "string",
-              "enum": [
-                "x",
-                "y",
-                "z"
-              ]
+              "enum": ["x", "y", "z"]
             },
             {
               "type": "object",
@@ -2636,10 +2234,7 @@ export const cadSPECS: ToolSpec[] = [
           ]
         }
       },
-      "required": [
-        "name",
-        "origin"
-      ]
+      "required": ["name", "origin"]
     }
   },
   {
@@ -2653,142 +2248,7 @@ export const cadSPECS: ToolSpec[] = [
           "type": "string"
         }
       },
-      "required": [
-        "name"
-      ]
-    }
-  },
-  {
-    "name": "cad_rig_get",
-    "group": "files",
-    "description": "The skeleton, or null when there is none: each bone with its id, name, parent, head and tail (mm; x right, y away, z up), which shapes are bound to it (and whether an edit made that stale), and the preview pose.",
-    "parameters": {
-      "type": "object",
-      "properties": {},
-      "required": []
-    }
-  },
-  {
-    "name": "cad_rig_add",
-    "group": "files",
-    "description": "Give the model a skeleton. \"bip29\" is the 29-bone biped (bip Pelvis, Spine, Neck, Head, both arms with fingers, both legs), standing on the ground as tall as the model, arms out in a T, character facing the front. Its names match Little-Farm's characters. \"custom\" starts with one root bone to build on with cad_rig_bone_set. Then cad_rig_bind ties the shapes to it.",
-    "parameters": {
-      "type": "object",
-      "properties": {
-        "template": {
-          "type": "string",
-          "enum": [
-            "bip29",
-            "custom"
-          ]
-        },
-        "replace": {
-          "type": "boolean",
-          "description": "Start over when a skeleton already exists (its weights are lost)."
-        }
-      },
-      "required": []
-    }
-  },
-  {
-    "name": "cad_rig_bone_set",
-    "group": "files",
-    "description": "Move or rename a bone: head and tail are points in mm (x right, y away, z up). Moving a head carries the end of the bone before it along, and with move_children:true the whole branch beyond. Without id it adds a new bone (head, tail, optional parent and name). Weights are not recomputed: call cad_rig_bind again.",
-    "parameters": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "name": {
-          "type": "string"
-        },
-        "head": {
-          "type": "object",
-          "properties": {
-            "x": {
-              "type": "number"
-            },
-            "y": {
-              "type": "number"
-            },
-            "z": {
-              "type": "number",
-              "description": "Height above the ground (default 0)."
-            }
-          },
-          "required": [
-            "x",
-            "y"
-          ],
-          "description": "A point in the model, mm: x, y on the ground and z up."
-        },
-        "tail": {
-          "type": "object",
-          "properties": {
-            "x": {
-              "type": "number"
-            },
-            "y": {
-              "type": "number"
-            },
-            "z": {
-              "type": "number",
-              "description": "Height above the ground (default 0)."
-            }
-          },
-          "required": [
-            "x",
-            "y"
-          ],
-          "description": "A point in the model, mm: x, y on the ground and z up."
-        },
-        "parent": {
-          "type": "string",
-          "description": "A new bone only: the bone it hangs from."
-        },
-        "move_children": {
-          "type": "boolean"
-        }
-      },
-      "required": []
-    }
-  },
-  {
-    "name": "cad_rig_bind",
-    "group": "files",
-    "description": "Tie every visible shape to the skeleton automatically: each point of the shape's surface follows its nearest bones (up to four, nearer pulls harder), the head and hair follow the head alone, and below the pelvis each side follows its own leg. Changing a bound shape afterwards marks its weights stale: bind again. Returns how many shapes and points were bound.",
-    "parameters": {
-      "type": "object",
-      "properties": {},
-      "required": []
-    }
-  },
-  {
-    "name": "cad_rig_pose",
-    "group": "files",
-    "description": "Preview a pose: turn one bone by x, y, z degrees about its own axes (its branch follows), or reset one bone or all. It is a preview in the window only: cad_export always leaves in the rest pose.",
-    "parameters": {
-      "type": "object",
-      "properties": {
-        "bone": {
-          "type": "string"
-        },
-        "x": {
-          "type": "number"
-        },
-        "y": {
-          "type": "number"
-        },
-        "z": {
-          "type": "number"
-        },
-        "reset": {
-          "type": "boolean",
-          "description": "Clear the pose of this bone, or of all when no bone is given."
-        }
-      },
-      "required": []
+      "required": ["name"]
     }
   },
   {
@@ -2812,9 +2272,7 @@ export const cadSPECS: ToolSpec[] = [
           "type": "object"
         }
       },
-      "required": [
-        "doc"
-      ]
+      "required": ["doc"]
     }
   },
   {
@@ -2875,24 +2333,14 @@ export const cadSPECS: ToolSpec[] = [
       "properties": {
         "format": {
           "type": "string",
-          "enum": [
-            "stl",
-            "3mf",
-            "glb",
-            "obj",
-            "json"
-          ]
+          "enum": ["stl", "3mf", "glb", "obj", "json"]
         },
         "scale": {
           "type": "number"
         },
         "pivot": {
           "type": "string",
-          "enum": [
-            "scene",
-            "asset",
-            "shape"
-          ]
+          "enum": ["scene", "asset", "shape"]
         },
         "hair": {
           "type": "boolean"
@@ -2905,9 +2353,7 @@ export const cadSPECS: ToolSpec[] = [
           "description": "File name, without or with the extension."
         }
       },
-      "required": [
-        "format"
-      ]
+      "required": ["format"]
     }
   },
   {
@@ -2940,16 +2386,19 @@ export const cadSPECS: ToolSpec[] = [
           "type": "array",
           "items": {
             "type": "string",
-            "enum": [
-              "front",
-              "back",
-              "left",
-              "right",
-              "top",
-              "corner"
-            ]
+            "enum": ["front", "back", "left", "right", "top", "corner"]
           },
           "description": "The angles to render, one picture each (default corner, once)."
+        },
+        "person": {
+          "type": "string",
+          "enum": ["adult", "child"],
+          "description": "Puts somebody in its seat, drawn in grey (beside it when it has no shape named seat, saddle, chair or cockpit), and says whether they reach what is named handlebar, grip, steering wheel, stick or pedal."
+        },
+        "as": {
+          "type": "string",
+          "enum": ["looks", "xray", "xray_materials", "heat"],
+          "description": "xray: as on X-ray film, the thicker and heavier the brighter, to see what is inside; xray_materials: the same coloured by kind (plastic and wood orange, light metal and glass green, heavy metal blue); heat: the settled temperatures of cad_physics_heat in colours."
         }
       },
       "required": []
@@ -2974,18 +2423,14 @@ export const cadSPECS: ToolSpec[] = [
                 "type": "object"
               }
             },
-            "required": [
-              "tool"
-            ]
+            "required": ["tool"]
           }
         },
         "atomic": {
           "type": "boolean"
         }
       },
-      "required": [
-        "commands"
-      ]
+      "required": ["commands"]
     }
   },
   ...cadPhysicsSPECS,

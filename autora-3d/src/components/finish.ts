@@ -4,6 +4,7 @@
  */
 
 import * as THREE from 'three';
+import { stepNow } from './quality';
 
 /**
  * The finish: once the picture stands still it is drawn again and again, each time with the lights a little elsewhere and the
@@ -18,14 +19,13 @@ export interface FinishLights {
   dome: THREE.DirectionalLight;
 }
 
-const PASSES = 64;
 /** It works at it no longer than this, ms: a graphics chip does them all in that time, a computer without one about a dozen. */
 const WORK_MS = 1500;
 const FEWEST = 8;
 /** The longest a kept picture may take, ms: then it is as good as it has got. */
 const KEPT_MS = 1500;
 /** How much of the light from all round is given by the dome, which casts shade. */
-const SHARE = 0.55;
+const SHARE = 0.4;
 
 /** Evenly spread numbers from 0 to 1 that never clump (Halton). */
 const spread = (i: number, base: number) => {
@@ -168,11 +168,11 @@ export function createFinish(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
     },
     /** One more pass. False when it is as good as it gets. */
     step(look: { focus: number; lens: number }): boolean {
-      if (!able || enough) return false;
+      if (!able || enough || !stepNow().finish) return false;
       if (!done) began = performance.now();
       pass(look);
       const spent = performance.now() - began;
-      enough = done >= PASSES || (done >= FEWEST && spent > WORK_MS);
+      enough = done >= stepNow().finish || (done >= FEWEST && spent > WORK_MS);
       const t = enough ? 1 : Math.min(1, Math.max(done / 24, spent / WORK_MS));
       present(t * t * (3 - 2 * t));
       return true;

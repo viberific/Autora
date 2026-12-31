@@ -1,0 +1,9 @@
+{
+  "part": "idler",
+  "material": "7075",
+  "color": "#c9a04a",
+  "friction": 0.05,
+  "bounce": 0,
+  "madeBy": ["machine"],
+  "shapes": [{"make": "gear", "name": "idler", "at": [0, 65, 265], "axis": [0, 1, 0], "teeth": 84, "module": 2.5, "width": 15, "bore": 16.4, "windows": 6, "turn": 0}]
+}

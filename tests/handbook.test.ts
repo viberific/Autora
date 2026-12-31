@@ -281,7 +281,7 @@ await test("the Video manual says how a person makes the edits video_edit makes"
 
 await test("the 3D manual teaches checks, versions, comments and drawings, and what the strength test now covers", () => {
   const cad = manualText("cad");
-  for (const needle of ["Run its checks", "Lay it out on a print bed", "Go back to this", "Leave a comment", "Mark done", "cad_design_set", "cad_design_run", "min_wall(", "no_collisions(sweep", "CANNOT SAY", "it is not a pass", "3MF", "bucklesAtKg"]) {
+  for (const needle of ["Run its checks", "Lay it out on a print bed", "Go back to this", "Leave a comment", "Mark done", "cad_design_set", "cad_design_run", "min_wall(", "cad_design_calculate", "example engine", "ready-made shapes", "no overlaps", "NOT PROVED", "95 real materials", "no_collisions(sweep", "CANNOT SAY", "it is not a pass", "3MF", "bucklesAtKg"]) {
     assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
   }
   assert.ok(!cad.includes("long thin parts buckling"), "buckling is no longer left out");
@@ -307,6 +307,27 @@ await test("the 3D manual teaches Try it, what parts are made of and joints, and
   const cad = manualText("cad");
   for (const needle of ["Try it and Joints: see Trying it", "brings the model alive", "exactly where it was drawn", "Start over (R)", "Shift and a drag", "Bolted down", "Turns about", "The other way round", "Goes with",
     "cad_physics_get", "cad_physics_set", "cad_joint_set", "cad_physics_try", "from none of it to all of it", "and wait", "you do the whole job", "never call something strong or safe", "Two kinds of shape", "three groups"]) {
+    assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
+  }
+});
+
+await test("the 3D manual teaches playing with a model: running it, somebody in the seat, their eyes", () => {
+  const cad = manualText("cad");
+  for (const needle of ["Run its motor", "Turn it over", "Put someone in the seat", "Stand someone beside it", "Look through their eyes", "Take the person out", "Go in closer", "Who (an adult or a child)", "person: adult", "Air pressure in psi", "80 psi"]) {
+    assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
+  }
+});
+
+await test("the 3D manual teaches heat, X-ray, circuits, filling and Auto graphics, and that liquids do not move", () => {
+  const cad = manualText("cad");
+  for (const needle of ["Section view", "Take away", "X-ray", "Heat map", "Makes heat", "Kept at a temperature", "cad_physics_heat", "ambientC", "cad_circuit_set", "cad_circuit_run", "a tapped switch works in Try it", "Fill it with", "cad_physics_fill", "does not slosh or pour", "Graphics, in Model, is Auto", "always showing every shape", "Light goes through it"]) {
+    assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
+  }
+});
+
+await test("the 3D manual teaches Form and Machine, and what joints carry", () => {
+  const cad = manualText("cad");
+  for (const needle of ["Form and Machine.", "Tools for", "Follow what I pick", "Turn into clay", "Ready-made parts", "In Form you guide", "In Machine you do the engineering", "As hard as when it was tried", "from_joint", "comingAndGoing", "Runs on (", "their weight on the seat", "load of pin"]) {
     assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
   }
 });

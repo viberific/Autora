@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { fine } from './fine';
 import { Body3D, LibraryItem, Placement, ROOT, ShapeGroup } from '../types';
 import { transformBody, selectionBounds } from './transform';
 import { descendantGroups } from './groups';
@@ -15,7 +16,6 @@ import { descendantGroups } from './groups';
  * like the copies of a live repeat. So editing the item updates every copy, and moving/turning a copy only changes its `place`.
  */
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
 export const placeKey = (p: Placement) => `${p.x},${p.y},${p.z},${p.angle}`;
 const derivedId = (instance: string, id: string) => `${instance}~${id}`;
 
@@ -35,7 +35,7 @@ export function templateOf(bodies: Body3D[], groups: ShapeGroup[], group: ShapeG
       bodies: members.map((b) => ({ ...b, ...transformBody(b, move), groupId: group && b.groupId !== group.id && innerIds.has(b.groupId ?? '') ? b.groupId : ROOT })),
       groups: inner.map((g) => ({ ...g, parentId: g.parentId === group!.id ? ROOT : g.parentId, libraryId: undefined, place: undefined, instanceOf: undefined })),
     },
-    place: { x: round2(box.centerX), y: round2(box.centerY), z: round2(box.minElevation), angle: 0 },
+    place: { x: fine(box.centerX), y: fine(box.centerY), z: fine(box.minElevation), angle: 0 },
   };
 }
 
@@ -105,5 +105,5 @@ export function movePlace(p: Placement, t: { dx: number; dy: number; dz: number;
   const sin = Math.sin(t.angle);
   const rx = p.x - t.cx;
   const ry = p.y - t.cy;
-  return { x: round2(t.cx + rx * cos - ry * sin + t.dx), y: round2(t.cy + rx * sin + ry * cos + t.dy), z: Math.max(0, round2(p.z + t.dz)), angle: p.angle + t.angle };
+  return { x: fine(t.cx + rx * cos - ry * sin + t.dx), y: fine(t.cy + rx * sin + ry * cos + t.dy), z: Math.max(0, fine(p.z + t.dz)), angle: p.angle + t.angle };
 }

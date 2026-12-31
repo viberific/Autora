@@ -3,16 +3,16 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { fine } from './fine';
 import { Body3D, Point2D } from '../types';
 import { mergeShapes } from './geometry';
 
 type Footprint = { points: Point2D[]; holes: Point2D[][] };
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
 const sig = (fp: Footprint[]) =>
   JSON.stringify(
     fp
-      .map((f) => [f.points.map((p) => [round2(p.x), round2(p.y)]), f.holes.map((h) => h.map((p) => [round2(p.x), round2(p.y)]))])
+      .map((f) => [f.points.map((p) => [fine(p.x), fine(p.y)]), f.holes.map((h) => h.map((p) => [fine(p.x), fine(p.y)]))])
       .map((s) => JSON.stringify(s))
       .sort()
   );
@@ -26,14 +26,14 @@ const sig = (fp: Footprint[]) =>
 export function joinBodies(targets: Body3D[], stamp: number | string): Body3D[] {
   if (targets.length < 2) return targets;
   const first = targets[0];
-  const levels = [...new Set(targets.flatMap((b) => [round2(b.elevation ?? 0), round2((b.elevation ?? 0) + b.extrusionHeight)]))].sort((a, b) => a - b);
+  const levels = [...new Set(targets.flatMap((b) => [fine(b.elevation ?? 0), fine((b.elevation ?? 0) + b.extrusionHeight)]))].sort((a, b) => a - b);
 
   type Slab = { lo: number; hi: number; footprint: Footprint[]; signature: string };
   const slabs: Slab[] = [];
   for (let i = 0; i + 1 < levels.length; i++) {
     const lo = levels[i];
     const hi = levels[i + 1];
-    const active = targets.filter((b) => round2(b.elevation ?? 0) <= lo && round2((b.elevation ?? 0) + b.extrusionHeight) >= hi);
+    const active = targets.filter((b) => fine(b.elevation ?? 0) <= lo && fine((b.elevation ?? 0) + b.extrusionHeight) >= hi);
     if (!active.length) continue;
     const footprint = mergeShapes(active.map((b) => ({ points: b.points, holes: b.holes })));
     const signature = sig(footprint);

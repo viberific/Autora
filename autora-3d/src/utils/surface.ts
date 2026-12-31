@@ -9,7 +9,9 @@
  * export and the headless engine share one idea of every surface.
  */
 import * as THREE from 'three';
-import { Body3D, MATERIAL_PRESETS, PICTURE_SLOTS, PatternKind, PictureSlot, Surface, SurfaceImage, SurfacePattern } from '../types';
+import { Body3D, Clarity, MATERIAL_PRESETS, PICTURE_SLOTS, PatternKind, PictureSlot, Surface, SurfaceImage, SurfacePattern } from '../types';
+
+import { madeFinish, type Grain } from './made';
 
 /** Every number a surface has, resolved: the preset's, with the shape's own on top. */
 export interface ResolvedSurface {
@@ -24,11 +26,17 @@ export interface ResolvedSurface {
   sheen: number;
   sheenColor: string;
   glow: number;
+  /** Empty: its own colour. */
+  glowColor: string;
+  /** How much of the light in it is scattered, 0 (clear) to 1 (milk glass). */
+  scatter: number;
   subsurface: number;
   pattern?: SurfacePattern;
   image?: SurfaceImage;
   reliefImage?: SurfaceImage;
   roughnessImage?: SurfaceImage;
+  /** How a bare material was worked, seen as a fine unevenness of its shine: for the view, never exported. */
+  grain?: Grain;
 }
 
 /** The range each number of a surface may take. The engine holds values to these; the window's sliders run over them. */
@@ -41,11 +49,39 @@ export const SURFACE_RANGES = {
   thickness: [0, 200],
   clearcoat: [0, 1],
   sheen: [0, 1],
-  glow: [0, 5],
+  glow: [0, 20],
   subsurface: [0, 1],
 } as const satisfies Record<string, readonly [number, number]>;
 export type SurfaceNumber = keyof typeof SURFACE_RANGES;
 export const SURFACE_NUMBERS = Object.keys(SURFACE_RANGES) as SurfaceNumber[];
+
+/**
+ * How light goes through a glass or a plastic, as a person names it. Each is plain numbers on the surface, drawn without a
+ * second look at the scene (transmission, which bends light, costs that), so that a slow computer shows a window as easily as a wall.
+ */
+export const CLARITIES: Record<Clarity, { label: string; hint: string; opacity: number; roughness: number; scatter: number }> = {
+  solid: { label: 'Solid', hint: 'Nothing shows through', opacity: 1, roughness: 0.4, scatter: 0 },
+  clear: { label: 'Clear', hint: 'Window glass, clear acrylic', opacity: 0.2, roughness: 0.03, scatter: 0 },
+  tinted: { label: 'Tinted', hint: 'See-through, in its own colour', opacity: 0.45, roughness: 0.04, scatter: 0 },
+  smoked: { label: 'Smoked', hint: 'Dark and see-through', opacity: 0.74, roughness: 0.05, scatter: 0 },
+  frosted: { label: 'Frosted', hint: 'Ground or sandblasted: light comes through, shapes only just', opacity: 0.7, roughness: 0.62, scatter: 0.45 },
+  milky: { label: 'Milky', hint: 'Opal: light comes through, shapes do not', opacity: 0.9, roughness: 0.22, scatter: 0.85 },
+};
+export const CLARITY_KINDS = Object.keys(CLARITIES) as Clarity[];
+/** Which of them a surface is nearest to. */
+export function clarityOf(s: Pick<ResolvedSurface, 'opacity' | 'roughness' | 'scatter' | 'transmission'>): Clarity {
+  if (s.transmission > 0.5) return s.roughness > 0.3 ? 'frosted' : 'clear';
+  if (s.opacity >= 0.995) return 'solid';
+  if (s.scatter > 0.6) return 'milky';
+  if (s.scatter > 0.2 || s.roughness > 0.35) return 'frosted';
+  return s.opacity < 0.36 ? 'clear' : s.opacity < 0.6 ? 'tinted' : 'smoked';
+}
+/** The colours lamps come in. */
+export const LIGHT_COLOURS: { value: string; label: string; hint: string }[] = [
+  { value: '#ffb469', label: 'Warm', hint: '2,700 K, as a filament bulb' },
+  { value: '#ffe4ce', label: 'Neutral', hint: '4,000 K' },
+  { value: '#eaf0ff', label: 'Daylight', hint: '6,500 K' },
+];
 
 export const PATTERNS: { kind: PatternKind; label: string }[] = [
   { kind: 'none', label: 'None' },
@@ -63,10 +99,19 @@ export const PATTERN_KINDS = PATTERNS.map((p) => p.kind);
 /** A pattern as it starts when a person or the agent picks one. */
 export const DEFAULT_PATTERN: Omit<SurfacePattern, 'kind'> = { color2: '#3f2a1d', scale: 60, bump: 0.3, angle: 0 };
 
-export const presetOf = (body: Pick<Body3D, 'materialType'>) => MATERIAL_PRESETS.find((p) => p.id === body.materialType) ?? MATERIAL_PRESETS[0];
+export const presetOf = (body: Pick<Body3D, 'materialType'>) => MATERIAL_PRESETS.find((p) => p.id === body.materialType) ?? MATERIAL_PRESETS.find((p) => p.id === 'matte')!;
 
-export function resolveSurface(body: Pick<Body3D, 'materialType' | 'color' | 'surface'>): ResolvedSurface {
-  const p = presetOf(body);
+/** The pattern a bare material brings with it: the rings of wood, the weave of a laminate, the flecks of stone. */
+const GRAIN_PATTERN: Partial<Record<Grain, Omit<SurfacePattern, 'color2'>>> = {
+  wood: { kind: 'wood', scale: 130, bump: 0.05 },
+  weave: { kind: 'weave', scale: 24, bump: 0.08 },
+  stone: { kind: 'noise', scale: 60, bump: 0.25 },
+};
+
+export function resolveSurface(body: Pick<Body3D, 'materialType' | 'color' | 'surface' | 'physical'>): ResolvedSurface {
+  const made = body.materialType === 'made' ? madeFinish(body.physical?.madeOf, body.color) : undefined;
+  const p = made ? { ...presetOf(body), ...made } : presetOf(body);
+  const woven = made && GRAIN_PATTERN[made.grain];
   const s: Surface = body.surface ?? {};
   const pick = (k: SurfaceNumber, base: number) => (typeof s[k] === 'number' && Number.isFinite(s[k]) ? (s[k] as number) : base);
   return {
@@ -82,8 +127,11 @@ export function resolveSurface(body: Pick<Body3D, 'materialType' | 'color' | 'su
     // Empty: a paler shade of the shape's own colour, as cloth has.
     sheenColor: s.sheenColor ?? '',
     glow: pick('glow', p.emissiveIntensity ?? 0),
+    glowColor: s.glowColor ?? '',
+    scatter: s.clarity ? CLARITIES[s.clarity].scatter : made && (p.opacity ?? 1) < 1 && p.roughness > 0.35 ? 0.6 : 0,
     subsurface: pick('subsurface', p.subsurface ?? 0),
-    ...(s.pattern && s.pattern.kind !== 'none' ? { pattern: s.pattern } : {}),
+    ...(s.pattern && s.pattern.kind !== 'none' ? { pattern: s.pattern } : woven && !s.image ? { pattern: { ...woven, color2: made.color2 ?? made.color } } : {}),
+    ...(made && !woven && made.grain !== 'smooth' ? { grain: made.grain } : {}),
     ...(s.image ? { image: s.image } : {}),
     ...(s.reliefImage ? { reliefImage: s.reliefImage } : {}),
     ...(s.roughnessImage ? { roughnessImage: s.roughnessImage } : {}),
@@ -91,10 +139,12 @@ export function resolveSurface(body: Pick<Body3D, 'materialType' | 'color' | 'su
 }
 
 /** A few words for what a surface is, for the agent's summaries and the window's chips. */
-export function describeSurface(body: Pick<Body3D, 'materialType' | 'color' | 'surface'>): string {
+export function describeSurface(body: Pick<Body3D, 'materialType' | 'color' | 'surface' | 'physical'>): string {
   const r = resolveSurface(body);
   const words: string[] = [presetOf(body).name];
   if (body.surface && SURFACE_NUMBERS.some((k) => body.surface![k] !== undefined)) words.push('adjusted');
+  if (clarityOf(r) !== 'solid') words.push(CLARITIES[clarityOf(r)].label.toLowerCase());
+  if (r.glow > 0) words.push('glowing');
   if (r.pattern) words.push(`${PATTERNS.find((p) => p.kind === r.pattern!.kind)?.label.toLowerCase()} pattern`);
   if (r.image) words.push('image');
   if (r.reliefImage) words.push('relief picture');
@@ -145,7 +195,7 @@ export function addBoxUVs(geometry: THREE.BufferGeometry): void {
 export const hasOwnUVs = (body: Pick<Body3D, 'mesh'>) => !!body.mesh?.uvs && body.mesh.uvs.length / 2 === body.mesh.positions.length / 3;
 
 /** How many times a texture repeats per unit of UV on this shape. */
-export function textureRepeat(body: Pick<Body3D, 'mesh' | 'surface'>, which: 'pattern' | PictureSlot): number {
+export function textureRepeat(body: Pick<Body3D, 'mesh' | 'surface' | 'materialType' | 'color' | 'physical'>, which: 'pattern' | PictureSlot): number {
   const s = body.surface;
   if (which !== 'pattern') {
     // A relief or roughness picture without a size of its own lies like the colour picture.
@@ -153,7 +203,7 @@ export function textureRepeat(body: Pick<Body3D, 'mesh' | 'surface'>, which: 'pa
     if (hasOwnUVs(body) && !scale) return 1;
     return UV_MM / Math.max(1, scale ?? 100);
   }
-  return UV_MM / Math.max(1, s?.pattern?.scale ?? DEFAULT_PATTERN.scale);
+  return UV_MM / Math.max(1, resolveSurface(body).pattern?.scale ?? DEFAULT_PATTERN.scale);
 }
 
 // ---- Patterns -------------------------------------------------------------------------------------
@@ -164,6 +214,30 @@ export interface PatternPixels {
   rgba: Uint8Array;
   height: Uint8Array;
 }
+
+/**
+ * The unevenness of worked metal as one tile, 100 mm of it: red is relief, green how rough. Every shape shares the one tile
+ * of its kind, so it costs a slow computer one look-up and no more memory than a small picture.
+ */
+export function grainPixels(kind: 'cast' | 'worked'): { size: number; rgba: Uint8Array } {
+  const size = 256;
+  const rgba = new Uint8Array(size * size * 4);
+  const { noise } = tiledNoise(kind === 'cast' ? 11 : 23);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const [u, v] = [x / size, y / size];
+      const cloud = noise(u, v, 4) * 0.6 + noise(u, v, 9) * 0.4;
+      // A casting is pitted all over; a tool leaves fine lines the way it went.
+      const fine = kind === 'cast' ? noise(u, v, 64) * 0.6 + noise(u, v, 128) * 0.4 : noise(u, v, 5, 128) * 0.7 + noise(u, v, 16, 64) * 0.3;
+      const rough = kind === 'cast' ? 0.78 + 0.14 * cloud + 0.08 * fine : 0.62 + 0.2 * cloud + 0.18 * fine;
+      const at = (y * size + x) * 4;
+      rgba.set([Math.round(fine * 255), Math.round(Math.min(1, rough) * 255), 255, 255], at);
+    }
+  }
+  return { size, rgba };
+}
+/** What `grainPixels` comes to on average, so a grained surface is as rough as it says. */
+export const GRAIN_MEAN = { cast: 0.89, worked: 0.81 };
 
 const fract = (x: number) => x - Math.floor(x);
 const mixc = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -176,18 +250,19 @@ function tiledNoise(seed: number) {
     h = Math.imul(h ^ (h >>> 13), 1274126177);
     return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
   };
-  const noise = (u: number, v: number, period: number) => {
+  const noise = (u: number, v: number, period: number, down = period) => {
     const x = u * period;
-    const y = v * period;
+    const y = v * down;
     const x0 = Math.floor(x);
     const y0 = Math.floor(y);
     const tx = smooth(x - x0);
     const ty = smooth(y - y0);
     const w = (i: number) => ((i % period) + period) % period;
-    const a = hash(w(x0), w(y0));
-    const b = hash(w(x0 + 1), w(y0));
-    const c = hash(w(x0), w(y0 + 1));
-    const d = hash(w(x0 + 1), w(y0 + 1));
+    const h = (i: number) => ((i % down) + down) % down;
+    const a = hash(w(x0), h(y0));
+    const b = hash(w(x0 + 1), h(y0));
+    const c = hash(w(x0), h(y0 + 1));
+    const d = hash(w(x0 + 1), h(y0 + 1));
     return mixc(mixc(a, b, tx), mixc(c, d, tx), ty);
   };
   const fbm = (u: number, v: number, base = 4, octaves = 4) => {

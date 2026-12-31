@@ -3,11 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { fine } from './fine';
 import { Body3D, DrawSession, Frame, Point2D } from '../types';
 import { getPolygonSignedArea } from './geometry';
 import { withOutline } from './outline';
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
 /** Smallest outline worth keeping, in mm. */
 export const MIN_DRAWN_SIZE = 2;
 /** The same for one given in numbers: that hand limit is there so a slip leaves nothing behind, and a number is not a slip. */
@@ -45,7 +45,7 @@ export function sidePoints(a: Point2D, b: Point2D, via: Point2D | null): Point2D
   const out: Point2D[] = [a];
   for (let i = 1; i < n; i++) {
     const t = a0 + (sweep * i) / n;
-    out.push({ x: round2(arc.cx + arc.r * Math.cos(t)), y: round2(arc.cy + arc.r * Math.sin(t)) });
+    out.push({ x: fine(arc.cx + arc.r * Math.cos(t)), y: fine(arc.cy + arc.r * Math.sin(t)) });
   }
   return out;
 }
@@ -85,15 +85,15 @@ export function rectangleOutline(a: Point2D, b: Point2D, least = MIN_DRAWN_SIZE)
 
 /** A circle is a square rounded all the way, like the stock cylinder, so it stays smooth and resizable. */
 export function circleOutline(centre: Point2D, edge: Point2D, least = MIN_DRAWN_SIZE): DrawnOutline | null {
-  const r = round2(Math.hypot(edge.x - centre.x, edge.y - centre.y));
+  const r = fine(Math.hypot(edge.x - centre.x, edge.y - centre.y));
   if (r < least / 2) return null;
   return {
     name: 'Sketch circle',
     basePoints: [
-      { x: round2(centre.x - r), y: round2(centre.y - r) },
-      { x: round2(centre.x + r), y: round2(centre.y - r) },
-      { x: round2(centre.x + r), y: round2(centre.y + r) },
-      { x: round2(centre.x - r), y: round2(centre.y + r) },
+      { x: fine(centre.x - r), y: fine(centre.y - r) },
+      { x: fine(centre.x + r), y: fine(centre.y - r) },
+      { x: fine(centre.x + r), y: fine(centre.y + r) },
+      { x: fine(centre.x - r), y: fine(centre.y + r) },
     ],
     cornerRadii: [r, r, r, r],
   };
@@ -117,7 +117,7 @@ export function drawnBody(outline: DrawnOutline, elevation: number, id: string, 
     basePoints: outline.basePoints,
     extrusionHeight: DRAWN_HEIGHT,
     // On a wall the surface is the shape's own ground: it stands out of the wall rather than up from a height.
-    elevation: frame ? 0 : round2(elevation),
+    elevation: frame ? 0 : fine(elevation),
     ...(frame ? { frame } : {}),
     color,
     materialType: 'matte',

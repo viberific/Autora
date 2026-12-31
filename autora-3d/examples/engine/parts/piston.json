@@ -1,0 +1,15 @@
+{
+  "part": "piston",
+  "material": "2618",
+  "color": "#d5d9dc",
+  "friction": 0.05,
+  "bounce": 0,
+  "madeBy": ["forge", "machine"],
+  "shapes": [
+    {"make": "rod", "name": "crown", "at": [0, 0, 330], "diameter": "bore - 0.3 mm", "length": 10},
+    {"make": "tube", "name": "skirt", "at": [0, 0, 290], "diameter": "bore - 0.3 mm", "bore": "bore - 8 mm", "length": 40},
+    {"make": "tube", "name": "boss", "at": [0, 10, 310], "axis": [0, 1, 0], "diameter": 30, "bore": 19, "length": 23},
+    {"make": "tube", "name": "boss_back", "at": [0, -33, 310], "axis": [0, 1, 0], "diameter": 30, "bore": 19, "length": 23},
+    {"make": "rod", "name": "pin", "at": [0, 0, 310], "axis": [0, 1, 0], "middle": true, "diameter": 19, "length": 66}
+  ]
+}

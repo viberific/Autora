@@ -485,7 +485,7 @@ export async function runCadTool(
     }
     if (name === "scene_view") return { ok: true, summary: asAgentSees(lookText(res.result as { text?: string; findings?: string[] })), preview: stepDone(name) };
     if (name === "render") {
-      const r = res.result as { width?: number; height?: number; pictures?: Array<{ view?: string; data?: string }> };
+      const r = res.result as { width?: number; height?: number; person?: string; pictures?: Array<{ view?: string; data?: string }> };
       const shots = r.pictures ?? [];
       const images: ChatImage[] = [];
       const saved: string[] = [];
@@ -505,7 +505,7 @@ export async function runCadTool(
         : "The picture comes back to you with this reply: look at it to judge the form, silhouette and proportions, and use cad_scene_view for exact measurements.";
       return {
         ok: true,
-        summary: `${what}, saved for the person as ${saved.join(", ")}. ${back}`,
+        summary: `${what}, saved for the person as ${saved.join(", ")}.${r.person ? ` Somebody using it: ${r.person}` : ""} ${back}`,
         preview: saved.length === 1 ? saved[0].split(" (")[0] : `${saved.length} pictures`,
         ...(images.length ? { images } : {}),
       };
@@ -587,6 +587,7 @@ export function cadBriefing(on: boolean): string {
     "and cad_physics_try lets the model go under real gravity and says whether it stood, tipped or moved as it should: cad_physics_load puts a weight on it and says whether it holds, how far it bends and what is weakest: test what you were asked to build with both; on the person's own model offer in a line and wait. " +
     "For something made of parts that must fit and move, cad_design_get and cad_design_set read and write the model as files (parameters, parts, how they go together, and checks such as min_wall and no_collisions), " +
     "cad_design_run works out its checks, saved tests, scenes and print layout (what cannot be worked out fails and says why), cad_design_versions keeps and brings back versions, " +
+    "cad_design_calculate has the engineering sums and material figures built in (use it, never a remembered figure), and cad_design_get with example engine shows a machine that really runs, " +
     "cad_design_comments reads the notes the person left on the model, and cad_design_drawing makes a part of a DXF or SVG. " +
     "Shapes are flat outlines pushed up to a height, in millimetres, x right, y away, z up. Model what the person asks to " +
     "make, print or design with these, not code. The window opens beside the chat on first use and the person can work " +

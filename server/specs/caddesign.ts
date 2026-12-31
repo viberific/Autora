@@ -10,13 +10,18 @@ export const cadDesignSPECS: ToolSpec[] = [
   {
     "name": "cad_design_get",
     "group": "files",
-    "description": "The model as design files: text that says what it is, so measured things (a bracket, a mechanism, an enclosure) can be written, changed and checked by the numbers. Without file: the list of files with the parts, joints, params and what can be run (checks, saved tests, scenes). With file: that file's text. A model that was only modelled is written out whole. Read the files before you write any with cad_design_set.",
+    "description": "The model as design files: text that says what it is, so measured things (a bracket, a mechanism, an enclosure) can be written, changed and checked by the numbers. Without file: the list of files with the parts, joints, params and what can be run (checks, saved tests, scenes). With file: that file's text. A model that was only modelled is written out whole. Read the files before you write any with cad_design_set. With example \"engine\": all the files of a four-stroke engine that really runs, to learn the format from before writing a machine of your own.",
     "parameters": {
       "type": "object",
       "properties": {
         "file": {
           "type": "string",
           "description": "One of its files, e.g. \"design.json\" or \"parts/lever.json\"."
+        },
+        "example": {
+          "type": "string",
+          "enum": ["engine"],
+          "description": "A working design to read; the model is left alone."
         }
       },
       "required": []
@@ -25,7 +30,7 @@ export const cadDesignSPECS: ToolSpec[] = [
   {
     "name": "cad_design_set",
     "group": "files",
-    "description": "Write design files and make the model from them; the rest of the files stay as they are. Nothing changes if they do not compile, and the reply says which file is wrong and why. design.json: { format: \"autora-3d/1\", title, params: { wall: { value: 3, unit: \"mm\", min, max } }, assembly: \"main.asm.json\" }. main.asm.json: { assembly, use: [{ name, part: \"parts/x.json\", at: [x, y, z], turn }], joints: [{ name, kind: \"revolute\" | \"slider\" | \"ball\" | \"fixed\", a: the holder (\"part\", \"part.frame\" or \"ground\"), b: what moves, point: [x, y, z], axis: [x, y, z], limit: [from, to], close, follows, ratio }] }. parts/x.json: { part, material: \"6061-T6\", madeBy: [\"print\"], fixed, shapes: [cad_shape_add arguments with a name, or { draw: cad_shape_draw arguments }], features: [{ tool: \"cad_shape_cut\", args: { target: \"@name\", ... } }], frames: { pivot: { origin: [x, y, z] } }, checks: [\"min_wall(2 mm)\", \"fits(220 mm, 220 mm, 250 mm)\", \"no_collisions(sweep: [lever])\"] }. x.test.json: { title, target: 2, body: part, clamps: [{ name, faces: [[[x, y, z], ...]] }], forces: [{ name, faces: [[[x, y, z]]], force: [x, y, z] in N }] }. Any size may be a formula of the params (\"wall * 2 + 1 mm\").",
+    "description": "Write design files and make the model from them; the rest of the files stay as they are. Nothing changes if they do not compile, and the reply says which file is wrong and why. design.json: { format: \"autora-3d/1\", title, params: { wall: { value: 3, unit: \"mm\", min, max } }, assembly: \"main.asm.json\" }. main.asm.json: { assembly, use: [{ name, part: \"parts/x.json\", at: [x, y, z], turn }], joints: [{ name, kind: \"revolute\" | \"slider\" | \"ball\" | \"fixed\", a: the holder (\"part\", \"part.frame\" or \"ground\"), b: what moves, point: [x, y, z], axis: [x, y, z], limit: [from, to], close, follows, ratio, bearing: { kind: \"dry\" | \"greased\" | \"oiled\" | \"ball\", across } }] }. parts/x.json: { part, material: \"6061-T6\" (any from cad_design_calculate materials), friction, bounce, pressure (its tyre's, \"80 psi\"), madeBy: [\"print\"], fixed, shapes: [cad_shape_add arguments with a name, { draw: cad_shape_draw arguments }, or a ready-made { make, name, ... }], features: [{ tool: \"cad_shape_cut\", args: { target: \"@name\", ... } }], frames: { pivot: { origin: [x, y, z] } }, checks: [\"min_wall(2 mm)\", \"fits(220 mm, 220 mm, 250 mm)\", \"no_collisions(sweep: [lever])\"] }. x.test.json: { title, target: 2, body: part, clamps: [{ name, faces: [[[x, y, z], ...]] }], forces: [{ name, faces: [[[x, y, z]]], force: [x, y, z] in N, or from: { scene: \"run.tab.json\", joint } for the hardest that joint pushes on it there }] }. x.tab.json: { format: \"autora-3d/1\", title, scenes: [{ title, duration, steps: [{ t, for, drive: joint, to, most, starter }, { t, release: joint }], expect: [\"no stalls\", \"no overlaps\", \"turns of crank over 2\", \"settled_speed of crank over 1000 rpm\", \"load of big_end under 9 kN\"], loads: [{ joint, steady, viscous, square }], engine }] }; engine burns petrol in cylinders and pushes the pistons: { crank, bore, stroke, compression, cylinders: [{ piston: a slider, top: its reading at the top, fires: crank degrees, intake, exhaust: valve sliders }], valves: { intake, exhaust } (their size), manifold, spark, octane, from }, and then \"power of engine\", \"efficiency of engine\", \"peak_pressure of engine\", \"knock of engine\" can be expected. Ready-made shapes (make, and what each takes): gear { teeth, module, width, bore, backlash, windows (how many round holes lighten it); ring: \"yes\" with rim (outside across) for teeth on the inside; meshes: { teeth, at: [x, y, z] its middle, turn, ring } lines its teeth up with its mate's (turn, or meshes again when the mate is set by another) }; cam { base (radius when shut), lift, opens (degrees of cam from shut to shut), roller (follower's radius, 0 for a flat foot), width, bore; its lobe points along turn }; rod { diameter, length }; tube { diameter, bore, length }; bar { width (across), height (up, or away when upright), length }; link { apart (between its eyes), big, small (eyes, across), big_bore, small_bore, waist (width between; left out: straight sides), width (thickness along the axis); it points along turn from its big eye }; sector { diameter, sweep (degrees, a counterweight is about 140), inner (radius left open in the middle), width; its middle points along turn }; turned { profile: [[out from the axis, along it], ...] once round the section, as on a lathe }; pipe { diameter, bore, path: [[x, y, z], ...] (its corners, from at, z along the axis), bend (radius of its middle line at each corner; left out: 1.5 diameters), closed: yes (back to its start); or loop (radius of its middle line) for a whole ring round the axis. As smooth as it needs to be by itself }; spring { wire, coil (across, middle of the wire), turns (all told), length (as drawn) }; outline { points: [[across, up], ...], holes: [{ at: [across, up], diameter } or [[across, up], ...]], length }; bolt { size (M3, M4, M5, M6, M8, M10, M12, M16, M20, M24), length (under the head, which stands behind the start) }; nut { size (M3, M4, M5, M6, M8, M10, M12, M16, M20, M24) }. Every one: at [x, y, z] (the middle of its start face; middle: true, of itself) with axis [x, y, z] (default up), or from and to; turn (degrees, anticlockwise with the axis pointing at you; 0 is +x upright, and level to the right when it lies); around { count, centre, axis, step } copies it in a circle, along { count, step } in a row down its axis. Give joints that follow each other for gears; a part on a gear, cam or shaft stays one solid (no bore) when the shaft is the same part, meeting it face to face. Any size may be a formula of the params (\"wall * 2 + 1 mm\").",
     "parameters": {
       "type": "object",
       "properties": {
@@ -38,15 +43,13 @@ export const cadDesignSPECS: ToolSpec[] = [
           "description": "Start over: only these files, and a model made from nothing else."
         }
       },
-      "required": [
-        "files"
-      ]
+      "required": ["files"]
     }
   },
   {
     "name": "cad_design_run",
     "group": "files",
-    "description": "Run what the design says must hold, and report PASS or FAIL with figures: its checks (the thinnest wall, whether a part fits a size, whether parts run into each other anywhere in a joint's range), its saved strength tests, its scenes (joints driven, with what is expected of them), and its build list with the parts laid out on a print bed. One that cannot be worked out fails and says why. Changes nothing.",
+    "description": "Run what the design says must hold, and report PASS or FAIL with figures: a review of what was forgotten (parts drawn into each other, joints that do nothing, loose parts, no material, weight counted twice, gears that fight, what nothing proves), its checks (the thinnest wall, whether a part fits a size, whether parts run into each other anywhere in a joint's range), its saved strength tests, its scenes (joints driven, with what is expected of them), and its build list with the parts laid out on a print bed. One that cannot be worked out fails and says why. Changes nothing.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -54,14 +57,9 @@ export const cadDesignSPECS: ToolSpec[] = [
           "type": "array",
           "items": {
             "type": "string",
-            "enum": [
-              "checks",
-              "tests",
-              "scenes",
-              "build"
-            ]
+            "enum": ["review", "checks", "tests", "scenes", "build"]
           },
-          "description": "Default: checks, tests and scenes."
+          "description": "Default: review, checks, tests and scenes."
         },
         "only": {
           "type": "string",
@@ -81,6 +79,26 @@ export const cadDesignSPECS: ToolSpec[] = [
     }
   },
   {
+    "name": "cad_design_calculate",
+    "group": "files",
+    "description": "Engineering sums with the formulas and figures built in: use it instead of working one out or remembering a figure. Without what: the list with a line on each. With only what: what it takes. With both: the answer, its limits, and whether it holds. Figures may carry units (\"24 N·m\", \"3 mm\", \"200 °C\"). Work sizes out here before drawing, then prove them with cad_design_run. what: material, materials, choose_material, power, gear_pair, spring, shaft, beam, column, bolt, ball_bearing, plain_bearing, press_fit, fatigue, roller_contact, flywheel, drop, pressure_wall, heat_through, fins, warm_up, running_fit, held_from_growing, tyre, pipe_flow, propeller, engine_size, engine_cycle, engine_loads, cam, fit, corrosion, wire, belt, weld, ram. material gives everything known of one (melting point, strength hot and cold, stiffness, weight, heat, fatigue); materials lists them; choose_material finds those that stand a load, heat and wet; pressure_wall is how thick a wall must be, or what pressure breaks it.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "what": {
+          "type": "string",
+          "enum": ["material", "materials", "choose_material", "power", "gear_pair", "spring", "shaft", "beam", "column", "bolt", "ball_bearing", "plain_bearing", "press_fit", "fatigue", "roller_contact", "flywheel", "drop", "pressure_wall", "heat_through", "fins", "warm_up", "running_fit", "held_from_growing", "tyre", "pipe_flow", "propeller", "engine_size", "engine_cycle", "engine_loads", "cam", "fit", "corrosion", "wire", "belt", "weld", "ram"],
+          "description": "Which sum."
+        },
+        "with": {
+          "type": "object",
+          "description": "Its figures, by name."
+        }
+      },
+      "required": []
+    }
+  },
+  {
     "name": "cad_design_versions",
     "group": "files",
     "description": "Named versions of the model, kept with it: list them, save the model as it is now, compare two (or one with the model now) by what was written differently, or restore one (the model becomes that version; undo takes it back). Save one before a big change the person may want to go back from.",
@@ -89,12 +107,7 @@ export const cadDesignSPECS: ToolSpec[] = [
       "properties": {
         "do": {
           "type": "string",
-          "enum": [
-            "list",
-            "save",
-            "compare",
-            "restore"
-          ]
+          "enum": ["list", "save", "compare", "restore"]
         },
         "name": {
           "type": "string",
@@ -109,9 +122,7 @@ export const cadDesignSPECS: ToolSpec[] = [
           "description": "save: a line on what it is."
         }
       },
-      "required": [
-        "do"
-      ]
+      "required": ["do"]
     }
   },
   {
@@ -123,11 +134,7 @@ export const cadDesignSPECS: ToolSpec[] = [
       "properties": {
         "do": {
           "type": "string",
-          "enum": [
-            "list",
-            "add",
-            "resolve"
-          ]
+          "enum": ["list", "add", "resolve"]
         },
         "id": {
           "type": "string",
@@ -151,9 +158,7 @@ export const cadDesignSPECS: ToolSpec[] = [
           "description": "add: the part it is on."
         }
       },
-      "required": [
-        "do"
-      ]
+      "required": ["do"]
     }
   },
   {
@@ -176,9 +181,7 @@ export const cadDesignSPECS: ToolSpec[] = [
           "description": "What to call the part."
         }
       },
-      "required": [
-        "file"
-      ]
+      "required": ["file"]
     }
   }
 ] as ToolSpec[];

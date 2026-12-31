@@ -195,16 +195,15 @@ await test("a size given as a number is kept to a hundredth of a millimetre, dow
 
 await test("a picture shows what is behind glass", async () => {
   const seen = async (material?: string) => {
-    const { run } = start();
+    const { e, run } = start();
     await run("shape_add", { kind: "box", name: "Red", x: 0, y: 0, width: 20, depth: 20, height: 5, color: "#ff0000" });
     await run("shape_add", { kind: "box", name: "Pane", x: 0, y: 0, width: 60, depth: 60, height: 2, elevation: 20, color: "#ffffff", ...(material ? { material } : {}) });
-    const { data } = (await run("render", { width: 64, height: 64, views: ["top"] })).pictures[0];
-    // Written with stored blocks: the pixels are in the file as they are. The middle one, after the headers and each row's filter byte.
-    const at = 33 + 8 + 2 + 5 + 32 * (64 * 4 + 1) + 1 + 32 * 4;
-    return [...Buffer.from(data, "base64").subarray(at, at + 3)];
+    const { pixels } = core.renderPixels(e.getDoc(), { width: 64, height: 64, from: [0, 0, 1] });
+    const at = (32 * 64 + 32) * 4;
+    return [...pixels.subarray(at, at + 3)];
   };
   const [r, g] = await seen("glass");
-  assert.ok(r > g * 2, `red through the pane: ${r}, ${g}`);
+  assert.ok(r > g + 80, `red through the pane: ${r}, ${g}`);
   const [r2, g2] = await seen();
   assert.ok(Math.abs(r2 - g2) < 10, `and not through a plain one: ${r2}, ${g2}`);
 });

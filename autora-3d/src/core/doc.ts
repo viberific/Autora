@@ -3,9 +3,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Body3D, DesignState, Joint, LibraryItem, NamedFrame, Point2D, RepeatLink, Rig, SceneLook, ShapeGroup } from '../types';
+import { withTrueRounds } from '../utils/outline';
+import { wearMatter } from '../utils/made';
+import { Body3D, CircuitPart, DesignState, Joint, LibraryItem, NamedFrame, Point2D, RepeatLink, Rig, SceneLook, ShapeGroup } from '../types';
 import { refreshStale } from '../utils/rig';
 import { followFrames, followShapes, isFrame, isJoint } from '../physics/joints';
+import { followCircuit, isCircuitPart } from './circuitOps';
 import { syncInstances } from '../utils/library';
 import { normalizeGroups } from '../utils/groups';
 import { syncRepeats } from '../utils/repeat';
@@ -21,10 +24,14 @@ export interface Doc {
   library: LibraryItem[];
   /** How the scene is lit (absent: the studio light). */
   look?: SceneLook;
+  /** Which of 3D's two ways in the person asked for (absent: it follows what the model is, autora/way.ts). */
+  way?: 'form' | 'machine';
   /** The skeleton, when the model has one (absent: no rigging, and everything is as it was before rigs). */
   rig?: Rig;
   /** What holds the shapes together and lets them move (absent: nothing does). */
   joints?: Joint[];
+  /** What is a battery, a lamp, a motor, and how they are wired (absent: nothing electric). */
+  circuit?: CircuitPart[];
   /** Named places on shapes (`frame.steer`): where joints go and tests hold (absent: none). */
   frames?: NamedFrame[];
   /** The text files the model was compiled from, when it was written as a design (absent: it was only modelled). */
@@ -51,11 +58,12 @@ export const settle = (raw: Doc): Doc => {
   // A joint goes where its shape goes, and goes with it.
   const joints = followShapes(out.joints, out.bodies);
   const frames = followFrames(out.frames, out.bodies);
-  return rig === out.rig && joints === out.joints && frames === out.frames ? out : { ...out, rig, joints, frames };
+  const circuit = followCircuit(out.circuit, { bodies: out.bodies, joints });
+  return rig === out.rig && joints === out.joints && frames === out.frames && circuit === out.circuit ? out : { ...out, rig, joints, frames, circuit };
 };
 
 /** The saved form of a document: what doc_get, export json and the window's file hold. The rig is there only when there is one. */
-export const savedDoc = (doc: Doc) => ({ bodies: doc.bodies, groups: doc.groups, repeats: doc.repeats, library: doc.library, ...(doc.look ? { look: doc.look } : {}), ...(doc.rig ? { rig: doc.rig } : {}), ...(doc.joints?.length ? { joints: doc.joints } : {}), ...(doc.frames?.length ? { frames: doc.frames } : {}), ...(doc.design ? { design: doc.design } : {}) });
+export const savedDoc = (doc: Doc) => ({ bodies: doc.bodies, groups: doc.groups, repeats: doc.repeats, library: doc.library, ...(doc.look ? { look: doc.look } : {}), ...(doc.way ? { way: doc.way } : {}), ...(doc.rig ? { rig: doc.rig } : {}), ...(doc.joints?.length ? { joints: doc.joints } : {}), ...(doc.frames?.length ? { frames: doc.frames } : {}), ...(doc.circuit?.length ? { circuit: doc.circuit } : {}), ...(doc.design ? { design: doc.design } : {}) });
 
 /** The scene a new document starts with: one plain block. */
 export const starterBodies = (): Body3D[] => {
@@ -86,12 +94,15 @@ export function parseDoc(raw: unknown): Doc | null {
   if (!raw || typeof raw !== 'object') return null;
   const d = raw as Partial<Doc>;
   if (!Array.isArray(d.bodies) || !Array.isArray(d.groups)) return null;
+  const way = d.way === 'form' || d.way === 'machine' ? { way: d.way } : {};
   const look = d.look && typeof d.look === 'object' && typeof d.look.environment === 'string' ? { look: d.look } : {};
   const rig = d.rig && typeof d.rig === 'object' && Array.isArray(d.rig.bones) ? { rig: d.rig } : {};
   const joints = Array.isArray(d.joints) && d.joints.length ? { joints: d.joints.filter(isJoint) } : {};
   const frames = Array.isArray(d.frames) && d.frames.length ? { frames: d.frames.filter(isFrame) } : {};
+  const wired = Array.isArray(d.circuit) ? d.circuit.filter(isCircuitPart) : [];
+  const circuit = wired.length ? { circuit: wired } : {};
   const design = isDesign(d.design) ? { design: d.design } : {};
-  return settle({ bodies: d.bodies, groups: d.groups, repeats: Array.isArray(d.repeats) ? d.repeats : [], library: Array.isArray(d.library) ? d.library : [], ...look, ...rig, ...joints, ...frames, ...design });
+  return settle({ bodies: d.bodies.map((b) => withTrueRounds(wearMatter(b))), groups: d.groups, repeats: Array.isArray(d.repeats) ? d.repeats : [], library: Array.isArray(d.library) ? d.library : [], ...look, ...way, ...rig, ...joints, ...frames, ...circuit, ...design });
 }
 
 /** Whether something read from a file is the design a model was compiled from. */
@@ -102,7 +113,7 @@ function isDesign(raw: unknown): raw is DesignState {
 
 /** A counter-based id generator that never reuses an id already in `doc`. */
 export function counterIds(doc: Doc, start = 1): IdGen {
-  const used = new Set([...doc.bodies.map((b) => b.id), ...doc.groups.map((g) => g.id), ...doc.repeats.map((r) => r.linkId), ...doc.library.map((i) => i.id), ...(doc.joints ?? []).map((j) => j.id), ...(doc.frames ?? []).map((f) => f.id)]);
+  const used = new Set([...doc.bodies.map((b) => b.id), ...doc.groups.map((g) => g.id), ...doc.repeats.map((r) => r.linkId), ...doc.library.map((i) => i.id), ...(doc.joints ?? []).map((j) => j.id), ...(doc.frames ?? []).map((f) => f.id), ...(doc.circuit ?? []).map((c) => c.id)]);
   let n = start;
   return (kind) => {
     let id = `${kind}_${n++}`;

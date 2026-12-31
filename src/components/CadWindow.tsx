@@ -19,7 +19,7 @@ import { MenuControls, menuControls, type MenuControl } from "./panacea/MenuCont
 import {
   IconArrowDown, IconArrowRight, IconArrowUp, IconCube, IconDownload, IconEdit, IconEye, IconFolder, IconGame, IconGrid, IconHand, IconImage, IconLink, 
   IconLayers, IconMaximize, IconMinus, IconMousePointer, IconPalette, IconPlay, IconPlus, IconRepeat, IconRotateCcw, IconRotateCw, 
-  IconSearch, IconSliders, IconSparkle, IconStop, IconTidy, IconTrash, IconUser, 
+  IconWrench, IconSearch, IconSliders, IconSparkle, IconStop, IconTidy, IconTrash, IconUser, 
 } from "./Icons";
 import { UNSENT, sendWords } from "../lib/sendWords";
 import { showHistory } from "../lib/pieceHistory";
@@ -54,9 +54,9 @@ const LATER: Array<[string, ReactNode]> = [["View", <IconEye key="v" size={15} /
     looks, and the model as a whole (trying it, its joints, its parts). Each group opens its settings beside the list, one under the
     other with its name above it. A panel the frame adds that is in none of these keeps a row of its own. */
 const SETTINGS: Array<[string, ReactNode, string[]]> = [
-  ["Shape", <IconSliders key="sh" size={15} />, ["size", "props", "matter", "face", "edges", "sculpt"]],
+  ["Shape", <IconSliders key="sh" size={15} />, ["size", "props", "ready", "matter", "face", "edges", "sculpt"]],
   ["Surface", <IconPalette key="su" size={15} />, ["material", "texture", "hair"]],
-  ["Model", <IconGrid key="mo" size={15} />, ["parts", "try", "apart", "strength", "checks", "joints", "versions", "comments", "drawing", "library", "light", "rig"]],
+  ["Model", <IconGrid key="mo" size={15} />, ["parts", "try", "apart", "strength", "heat", "scan", "section", "checks", "joints", "circuit", "versions", "comments", "drawing", "library", "light", "graphics", "rig"]],
 ];
 /** The settings group a panel is in. */
 const settingsOf = (panel: string) => SETTINGS.find(([, , ids]) => ids.includes(panel))?.[0];
@@ -82,7 +82,7 @@ function SettingsSections({ panels, focus, set }: { panels: FramePanel[]; focus:
 const PANEL_ICON: Record<string, ReactNode> = {
   size: <IconSliders size={15} />, props: <IconTidy size={15} />, face: <IconArrowUp size={15} />, edges: <IconTidy size={15} />,
   sculpt: <IconHand size={15} />, material: <IconPalette size={15} />, texture: <IconImage size={15} />, hair: <IconSparkle size={15} />,
-  try: <IconPlay size={15} />, apart: <IconLayers size={15} />, strength: <IconArrowDown size={15} />, checks: <IconTidy size={15} />, versions: <IconRotateCcw size={15} />, comments: <IconEdit size={15} />, drawing: <IconImage size={15} />, matter: <IconCube size={15} />, joints: <IconLink size={15} />, light: <IconSearch size={15} />, rig: <IconUser size={15} />, parts: <IconGrid size={15} />, library: <IconFolder size={15} />,
+  try: <IconPlay size={15} />, ready: <IconWrench size={15} />, apart: <IconLayers size={15} />, strength: <IconArrowDown size={15} />, checks: <IconTidy size={15} />, versions: <IconRotateCcw size={15} />, comments: <IconEdit size={15} />, drawing: <IconImage size={15} />, matter: <IconCube size={15} />, joints: <IconLink size={15} />, circuit: <IconSparkle size={15} />, heat: <IconSearch size={15} />, scan: <IconEye size={15} />, section: <IconEye size={15} />, light: <IconSearch size={15} />, graphics: <IconSliders size={15} />, rig: <IconUser size={15} />, parts: <IconGrid size={15} />, library: <IconFolder size={15} />,
 };
 /** An icon's glyph, by the entry or panel it stands for. */
 const quickIcon = (id: string, on = false): ReactNode => {
@@ -93,8 +93,13 @@ const quickIcon = (id: string, on = false): ReactNode => {
     case "try": return on ? <IconStop size={16} /> : <IconPlay size={16} />;
     case "strength": return on ? <IconStop size={16} /> : <IconArrowDown size={16} />;
     case "apart": return on ? <IconStop size={16} /> : <IconLayers size={16} />;
-    case "xray": return <IconEye size={16} />;
+    case "run": return on ? <IconStop size={16} /> : <IconPlay size={16} />;
+    case "person": return <IconUser size={16} />;
+    case "eyes": case "xray": case "scan:xray": case "scan:heat": return <IconEye size={16} />;
+    case "closer": return <IconMaximize size={16} />;
     case "again": return <IconRepeat size={16} />;
+    case "way:form": case "clay": return <IconHand size={16} />;
+    case "way:machine": return <IconWrench size={16} />;
     case "draw": return <IconEdit size={16} />;
     case "move": return <IconMousePointer size={16} />;
     case "repeat": return <IconRepeat size={16} />;
@@ -145,9 +150,19 @@ function themeNow(): Record<string, string> {
  *   frame -> here   menu, menu-update (its entries, panels and icons), status (what is picked, for the menu's label)
  *   here -> frame   tool (an entry picked), set (a control changed), menu-at (open it), menu-closed
  */
-/** 3D's ten defaults for the row along its menu's top (S-M2a), in their fixed order: Try it (Stop and Start over while it runs,
+/** 3D's ten defaults for the row along its menu's top (S-M2a), in their fixed order: Try it (Stop, what the tapped part can do, somebody in it and Start over while it runs,
     when the rest does not apply; Stop testing and the load's settings while its strength is tested; Put back together while it is taken apart), start a shape, draw, See through, Take apart, then what a picked shape needs. Save, Undo and Redo follow (lastIcons). */
-const CAD_DEFAULTS = ["try", "again", "strength", "panel:strength", "shape:box", "draw", "xray", "apart", "panel:apart", "move", "panel:size", "panel:material", "group", "delete"];
+const CAD_DEFAULTS = ["try", "run", "person", "eyes", "closer", "again", "strength", "panel:strength", "panel:scan", "panel:heat", "panel:section", "shape:box", "draw", "xray", "apart", "panel:apart", "move", "panel:size", "panel:material", "group", "delete"];
+
+/** In Form or Machine (the frame says which: its Tools for entry that is on), what a picked shape needs there, and the way to the other. */
+const OWN_DEFAULTS: Record<"form" | "machine", string[]> = {
+  form: ["move", "panel:sculpt", "panel:size", "panel:material", "way:machine", "panel:hair", "clay", "group", "delete"],
+  machine: ["move", "panel:size", "panel:matter", "panel:joints", "way:form", "panel:ready", "panel:material", "group", "delete"],
+};
+const defaultsFor = (has: (id: string) => boolean): string[] => {
+  const way = has("way:form") ? "form" : has("way:machine") ? "machine" : null;
+  return way ? [...CAD_DEFAULTS.filter((id) => !OWN_DEFAULTS[way].includes(id)), ...OWN_DEFAULTS[way]] : CAD_DEFAULTS;
+};
 
 export function CadWindow({ sessionId, phone }: { sessionId: string; phone: boolean }) {
   const cad = useCadState();
@@ -396,7 +411,7 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
     /* The row's ten defaults, always in this order (S-M2a): one the model cannot use now (nothing picked to move) is passed
        over and the rest keep their order; Save, Undo and Redo last, as on every piece (S-M2b). */
     const why = "A default for 3D";
-    const icons: BoardMenuIcon[] = CAD_DEFAULTS.flatMap((id): BoardMenuIcon[] => {
+    const icons: BoardMenuIcon[] = defaultsFor((id) => !!byId.get(id)?.on).flatMap((id): BoardMenuIcon[] => {
       if ((id.endsWith("strength") && !byId.get("strength")?.on) || (id === "panel:apart" && !byId.get("apart")?.on)) return [];
       if (id.startsWith("panel:")) {
         const p = m.panels.find((x) => `panel:${x.id}` === id);

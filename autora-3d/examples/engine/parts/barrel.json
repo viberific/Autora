@@ -1,0 +1,12 @@
+{
+  "part": "barrel",
+  "material": "grey cast iron",
+  "color": "#4d5359",
+  "madeBy": ["cast", "machine"],
+  "fixed": true,
+  "shapes": [
+    {"make": "tube", "name": "liner", "at": [0, 0, 225], "diameter": 92, "bore": "bore + 0.2 mm", "length": 126.4},
+    {"make": "tube", "name": "fin", "at": [0, 0, 240], "diameter": 118, "bore": 92, "length": 2.5, "along": {"count": 15, "step": 7}},
+    {"make": "rod", "name": "idler_post", "from": [0, 46, 265], "to": [0, 82, 265], "diameter": 16}
+  ]
+}

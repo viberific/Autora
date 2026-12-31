@@ -1,0 +1,63 @@
+{
+  "assembly": "Engine",
+  "use": [
+    {"name": "case", "part": "parts/case.json"},
+    {"name": "barrel", "part": "parts/barrel.json"},
+    {"name": "head", "part": "parts/head.json"},
+    {"name": "crankshaft", "part": "parts/crankshaft.json"},
+    {"name": "rod", "part": "parts/rod.json"},
+    {"name": "piston", "part": "parts/piston.json"},
+    {"name": "idler", "part": "parts/idler.json"},
+    {"name": "camshaft", "part": "parts/camshaft.json"},
+    {"name": "intake_valve", "part": "parts/intake_valve.json"},
+    {"name": "exhaust_valve", "part": "parts/exhaust_valve.json"}
+  ],
+  "joints": [
+    {"name": "crank", "kind": "revolute", "a": "case", "b": "crankshaft", "point": [0, 0, 130], "axis": [0, 1, 0]},
+    {"name": "big_end", "kind": "revolute", "a": "crankshaft", "b": "rod", "point": [0, 0, "130 mm + throw"], "axis": [0, 1, 0]},
+    {"name": "stroke", "kind": "slider", "a": "barrel", "b": "piston", "point": [0, 0, 310], "axis": [0, 0, -1]},
+    {"name": "wrist", "kind": "revolute", "a": "rod", "b": "piston", "point": [0, 0, 310], "axis": [0, 1, 0], "close": true},
+    {
+      "name": "idler_turn",
+      "kind": "revolute",
+      "a": "case",
+      "b": "idler",
+      "point": [0, 69, 265],
+      "axis": [0, 1, 0],
+      "follows": "crank",
+      "ratio": -0.2857142857142857
+    },
+    {
+      "name": "cam_turn",
+      "kind": "revolute",
+      "a": "head",
+      "b": "camshaft",
+      "point": [0, 0, 430],
+      "axis": [0, 1, 0],
+      "follows": "idler_turn",
+      "ratio": -1.75
+    },
+    {
+      "name": "intake_open",
+      "kind": "slider",
+      "a": "head",
+      "b": "intake_valve",
+      "point": [0, -19.5, 400],
+      "axis": [0, 0, -1],
+      "spring": "15 N/mm",
+      "rest": "-5.4 mm",
+      "limit": ["0 mm", "10 mm"]
+    },
+    {
+      "name": "exhaust_open",
+      "kind": "slider",
+      "a": "head",
+      "b": "exhaust_valve",
+      "point": [0, 19.5, 400],
+      "axis": [0, 0, -1],
+      "spring": "15 N/mm",
+      "rest": "-5.4 mm",
+      "limit": ["0 mm", "10 mm"]
+    }
+  ]
+}
