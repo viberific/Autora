@@ -385,7 +385,11 @@ async function main() {
       const before = await foot();
       await openMenu();
       await phone.locator('.pa-board-menu-icons button[data-icon="Layers"]').click();
-      assert.equal(await phone.locator(".pa-board-menu").count(), 0, "the menu closes on a pick");
+      // The bar stays for the next pick (S-F2b) and says that the sheet is open; put away, it leaves the sheet.
+      await phone.locator('.pa-board-menu-icons button[data-icon="Hide layers"].is-on').waitFor({ timeout: 20_000 });
+      await phone.locator(".pa-board-menu").getByRole("button", { name: "Close the menu" }).click();
+      await phone.locator(".pa-board-menu").waitFor({ state: "detached", timeout: 3_000 });
+      await sleep(1500);
       await waitFor("the layers sheet over the picture", async () => (await changed(before)) > 3000, 20_000);
       await ctx.close();
     });
@@ -434,6 +438,23 @@ async function main() {
       for (let i = 1; i <= 10; i += 1) { await sleep(25); await touch("touchMove", [[x - 50 + i * 10, y + 20]]); }
       await touch("touchEnd", []);
       await waitFor("the server to have one finger's stroke", async () => (await rev()) > was, 15_000);
+      // The bar stays while the picture is worked on (S-F2a): a tool picked in it shows as the one in hand, and the next finger paints.
+      await sleep(1500);
+      const painted = await rev();
+      await touch("touchStart", [[x - 40, y]]);
+      await waitFor("the bar", async () => (await menu.count()) > 0, 4_000);
+      await touch("touchEnd", []);
+      for (const name of ["Move", "Brush"]) {
+        await menu.locator(`.pa-board-menu-icons button[data-icon="${name}"]`).tap();
+        await menu.locator(`.pa-board-menu-icons button[data-icon="${name}"].is-on`).waitFor({ timeout: 10_000 });
+      }
+      await sleep(1500);
+      box = (await iframe.boundingBox())!; x = box.x + box.width / 2; y = box.y + box.height / 2;
+      await touch("touchStart", [[x - 50, y]]);
+      for (let i = 1; i <= 10; i += 1) { await sleep(25); await touch("touchMove", [[x - 50 + i * 10, y - 20]]); }
+      await touch("touchEnd", []);
+      await waitFor("the server to have the stroke made with the bar open", async () => (await rev()) > painted, 15_000);
+      assert.equal(await menu.count(), 1, "and the bar is still there");
       await ctx.close();
     });
 

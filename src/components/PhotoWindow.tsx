@@ -102,6 +102,9 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
       board there and would cover it. */
   const phoneRef = useRef(phone);
   phoneRef.current = phone;
+  /** A phone's bar is up: it stays while the picture is worked on (S-F2a), so it is told what changed under it. */
+  const barUp = useRef(false);
+  barUp.current = phone && menu !== null;
   const menuHost = useCallback((): HTMLElement | null => (phoneRef.current ? document.body : root.current?.closest<HTMLElement>(".pa-board") ?? root.current), []);
   /** Open the menu at a point of the page (client pixels), drawn where its host is. */
   const openAt = useCallback((cx: number, cy: number) => {
@@ -204,6 +207,8 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
         void load();
       } else if (msg.autoraPhoto === "changed" && msg.bytes instanceof ArrayBuffer) {
         void save(msg.bytes);
+        // Worked on with a phone's bar open: there is a step to take back now.
+        if (barUp.current) post({ autoraPhoto: "menu" });
       } else if (msg.autoraPhoto === "flushed") {
         flushed();
       } else if (msg.autoraPhoto === "file" && msg.bytes instanceof ArrayBuffer && typeof msg.name === "string") {
@@ -232,7 +237,7 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [flushed, load, look, offer, openAt, save, sessionId]);
+  }, [flushed, load, look, offer, openAt, post, save, sessionId]);
 
   // Until the editor says it has the picture it was sent, it is asked again.
   useEffect(() => {
@@ -308,7 +313,11 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
   }, [ask]);
 
   /** An entry of the menu, picked: the editor runs it (a tool, a panel or one of its commands). */
-  const run = useCallback((id: string) => post({ autoraPhoto: "run", id }), [post]);
+  const run = useCallback((id: string) => {
+    post({ autoraPhoto: "run", id });
+    // The bar stays up after a pick: asked again, it shows the tool now in hand, and the sheet that is open.
+    if (barUp.current) post({ autoraPhoto: "menu" });
+  }, [post]);
   const closeMenu = useCallback(() => {
     setMenu(null);
     frame.current?.focus();
@@ -400,7 +409,8 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
   };
 
   /* With the menu open the picture is behind glass: a press there puts the menu away and is not a dab of the brush, a right-click
-     opens it in the new place. The glass goes a moment after the menu, once the press that closed it is over. */
+     opens it in the new place. The glass goes a moment after the menu, once the press that closed it is over. None on a phone: there
+     the menu is not over the picture, and the tool picked in its bar works with it open (S-F2a). */
   const open = menu !== null;
   const [glass, setGlass] = useState(false);
   useEffect(() => {
@@ -426,7 +436,7 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
            the agent wrote runs in it: the picture is data, and the editor draws it. */
         allow="fullscreen; clipboard-read; clipboard-write"
       />
-      {glass && <div className="photo-glass" aria-hidden="true" onContextMenu={(e) => {
+      {glass && !phone && <div className="photo-glass" aria-hidden="true" onContextMenu={(e) => {
         e.preventDefault();
         e.stopPropagation();
         const f = frame.current;
