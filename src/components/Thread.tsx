@@ -1042,7 +1042,8 @@ const WorkingLine = memo(function WorkingLine({ tail, doing, since, steps, phase
         <span className="working-chev" aria-hidden="true"><IconChevron size={11} /></span>
       </button>
       {open && (
-        <div className="working-peek flow-detail">
+        /* Not a .flow-detail: those are put away on a half-open phone sheet, and this is only here because it was asked for. */
+        <div className="working-peek">
           {thinking && (
             <div className="working-thought">
               <span className="working-peek-label"><IconBrain size={12} /> Thinking</span>
