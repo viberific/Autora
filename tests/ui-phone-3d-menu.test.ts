@@ -143,6 +143,22 @@ async function main() {
       await clear("the keyboard gone");
     });
 
+    await test("the same where the keyboard lies over the page, as on an iPhone", async () => {
+      const cover = (px: number) => page.evaluate(`(() => {
+        const vv = window.visualViewport;
+        Object.defineProperty(vv, "height", { configurable: true, get: () => innerHeight - ${px} });
+        vv.dispatchEvent(new Event("resize"));
+      })()`);
+      await page.locator(".conversation-flow__entry textarea").tap();
+      await cover(KEYBOARD);
+      await sleep(900);
+      const { entry } = await clear("an iPhone's keyboard");
+      assert.ok(entry.bottom <= TALL.height - KEYBOARD, "the message box is above the keyboard");
+      await cover(0);
+      await sleep(700);
+      await clear("an iPhone's keyboard gone");
+    });
+
     await test("closed, it gives everything back; with the conversation folded, the model ends where it starts", async () => {
       await close();
       await page.getByRole("slider", { name: "Conversation size" }).press("Home");
