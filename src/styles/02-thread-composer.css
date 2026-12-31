@@ -123,7 +123,9 @@
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
   width: 100%; margin: 0; padding: 2px 0 2px 38px;
   font-family: inherit; font-size: var(--fs-xs); color: var(--text-3);
-  text-align: left; animation: rise var(--dur-2) var(--ease) both;
+  text-align: left;
+  /* Not `both`: an animation that holds its last frame outranks the opacity that puts a note away on a phone's half sheet. */
+  animation: rise var(--dur-2) var(--ease) backwards;
 }
 .mem-pulse.is-inline { padding-left: 0; margin-bottom: 6px; }
 /* Folded by default: the line is the count, the names are behind the chevron. */
