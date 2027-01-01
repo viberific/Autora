@@ -353,16 +353,19 @@ async function main() {
       await phone.waitForSelector(".photo-window:not(.is-full)");
       await focusWork(phone, "Images");
       await phone.waitForSelector(".photo-window.is-full");
-      // It glides to its place: measured once it has stopped, not on the way.
+      // It glides to its place: measured once it has stopped, not on the way, nor before a busy page has begun to move it.
       const frameBox = async () => (await iframe.boundingBox())!;
-      let box = await frameBox();
-      for (let i = 0; i < 30; i += 1) {
-        await sleep(200);
-        const next = await frameBox();
-        const still = Math.abs(next.x - box.x) < 1 && Math.abs(next.y - box.y) < 1 && Math.abs(next.width - box.width) < 1 && Math.abs(next.height - box.height) < 1;
-        box = next;
-        if (still) break;
-      }
+      const rest = async () => {
+        let at = await frameBox();
+        for (let same = 0, i = 0; same < 6 && i < 60; i += 1) {
+          await sleep(200);
+          const next = await frameBox();
+          same = Math.abs(next.x - at.x) < 1 && Math.abs(next.y - at.y) < 1 && Math.abs(next.width - at.width) < 1 && Math.abs(next.height - at.height) < 1 ? same + 1 : 0;
+          at = next;
+        }
+        return at;
+      };
+      const box = await rest();
       /** The foot of the picture, and how much of it is not as it was: the ground round a picture is the theme's, not black. */
       const foot = async () => (await phone.screenshot({ clip: { x: 8, y: box.y + box.height - 240, width: 340, height: 220 } })).toString("base64");
       const changed = async (was: string) => phone.evaluate(async (two) => {
@@ -389,8 +392,11 @@ async function main() {
       await phone.locator('.pa-board-menu-icons button[data-icon="Hide layers"].is-on').waitFor({ timeout: 20_000 });
       await phone.locator(".pa-board-menu").getByRole("button", { name: "Close the menu" }).click();
       await phone.locator(".pa-board-menu").waitFor({ state: "detached", timeout: 3_000 });
-      await sleep(1500);
-      await waitFor("the layers sheet over the picture", async () => (await changed(before)) > 3000, 20_000);
+      const now = await rest();
+      assert.ok(Math.abs(now.y - box.y) < 2 && Math.abs(now.height - box.height) < 2, `the picture is back in its place: ${JSON.stringify(box)}, ${JSON.stringify(now)}`);
+      let seen = 0;
+      await waitFor("the layers sheet over the picture", async () => { seen = await changed(before); return seen > 3000; }, 20_000)
+        .catch((err: Error) => { throw new Error(`${err.message}: ${seen} dots of its foot are not as they were, in ${JSON.stringify(box)}`); });
       await ctx.close();
     });
 
