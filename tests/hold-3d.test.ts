@@ -186,6 +186,8 @@ await test("somebody stands on a deck, feet apart across it, and behind a handle
   const none = () => null;
   const board: Plan = planOf({ bodies: [box("deck", [0, 0, 90], [800, 220, 12]), box("wheel", [300, 0, 0], [40, 40, 80])], groups: [], joints: [] });
   assert.equal(deckOf(board, null), "deck");
+  assert.equal(deckOf(planOf({ bodies: [box("board", [0, 0, 0], [400, 300, 20])], groups: [], joints: [] }), null), null, "nobody stands on a bread board");
+  assert.equal(deckOf(planOf({ bodies: [box("board", [0, 0, 60], [700, 200, 12]), box("wheel", [250, 0, 0], [40, 40, 50])], groups: [], joints: [] }), null), "board", "but on one with wheels they do");
   const who = personFor(board, null, "adult", none);
   assert.equal(who.posture, "stands");
   assert.equal(who.seat.part, board.partOf.get("deck"), "on the deck, not beside it");

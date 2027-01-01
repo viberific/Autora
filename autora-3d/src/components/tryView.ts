@@ -243,6 +243,8 @@ export function createTryView(host: TryHost, options: TryOptions) {
   const wire = () => {
     const w = world!;
     if (live) {
+      // Its scene begins anew each time, from where things stand.
+      w.restart();
       player = play(live, w);
       circuit = player.circuit;
     } else if (circuit) hook(w, circuit);
@@ -410,7 +412,6 @@ export function createTryView(host: TryHost, options: TryOptions) {
     world.release();
     world.yieldTo(null);
     if (!live || !opts.motors) return;
-    world.restart();
     wire();
   };
 

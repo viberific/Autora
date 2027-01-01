@@ -57,7 +57,10 @@ const HOLDS = /\b(handle ?bars?|bars|grips?|hand ?grips?|steering( wheel| bar)?|
 const NOT_HELD = /\b(rod|shaft|column housing|stem|bolt|rack|knuckle|arm|link|tie)\b/;
 const STEPS = /\b(pedals?|foot ?(rest|peg|board)s?|pegs?|stirrups?|rudder bar)\b/;
 const NOT_STOOD_ON = /\b(crank|arm|spindle|shaft|pin|axle|bolt)\b/;
-const DECKS = /\b(deck|foot ?(board|plate)|(running|step) ?board|stand(ing)? (plate|board|platform)|platform|board)s?\b/;
+const DECKS = /\b(deck|(foot|running|step|skate|long|snow|surf|paddle|kick)[ -]?(board|plate)|stand(ing)? (plate|board|platform))s?\b/;
+/** A plain board is one to stand on when it rolls; otherwise it may be one to cut bread on. */
+const BOARDS = /\b(board|platform)s?\b/;
+const ROLLS = /\b(wheel|tyre|tire|truck|roller|castor|caster)s?\b/;
 const NOT_A_DECK = /\b(circuit|control|dash|skirting|battery|head|side|back|key|chip|arduino|esp|pi|bread|motor|mother|bolt|screw|rail|grip|strap|stay|bearing)\b/;
 /** About how thick a thing is to hold: its least way across, halved, and no more than a hand goes round. */
 const thickOf = (t: Thing | undefined): number => { const s = t?.box.getSize(new THREE.Vector3()); return Math.min(26, Math.max(6, s ? Math.min(s.x, s.y, s.z) / 2 : 16)); };
@@ -85,7 +88,7 @@ function called(plan: Plan, things: Thing[], yes: RegExp, no?: RegExp): Thing[] 
 const seatsOf = (plan: Plan, things: Thing[]) => called(plan, things, SEATS, /\bback( ?rest)?\b|\b(post|tube|stay|clamp|rail|bolt|leg|valve|spring|head|bearing|ball|nut|ring|insert|intake|exhaust)\b/);
 
 /** What somebody could stand on: big enough for two feet, flat, and not up in the air. */
-const decksOf = (plan: Plan, things: Thing[], low: number) => called(plan, things, DECKS, NOT_A_DECK).filter((t) => {
+const decksOf = (plan: Plan, things: Thing[], low: number) => [DECKS, ...(things.some((t) => ROLLS.test(t.name)) || plan.parts.some((p) => ROLLS.test(words(p.name))) ? [BOARDS] : [])].flatMap((yes) => called(plan, things, yes, NOT_A_DECK)).filter((t) => {
   const s = t.box.getSize(new THREE.Vector3());
   return Math.min(s.x, s.z) >= 90 && Math.max(s.x, s.z) >= 240 && s.y < 0.5 * Math.max(s.x, s.z) && t.box.max.y - low < 900;
 });

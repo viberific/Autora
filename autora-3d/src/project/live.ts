@@ -46,8 +46,12 @@ export function ridden(doc: Doc): boolean {
   const scene = firstTab(doc)?.scenes?.[0];
   if (Object.values(scene?.actors ?? {}).some((a) => a.weighs !== false)) return true;
   if (!scene?.forces) return false;
-  const plan = planOf(doc);
-  return seatOf(plan, null) !== null || deckOf(plan, null) !== null;
+  try {
+    const plan = planOf(doc);
+    return seatOf(plan, null) !== null || deckOf(plan, null) !== null;
+  } catch {
+    return false;
+  }
 }
 
 /** Sets it going on a world made from it. Who rides it is drawn, and weighed, by the window. */
