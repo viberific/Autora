@@ -14,7 +14,7 @@ import { CHROME } from "./chrome";
 async function main() {
   if (!fs.existsSync(CHROME)) { console.log("  skip  no configured browser here"); return; }
   if (!fs.existsSync(path.join("dist", "index.html"))) { console.log("  skip  no app build here"); return; }
-  const app = await startApp({ env: { AUTORA_DEV_HOSTS: "dev.example.com" } });
+  const app = await startApp({ env: { AUTORA_LAN_HOST: "box.example.com" } });
   const browser = await chromium.launch({ executablePath: CHROME });
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
@@ -22,7 +22,7 @@ async function main() {
     const card = page.locator("section.set-card", { has: page.locator("h3", { hasText: "Addresses" }) });
     await card.waitFor({ timeout: 15_000 });
 
-    await card.getByText("Also set by the server's environment: dev.example.com.").waitFor();
+    await card.getByText("Also set by the server's environment: box.example.com.").waitFor();
     console.log("  ok  a value the environment sets is shown as the environment's");
 
     const domains = card.getByRole("textbox", { name: "Your own domains" });
@@ -36,9 +36,9 @@ async function main() {
     assert.deepEqual((await app.api("GET", "/api/addresses")).body.effective.allowedHosts, ["autora.example.org", "home.example.org"]);
     console.log("  ok  domains typed in the card are saved, cut down to the name, and in force");
 
-    await domains.fill("dev.example.com");
+    await domains.fill("not a name");
     await domains.press("Enter");
-    await card.getByRole("alert").filter({ hasText: "both" }).waitFor();
+    await card.getByRole("alert").filter({ hasText: "not a domain name" }).waitFor();
     assert.equal(await domains.inputValue(), "autora.example.org, home.example.org", "a refused value goes back to what is saved");
     console.log("  ok  a refusal is said in the card, and the field goes back");
   } finally {

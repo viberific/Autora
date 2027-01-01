@@ -64,20 +64,18 @@ console.log("kept on use");
 await test("a name only the environment gives is saved when a request comes in under it, and kept when it goes", () => {
   fs.rmSync(file, { force: true });
   restart();
-  env({ AUTORA_ALLOWED_HOSTS: "tunnel.example.com,other.example.com", AUTORA_DEV_HOSTS: "dev.example.com", AUTORA_LAN_URL: "http://10.1.2.3:8817" });
+  env({ AUTORA_ALLOWED_HOSTS: "tunnel.example.com,other.example.com", AUTORA_LAN_URL: "http://10.1.2.3:8817" });
   a.keepOnUse("unrelated.example.net");
   a.keepOnUse("umbrel.local:8817");
   assert.equal(fs.existsSync(file), false, "nothing the environment gives arrived: nothing written");
   a.keepOnUse("Tunnel.Example.com");
-  a.keepOnUse("dev.example.com:443");
   a.keepOnUse("10.1.2.3:8817");
-  assert.deepEqual(a.savedAddresses(), { allowedHosts: ["tunnel.example.com"], devHosts: ["dev.example.com"], lanUrl: "http://10.1.2.3:8817", lanHost: "" });
+  assert.deepEqual(a.savedAddresses(), { allowedHosts: ["tunnel.example.com"], lanUrl: "http://10.1.2.3:8817", lanHost: "" });
   // The compose file stops naming them, as the next release's will.
   env({});
   restart();
   const now = a.effectiveAddresses();
   assert.deepEqual(now.allowedHosts, ["tunnel.example.com"], "the one that was used is kept; other.example.com never arrived");
-  assert.deepEqual(now.devHosts, ["dev.example.com"]);
   assert.equal(now.lanUrl, "http://10.1.2.3:8817");
 });
 
@@ -110,12 +108,32 @@ await test("a home address is kept only when a request arrives at that very addr
   assert.equal(a.savedAddresses().lanUrl, "http://10.1.2.3", "port 80 is left out of both");
 });
 
+await test("a name that used to open dev mode's copy is refused, not let through to Autora by the domain it is under", () => {
+  fs.writeFileSync(file, JSON.stringify({ allowedHosts: [".example.com"], devHosts: ["autora-dev.example.com"], lanUrl: "", lanHost: "" }));
+  restart();
+  env({});
+  useAllowedHosts(a.allowedHostsSetting);
+  assert.deepEqual(a.savedAddresses().allowedHosts, [".example.com"], "an old file reads cleanly");
+  assert.equal(allowedHost("autora.example.com"), true);
+  assert.equal(allowedHost("autora-dev.example.com"), false);
+  assert.equal(allowedHost("Autora-Dev.example.com:443"), false);
+  // It stays so once something else is saved, and from an old compose file too.
+  assert.equal(a.setAddresses({ lanHost: "box.local" }, { stillAllowed }).ok, true);
+  restart();
+  assert.equal(allowedHost("autora-dev.example.com"), false);
+  env({ AUTORA_DEV_HOSTS: "other-dev.example.com" });
+  assert.equal(allowedHost("other-dev.example.com"), false);
+  // The person may give the name to Autora itself.
+  assert.equal(a.setAddresses({ allowedHosts: [".example.com", "autora-dev.example.com"] }, { stillAllowed }).ok, true);
+  assert.equal(allowedHost("autora-dev.example.com"), true);
+});
+
 console.log("what Settings refuses");
 
-await test("not a name, a wildcard, a name for both Autora and dev mode, and a list that would shut this page out", () => {
+await test("not a name, a wildcard, and a list that would shut this page out", () => {
   fs.rmSync(file, { force: true });
   restart();
-  env({ AUTORA_DEV_HOSTS: "dev.example.com" });
+  env({});
   const refused = (input: Parameters<typeof a.setAddresses>[0], host?: string) => {
     const done = a.setAddresses(input, { host, stillAllowed });
     assert.equal(done.ok, false, JSON.stringify(input));
@@ -123,9 +141,8 @@ await test("not a name, a wildcard, a name for both Autora and dev mode, and a l
   };
   assert.match(refused({ allowedHosts: ["*"] }), /environment/);
   assert.match(refused({ allowedHosts: ["not a name"] }), /not a domain name/);
-  assert.match(refused({ devHosts: [".example.com"] }), /not a host name/);
+  assert.match(refused({ lanHost: ".example.com" }), /not a host name/);
   assert.match(refused({ lanUrl: "ftp://10.0.0.1" }), /not an address/);
-  assert.match(refused({ allowedHosts: ["dev.example.com"] }), /both/);
   a.setAddresses({ allowedHosts: ["mine.example.org"] }, { stillAllowed });
   assert.match(refused({ allowedHosts: [] }, "mine.example.org"), /shut out/);
   assert.equal(a.setAddresses({ allowedHosts: [] }, { host: "127.0.0.1:3000", stillAllowed }).ok, true, "from an address, nothing is shut out");
@@ -137,7 +154,7 @@ await test("names are cut down to the name: a URL, a port and upper case", () =>
   env({});
   const done = a.setAddresses({ allowedHosts: "HTTPS://Autora.Example.com/path, .example.net", lanHost: "Box.Local", lanUrl: "" }, { stillAllowed });
   assert.equal(done.ok, true);
-  assert.deepEqual(a.savedAddresses(), { allowedHosts: ["autora.example.com", ".example.net"], devHosts: [], lanUrl: "", lanHost: "box.local" });
+  assert.deepEqual(a.savedAddresses(), { allowedHosts: ["autora.example.com", ".example.net"], lanUrl: "", lanHost: "box.local" });
   a.setAddresses({ allowedHosts: [], lanHost: "" }, { stillAllowed });
 });
 

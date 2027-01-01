@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 
 /**
- * Where this Autora is reached: your own domains in front of it, dev mode's address, and its address and name on the
- * home network (server/addresses.ts). What the server's environment sets (a compose file, its .env) is shown and kept;
+ * Where this Autora is reached: your own domains in front of it, and its address and name on the home
+ * network (server/addresses.ts). What the server's environment sets (a compose file, its .env) is shown and kept;
  * what is typed here is saved with the settings, so an update keeps it.
  */
-type Addresses = { allowedHosts: string[]; devHosts: string[]; lanUrl: string; lanHost: string };
+type Addresses = { allowedHosts: string[]; lanUrl: string; lanHost: string };
 type Answer = { saved: Addresses; environment: Addresses; effective: Addresses };
 type Field = keyof Addresses;
 
@@ -13,10 +13,6 @@ const FIELDS: { id: Field; label: string; placeholder: string; what: string; lis
   {
     id: "allowedHosts", label: "Your own domains", placeholder: "autora.example.com", list: true,
     what: "Names in front of Autora, such as a tunnel's, separated by commas; .example.com takes the domain and every name under it. Addresses, localhost and home-network names need none. Any other name is refused, so a web page cannot point a name of its own at this box.",
-  },
-  {
-    id: "devHosts", label: "Dev mode's address", placeholder: "autora-dev.example.com", list: true,
-    what: "The name the live copy dev mode edits opens at, on the same tunnel or proxy as Autora.",
   },
   {
     id: "lanUrl", label: "Home network address", placeholder: "http://192.168.1.10:8817", list: false,
@@ -32,14 +28,13 @@ const shown = (value: string[] | string) => (Array.isArray(value) ? value.join("
 
 export function AddressesCard() {
   const [answer, setAnswer] = useState<Answer | null>(null);
-  const [draft, setDraft] = useState<Record<Field, string>>({ allowedHosts: "", devHosts: "", lanUrl: "", lanHost: "" });
+  const [draft, setDraft] = useState<Record<Field, string>>({ allowedHosts: "", lanUrl: "", lanHost: "" });
   const [note, setNote] = useState<string | null>(null);
 
   const take = (next: Answer) => {
     setAnswer(next);
     setDraft({
-      allowedHosts: shown(next.saved.allowedHosts), devHosts: shown(next.saved.devHosts),
-      lanUrl: next.saved.lanUrl, lanHost: next.saved.lanHost,
+      allowedHosts: shown(next.saved.allowedHosts), lanUrl: next.saved.lanUrl, lanHost: next.saved.lanHost,
     });
   };
 

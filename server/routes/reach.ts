@@ -92,7 +92,7 @@ export function reachRoutes(app: Express, deps: { port: number }) {
   app.put("/api/addresses", (req: Request, res: Response) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const done = setAddresses(
-      { allowedHosts: body.allowedHosts, devHosts: body.devHosts, lanUrl: body.lanUrl, lanHost: body.lanHost },
+      { allowedHosts: body.allowedHosts, lanUrl: body.lanUrl, lanHost: body.lanHost },
       { host: req.headers.host, stillAllowed: (host, allowed) => allowedHost(host, allowed) },
     );
     if (!done.ok) return res.status(400).json({ error: done.error });

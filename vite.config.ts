@@ -26,7 +26,7 @@ export default defineConfig({
         "**/gdevelop-editor/work/**",
         "**/spectra-editor/src/renderer/**",
         "**/opencut-editor/src/web/**",
-        // Build output; in Autora's dev mode a link to the running build's (server/devmode.ts).
+        // Build output.
         "**/dist/**",
       ],
     },
