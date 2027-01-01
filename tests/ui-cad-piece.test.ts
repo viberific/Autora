@@ -667,17 +667,30 @@ async function main() {
       await pmenu.getByRole("button", { name: "Close the menu" }).tap();
       await pmenu.waitFor({ state: "detached", timeout: 30_000 });
       const tool = async (name: string, args: unknown = {}) => pf.evaluate(async ([n, a]) => (await (window as unknown as { craft3d: { execute: (n: string, a: unknown) => Promise<{ result: unknown }> } }).craft3d.execute(n as string, a)).result, [name, args] as const);
-      const ask = async (args: unknown) => (await tool("ui_try", args)) as { parts?: Array<{ at: number[] }> };
+      const ask = async (args: unknown) => (await tool("ui_try", args)) as { parts?: Array<{ at: number[] }>; held?: string; by?: string };
       await tool("doc_clear");
       await tool("shape_add", { kind: "box", name: "Brick", x: 0, y: 0, width: 80, depth: 80, height: 80 });
+      // It is smaller than what was there: brought to the middle, where the finger will be.
+      await tool("ui_view", { view: "fit" });
+      await sleep(900);
       await ask({ on: true });
       await waitFor("the model to come alive", async () => !!(await ask({})).parts);
       await sleep(600);
       const stood = (await ask({})).parts![0]!.at[2]!;
       assert.equal(await pmenu.count(), 0, "no menu is open before the finger comes down");
+      // What the browser made of the finger, in order, for when it is not what is expected.
+      await pf.evaluate(() => {
+        const [seen, began] = [((window as unknown as { finger: string[] }).finger = []) as string[], performance.now()];
+        for (const kind of ["pointerdown", "pointerup", "pointercancel", "lostpointercapture", "contextmenu"]) {
+          window.addEventListener(kind, (e) => { const p = e as PointerEvent; seen.push(`${Math.round(performance.now() - began)} ms ${kind} ${p.pointerType} #${p.pointerId}${p.isPrimary ? "" : " (not the first finger)"} on ${(p.target as Element).tagName} at ${Math.round(p.clientX)},${Math.round(p.clientY)} of ${window.innerWidth} x ${window.innerHeight}`); }, { capture: true });
+        }
+      });
       await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: point });
-      await sleep(1000);
-      assert.equal(await pmenu.count(), 0, "the finger is holding the part, not asking for a menu");
+      const then: string[] = [];
+      for (const began = Date.now(); Date.now() - began < 1000; await sleep(120)) { const now = await ask({}); then.push(`${Date.now() - began} ms ${now.held ? `${now.held} held by ${now.by}` : "nothing held"}${(await pmenu.count()) ? ", a menu" : ""}`); }
+      const finger = () => pf.evaluate(() => (window as unknown as { finger: string[] }).finger.join("; "));
+      assert.equal(await pmenu.count(), 0, `the finger is holding the part, not asking for a menu. ${then.join("; ")}. ${await finger()}`);
+      assert.equal((await ask({})).by, "the hand", `${then.join("; ")}. ${await finger()}`);
       for (let i = 1; i <= 12; i++) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ ...point[0]!, y: point[0]!.y - 8 * i }] }); await sleep(16); }
       await waitFor("the hand to lift it", async () => (await ask({})).parts![0]!.at[2]! - stood > 5);
       await shot(phone, "8-phone-hand");

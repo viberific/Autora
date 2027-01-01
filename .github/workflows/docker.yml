@@ -95,8 +95,9 @@ jobs:
     # is what a timeout looks like from the outside. 60 leaves room for a cold
     # build with the cache export behind it, and the concurrency block above is
     # what keeps the queue from growing. Two runners in parallel do not lengthen
-    # it: each half is building one architecture.
-    timeout-minutes: 60
+    # it: each half is building one architecture. The check of the image after it
+    # takes a few minutes more.
+    timeout-minutes: 75
     permissions:
       # read: this job no longer commits. The commit that offers the update is
       # made by the merge job, which holds the write on contents.
@@ -160,7 +161,7 @@ jobs:
 
       # The version, as a tag of its own: docker-compose.yml names it, so an
       # update pulls exactly this build and never a stale :latest. Pull
-      # requests build without publishing, to catch a broken Dockerfile.
+      # requests build and start it without publishing, to catch a broken one.
       - id: version
         run: |
           echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
@@ -189,11 +190,10 @@ jobs:
           build-args: ${{ steps.plan.outputs.mode == 'fast' && format('BASE_IMAGE={0}', steps.plan.outputs.base) || '' }}
           labels: ${{ steps.meta.outputs.labels }}
           # Pushed by digest, never by tag: two jobs pushing the same tag would
-          # leave whichever finished last, a single-architecture image. The
-          # `push` in here is false for a pull request, which then only builds
-          # (that is where a broken Dockerfile is meant to be caught) and
-          # publishes nothing.
-          outputs: type=image,name=ghcr.io/viberific/autora,push-by-digest=true,name-canonical=true,push=${{ github.event_name != 'pull_request' }}
+          # leave whichever finished last, a single-architecture image. A pull
+          # request publishes nothing: its image goes to this runner's own
+          # Docker, where the check below starts it.
+          outputs: ${{ github.event_name == 'pull_request' && 'type=docker,name=autora:check' || 'type=image,name=ghcr.io/viberific/autora,push-by-digest=true,name-canonical=true,push=true' }}
           # Cache in the registry this job already pushes to, not in the Actions cache.
           #
           # Measured on run 450 (2026-10-20, 1205s in total): the export to the Actions cache was the largest
@@ -240,11 +240,10 @@ jobs:
           build-args: ''
           labels: ${{ steps.meta.outputs.labels }}
           # Pushed by digest, never by tag: two jobs pushing the same tag would
-          # leave whichever finished last, a single-architecture image. The
-          # `push` in here is false for a pull request, which then only builds
-          # (that is where a broken Dockerfile is meant to be caught) and
-          # publishes nothing.
-          outputs: type=image,name=ghcr.io/viberific/autora,push-by-digest=true,name-canonical=true,push=${{ github.event_name != 'pull_request' }}
+          # leave whichever finished last, a single-architecture image. A pull
+          # request publishes nothing: its image goes to this runner's own
+          # Docker, where the check below starts it.
+          outputs: ${{ github.event_name == 'pull_request' && 'type=docker,name=autora:check' || 'type=image,name=ghcr.io/viberific/autora,push-by-digest=true,name-canonical=true,push=true' }}
           # Cache in the registry this job already pushes to, not in the Actions cache.
           #
           # Measured on run 450 (2026-10-20, 1205s in total): the export to the Actions cache was the largest
@@ -280,6 +279,27 @@ jobs:
         run: |
           echo 'The build failed, and the full rebuild that follows a failed base build did not run or did not work.' >&2
           exit 1
+
+      # A build that succeeds says nothing about whether the image starts, and until 0.9.554 the first to find out was an
+      # Umbrel that had taken the update. So it is started here, the way Umbrel does, on chats and files left by the
+      # version Umbrel offers now (scripts/check-image.mjs). On main the merge job needs this one, so an image that fails
+      # gets no tag and is never offered.
+      - name: Start the image, and update an older Autora to it
+        timeout-minutes: 20
+        env:
+          PUSHED: ${{ steps.build.outputs.digest || steps.build-fallback.outputs.digest }}
+        run: |
+          set -euo pipefail
+          # Two whole images and the build's own layers: the runner's toolchains for other languages make room.
+          df -h / | tail -1
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          df -h / | tail -1
+          image=autora:check
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            image="ghcr.io/viberific/autora@${PUSHED}"
+            docker pull --quiet "${image}"
+          fi
+          node scripts/check-image.mjs "${image}"
 
       # Hand the digest to the merge job: one empty file named after the digest,
       # because that is the shape `buildx imagetools create` reads back.

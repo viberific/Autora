@@ -1416,6 +1416,9 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
     thread card must be added to the `:has()` exemption there.
 - `tests/`: plain `tsx` scripts, one per area. `npm test` runs every
   `tests/*.test.ts` it finds (`tests/run.ts`), so a new file needs no wiring.
+  Updates have two: `update.test.ts` starts the server on data folders that older versions wrote (`fixtures/old-data`, made by
+  `scripts/make-old-data.mjs`), and `scripts/check-image.mjs` starts the built image on what the version Umbrel offers now left,
+  in the image workflow. `scripts/old-chats.mjs` is what both put in, look for and go on with, all of it made up.
 - `docs/ARCHITECTURE.md`: why it is built this way.
 
 ## The agent loop (`server/turn/`)

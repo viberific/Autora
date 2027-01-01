@@ -145,11 +145,13 @@ function killAtExit() {
   for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(sig, () => { all(); process.exit(1); });
 }
 
-export async function startApp(opts: { env?: Record<string, string>; port?: number } = {}): Promise<App> {
+/** `data`: a data folder to start on (a copy of it), with the settings in it as they are, in place of an empty one. */
+export async function startApp(opts: { env?: Record<string, string>; port?: number; data?: string } = {}): Promise<App> {
   if (opts.port !== undefined && (!Number.isInteger(opts.port) || opts.port < 1 || opts.port > 65535)) {
     throw new Error("The test server port must be an integer between 1 and 65535.");
   }
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "autora-e2e-"));
+  if (opts.data) fs.cpSync(opts.data, home, { recursive: true });
   const seen: Seen[] = [];
   const app: App = {
     base: "", modelUrl: "", home, seen, script: [], decide: null,
@@ -322,6 +324,7 @@ export async function startApp(opts: { env?: Record<string, string>; port?: numb
   };
 
   await ready();
+  if (opts.data) return app;
   const set = await app.api("PATCH", "/api/settings", {
     provider: "local", models: { local: "fake-1" }, base_urls: { local: `http://127.0.0.1:${llmPort}/v1` },
     // Auto is light by day and dark from seven in the evening (src/lib/theme.ts): a test does not depend on when it is run.

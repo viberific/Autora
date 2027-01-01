@@ -1,0 +1,30 @@
+[
+  {
+    "id": "file_824791a733b216db",
+    "origin": "agent",
+    "name": "shed-notes.md",
+    "mime": "text/markdown",
+    "size": 118,
+    "ts": 1798770700581,
+    "session": "session-mycdmrby-zc8r",
+    "note": "Notes on the shed"
+  },
+  {
+    "id": "file_02d5bf5b78a34f7f",
+    "origin": "user",
+    "name": "red square.png",
+    "mime": "image/png",
+    "size": 75,
+    "ts": 1798770702346,
+    "session": "session-mycdmskt-gl94"
+  },
+  {
+    "id": "file_4240ccdec10fe09b",
+    "origin": "user",
+    "name": "Händel, notes.txt",
+    "mime": "text/plain",
+    "size": 18,
+    "ts": 1798770702462,
+    "folder": "fold_9b26e7541f30"
+  }
+]

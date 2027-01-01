@@ -1,0 +1,15 @@
+{
+  "id": "session-mycdmskt-gl94",
+  "title": "Bread & butter: crème",
+  "createdAt": 1798770702,
+  "pinned": true,
+  "mode": "build",
+  "counts": {
+    "seq": 32,
+    "lastTs": 1798770702,
+    "events": 32,
+    "turns": 3,
+    "tools": 0,
+    "errors": 0
+  }
+}

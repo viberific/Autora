@@ -1,0 +1,504 @@
+{
+  "provider": "local",
+  "models": {
+    "local": "made-up-1"
+  },
+  "fastModels": {},
+  "plannerModels": {},
+  "backgroundModels": {},
+  "plannerProviders": {},
+  "backgroundProviders": {},
+  "baseUrls": {
+    "local": "http://127.0.0.1:44277/v1"
+  },
+  "endpointPins": {},
+  "systemPrompt": "You are Autora, an autonomous AI execution console and agent workspace.",
+  "keys": {},
+  "secrets": {},
+  "budgetUsd": null,
+  "balances": {},
+  "balanceAts": {},
+  "topUps": {},
+  "pendingReadings": {},
+  "autoTopUps": {},
+  "monthBases": {},
+  "toolFeed": {
+    "month": "2027-01",
+    "tools": {
+      "artifact_save": {
+        "calls": 1,
+        "tokens": 31
+      },
+      "cad_batch": {
+        "calls": 1,
+        "tokens": 1561
+      },
+      "memory_write": {
+        "calls": 1,
+        "tokens": 14
+      },
+      "todo": {
+        "calls": 1,
+        "tokens": 19
+      },
+      "terminal": {
+        "calls": 1,
+        "tokens": 568
+      },
+      "tool_create": {
+        "calls": 1,
+        "tokens": 35
+      }
+    }
+  },
+  "usage": [
+    {
+      "ts": 1798770700,
+      "session": "session-mycdmrby-zc8r",
+      "provider": "local",
+      "model": "made-up-1",
+      "input": 100,
+      "output": 20,
+      "cost": 0,
+      "parts": {
+        "fresh": 0,
+        "cached": 0,
+        "output": 0
+      },
+      "priced": false,
+      "estimated": false,
+      "cached": 0
+    },
+    {
+      "ts": 1798770700,
+      "session": "session-mycdmrby-zc8r",
+      "provider": "local",
+      "model": "made-up-1",
+      "input": 100,
+      "output": 20,
+      "cost": 0,
+      "parts": {
+        "fresh": 0,
+        "cached": 0,
+        "output": 0
+      },
+      "priced": false,
+      "estimated": false,
+      "cached": 0
+    },
+    {
+      "ts": 1798770700,
+      "session": "session-mycdmrby-zc8r",
+      "provider": "local",
+      "model": "made-up-1",
+      "input": 100,
+      "output": 20,
+      "cost": 0,
+      "parts": {
+        "fresh": 0,
+        "cached": 0,
+        "output": 0
+      },
+      "priced": false,
+      "estimated": false,
+      "cached": 0
+    },
+    {
+      "ts": 1798770701,
+      "session": "session-mycdmrby-zc8r",
+      "provider": "local",
+      "model": "made-up-1",
+      "input": 100,
+      "output": 20,
+      "cost": 0,
+      "parts": {
+        "fresh": 0,
+        "cached": 0,
+        "output": 0
+      },
+      "priced": false,
+      "estimated": false,
+      "cached": 0
+    },
+    {
+      "ts": 1798770701,
+      "session": "session-mycdmrby-zc8r",
+      "provider": "local",
+      "model": "made-up-1",
+      "input": 100,
+      "output": 20,
+      "cost": 0,
+      "parts": {
+        "fresh": 0,
+        "cached": 0,
+        "output": 0
+      },
+      "priced": false,
+      "estimated": false,
+      "cached": 0
+    },
+    {
+      "ts": 1798770701,
+      "session": "session-mycdmrby-zc8r",
+      "provider": "local",
+      "model": "made-up-1",
+      "input": 100,
+      "output": 20,
+      "cost": 0,
+      "parts": {
+        "fresh": 0,
+        "cached": 0,
+        "output": 0
+      },
+      "priced": false,
+      "estimated": false,
+      "cached": 0
+    },
+    {
+      "ts": 1798770701,
+      "session": "session-mycdmrby-zc8r",
+      "provider": "local",
+      "model": "made-up-1",
+      "input": 100,
+      "output": 20,
+      "cost": 0,
+      "parts": {
+        "fresh": 0,
+        "cached": 0,
+        "output": 0
+      },
+      "priced": false,
+      "estimated": false,
+      "cached": 0
+    },
+    {
+      "ts": 1798770701,
+      "session": "session-mycdmrby-zc8r",
+      "provider": "local",
+      "model": "made-up-1",
+      "input": 100,
+      "output": 20,
+      "cost": 0,
+      "parts": {
+        "fresh": 0,
+        "cached": 0,
+        "output": 0
+      },
+      "priced": false,
+      "estimated": false,
+      "cached": 0
+    },
+    {
+      "ts": 1798770701,
+      "session": "session-mycdmrby-zc8r",
+      "provider": "local",
+      "model": "made-up-1",
+      "input": 100,
+      "output": 20,
+      "cost": 0,
+      "parts": {
+        "fresh": 0,
+        "cached": 0,
+        "output": 0
+      },
+      "priced": false,
+      "estimated": false,
+      "cached": 0
+    },
+    {
+      "ts": 1798770701,
+      "session": "session-mycdmrby-zc8r",
+      "provider": "local",
+      "model": "made-up-1",
+      "input": 100,
+      "output": 20,
+      "cost": 0,
+      "parts": {
+        "fresh": 0,
+        "cached": 0,
+        "output": 0
+      },
+      "priced": false,
+      "estimated": false,
+      "cached": 0
+    },
+    {
+      "ts": 1798770701,
+      "session": "session-mycdmrby-zc8r",
+      "provider": "local",
+      "model": "made-up-1",
+      "input": 100,
+      "output": 20,
+      "cost": 0,
+      "parts": {
+        "fresh": 0,
+        "cached": 0,
+        "output": 0
+      },
+      "priced": false,
+      "estimated": false,
+      "cached": 0
+    },
+    {
+      "ts": 1798770701,
+      "session": "session-mycdmrby-zc8r",
+      "provider": "local",
+      "model": "made-up-1",
+      "input": 100,
+      "output": 20,
+      "cost": 0,
+      "parts": {
+        "fresh": 0,
+        "cached": 0,
+        "output": 0
+      },
+      "priced": false,
+      "estimated": false,
+      "cached": 0
+    },
+    {
+      "ts": 1798770702,
+      "session": "session-mycdmrby-zc8r",
+      "provider": "local",
+      "model": "made-up-1",
+      "input": 100,
+      "output": 20,
+      "cost": 0,
+      "parts": {
+        "fresh": 0,
+        "cached": 0,
+        "output": 0
+      },
+      "priced": false,
+      "estimated": false,
+      "cached": 0
+    },
+    {
+      "ts": 1798770702,
+      "session": "session-mycdmrby-zc8r",
+      "provider": "local",
+      "model": "made-up-1",
+      "input": 100,
+      "output": 20,
+      "cost": 0,
+      "parts": {
+        "fresh": 0,
+        "cached": 0,
+        "output": 0
+      },
+      "priced": false,
+      "estimated": false,
+      "cached": 0
+    },
+    {
+      "ts": 1798770702,
+      "session": "session-mycdmrby-zc8r",
+      "provider": "local",
+      "model": "made-up-1",
+      "input": 100,
+      "output": 20,
+      "cost": 0,
+      "parts": {
+        "fresh": 0,
+        "cached": 0,
+        "output": 0
+      },
+      "priced": false,
+      "estimated": false,
+      "cached": 0
+    },
+    {
+      "ts": 1798770702,
+      "session": "session-mycdmskt-gl94",
+      "provider": "local",
+      "model": "made-up-1",
+      "input": 100,
+      "output": 20,
+      "cost": 0,
+      "parts": {
+        "fresh": 0,
+        "cached": 0,
+        "output": 0
+      },
+      "priced": false,
+      "estimated": false,
+      "cached": 0
+    },
+    {
+      "ts": 1798770702,
+      "session": "session-mycdmskt-gl94",
+      "provider": "local",
+      "model": "made-up-1",
+      "input": 100,
+      "output": 20,
+      "cost": 0,
+      "parts": {
+        "fresh": 0,
+        "cached": 0,
+        "output": 0
+      },
+      "priced": false,
+      "estimated": false,
+      "cached": 0
+    },
+    {
+      "ts": 1798770702,
+      "session": "session-mycdmskt-gl94",
+      "provider": "local",
+      "model": "made-up-1",
+      "input": 100,
+      "output": 20,
+      "cost": 0,
+      "parts": {
+        "fresh": 0,
+        "cached": 0,
+        "output": 0
+      },
+      "priced": false,
+      "estimated": false,
+      "cached": 0
+    }
+  ],
+  "repairs": {},
+  "tools": {
+    "terminal": {
+      "enabled": true,
+      "cwd": "",
+      "timeout": 120,
+      "approval": "never",
+      "shell": ""
+    },
+    "browser": {
+      "enabled": true,
+      "approval": "never"
+    },
+    "computer": {
+      "enabled": true,
+      "approval": "never"
+    },
+    "memory": {
+      "enabled": true,
+      "approval": "never"
+    },
+    "voice": {
+      "enabled": true,
+      "approval": "never"
+    },
+    "widgets": {
+      "enabled": true
+    },
+    "app": {
+      "enabled": true
+    },
+    "pdf": {
+      "enabled": true
+    },
+    "video": {
+      "enabled": true
+    },
+    "studio": {
+      "enabled": true
+    },
+    "pages": {
+      "enabled": true
+    },
+    "sheets": {
+      "enabled": true
+    },
+    "slides": {
+      "enabled": true
+    },
+    "cad": {
+      "enabled": true
+    },
+    "game": {
+      "enabled": true
+    },
+    "photo": {
+      "enabled": true
+    }
+  },
+  "mcpServers": [],
+  "appearance": {
+    "theme": "violet",
+    "font": "inter",
+    "text": "default",
+    "icons": "default",
+    "column": "comfort",
+    "dock": {
+      "tl": "none",
+      "tr": "none",
+      "bl": "none",
+      "br": "none"
+    }
+  },
+  "speech": {
+    "voice": "",
+    "liveThinking": false,
+    "liveView": false
+  },
+  "captcha": {
+    "enabled": true,
+    "backends": [
+      "local",
+      "vision",
+      "remote"
+    ],
+    "attempts": 3,
+    "remoteUrl": "",
+    "remoteKey": ""
+  },
+  "proactivity": {
+    "quiet": false,
+    "from": 1380,
+    "to": 420,
+    "wake": false
+  },
+  "learning": false,
+  "agentCursor": true,
+  "collabRemarks": true,
+  "threadsAlive": true,
+  "threadsMood": "quiet",
+  "threadsUnprompted": true,
+  "groundFirst": true,
+  "timezone": "",
+  "loop": {
+    "warnAt": 3,
+    "stopAt": 8,
+    "staleAfter": 10,
+    "checkEvery": 20,
+    "stallAfter": 8,
+    "stallStops": 4
+  },
+  "verify": {
+    "command": "",
+    "tries": 3
+  },
+  "retention": {
+    "sessionDays": 180,
+    "keepSessions": 500,
+    "artifactDays": 365,
+    "keepArtifacts": 500
+  },
+  "automation": {
+    "enabled": true,
+    "dailyUsd": 1,
+    "runUsd": 0.25
+  },
+  "push": {
+    "on": {
+      "jobs": true,
+      "notices": true,
+      "turns": true,
+      "asks": true,
+      "threads": true
+    }
+  },
+  "carried": {
+    "cost": 0,
+    "input": 0,
+    "output": 0,
+    "turns": 0,
+    "days": {}
+  }
+}

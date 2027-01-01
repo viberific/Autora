@@ -21,6 +21,14 @@ and only then commits both to main (`.github/scripts/offer_release.py`), so
 Umbrel never offers an update whose image is still building ("manifest
 unknown").
 
+Before that, and on every pull request, the workflow starts the image it built
+on chats and files left by the version Umbrel offers now
+(`scripts/check-image.mjs`); one that does not start, or loses something, is
+never offered. `tests/update.test.ts` does the same quickly with data folders
+from older versions. When a change alters how something is kept, put some of it
+into `scripts/old-chats.mjs`, and keep a folder from the version before it
+(`scripts/make-old-data.mjs`).
+
 Do this in the same commit as the code change, without being asked. Before
 pushing, run the check locally and make sure it passes:
 
