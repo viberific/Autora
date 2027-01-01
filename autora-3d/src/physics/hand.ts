@@ -131,28 +131,35 @@ export function handShape(curl: Curl): { at: Float32Array; facing: Float32Array;
 
 /** Spots spread over the part round where it is held, in squares to find the near ones quickly. */
 class Spots {
-  private cells = new Map<string, THREE.Vector3[]>();
+  private cells = new Map<number, THREE.Vector3[]>();
   readonly all: THREE.Vector3[] = [];
   constructor(private side: number) {}
-  private key = (p: THREE.Vector3, x = 0, y = 0, z = 0) => `${Math.floor(p.x / this.side) + x},${Math.floor(p.y / this.side) + y},${Math.floor(p.z / this.side) + z}`;
+  private cell = (x: number, y: number, z: number) => this.cells.get(((x + 512) * 1024 + y + 512) * 1024 + z + 512);
+  private of = (p: THREE.Vector3) => [p.x, p.y, p.z].map((v) => Math.floor(v / this.side));
   add(p: THREE.Vector3) {
-    const k = this.key(p);
-    const cell = this.cells.get(k);
-    if (!cell) this.cells.set(k, [p]);
+    const [x, y, z] = this.of(p);
+    const cell = this.cell(x, y, z);
+    if (!cell) this.cells.set(((x + 512) * 1024 + y + 512) * 1024 + z + 512, [p]);
     // Two in the same place say nothing more.
     else if (cell.length > 60 || cell.some((q) => q.distanceToSquared(p) < 2)) return;
     else cell.push(p);
     this.all.push(p);
   }
   near(p: THREE.Vector3, r: number): boolean {
-    for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) if (this.cells.get(this.key(p, x, y, z))?.some((q) => q.distanceToSquared(p) < r * r)) return true;
+    const [i, j, k] = this.of(p);
+    for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) if (this.cell(i + x, j + y, k + z)?.some((q) => q.distanceToSquared(p) < r * r)) return true;
     return false;
   }
-  /** How far the nearest is, as far as `most`. */
+  /** How far the nearest is, as far as `most`. Looked for outwards, a layer of cells at a time, until none further off can be nearer. */
   far(p: THREE.Vector3, most: number): number {
+    const [i, j, k] = this.of(p);
     let best = most * most;
-    const k = Math.ceil(most / this.side);
-    for (let x = -k; x <= k; x++) for (let y = -k; y <= k; y++) for (let z = -k; z <= k; z++) for (const q of this.cells.get(this.key(p, x, y, z)) ?? []) best = Math.min(best, q.distanceToSquared(p));
+    for (let out = 0; out === 0 || ((out - 1) * this.side) ** 2 < best; out++) {
+      for (let x = -out; x <= out; x++) for (let y = -out; y <= out; y++) {
+        const edge = Math.abs(x) === out || Math.abs(y) === out;
+        for (let z = -out; z <= out; z += edge || !out ? 1 : 2 * out) for (const q of this.cell(i + x, j + y, k + z) ?? []) best = Math.min(best, q.distanceToSquared(p));
+      }
+    }
     return Math.sqrt(best);
   }
 }
@@ -199,6 +206,8 @@ export function takeHold(soups: Float32Array[], at: THREE.Vector3, out: THREE.Ve
   const box = new THREE.Box3();
   const ball = new THREE.Sphere(at, reach);
   for (const s of soups) for (let i = 0; i < s.length; i += 9) {
+    // Most of a big part is nowhere near: passed over without a second look.
+    if (Math.min(s[i], s[i + 3], s[i + 6]) > at.x + reach || Math.max(s[i], s[i + 3], s[i + 6]) < at.x - reach || Math.min(s[i + 1], s[i + 4], s[i + 7]) > at.y + reach || Math.max(s[i + 1], s[i + 4], s[i + 7]) < at.y - reach || Math.min(s[i + 2], s[i + 5], s[i + 8]) > at.z + reach || Math.max(s[i + 2], s[i + 5], s[i + 8]) < at.z - reach) continue;
     const [a, b, c] = [0, 3, 6].map((k) => new THREE.Vector3(s[i + k], s[i + k + 1], s[i + k + 2]));
     if (!box.setFromPoints([a, b, c]).intersectsSphere(ball)) continue;
     const way = b.clone().sub(a).cross(c.clone().sub(a));
