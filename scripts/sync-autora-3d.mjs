@@ -9,7 +9,7 @@
  * a copy is carried here, in autora-3d/, the way spectra-editor/ is: a sub-project with its own dependencies, built into
  * dist/autora-3d/ (the window's page) and dist/autora-3d-engine/ (the headless model the agent's `cad_*` tools run on).
  * Never edit autora-3d/ by hand: change the app in its repository and run this. It also rewrites server/specs/cad.ts,
- * the agent's tool list (and cadphysics.ts and caddesign.ts, its physics and design tools), from the tools the copy declares, so the two cannot drift apart.
+ * the agent's tool list (and cadphysics.ts, caddesign.ts and cadsculpt.ts, its physics, design and sculpting tools), from the tools the copy declares, so the two cannot drift apart.
  */
 import { build } from "esbuild";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -98,6 +98,7 @@ written.find((t) => t.name === "cad_batch").description += " Inside commands, na
 /* The physics tools are a file of their own, so neither grows past what a file here may hold (tests/sizes.test.ts). */
 const physics = (t) => /^cad_(physics|joint|circuit|rig)_/.test(t.name);
 const design = (t) => /^cad_design_/.test(t.name);
+const sculpt = (t) => /^cad_(sculpt|mesh|hair)_/.test(t.name);
 /** The calls that only read, for planning (server/modes.ts): all the modeller says read, but for the two that keep a file for the person. */
 const looks = TOOL_SPECS.filter((t) => t.readOnly && !["export", "render"].includes(t.name)).map((t) => `cad_${t.name}`).filter((n) => written.some((t) => t.name === n));
 /** The choices a tool offers stand on one line, not a line each. */
@@ -116,9 +117,10 @@ ${after}`;
 const specsDir = path.join(root, "server", "specs");
 writeFileSync(path.join(specsDir, "cadphysics.ts"), file("Autora 3D's tools for what a model does: what its parts are made of, how they are joined, circuits, skeletons, and trying it.", "", "cadPhysicsSPECS", written.filter(physics)));
 writeFileSync(path.join(specsDir, "caddesign.ts"), file("Autora 3D's tools for a model as a design: its files, checks, saved tests, versions, comments and drawings.", "", "cadDesignSPECS", written.filter(design)));
+writeFileSync(path.join(specsDir, "cadsculpt.ts"), file("Autora 3D's tools for forms that are not made to size: blends, lofts, meshes, their style and skin, hair.", "", "cadSculptSPECS", written.filter(sculpt)));
 writeFileSync(path.join(specsDir, "cad.ts"), file(
   "Autora 3D's tools, as the agent sees them: one `cad_*` tool for every call the modeller declares.\n * (`export` is not here: it is `cad_export`, in server/caddesk.ts, because only the server can put the file somewhere.)",
-  'import { cadDesignSPECS } from "./caddesign";\nimport { cadPhysicsSPECS } from "./cadphysics";\n', "cadSPECS", written.filter((t) => !physics(t) && !design(t)), ",\n  ...cadPhysicsSPECS,\n  ...cadDesignSPECS"));
+  'import { cadDesignSPECS } from "./caddesign";\nimport { cadPhysicsSPECS } from "./cadphysics";\nimport { cadSculptSPECS } from "./cadsculpt";\n', "cadSPECS", written.filter((t) => !physics(t) && !design(t) && !sculpt(t)), ",\n  ...cadPhysicsSPECS,\n  ...cadDesignSPECS,\n  ...cadSculptSPECS"));
 writeFileSync(path.join(specsDir, "cadlooks.ts"), `/**
  * Written by scripts/sync-autora-3d.mjs from autora-3d/: not by hand.
  */

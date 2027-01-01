@@ -190,13 +190,16 @@ await test("mesh_import adds one mesh shape that the rest of the modeller can mo
   assert.ok(JSON.stringify(got.result).includes('"triangles":12'));
 });
 
-await test("a mesh has no outline to edit, and says so", async () => {
+await test("a mesh has no outline to edit, and says so; its sharp edges are there to round", async () => {
   const e = new core.Engine(core.emptyDoc());
   const id = ((await e.execute("mesh_import", { data: b64(objOf(10)), name: "a.obj", size: 50 })).result as { id: string }).id;
-  for (const [tool, args] of [["edge_bevel", { id, group: "top", size: 1, style: "round" }], ["face_push", { id, face: "top", by: 2 }], ["shape_set", { id, cornerRadius: 3 }]] as const) {
+  for (const [tool, args] of [["face_push", { id, face: "top", by: 2 }], ["shape_set", { id, cornerRadius: 3 }]] as const) {
     const r = await e.execute(tool, args);
     assert.ok(!r.ok && /mesh brought in from a file/.test(r.error ?? ""), `${tool}: ${r.error}`);
   }
+  const rounded = await e.execute("edge_bevel", { id, group: "top", size: 1, style: "round" });
+  assert.ok(rounded.ok, rounded.error);
+  assert.ok((e.getDoc().bodies[0].rounded?.length ?? 0) >= 4, "all round its top");
   const bad = await e.execute("mesh_import", { data: b64(Buffer.from("junk")), name: "x.stl" });
   assert.ok(!bad.ok && /STL/.test(bad.error ?? ""));
   const none = await e.execute("mesh_import", { name: "x.stl" });

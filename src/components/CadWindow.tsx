@@ -176,7 +176,7 @@ const OWN_DEFAULTS: Record<"form" | "machine", string[]> = {
   machine: ["move", "panel:size", "panel:matter", "panel:joints", "way:form", "panel:ready", "panel:material", "group", "delete"],
 };
 /** On a phone, with a shape picked, its bar is what is done to that shape (S-F2b): for one, and for several. Try it keeps its place whatever was tapped: how the thing works is a tap away. */
-const PICKED_BAR = ["move", "panel:size", "panel:material", "delete", "several", "panel:edges", "try"], SEVERAL_BAR = ["move", "join", "subtract", "panel:material", "delete", "several", "group"];
+const PICKED_BAR = ["move", "panel:size", "panel:material", "duplicate", "delete", "panel:edges", "try", "several"], SEVERAL_BAR = ["move", "join", "subtract", "panel:material", "delete", "several", "group"];
 const defaultsFor = (has: (id: string) => boolean, phone: boolean): string[] => {
   const way = has("on:way:form") ? "form" : has("on:way:machine") ? "machine" : null;
   if (phone && has("move") && !["try", "strength", "apart"].some((id) => has(`on:${id}`))) return [...new Set([...(has("join") ? SEVERAL_BAR : PICKED_BAR), ...(way ? OWN_DEFAULTS[way] : []), ...CAD_DEFAULTS])];
