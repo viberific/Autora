@@ -126,7 +126,9 @@ async function main() {
       await touch("touchStart", x, y);
       await sleep(700);
       for (let px = 4; px <= 60; px += 4) { await touch("touchMove", x + px, y); await sleep(20); }
-      const under = Number(await width.inputValue());
+      // A busy page counts the finger's last step a moment after it: read once the number stands still, with the finger still down.
+      let under = Number(await width.inputValue());
+      for (let same = 0, i = 0; same < 3 && i < 50; i++) { await sleep(100); const now = Number(await width.inputValue()); same = now === under ? same + 1 : 0; under = now; }
       assert.ok(under > was + 4 && under < was + 12, `a finger slid along a number changes it a unit at a time (${was} to ${under})`);
       await shot("9-slide");
       await touch("touchEnd");

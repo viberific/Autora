@@ -664,12 +664,17 @@ async function main() {
       }
       assert.deepEqual((await doc()).bodies[0], height, "and nothing was pulled by it");
       // While it is tried a finger held still on a loose part takes hold of it instead, and no menu comes.
-      await away();
-      const ask = async (args: unknown) => pf.evaluate(async (a) => (await (window as unknown as { craft3d: { execute: (n: string, a: unknown) => Promise<{ result: { parts?: Array<{ at: number[] }> } }> } }).craft3d.execute("ui_try", a)).result, args);
+      await pmenu.getByRole("button", { name: "Close the menu" }).tap();
+      await pmenu.waitFor({ state: "detached", timeout: 30_000 });
+      const tool = async (name: string, args: unknown = {}) => pf.evaluate(async ([n, a]) => (await (window as unknown as { craft3d: { execute: (n: string, a: unknown) => Promise<{ result: unknown }> } }).craft3d.execute(n as string, a)).result, [name, args] as const);
+      const ask = async (args: unknown) => (await tool("ui_try", args)) as { parts?: Array<{ at: number[] }> };
+      await tool("doc_clear");
+      await tool("shape_add", { kind: "box", name: "Brick", x: 0, y: 0, width: 80, depth: 80, height: 80 });
       await ask({ on: true });
       await waitFor("the model to come alive", async () => !!(await ask({})).parts);
       await sleep(600);
       const stood = (await ask({})).parts![0]!.at[2]!;
+      assert.equal(await pmenu.count(), 0, "no menu is open before the finger comes down");
       await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: point });
       await sleep(1000);
       assert.equal(await pmenu.count(), 0, "the finger is holding the part, not asking for a menu");
