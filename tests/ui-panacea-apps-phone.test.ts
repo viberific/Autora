@@ -45,10 +45,13 @@ async function main() {
       throw new Error(`timed out: ${what}`);
     };
     /** One fresh phone and chat per app: the first panel move opens that app's window, and the view goes with it. */
-    const onPhone = async (title: string, recipe: string, before: Array<{ name: string; args: Record<string, unknown> }>, setup: (s: string) => Promise<void>, run: (s: string, page: Page, reach: (title: string, control: string) => Promise<{ box: { x: number; y: number; width: number; height: number } }>) => Promise<void>) => {
+    const onPhone = async (title: string, recipe: string, before: Array<{ name: string; args: Record<string, unknown> }>, setup: (s: string) => Promise<void>, run: (s: string, page: Page, reach: (title: string, control: string) => Promise<(along?: number) => Promise<void>>) => Promise<void>) => {
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
       const page: Page = await ctx.newPage();
       page.on("pageerror", (e) => errors.push(e.message));
+      // What the finger sent to the app, and what the app said: told when it did not do what it should.
+      const sent: string[] = [];
+      page.on("response", (r) => { if (r.url().endsWith("/panel")) void r.text().catch(() => "").then((said) => sent.push(`${r.request().postData()} -> ${r.status()} ${said.slice(0, 300)}`)); });
       const s = await app.newSession(`Phone ${title}`, "build");
       await setup(s);
       await page.goto(`${app.base}/?session=${s}`);
@@ -61,13 +64,16 @@ async function main() {
       };
       const events = await app.turn(s, `put the ${title} panel up`, 90_000);
       assert.deepEqual(events.filter((e) => e.kind === "tool.error").map((e) => e.payload.error), [], "no tool failed");
-      /** Pans the board with a drag on its empty ground until a control sits in the clear part of the screen (above the conversation sheet, below the header). */
+      /** Pans the board with a drag on its empty ground until a control sits in the clear part of the screen (above the conversation sheet, below the header);
+          answers with a finger on it, in the middle or so far along. */
       const reach = async (panelTitle: string, control: string) => {
         const panel = page.locator(`.pa-panel[aria-label="${panelTitle}"]`);
         await panel.waitFor();
         assert.ok((await panel.boundingBox())!.width <= 390, `${panelTitle} fits the phone`);
         /* Where the control rests: a panel glides in when it arrives, and a pan glides too, so a box read mid-glide
-           is a place the control is about to leave. Read until two readings agree. */
+           is a place the control is about to leave. Read until two readings agree. On a busy machine they can agree mid-glide, when
+           nothing was drawn between them, so the finger itself is Playwright's: it comes down once the control is still over two
+           pictures and is what is there to touch. */
         const settled = async () => {
           let last = (await panel.locator(control).boundingBox())!;
           for (let i = 0; i < 40; i++) {
@@ -81,7 +87,7 @@ async function main() {
         for (let tries = 0; tries < 6; tries++) {
           const b = await settled();
           const y = b.y + b.height / 2;
-          if (y > 90 && y < 330 && b.x >= 0 && b.x + b.width <= 390) return { box: b };
+          if (y > 90 && y < 330 && b.x >= 0 && b.x + b.width <= 390) return (along = 0.5) => panel.locator(control).tap({ position: { x: b.width * along, y: b.height / 2 }, timeout: 15_000 });
           const from = { x: 372, y: 140 };
           await page.mouse.move(from.x, from.y);
           await page.mouse.down();
@@ -91,30 +97,29 @@ async function main() {
         }
         throw new Error(`could not bring ${panelTitle} ${control} into the clear part of the screen`);
       };
-      try { await run(s, page, reach); } finally { await ctx.close(); }
+      try { await run(s, page, reach); } catch (err) { throw new Error(`${(err as Error).message}. The panel sent: ${sent.join("; ") || "nothing"}`, { cause: err }); } finally { await ctx.close(); }
     };
-    const tapMiddle = (page: Page, box: { x: number; y: number; width: number; height: number }, at = 0.5) => page.touchscreen.tap(box.x + box.width * at, box.y + box.height / 2);
 
     await test("a finger on the Tempo stepper changes the song", () => onPhone("Transport", "music.transport", [], async () => undefined, async (s, page, reach) => {
-      const { box } = await reach("Transport", 'button[aria-label="More Tempo"]');
+      const touch = await reach("Transport", 'button[aria-label="More Tempo"]');
       const before = Number(await page.locator('.pa-panel[aria-label="Transport"] input[aria-label="Tempo"]').inputValue());
-      await tapMiddle(page, box);
+      await touch();
       await until("the song is a beat faster", async () => ((await app.api("GET", `/api/studio/${s}/doc`)).body as { doc: { bpm: number } }).doc.bpm === before + 1);
     }));
 
     await test("a finger on the Width slider changes the model", () => onPhone("Size", "3d.size", [], async (s) => {
       assert.equal((await app.api("PUT", `/api/cad/${s}/doc`, { doc: mine.toJSON() })).status, 200);
     }, async (s, page, reach) => {
-      const { box } = await reach("Size", '[data-bind="model.width"] .pa-track');
-      await tapMiddle(page, box, 0.4);
+      const touch = await reach("Size", '[data-bind="model.width"] .pa-track');
+      await touch(0.4);
       await until("the part is about 200 wide", async () => { const d = ((await app.api("GET", `/api/cad/${s}/doc`)).body as { doc: ModelDoc }).doc; return Math.abs((readModel(d, "model.width") as number) - 200) <= 12; });
     }));
 
     await test("a finger on the Gravity slider changes the game", () => onPhone("Physics", "game.physics", [], async (s) => {
       assert.equal((await app.api("PUT", `/api/game/${s}/project`, { project })).status, 200);
     }, async (s, page, reach) => {
-      const { box } = await reach("Physics", '[data-bind="game.gravity"] .pa-track');
-      await tapMiddle(page, box);
+      const touch = await reach("Physics", '[data-bind="game.gravity"] .pa-track');
+      await touch();
       await until("the player's gravity is about 1500", async () => { const g = ((await app.api("GET", `/api/game/${s}/project`)).body as { project: unknown }).project; return Math.abs((readGame(g, "game.gravity") as number) - 1500) <= 60; });
     }));
 
