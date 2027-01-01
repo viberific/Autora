@@ -7,7 +7,7 @@ import crypto from "node:crypto";
 import path from "node:path";
 import type { Duplex } from "node:stream";
 import express, { type Request, type Response } from "express";
-import { captureConsole, log, setLogRedactor, type LogLevel } from "./server/logs";
+import { captureConsole, forgetLogs, keepLogs, log, setLogRedactor, type LogLevel } from "./server/logs";
 import { WebSocketServer, WebSocket } from "ws";
 import {
   PROVIDERS, cheaperSibling, contextWindow, isPriced, modelsFor, priceCall, providerSpec, vendorLabel, } from "./server/providers";
@@ -496,6 +496,7 @@ function forgetSession(id: string) {
   forgetCliThread(id);
   dropHeldSpoken(id);
   forgetForumSession(id);
+  forgetLogs(id);
   const waiting = ephemeralDrops.get(id);
   if (waiting) {
     clearTimeout(waiting);
@@ -619,8 +620,9 @@ function housekeeping(): void {
 function redactForPerson(text: string): string {
   return redactCredentials(redactStored(text), { identity: false });
 }
-// The Logs page gets the same treatment as the thread.
+// The Logs page gets the same treatment as the thread, and only then is the log saved.
 setLogRedactor(redactForPerson);
+keepLogs(path.join(stateDir(), "logs"), VERSION);
 
 const redactDeep = (value: unknown): unknown => redactDeepWith(value, redactForPerson);
 

@@ -301,17 +301,17 @@ await test("a secret containing another is blanked whole, and changes apply at o
   assert.equal(stateMod.redactSecrets("a.b*c(d)+e?"), "a.b*c(d)+e?");
 });
 
-await test("the Logs page blanks secrets too, and a redactor that logs cannot recurse", () => {
+await test("the Logs page blanks secrets too, and a redactor that logs cannot recurse", async () => {
   logs.setLogRedactor((text) => {
     console.warn("[test] redacting");
     return stateMod.redactSecrets(text);
   });
   logs.log("info", "test", "token is sk-deepseek-env-0123456789");
-  const lines = logs.readLogs({ component: "test" }).lines;
+  const { lines } = await logs.readLogs({ component: "test" });
   const last = lines[lines.length - 1];
   assert.equal(last.message, "token is [REDACTED_DEEPSEEK_API_KEY]");
   // A limit that is not a number still returns lines (it once read as NaN and returned none).
-  assert.ok(logs.readLogs({ component: "test", limit: Number("abc") }).lines.length > 0);
+  assert.ok((await logs.readLogs({ component: "test", limit: Number("abc") })).lines.length > 0);
   logs.setLogRedactor(null);
 });
 

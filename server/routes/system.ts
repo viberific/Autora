@@ -10,7 +10,8 @@
 
 import type { Express, Request, Response } from "express";
 import os from "node:os";
-import { readLogs, type LogLevel } from "../logs";
+import { errorMessage } from "../../src/lib/errors";
+import { exportOf, readLogs, writeExport, type LogLevel } from "../logs";
 
 export function systemRoutes(app: Express, deps: {
   /** The app's version, reported to the page. */
@@ -28,17 +29,43 @@ export function systemRoutes(app: Express, deps: {
 }) {
   const { version, secure } = deps;
 
-  app.get("/api/logs", (req: Request, res: Response) => {
+  app.get("/api/logs", async (req: Request, res: Response) => {
     const level = ["debug", "info", "warn", "error"].includes(String(req.query.level))
       ? (String(req.query.level) as LogLevel) : undefined;
-    res.json(readLogs({
-      level,
-      component: req.query.component ? String(req.query.component) : undefined,
-      q: req.query.q ? String(req.query.q) : undefined,
-      after: req.query.after !== undefined ? Number(req.query.after) : undefined,
-      limit: req.query.limit !== undefined ? Number(req.query.limit) : undefined,
-    }));
+    const number = (v: unknown) => (v !== undefined && Number.isFinite(Number(v)) ? Number(v) : undefined);
+    try {
+      res.json(await readLogs({
+        level,
+        component: req.query.component ? String(req.query.component) : undefined,
+        q: req.query.q ? String(req.query.q) : undefined,
+        after: number(req.query.after),
+        before: number(req.query.before),
+        version: req.query.version ? String(req.query.version) : undefined,
+        run: req.query.run === "1",
+        limit: number(req.query.limit),
+      }));
+    } catch (err) {
+      res.status(500).json({ error: errorMessage(err) });
+    }
   });
+
+  /** The saved logs of the versions ticked, as a download: ?version=0.9.553&version=0.9.554 (none: all of them). */
+  app.get("/api/logs/export", async (req: Request, res: Response) => {
+    const asked = [req.query.version ?? []].flat().map(String);
+    const found = exportOf(asked);
+    if (!found) return res.status(404).json({ error: "There is no saved log of that version." });
+    res.setHeader("Content-Type", found.versions.length === 1 ? "text/plain; charset=utf-8" : "application/zip");
+    res.setHeader("Content-Disposition", `attachment; filename="${found.name}"`);
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      await writeExport(found.versions, res, req.query.tz ? String(req.query.tz) : undefined);
+      res.end();
+    } catch {
+      // Part of it has gone out already: a download cut short says so itself.
+      res.destroy();
+    }
+  });
+
   // 1. Origin & Runtime Info
   app.get("/api/origin", (req: Request, res: Response) => {
     res.json({

@@ -84,7 +84,7 @@ export function StatusPage({
   const { unread, again } = useRead(useCallback(async () => {
     const get = (url: string) => readJson<any>(url).catch(() => null);
     const answers = await Promise.all([
-      "/api/system", "/api/settings", "/api/usage", "/api/mcp", "/api/logs?level=error&limit=200", "/api/tools/health",
+      "/api/system", "/api/settings", "/api/usage", "/api/mcp", "/api/logs?level=error&limit=200&run=1", "/api/tools/health",
       "/api/custom-tools", "/api/storage", "/api/harness-issues", "/api/model-scores",
     ].map(get));
     if (answers.every((a) => a === null)) throw new Error("Autora did not answer");

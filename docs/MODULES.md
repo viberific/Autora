@@ -203,7 +203,10 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   HTTPS, including upgrades: configured names fail closed until resolved,
   loopback remains allowed; direct authenticated tunnel connectors must be
   explicitly trusted), `tls.ts` (the optional https listener and the
-  certificates it issues), `logs.ts` (the Logs page's ring buffer).
+  certificates it issues), `logs.ts` (the log: the newest
+  5000 lines in memory for the Logs page, every line on disk, and the download), `logstore.ts` (the saved log: one file of JSON
+  lines for each version of Autora in `$AUTORA_HOME/logs`, 20 MB each and 100 MB in all, the oldest version cleared first;
+  incognito chats never written, a deleted chat's lines taken out), `scrub.ts` (blanks what has the shape of a secret).
 - How it learns and runs on its own:
   - `memory.ts`: the memory graph (ranked recall, merging near-copies,
     provisional to confirmed).
