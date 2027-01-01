@@ -688,11 +688,22 @@ const GAME = [
     "Game (Pictures & sounds: the files, and beside or under them what the picked one is; Game settings: the drawer with every part of the game, external events and layouts as Shared rules and Shared layouts, resources as Pictures & sounds; " +
     "Preferences, how the rules and the scene are shown) and File " +
     "(Save, Open a file…, Close, Undo, Redo, Rename, Link to…, Maximise, Export web game: Make the .zip, then Download the .zip) and Autora (Ask Autora, You write), with Ask Autora's field at its top. Play " +
-    "runs the game inside the window (a box with Restart, Full screen and Stop), never in a pop-up. Add object opens the editor's New " +
+    "runs the game inside the window with nothing over it, never in a pop-up, and hands it the keys at once. Add object opens the editor's New " +
     "object dialog, which starts on objects from scratch (there is no Asset Store: nothing is fetched). Abilities is the picked object's " +
     "behaviors (jump, move, physics). On the Rules sheet or another editor a Back to the scene chip returns. Name an entry by its group, " +
     "as in \"right-click the scene, Scenes, New scene\". You have every part " +
     "of the game through the game_* tools whatever is shown. The game is changed and the editor reloads it.",
+  "  While it plays. The person controls it: the keys go straight to the game, and on a phone the keys the game listens to are buttons under the thumbs " +
+    "(arrows or WASD at the left, up to six others at the right; none when the game reads touches itself), in an exported game too. A right-click on the running game opens " +
+    "its menu, which is then only what is done to a game being played: Stop (Esc, unless the game uses Escape), Restart, Full screen, Feel and Controls (the keys it listens to). Stop also shows at the top when the " +
+    "pointer goes there. Feel is sliders for every number in the game's Feel variable, and for the movement and physics of its objects; one that is moved changes the game being played as it runs and is kept in it. Feel is in the menu " +
+    "while building too. When you change the game while it plays, it starts again by itself with your change, a moment after you stop.",
+  "  A game worth playing. Before you say a game is done the person must be able to control it, see it and tune it. Keep two structure variables in the project's variables: Feel (game_template feel), every number " +
+    "that decides how it plays, read by the rules every frame, never once at the start and never written into code; and Controls (game_template controls), a word for what each key does, which names the phone's buttons. Read keys " +
+    "through the engine (KeyFromTextPressed, a movement behavior, or gdjs.evtTools.input.isKeyPressed in a JavaScript rule), or the phone's buttons never appear. A 3D game with a figure to steer starts from game_template player-3d: one rule that walks, jumps, is stopped by every " +
+    "3D box and keeps the camera behind it; do not write a 3D controller or its camera from nothing. Something it does not cover (a skater, a car) is a JavaScript rule (game_template js) built the same way: state kept on runtimeScene, movement in small steps, " +
+    "solid boxes looked for before moving, a camera eased behind. Show what happened: a score or a word on a 2d layer, a sound, a way to start again. A box with no picture is drawn in its own colour. game_check also says " +
+    "when nothing answers the person, when a 3D scene has no light or camera, and when code keeps its numbers from them; game_play says which keys the game listened for.",
   "  3D models and physics. game_from_model brings shapes of the chat's Autora 3D model (by shape or group name; none means everything " +
     "visible) into the game as a 3D object (Scene3D::Model3DObject, kept as a GLB resource, standing on its z, its size the model's mm in " +
     "pixels at scale), with rigid-body physics on GDevelop's Physics3D behaviour (Jolt) when asked: physics.feel is the person's words " +

@@ -56,6 +56,12 @@ async function openMenu(page: Page, frame: () => Frame) {
     throw new Error(`${(e as Error).message} (menu ${(await page.locator(".pa-board-menu").count()) ? `open, row: ${row.join(", ")}` : "not open"}; the editor's keys were at ${focus}; the page's at ${top})`);
   });
 }
+/** The menu of a game that is playing: a right-click on it. */
+async function openMenuPlaying(page: Page) {
+  const box = (await page.locator('iframe[src*="gdevelop-editor"]').boundingBox())!;
+  await page.mouse.click(box.x + box.width / 3, box.y + box.height / 2, { button: "right" });
+  await page.waitForSelector('.pa-board-menu-icons button[data-icon="Stop"]', { timeout: 10_000 });
+}
 /** An entry of a group of the open menu: the group, then the entry beside it. */
 async function pick(page: Page, group: string, entry: string | RegExp) {
   await (await groupRow(page, new RegExp(`^${group}$`))).click();
@@ -205,21 +211,8 @@ async function main() {
       const reach = await game!.evaluate(async (u) => fetch(u).then((r) => r.status, () => "blocked"), `${app.base}/api/sessions`);
       assert.equal(reach, "blocked", "and it cannot read the app's API");
       assert.equal(await editor().locator("#autora-play").count(), 1, "in a box over the scene, not a pop-up window");
-      const stop = editor().locator("#autora-play button.is-stop");
-      await stop.click({ timeout: 10_000 }).catch(async (e) => {
-        const why = await editor().evaluate(() => {
-          const b = document.querySelector("#autora-play button.is-stop");
-          if (!b) return "no Stop button in the box";
-          const hidden: string[] = [];
-          for (let el: Element | null = b; el; el = el.parentElement) {
-            if (el.getAttribute("aria-hidden") === "true" || el.hasAttribute("inert")) hidden.push(`${el.tagName}#${el.id}.${el.className}`);
-          }
-          const r = b.getBoundingClientRect();
-          const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-          return `hidden by: ${hidden.join(", ") || "nothing"}; box ${Math.round(r.width)}x${Math.round(r.height)}; on top: ${top ? `${top.tagName}.${top.className}` : "none"}`;
-        });
-        throw new Error(`Stop could not be pressed (${why}): ${(e as Error).message.split("\n")[0]}`);
-      });
+      await openMenuPlaying(page);
+      await page.locator('.pa-board-menu-icons button[data-icon="Stop"]').click();
       await waitFor("the box to go", async () => (await editor().locator("#autora-play").count()) === 0);
       await openMenu(page, editor);
       assert.equal(await page.locator('.pa-board-menu-icons button[data-icon="Play"]').count(), 1, "Play again, not Stop, once it has stopped");

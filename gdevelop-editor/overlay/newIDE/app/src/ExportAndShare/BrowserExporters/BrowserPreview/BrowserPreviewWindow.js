@@ -9,17 +9,90 @@ export const PLAY_ID = 'autora-play';
 
 export const isPlaying = (): boolean => !!document.getElementById(PLAY_ID);
 
+/** The frame the game plays in, while it does. */
+const playFrame = (): ?HTMLIFrameElement => {
+  const box = document.getElementById(PLAY_ID);
+  return box ? (box.querySelector('iframe'): any) : null;
+};
+
+/** Whether the person is in the editor, and not writing in the chat: this page's frame is where the keys are on Autora's page. */
+const personIsHere = (): boolean => {
+  const here: any = window.frameElement;
+  return !here || here.ownerDocument.activeElement === here;
+};
 /** Put the game away: the box goes, and the window it was in is `closed`, which the editor already handles. */
 export const stopPlaying = () => {
   const box = document.getElementById(PLAY_ID);
-  if (box) box.remove();
+  if (box) {
+    box.remove();
+    // The keys went with the game's frame: the scene has them now.
+    if (personIsHere()) window.focus();
+  }
   tellAutora({ playing: false });
 };
 
+/* One of the editor's own dialogs is up (it shows one while it makes the game): it holds the keys, and takes them back from anything else. */
+const dialogUp = (): boolean =>
+  Array.from(document.querySelectorAll('.MuiDialog-root')).some(
+    (el: any) => el.getAttribute('aria-hidden') !== 'true' && getComputedStyle(el).visibility !== 'hidden'
+  );
+let giving = null;
+/**
+ * The keys are the game's while one plays, as soon as no dialog holds them. A page can have let go of them without its frame being any
+ * less the active element (its dialog went, a menu beside it was pressed), and focus() on that does nothing: the window takes them
+ * first, then the game.
+ */
+export const giveKeysToGame = (tries?: number = 50) => {
+  clearTimeout(giving);
+  const frame = playFrame();
+  if (!frame || !personIsHere()) return;
+  if (dialogUp()) {
+    if (tries > 0) giving = setTimeout(() => giveKeysToGame(tries - 1), 100);
+    return;
+  }
+  if (document.activeElement === frame && document.hasFocus()) return;
+  window.focus();
+  if (document.activeElement === frame) frame.blur();
+  frame.focus();
+};
+
+export const playFullScreen = () => {
+  const frame = playFrame();
+  if (frame && frame.requestFullscreen) frame.requestFullscreen().then(() => frame.focus(), () => {});
+};
+
+/** A setting changed while the game plays is changed in it as well (GDJS/Runtime/autora-play.js). The game has no origin to name. */
+export const tellGame = (message: { [string]: any }) => {
+  const frame = playFrame();
+  if (frame && frame.contentWindow) frame.contentWindow.postMessage(message, '*');
+};
+
+/* What the game says (autora-play.js) goes on to Autora's window, which draws the menu and Stop. It is code from anywhere, so only
+   these few things are taken from it, each made what it should be. */
+window.addEventListener('message', (event: any) => {
+  const frame = playFrame();
+  const said = event.data && event.data.autoraPlay;
+  if (!frame || event.source !== frame.contentWindow || !said || typeof said !== 'object') return;
+  if (said.stop) stopPlaying();
+  else if (said.menu) tellAutora({ menu: { x: Math.round(Number(said.menu.x) || 0), y: Math.round(Number(said.menu.y) || 0) } });
+  else if (typeof said.near === 'boolean') tellAutora({ near: said.near });
+  else if (Array.isArray(said.keys)) {
+    tellAutora({
+      keys: said.keys.slice(0, 40).map(k => ({ key: String(k && k.key).slice(0, 20), says: String(k && k.says).slice(0, 20) })),
+    });
+  }
+});
+// The window gives the editor the keys as its menu closes: a game that plays has them.
+window.addEventListener('focus', (event: any) => {
+  if (event.target === window) setTimeout(() => giveKeysToGame(), 0);
+});
+
 /**
  * Where a preview plays. GDevelop opens a pop-up window for it; Autora plays the game in the window
- * the person is already in: a box over the scene (Stop, Restart, Full screen, and the game under them),
- * so building and play-testing are one place and nothing is blocked as a pop-up.
+ * the person is already in: a box over the scene with the game in it and nothing else (S-W1), so
+ * building and play-testing are one place and nothing is blocked as a pop-up. Stop, Restart and Full
+ * screen are in the piece's menu, and a Stop that shows when it is reached for is drawn by Autora's
+ * window (src/components/GameWindow.tsx).
  *
  * The box holds an iframe, and the iframe's window is what the preview launcher gets back: it sets that
  * window's location to the game, focuses it, and watches whether it is `closed`, all of which an
@@ -36,25 +109,8 @@ export const immediatelyOpenNewPreviewWindow = (
   const box = document.createElement('div');
   box.id = PLAY_ID;
   box.className = 'autora-play';
-  box.setAttribute('role', 'dialog');
+  box.setAttribute('role', 'region');
   box.setAttribute('aria-label', 'Playing your game');
-
-  const bar = document.createElement('div');
-  bar.className = 'autora-play-bar';
-  const title = document.createElement('span');
-  title.className = 'autora-play-title';
-  title.textContent = 'Playing';
-  const spacer = document.createElement('span');
-  spacer.className = 'autora-play-spacer';
-  const button = (label: string, text: string, on: () => void) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'autora-play-btn';
-    b.setAttribute('aria-label', label);
-    b.textContent = text;
-    b.addEventListener('click', on);
-    return b;
-  };
 
   const frame = document.createElement('iframe');
   frame.className = 'autora-play-frame';
@@ -62,25 +118,7 @@ export const immediatelyOpenNewPreviewWindow = (
   frame.title = 'Your game';
   frame.setAttribute('allow', 'fullscreen; autoplay; gamepad');
   frame.setAttribute('allowfullscreen', '');
-  // The game's own size is the shape of the box it is played in.
-  frame.style.aspectRatio = `${project.getGameResolutionWidth()} / ${project.getGameResolutionHeight()}`;
-
-  const restart = button('Restart', 'Restart', () => {
-    const e = (window: any).__autoraEditor;
-    stopPlaying();
-    if (e && e.rail) e.rail.launchNewPreview();
-  });
-  const full = button('Full screen', 'Full screen', () => {
-    if (frame.requestFullscreen) frame.requestFullscreen();
-  });
-  const stop = button('Stop', 'Stop', stopPlaying);
-  stop.classList.add('is-stop');
-  bar.append(title, spacer, restart, full, stop);
-
-  const stage = document.createElement('div');
-  stage.className = 'autora-play-stage';
-  stage.append(frame);
-  box.append(bar, stage);
+  box.append(frame);
   document.body.appendChild(box);
 
   const previewWindow = frame.contentWindow;
@@ -90,8 +128,7 @@ export const immediatelyOpenNewPreviewWindow = (
   }
   displayBlackLoadingScreenOrThrow(previewWindow);
   // Keys go to the game as soon as it is there, and again when it is clicked.
-  frame.addEventListener('load', () => frame.focus());
-  stage.addEventListener('pointerdown', () => frame.focus());
+  frame.addEventListener('load', () => giveKeysToGame());
   tellAutora({ playing: true });
 
   return previewWindow;

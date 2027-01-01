@@ -34,12 +34,13 @@ import { artifactPath, getArtifact, type Artifact } from "./artifacts";
 import { keepBefore, pieceName, savePiece, startOver } from "./piecefile";
 import { chatTitle } from "./folders";
 import { playPreview, parseSteps, type Played } from "./gameplay";
+import { CONTROLS_VARIABLE, FEEL_VARIABLE, JS_EVENT, PLAYER_3D_EVENT } from "./game-rules";
 import type { ChatImage } from "./llm";
 import { PdfRenderError } from "./pdfrender";
 import { stateDir } from "./state";
 import { readDoc, saveDoc } from "./store";
 import { editorMissing, staticDir } from "./staticfiles";
-import { GAME_OBJECT, isGameBind, writeGame } from "../src/lib/panacea/apps/game";
+import { feelOf, GAME_OBJECT, isFeelBind, isGameBind, liveChange, writeFeel, writeGame } from "../src/lib/panacea/apps/game";
 import { PHYSICS3D, objectNameFor, physicsOf, placeModel, readPhysics, type Physics } from "../src/lib/gamephysics";
 import { cadAvailable, modelForGame, onModelChange } from "./caddesk";
 import type { Value } from "../src/lib/panacea/atoms";
@@ -328,17 +329,17 @@ export function gameState(session: string): GameState {
  * window takes the new version. Used by the page (`who` "person": without moving the camera) and by the agent
  * (`panacea_set`). Refuses, with the reason, rather than half-doing it.
  */
-export function gamePanel(session: string, bind: string, value: unknown, object: unknown, who: "agent" | "person"): { ok: true; did: string } | { ok: false; error: string } {
+export function gamePanel(session: string, bind: string, value: unknown, object: unknown, who: "agent" | "person"): { ok: true; did: string; live?: unknown } | { ok: false; error: string } {
   if (!isSessionId(session)) return { ok: false, error: "Autora Games needs a chat to work in." };
-  if (!isGameBind(bind) || bind === GAME_OBJECT) return { ok: false, error: `nothing in the game answers to ${bind}` };
+  if (!(isGameBind(bind) || isFeelBind(bind)) || bind === GAME_OBJECT) return { ok: false, error: `nothing in the game answers to ${bind}` };
   const next: Json = JSON.parse(JSON.stringify(projectOf(session)));
-  const done = writeGame(next, bind, value as Value, object);
+  const done = isFeelBind(bind) ? writeFeel(next, bind, value as Value) : writeGame(next, bind, value as Value, object);
   if ("error" in done) return { ok: false, error: done.error };
   const entry = entryFor(session);
   setOpen(session, true);
   if (who === "person") entry.quiet = nextRev(entry);
   commit(session, next, "agent");
-  return { ok: true, did: done.did };
+  return { ok: true, did: done.did, live: typeof value === "number" ? liveChange(next, bind, value, object) : null };
 }
 
 /** The game as it is now if the chat has one, for what the agent reads off the canvas. */
@@ -667,6 +668,42 @@ function audit(project: Json, scenes?: Set<string>): string[] {
   }
   if (typeof project.firstLayout === "string" && project.firstLayout && !seenScenes.has(project.firstLayout)) warn(`firstLayout is "${project.firstLayout}", but there is no such scene.`);
   return warnings;
+}
+
+/** Behaviors the engine moves with the arrows by itself (each can be told not to), and objects that are made to be touched. */
+const SELF_STEERED = /^(PlatformBehavior::PlatformerObjectBehavior|TopDownMovementBehavior::TopDownMovementBehavior|Physics3D::PhysicsCharacter3D|Physics3D::PhysicsCar3D)$/;
+const TOUCHED = /^(DraggableBehavior::Draggable)$|Button|Joystick|TextInput/;
+/** An instruction or a line of code that reads the keys, the pointer or a gamepad. */
+const LISTENS = /Key(FromText)?(Just)?(Pressed|Released)|AnyKey|MouseButton|SourisSurObjet|CursorX|CursorY|MouseX|MouseY|Touch|Gamepad|isKeyPressed|wasKey|getInputManager|addEventListener/;
+
+/** What would make the game a poor one to play though nothing in it is wrong: said by game_check, before the agent calls it ready. */
+function playability(project: Json): string[] {
+  const found: string[] = [];
+  const own = new Set(asArray(project.eventsFunctionsExtensions).map((e: Json) => String(e?.name)));
+  const shared = asArray(project.objects);
+  const answers = (o: Json) => TOUCHED.test(String(o?.type)) || asArray(o?.behaviors).some((b: Json) => (SELF_STEERED.test(String(b?.type)) && b.ignoreDefaultControls !== true) || TOUCHED.test(String(b?.type)) || own.has(String(b?.type).split("::")[0]!));
+  const everything = JSON.stringify([asArray(project.layouts).map((l: Json) => l?.events), project.externalEvents, project.eventsFunctionsExtensions]);
+  const anything = asArray(project.layouts).some((l: Json) => asArray(l?.instances).length || asArray(l?.events).length);
+  if (anything && !LISTENS.test(everything) && ![...shared, ...asArray(project.layouts).flatMap((l: Json) => asArray(l?.objects))].some(answers)) {
+    found.push("Nothing in the game answers the person: no rule reads a key, the mouse or a touch, and no object moves by itself with the arrows. Unless it is only to be watched, give the player controls (game_catalog \"key pressed\", a Platformer or Top-down behavior, or game_template player-3d).");
+  }
+  for (const layout of asArray(project.layouts)) {
+    const solid = new Set([...shared, ...asArray(layout?.objects)].filter((o: Json) => String(o?.type).startsWith("Scene3D::")).map((o: Json) => o.name));
+    if (!asArray(layout?.instances).some((i: Json) => solid.has(i?.name))) continue;
+    const rules = JSON.stringify(layout.events ?? []);
+    if (!asArray(layout.layers).some((l: Json) => asArray(l?.effects).some((e: Json) => /Light$/.test(String(e?.effectType)))) && !/THREE\.\w*Light|::\w*Light/.test(rules)) {
+      found.push(`The 3D scene "${layout.name}" has no light, so lit things in it are black: give its base layer the effects Scene3D::HemisphereLight and Scene3D::DirectionalLight (isCastingShadow for shadows).`);
+    }
+    if (!/Scene3D::(SetCamera|TurnCamera|Camera)|scene3d\.camera|getThreeCamera/.test(rules) && !/Scene3D::(SetCamera|TurnCamera)|scene3d\.camera|ThirdPerson|FirstPerson/.test(everything)) {
+      found.push(`Nothing places the camera in the 3D scene "${layout.name}", so it is seen flat from above: copy game_template player-3d (a camera behind the player) or camera-3d.`);
+    }
+  }
+  const code = asArray(project.layouts).some((l: Json) => /"inlineCode":"(?:[^"\\]|\\.){600,}/.test(JSON.stringify(l?.events ?? [])));
+  const has = (name: string) => [project, ...asArray(project.layouts)].some((h: Json) => asArray(h?.variables).some((v: Json) => v?.name === name && v.type === "structure" && asArray(v.children).length));
+  if (code && !has(FEEL_VARIABLE.name)) {
+    found.push("The game has rules in JavaScript but no Feel variable, so the person cannot change how it plays without reading code: keep the speeds, jump, gravity and camera distance in it (game_template feel) and read them from there every frame. They then have them as sliders in the menu, while they play.");
+  }
+  return found;
 }
 
 const objectTypeKnown = (type: string, project: Json): boolean =>
@@ -1002,9 +1039,20 @@ const EVENT_TEMPLATES: Record<string, Json> = {
     ],
   },
   action: { type: { value: "TypeFromGameCatalog" }, parameters: ["", "..."], subInstructions: [] },
+  js: JS_EVENT,
+  "player-3d": PLAYER_3D_EVENT,
+  feel: FEEL_VARIABLE,
+  controls: CONTROLS_VARIABLE,
   variable: { name: "Score", type: "number", value: 0 },
   "variable-structure": { name: "Player", type: "structure", children: [{ name: "Health", type: "number", value: 100 }] },
   "object-group": { name: "Enemies", objects: [{ name: "Enemy1" }, { name: "Enemy2" }] },
+};
+
+const TEMPLATE_NOTES: Record<string, string> = {
+  js: " A rule in JavaScript, run every frame; insert it into a scene's events. Use it when the engine's own actions cannot do the thing. Keep every number a person would tune in the Feel variable (kind feel), and the keys through gdjs.evtTools.input.isKeyPressed(runtimeScene, \"Space\") so the phone's pad has them.",
+  "player-3d": " A whole 3D player in one rule: it walks, jumps, stands on and is stopped by every 3D box (turned and sloping ones too), with the camera behind it. It needs a 3D object called Player standing on a box, lights on the base layer, and the global variables from kinds feel and controls. Insert it into the scene's events as it is, then add your own rules after it: coins, doors, enemies. Do not write a camera rule beside it.",
+  feel: " The numbers that decide how the game plays, for the project's variables (path: variables). Every number in a structure called Feel is a slider in the game's menu, which the person moves while they play: name them as a person would say them, and read them in rules every frame, never once at the start. These are the ones player-3d reads; add your game's own.",
+  controls: " What each key does, in a word, for the project's variables (path: variables): the name is the key as the rule reads it (Space, x, Return), the value is what the button says on a phone's pad and in the menu's Controls. The arrows and WASD need none.",
 };
 
 function templateFor(args: Record<string, any>): { ok: boolean; text: string } {
@@ -1049,7 +1097,7 @@ function templateFor(args: Record<string, any>): { ok: boolean; text: string } {
     default: {
       const found = EVENT_TEMPLATES[kind];
       if (!found) return { ok: false, text: `kind is one of: scene, layer, instance, object, animation, behavior, resource, ${Object.keys(EVENT_TEMPLATES).join(", ")}.` };
-      const extra = kind === "camera-3d" ? " A 3D camera behind the action looking at a point: x, y, z of the camera, then of the point it looks at. Keep it as an event with no condition, so it runs every frame (placing the camera, then aiming it, in this order: aimed once at the start it points the wrong way). Give the base layer lights too (game_from_model adds them). Make the values the scene's." : kind === "condition" ? " Take type and the parameter list from game_catalog; parameters are strings, in order from 0. A key, a mouse button, a layer or a scene is an expression: write it quoted, like [\"\", \"\\\"Left\\\"\"] for KeyFromTextPressed." : kind === "event" ? " Conditions all hold for the actions to run; with none the actions run every frame. Nested events run when their parent's conditions hold." : kind === "action" ? " Take type and the parameter list from game_catalog; parameters are strings, in order from 0 (slot 0 is internal, \"\", when the visible ones start at 1)." : "";
+      const extra = TEMPLATE_NOTES[kind] ?? (kind === "camera-3d" ? " A 3D camera behind the action looking at a point: x, y, z of the camera, then of the point it looks at. Keep it as an event with no condition, so it runs every frame (placing the camera, then aiming it, in this order: aimed once at the start it points the wrong way). Give the base layer lights too (game_from_model adds them). Make the values the scene's." : kind === "condition" ? " Take type and the parameter list from game_catalog; parameters are strings, in order from 0. A key, a mouse button, a layer or a scene is an expression: write it quoted, like [\"\", \"\\\"Left\\\"\"] for KeyFromTextPressed." : kind === "event" ? " Conditions all hold for the actions to run; with none the actions run every frame. Nested events run when their parent's conditions hold." : kind === "action" ? " Take type and the parameter list from game_catalog; parameters are strings, in order from 0 (slot 0 is internal, \"\", when the visible ones start at 1)." : "");
       return { ok: true, text: `${kind}:${extra}\n${json(found)}` };
     }
   }
@@ -1483,7 +1531,7 @@ export async function runGameTool(session: string, name: string, args: Record<st
 
       case "game_check": {
         const project = projectOf(session);
-        const warnings = audit(project);
+        const warnings = [...audit(project), ...playability(project)];
         return { ok: true, summary: warnings.length ? `${warnings.length} thing${warnings.length === 1 ? "" : "s"} to look at:\n- ${warnings.join("\n- ")}` : "Nothing looks wrong: every instruction exists with the right number of parameters, every instance has its object, every picture is in the resources.", preview: warnings.length ? `${warnings.length} to look at` : "all clear" };
       }
 
@@ -1562,6 +1610,7 @@ export async function runGameTool(session: string, name: string, args: Record<st
           `Played the game for ${played.seconds} s: ${played.shots.length} picture${played.shots.length === 1 ? "" : "s"} (${played.shots.map((x) => x.label).join(", ")}), in this result and shown in the conversation.${how}${stale}`,
           played.frames < 10 ? `Only ${played.frames} frames were drawn: the game did not start, or it froze.` : `${played.frames} frames were drawn.`,
           played.shots.length > 1 ? (played.changed ? "The screen was different in the last picture than in the first." : "The screen was the same in the first and last pictures: nothing visible happened. If you pressed keys, the game may not be listening to them, or the player is not where you think.") : "",
+          !played.keys ? "" : played.keys.length ? `It listens for: ${played.keys.join(", ")}${played.pointer ? ", and the mouse or a touch" : ""}.` : played.pointer ? "It listens for the mouse or a touch, and no keys." : "It listened for no key, mouse or touch in the scenes that were played: the person has nothing to control it with.",
           played.problems.length ? `The game reported ${played.problems.length} problem${played.problems.length === 1 ? "" : "s"}:\n${played.problems.map((x) => `- ${x}`).join("\n")}` : "The game reported no errors.",
           "You cannot hear it, and a picture cannot show how it feels to play: ask the person how it plays before you say it is right.",
         ].filter(Boolean);
@@ -1634,7 +1683,15 @@ export function gameRoutes(app: Express, opts: { exists: (session: string) => bo
     const bind = typeof req.body?.bind === "string" ? req.body.bind : "";
     const done = gamePanel(id, bind, req.body?.value, req.body?.object, "person");
     if (!done.ok) return res.status(400).json({ error: done.error });
-    res.json({ rev: entryFor(id).rev, did: done.did });
+    res.json({ rev: entryFor(id).rev, did: done.did, live: done.live });
+  });
+
+  /* What a person can tune by hand now (the menu's Feel): the game's own numbers, and the settings of the object picked. */
+  app.get("/api/game/:session/feel", (req, res) => {
+    const id = known(req, res);
+    if (!id) return;
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ feel: feelOf(projectOf(id), typeof req.query.object === "string" ? req.query.object : undefined) });
   });
 
   /* The person sent shapes from the 3D window to the game (its Export & file card): the same bridge the agent's

@@ -318,6 +318,37 @@ await test("a placeholder picture is made when there is no art yet: a real PNG o
   assert.equal((await run("game_import", { placeholder: { width: 8, height: 8, color: "red" } })).ok, false);
 });
 
+await test("game_check says when the person could not control, see or tune a game, and is quiet once they can", async () => {
+  const s = "playable1";
+  const box = (name: string) => ({ ...JSON.parse(JSON.stringify(catalog.templates.objects["Scene3D::Cube3DObject"])), name });
+  const at = (name: string) => ({ ...JSON.parse(JSON.stringify(catalog.templates.instance)), name });
+  const check = async () => (await game.runGameTool(s, "game_check", {})).summary;
+  const edit = async (ops: unknown[]) => { const r = await game.runGameTool(s, "game_edit", { writes: "agent", ops }); assert.equal(r.ok, true, r.summary); return r.summary; };
+  const shape = async (kind: string) => { const t = (await game.runGameTool(s, "game_template", { kind })).summary; return JSON.parse(t.slice(t.indexOf("\n") + 1)); };
+  await game.runGameTool(s, "game_open", {});
+  assert.doesNotMatch(await check(), /answers the person/, "an empty game is not told off for being empty");
+  const said = await edit([{ op: "insert", path: "layouts[0].objects", value: box("Player") }, { op: "insert", path: "layouts[0].instances", value: at("Player") }]);
+  assert.doesNotMatch(said, /answers the person/, "only the check says it, not every edit on the way there");
+  for (const needle of [/Nothing in the game answers the person/, /has no light/, /Nothing places the camera/]) assert.match(await check(), needle);
+  // The player the agent copies puts all of it right but the light, and the numbers once they are in Feel.
+  await edit([{ op: "insert", path: "layouts[0].events", value: await shape("player-3d") }]);
+  assert.doesNotMatch(await check(), /answers the person|places the camera/);
+  assert.match(await check(), /no Feel variable/);
+  await edit([{ op: "insert", path: "variables", value: await shape("feel") }, { op: "insert", path: "variables", value: await shape("controls") },
+    { op: "insert", path: "layouts[0].layers[0].effects", value: { effectType: "Scene3D::DirectionalLight", name: "Sun", doubleParameters: {}, stringParameters: {}, booleanParameters: {} } }]);
+  assert.match(await check(), /Nothing looks wrong/);
+});
+
+await test("a behavior that moves with the arrows is enough to play with, unless it was told not to listen", async () => {
+  const s = "playable2";
+  const hero = (ignoreDefaultControls: boolean) => ({ ...JSON.parse(JSON.stringify(catalog.templates.objects.Sprite)), name: "Hero", behaviors: [{ ...catalog.templates.behaviors["TopDownMovementBehavior::TopDownMovementBehavior"], name: "Move", ignoreDefaultControls }] });
+  await game.runGameTool(s, "game_open", {});
+  await game.runGameTool(s, "game_edit", { writes: "agent", ops: [{ op: "insert", path: "layouts[0].objects", value: hero(true) }, { op: "insert", path: "layouts[0].instances", value: { ...catalog.templates.instance, name: "Hero" } }] });
+  assert.match((await game.runGameTool(s, "game_check", {})).summary, /answers the person/);
+  await game.runGameTool(s, "game_edit", { ops: [{ op: "set", path: "layouts[0].objects[Hero].behaviors[Move].ignoreDefaultControls", value: false }] });
+  assert.doesNotMatch((await game.runGameTool(s, "game_check", {})).summary, /answers the person/);
+});
+
 await test("the game is kept on disk and comes back", async () => {
   await new Promise((r) => setTimeout(r, 900));
   const file = path.join(dir, `game-${S}.json`);

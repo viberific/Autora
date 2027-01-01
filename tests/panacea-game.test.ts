@@ -36,6 +36,22 @@ const project = (): any => {
   return p;
 };
 
+await test("Feel: the game's own numbers and the mover's settings, each written back and told to a game that plays", () => {
+  const p = project();
+  assert.deepEqual(game.feelOf(p).map((f) => f.of), ["Player"], "no Feel variable: only what the movement behaviour has");
+  p.variables = [{ name: "Feel", type: "structure", children: [{ name: "TopSpeed", type: "number", value: 900 }, { name: "Title", type: "string", value: "9" }] }];
+  const [own, player] = game.feelOf(p);
+  assert.deepEqual(own!.settings.map((c) => [c.bind, c.label, c.value]), [["feel.TopSpeed", "Top speed", 900]], "numbers only, named as words");
+  assert.ok(own!.settings[0]!.max >= 1800 && own!.settings[0]!.min === 0, "room to go well past it");
+  assert.ok(player!.settings.some((c) => c.bind === "game.jump" && c.value === 600));
+  assert.deepEqual(game.feelOf(p, "Rock").map((f) => f.of), [undefined], "a rock picked has nothing of its own, and is not given the player's");
+  assert.ok(!("error" in game.writeFeel(p, "feel.TopSpeed", 1200)));
+  assert.equal(p.variables[0].children[0].value, 1200);
+  assert.ok("error" in game.writeFeel(p, "feel.Nothing", 1), "one it does not have is refused, not made");
+  assert.deepEqual(game.liveChange(p, "feel.TopSpeed", 1200), { autoraPlay: "feel", name: "TopSpeed", value: 1200 });
+  assert.deepEqual(game.liveChange(p, "game.jump", 700, "Player"), { autoraPlay: "set", object: "Player", behavior: "Behavior", call: "setJumpSpeed", value: 700 });
+});
+
 await test("what a control shows is read off the object it acts on: the one picked, else the first that moves", () => {
   const p = project();
   assert.deepEqual(game.gameOptions(p).map((o) => o.value), ["Player", "Ghost"], "the rock does not move, so it is not offered");

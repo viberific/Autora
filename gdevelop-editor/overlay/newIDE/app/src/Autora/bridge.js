@@ -3,7 +3,9 @@
  * The editor's wire to Autora's window around it (src/components/GameWindow.tsx), by postMessage:
  *
  *   editor -> window   {ready}            a game is open in the editor
- *   window -> editor   {reload}           the agent changed the game on the server: take it, with what was done here meanwhile
+ *   window -> editor   {reload}           the agent changed the game on the server: take it, with what was done here meanwhile, and a game
+ *                                         being played starts again with it ({quiet}: a setting it has been told already)
+ *   window -> editor   {live}             a setting changed in the piece's menu, for the game being played (BrowserPreviewWindow.js)
  *   editor -> window   {overtaken}        both changed the same thing, and the other's stands
  *   editor -> window   {kept}             a change was saved
  *   window -> editor   {theme}            Autora's colours changed: start again with them
@@ -21,7 +23,8 @@ import { together } from './together'; // src/lib/together.ts, made JavaScript t
 import { AUTORA_STORAGE_NAME, readGame, writeGame } from '../ProjectsStorage/AutoraStorageProvider';
 import { serializeToJSObject, unserializeFromJSObject } from '../Utils/Serializer';
 import { getAutoraSession, tellAutora, isInAutora } from './session';
-import { startAutoraRail } from './rail';
+import { playAsChanged, startAutoraRail } from './rail';
+import { isPlaying, tellGame } from '../ExportAndShare/BrowserExporters/BrowserPreview/BrowserPreviewWindow';
 
 /** How long the person must have been still before what they did is saved. */
 const QUIET_MS = 1200;
@@ -166,16 +169,20 @@ export const startAutoraBridge = () => {
     }
   }, CHECK_EVERY_MS);
 
-  const takeIn = () => {
-    reload().catch(err => tellAutora({ problem: String((err && err.message) || err) }));
+  const takeIn = (quiet: boolean) => {
+    reload().then(
+      () => { if (!quiet && isPlaying()) playAsChanged(); },
+      err => tellAutora({ problem: String((err && err.message) || err) })
+    );
   };
-  window.addEventListener('autora-game-conflict', takeIn);
+  window.addEventListener('autora-game-conflict', () => takeIn(true));
 
   window.addEventListener('message', event => {
     if (event.source !== window.parent || event.origin !== window.location.origin) return;
     const msg = event.data;
     if (!msg || typeof msg !== 'object' || !msg.autoraGameCmd) return;
-    if (msg.autoraGameCmd === 'reload') takeIn();
+    if (msg.autoraGameCmd === 'reload') takeIn(msg.quiet === true);
+    else if (msg.autoraGameCmd === 'live' && msg.what && typeof msg.what === 'object') tellGame(msg.what);
     else if (msg.autoraGameCmd === 'save') {
       // The window's Save: what is here now, saved now, then said so.
       const e = editor();

@@ -118,7 +118,7 @@ export const gameSPECS: ToolSpec[] = [
     description:
       "Check the whole game for what would stop it working: instructions the engine does not have or with the wrong number of " +
       "parameters, instances of objects that do not exist, pictures missing from the resources, unknown object and behavior types, " +
-      "duplicate names. Run it before you tell the person a game is ready.",
+      "duplicate names; and for what would make it poor to play: nothing that answers the person, a 3D scene with no light or no camera, code whose numbers the person cannot reach. Run it before you tell the person a game is ready.",
     parameters: { type: "object", properties: {} },
   },
   {
@@ -148,7 +148,8 @@ export const gameSPECS: ToolSpec[] = [
     description:
       "The shape of a new thing as the editor saves it, to copy and fill in: kind is scene, layer, instance, object (with `type`, " +
       "like Sprite or TextObject::Text), animation (a Sprite's frames: pass images, resource names), behavior (with `type`), resource (with `type`: image, audio, font...), event, comment, group, " +
-      "repeat, while, foreach, condition, action, camera-3d (a 3D camera that is placed and aimed every frame), variable, variable-structure or object-group. Put it into the game with game_edit insert.",
+      "repeat, while, foreach, condition, action, camera-3d (a 3D camera that is placed and aimed every frame), js (a rule in JavaScript), " +
+      "player-3d (a whole 3D player in one rule: walks, jumps, solid boxes, camera behind it), feel (the numbers the person tunes while playing), controls (what each key does, for a phone's buttons), variable, variable-structure or object-group. Put it into the game with game_edit insert.",
     parameters: {
       type: "object",
       properties: {

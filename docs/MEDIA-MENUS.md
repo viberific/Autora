@@ -78,7 +78,10 @@ sounds, Game settings; Share: Export web game; Advanced: rules) and GDevelop's o
 - **View**: 2D or 3D, Grid, Zoom.
 - **Game**: Pictures & sounds, Game settings, Preferences (it and the search were in the File, View and Help of the
   settings drawer, which is gone: the rest of it is in File here, or was GDevelop's own pages and shop).
+- **Feel** (0.9.557): a slider for each number of the game's Feel variable and for its objects' movement and physics; while it plays too.
 - File adds: Export web game.
+- While it plays the menu is only Stop, Restart, Full screen, Feel, Save; **Feel**, **Controls** (the keys it listens to), File and Autora. The bar
+  that lay over a playing game is gone (S-W1).
 
 ## 3D
 

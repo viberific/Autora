@@ -4,9 +4,83 @@
  * or the build fails, so a newer GDevelop that moved a line is found at build time.
  * Paths are from the root of the checkout; the editor is newIDE/app/src.
  */
+import fs from "node:fs";
+
 const SRC = "newIDE/app/src/";
+/** The person's hands on a running game (overlay/GDJS/Runtime/autora-play.js): written into the page itself, so that an exported game has them too. */
+const play = (file) => fs.readFileSync(new URL(`./overlay/GDJS/Runtime/${file}`, import.meta.url), "utf8");
 
 export const PATCHES = [
+  // ---- A 3D box with no picture is its own colour. GDevelop draws its "missing picture" (a magenta mark) on it, over the tint the person
+  // or the agent chose, so every plain box of a 3D game looked broken, in the editor and in the game. ----
+  {
+    file: "GDJS/Runtime/pixi-renderers/pixi-image-manager.ts",
+    find: `            map: this.getThreeTexture(resourceName),`,
+    replace: `            map: resourceName ? this.getThreeTexture(resourceName) : null,`,
+    all: true,
+  },
+  {
+    file: SRC + "ObjectsRendering/PixiResourcesLoader.js",
+    find: `            map: texture,
+            side: useTransparentTexture ? THREE.DoubleSide : THREE.FrontSide,
+            transparent: useTransparentTexture,`,
+    replace: `            map: resourceName ? texture : null,
+            side: useTransparentTexture ? THREE.DoubleSide : THREE.FrontSide,
+            transparent: useTransparentTexture,`,
+    all: true,
+  },
+  // And that colour is the one that was chosen: GDevelop hands it to the 3D engine as an amount of light, so 90;150;90 came out a pale mint. Only
+  // on a box with no picture: a tint over a picture stays as GDevelop mixes it.
+  {
+    file: "Extensions/3D/Cube3DRuntimeObjectPixiRenderer.ts",
+    find: `        .map((component) => component / 255);
+`,
+    replace: `        .map((component) => component / 255);
+      if (
+        [0, 1, 2, 3, 4, 5].every(
+          (face) => !this._cube3DRuntimeObject.getFaceAtIndexResourceName(face)
+        )
+      )
+        normalizedTint.splice(
+          0,
+          3,
+          ...new THREE.Color().setRGB(
+            normalizedTint[0],
+            normalizedTint[1],
+            normalizedTint[2],
+            THREE.SRGBColorSpace
+          )
+        );
+`,
+  },
+  {
+    file: "Extensions/3D/JsExtension.js",
+    find: `            objectsRenderingService.rgbOrHexToHexNumber(this._tint)
+          )
+          .map((component) => component / 255);
+
+        for (
+          let i = 0;
+          i < this._threeObject.geometry.attributes.position.count;`,
+    replace: `            objectsRenderingService.rgbOrHexToHexNumber(this._tint)
+          )
+          .map((component) => component / 255);
+        if (this._faceResourceNames.every((name) => !name))
+          normalizedTint.splice(
+            0,
+            3,
+            ...new THREE.Color().setRGB(
+              normalizedTint[0],
+              normalizedTint[1],
+              normalizedTint[2],
+              THREE.SRGBColorSpace
+            )
+          );
+
+        for (
+          let i = 0;
+          i < this._threeObject.geometry.attributes.position.count;`,
+  },
   // ---- Previews take the game's own files. A resource Autora keeps (a picture, a sound, a 3D model the agent or the person
   // added) has the server's address, /api/game/<chat>/assets/<file>, not a full URL; GDevelop's in-browser file system only
   // tracks full URLs and leaves any other file uncopied ("Copy not done"), so a preview asked for a file it never had. The
@@ -1047,5 +1121,20 @@ const sections: Array<PreferencesSection> = [`,
           // Listened on the iframe itself`,
     replace: `          tabIndex={previewIndexHtmlLocation ? 0 : -1}
           // Listened on the iframe itself`,
+  },
+  // A game is played by whoever is there, with the keys or the fingers they have.
+  { file: "GDJS/Runtime/index.html", find: `        /* GDJS_CUSTOM_STYLE */`, replace: `${play("autora-play.css")}
+        /* GDJS_CUSTOM_STYLE */` },
+  { file: "GDJS/Runtime/index.html", find: `    <!-- GDJS_CUSTOM_HTML -->
+	<script>`, replace: `    <!-- GDJS_CUSTOM_HTML -->
+	<script>
+${play("autora-play.js")}
+	</script>
+	<script>` },
+  {
+    file: "GDJS/Runtime/index.html",
+    find: `        game.getRenderer().bindStandardEvents(game.getInputManager(), window, document);`,
+    replace: `        game.getRenderer().bindStandardEvents(game.getInputManager(), window, document);
+        window.autoraPlay(game);`,
   },
 ];

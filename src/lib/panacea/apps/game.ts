@@ -144,3 +144,87 @@ export function writeGame(project: Json, bind: string, v: Value, picked?: unknow
   }
   return { error: `nothing in the game answers to ${bind}` };
 }
+
+/* ---- How it feels: every number of the game a person tunes while playing, in the piece's menu (GameWindow.tsx). Two kinds: the
+   settings above, of the thing picked (or the one that moves), and the numbers in the game's "Feel" variable, a structure the
+   agent keeps what its own rules and scripts move by in, so that none of it is only in the code. ---- */
+
+/** The global variable a game keeps its own feel in: a structure of numbers, each read by the rules every frame. */
+const FEEL = "Feel";
+const FEEL_BIND = "feel.";
+export const isFeelBind = (bind: string): boolean => bind.startsWith(FEEL_BIND) && bind.length > FEEL_BIND.length;
+
+/** What a running game is told when a setting moves (gdevelop-editor/overlay/GDJS/Runtime/autora-play.js). */
+type Live = { autoraPlay: "feel"; name: string; value: number } | { autoraPlay: "set"; object: string; behavior: string; call: string; value: number };
+export type FeelSetting = { bind: string; label: string; value: number; min: number; max: number; step: number; unit?: string };
+export type Feel = { /** Whose settings these are: an object's name, or none for the game's own. */ of?: string; settings: FeelSetting[] };
+
+/** The numbers of the game's own "Feel", wherever it was put: the game's variables, or a scene's. */
+function feelNumbers(project: Json): Json[] {
+  const holders = [project, ...list(project?.layouts)];
+  const seen = new Set<string>();
+  return holders.flatMap((h) => list(h?.variables)).filter((v) => v?.name === FEEL && v.type === "structure").flatMap((v) => list(v.children))
+    .filter((c) => c && typeof c.name === "string" && Number.isFinite(Number(c.value)) && (c.type === "number" || c.type === undefined) && !seen.has(c.name) && !!seen.add(c.name));
+}
+
+/** "TopSpeed" as "Top speed". */
+const inWords = (name: string): string => {
+  const words = name.replace(/_/g, " ").replace(/([a-z0-9])([A-Z])/g, "$1 $2").trim().toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+/** A slider's reach around a number nobody gave limits for: from nothing to three times it, to a round end. */
+function reach(value: number): { min: number; max: number; step: number } {
+  const far = Math.abs(value) * 3 || 1;
+  const unit = 10 ** Math.floor(Math.log10(far));
+  const max = Number((Math.ceil(far / unit) * unit).toPrecision(3));
+  return { min: value < 0 ? -max : 0, max, step: Number((unit / 100).toPrecision(1)) };
+}
+
+const SETTINGS: Array<Omit<FeelSetting, "value">> = [
+  { bind: "game.speed", label: "Run speed", min: 0, max: 1000, step: 5 },
+  { bind: "game.jump", label: "Jump", min: 0, max: 1500, step: 5 },
+  { bind: "game.gravity", label: "Gravity", min: 0, max: 3000, step: 10 },
+  { bind: "game.friction", label: "Slippery", min: 0, max: 100, step: 1, unit: "%" },
+  { bind: "game.weight", label: "Weight", min: 0.05, max: 20, step: 0.05 },
+  { bind: "game.bounce", label: "Bounce", min: 0, max: 100, step: 1, unit: "%" },
+  { bind: "game.grip", label: "Grip", min: 0, max: 100, step: 1, unit: "%" },
+  { bind: "game.fall", label: "Gravity", min: -2, max: 3, step: 0.05, unit: "×" },
+];
+
+/** What can be tuned by hand now: the game's own numbers, then the settings of the thing picked, or with nothing picked of the one that moves. */
+export function feelOf(project: Json, picked?: unknown): Feel[] {
+  const out: Feel[] = [];
+  const own = feelNumbers(project).slice(0, 24).map((c) => { const value = Number(c.value); return { bind: FEEL_BIND + String(c.name), label: inWords(String(c.name)), value, ...reach(value) }; });
+  if (own.length) out.push({ settings: own });
+  const options = gameOptions(project).map((o) => o.value);
+  // Something picked that has nothing to tune is not answered with another thing's settings.
+  const object = typeof picked === "string" && picked ? (options.includes(picked) ? picked : null) : mover(project, null)?.object.name ?? null;
+  if (object) {
+    const moves = movers(project).some((m) => m.object.name === object);
+    const settings = SETTINGS.filter((s) => isBodyBind(s.bind) ? physicsBodies(project).some((b) => b.object.name === object) : moves)
+      .flatMap((s) => { const value = readGame(project, s.bind, object); return typeof value === "number" ? [{ ...s, value }] : []; });
+    if (settings.length) out.push({ of: object, settings });
+  }
+  return out;
+}
+
+/** Changes one number of the game's own feel, in place. */
+export function writeFeel(project: Json, bind: string, v: Value): { did: string } | { error: string } {
+  const n = num(v);
+  const name = bind.slice(FEEL_BIND.length);
+  const it = feelNumbers(project).find((c) => c.name === name);
+  if (!it) return { error: `the game has no "${name}" in its ${FEEL} variable` };
+  if (n === null) return { error: "that is a number" };
+  it.value = n;
+  return { did: `${inWords(name)} is ${n}` };
+}
+
+/** The same change, for the game that is running; null for what only a new start takes up. */
+export function liveChange(project: Json, bind: string, value: number, object?: unknown): Live | null {
+  if (isFeelBind(bind)) return { autoraPlay: "feel", name: bind.slice(FEEL_BIND.length), value };
+  const at = isBodyBind(bind) ? body(project, object) : mover(project, object);
+  const call = ({ "game.speed": "setMaxSpeed", "game.jump": "setJumpSpeed", "game.gravity": "setGravity", "game.friction": "setDeceleration", "game.weight": "setDensity", "game.bounce": "setRestitution", "game.grip": "setFriction", "game.fall": "setGravityScale" } as Record<string, string>)[bind];
+  if (!at || !call) return null;
+  const said = bind === "game.friction" ? GRIP * (1 - clamp(value, 0, 100) / 100) : bind === "game.bounce" || bind === "game.grip" ? value / 100 : value;
+  return { autoraPlay: "set", object: at.object.name, behavior: at.behavior.name, call, value: said };
+}
