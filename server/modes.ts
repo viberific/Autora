@@ -28,6 +28,7 @@
  * the person and read by the server, and the agent is told what they are.
  */
 
+import { CAD_LOOKS } from "./specs/cadlooks";
 import { getCustomTool, PREFIX as CUSTOM_PREFIX } from "./customtools";
 
 export type WorkMode = "build" | "plan" | "agent";
@@ -320,6 +321,11 @@ export function looksOnly(name: string, args: Record<string, any> = {}): boolean
   if (name === "game_play") return true;
   // The log is looking; putting the picture back as it was before a command changes it.
   if (name === "photo_history") return String(args.action ?? "log") === "log";
+  // Reading the 3D model or its design files, working a sum out and trying it change nothing in it (the modeller says which calls those are).
+  if (CAD_LOOKS.has(name)) return true;
+  // Listing and comparing versions, and reading the notes left on it, look too; keeping, restoring, adding and answering do not.
+  if (name === "cad_design_versions") return ["list", "compare"].includes(String(args.do ?? ""));
+  if (name === "cad_design_comments") return String(args.do ?? "") === "list";
   // The same for the music window; playing and stopping change nothing in the song.
   if (name === "studio_look" || name === "studio_play") return true;
   // The log is looking; going back to before a command changes the song.
