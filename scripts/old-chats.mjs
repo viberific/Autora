@@ -198,8 +198,9 @@ export async function tryOut(base, model, chat, text, { before = [], answers = [
   const thread = asked.map((q) => read(q.messages.filter((m) => m.role !== "tool"))).join("\n");
   // Only this turn's: an answer from long ago would be a pass that says nothing.
   const tools = asked.map((q) => read(q.messages.slice(q.messages.findLastIndex((m) => m.role === "user" && read([m]).includes(text)) + 1).filter((m) => m.role === "tool"))).join("\n");
+  const ends = (t) => (t.length > 3200 ? `${t.slice(0, 2000)}\n[...]\n${t.slice(-1200)}` : t || "nothing");
   const wrong = [...before.map((b) => [...b, thread]), ...answers.map((b) => [...b, tools])].filter(([, reads, where]) => !reads.test(where))
-    .map(([what,, where]) => `"${text}": ${what} is not there. The last of it: ${where.slice(-1200) || "nothing"}`);
+    .map(([what,, where]) => `"${text}": ${what} is not there. What is: ${ends(where)}`);
   if (!went.some((e) => e.kind === "turn.agent.text")) wrong.push(`"${text}" got no answer`);
   return wrong;
 }

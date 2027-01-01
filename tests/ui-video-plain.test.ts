@@ -135,6 +135,10 @@ async function main() {
         return g.getImageData(Math.round(img.width * x), Math.round(img.height * y), 1, 1).data[1]!;
       }, [shot.data, (box.x + box.width / 4) / room.width, (box.y + box.height / 2) / room.height] as const) : Promise.resolve(0));
       await cdp.send("Page.startScreencast", { format: "png" });
+      // The browser's first shot can be of the page before the editor is drawn into it (always the same grey, 51), so the film begins
+      // at the shot that has the first picture, and only then is the clip played. A look at the page makes the browser send another.
+      for (let i = 0; i < 40 && !near(await greyOf(shots.at(-1)), shown(40), 6); i++) { await onScreen(); await sleep(100); }
+      shots.splice(0, shots.length - 1);
       await agent([{ name: "video_edit", args: { action: "play" } }]);
       const end = Date.now() + 15_000;
       while (Date.now() < end && !near(await greyOf(shots.at(-1)), shown(217.5), 4)) await sleep(250);

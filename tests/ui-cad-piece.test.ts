@@ -685,13 +685,16 @@ async function main() {
           window.addEventListener(kind, (e) => { const p = e as PointerEvent; seen.push(`${Math.round(performance.now() - began)} ms ${kind} ${p.pointerType} #${p.pointerId}${p.isPrimary ? "" : " (not the first finger)"} on ${(p.target as Element).tagName} at ${Math.round(p.clientX)},${Math.round(p.clientY)} of ${window.innerWidth} x ${window.innerHeight}`); }, { capture: true });
         }
       });
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: point });
+      // Where the middle is now: the chat has made room for a menu and come back since it was first looked up.
+      const mid = (await (await pf.frameElement()).boundingBox())!;
+      const held = [{ ...point[0]!, x: mid.x + mid.width / 2, y: mid.y + mid.height / 2 }];
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: held });
       const then: string[] = [];
       for (const began = Date.now(); Date.now() - began < 1000; await sleep(120)) { const now = await ask({}); then.push(`${Date.now() - began} ms ${now.held ? `${now.held} held by ${now.by}` : "nothing held"}${(await pmenu.count()) ? ", a menu" : ""}`); }
       const finger = () => pf.evaluate(() => (window as unknown as { finger: string[] }).finger.join("; "));
       assert.equal(await pmenu.count(), 0, `the finger is holding the part, not asking for a menu. ${then.join("; ")}. ${await finger()}`);
       assert.equal((await ask({})).by, "the hand", `${then.join("; ")}. ${await finger()}`);
-      for (let i = 1; i <= 12; i++) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ ...point[0]!, y: point[0]!.y - 8 * i }] }); await sleep(16); }
+      for (let i = 1; i <= 12; i++) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ ...held[0]!, y: held[0]!.y - 8 * i }] }); await sleep(16); }
       await waitFor("the hand to lift it", async () => (await ask({})).parts![0]!.at[2]! - stood > 5);
       await shot(phone, "8-phone-hand");
       await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });

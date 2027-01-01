@@ -16,6 +16,12 @@ export const BONES = ['pelvis', 'torso', 'head', 'thighL', 'shinL', 'footL', 'th
 export type BoneName = (typeof BONES)[number];
 export type Frames = Record<BoneName, THREE.Matrix4>;
 
+/**
+ * How what stands for a person looks, the whole figure and the hand alike, in the window and in a picture: this grey, hiding this much
+ * of what is behind it where it faces the eye and more where it turns away, and darker there, which draws its outline.
+ */
+export const GREY = { color: '#8a919c', hides: 0.504, edge: 0.92, darker: 0.4 };
+
 /** How far the shoulders are behind the line of the back, mm. */
 export const BACK = 50;
 
