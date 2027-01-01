@@ -41,6 +41,7 @@ import Rail, { type RailProps, usePhone } from './components/Rail';
 import LeftPane, { type PaneTab } from './components/LeftPane';
 import DesignPane from './components/DesignPane';
 import { decompile } from './project/design';
+import { ridden } from './project/live';
 import { useDesk } from './autora/useDesk';
 import TopBar, { sculptable } from './components/TopBar';
 import { DEFAULT_BRUSH, type Brush } from './utils/sculpt';
@@ -56,7 +57,7 @@ import type { Carried, TryOptions } from './components/tryView';
 import type { Joint } from './types';
 import { aboutOf } from './physics/about';
 import { planOf } from './physics/plan';
-import { seatOf } from './physics/person';
+import { deckOf, seatOf } from './physics/person';
 import { whatRuns } from './physics/runs';
 import { moveBoneHead } from './utils/rig';
 import { defaultSession } from './utils/repeat';
@@ -989,9 +990,10 @@ export default function App() {
       return;
     }
     if (!handsOff()) return;
-    setTryOptions((o) => ({ ...o, run: {}, person: null, eyes: false }));
+    // What is ridden or worked by somebody, by its own design, has them in it from the start.
+    setTryOptions((o) => ({ ...o, run: {}, person: ridden(docRef.current) ? { shape: null, size: 'adult' } : null, eyes: false }));
     setTrying(true);
-    if (!told.current) notify(phone ? 'Drag any part. Stop, in the menu, puts everything back.' : 'Drag any part. Esc puts everything back.');
+    if (!told.current) notify(phone ? 'Press and hold a part to take hold of it. Stop, in the menu, puts everything back.' : 'Press and hold a part to take hold of it. Esc puts everything back.');
     told.current = true;
   };
   const tryAgain = () => setTryOptions((o) => ({ ...o, run: {}, again: o.again + 1 }));
@@ -1394,7 +1396,7 @@ export default function App() {
       onAgain: tryAgain,
       onOptions: (patch) => setTryOptions((o) => ({ ...o, ...patch, ...(patch.motors !== undefined ? { run: {} } : {}) })),
       runs,
-      seated: tryPlan && (seatOf(tryPlan, selectedBodyId) !== null),
+      seated: !tryPlan ? null : seatOf(tryPlan, selectedBodyId) !== null ? 'seat' : deckOf(tryPlan, selectedBodyId) !== null ? 'deck' : 'ground',
       fit: () => (viewerApi.current?.tried() as { person?: { says: string } } | null)?.person?.says ?? null,
       onCloser: () => viewerApi.current?.closer(selectedBodyIds),
       balances,
@@ -1472,6 +1474,7 @@ export default function App() {
         <main className="relative flex-1 min-w-0 min-h-0 bg-slate-950">
           <div className="absolute inset-0">
                 <ModelViewer3D
+                  doc={doc}
                   bodies={displayBodies}
                   groups={groups}
                   selectedBodyId={selectedBodyId}

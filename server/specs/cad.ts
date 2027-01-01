@@ -42,9 +42,7 @@ export const cadSPECS: ToolSpec[] = [
         },
         "ids": {
           "type": "array",
-          "items": {
-            "type": "string"
-          },
+          "items": { "type": "string" },
           "minItems": 1,
           "description": "Only these shapes (default: every visible shape)."
         },
@@ -71,12 +69,8 @@ export const cadSPECS: ToolSpec[] = [
             "min": {
               "type": "object",
               "properties": {
-                "x": {
-                  "type": "number"
-                },
-                "y": {
-                  "type": "number"
-                },
+                "x": { "type": "number" },
+                "y": { "type": "number" },
                 "z": {
                   "type": "number",
                   "description": "Height above the ground (default 0)."
@@ -88,12 +82,8 @@ export const cadSPECS: ToolSpec[] = [
             "max": {
               "type": "object",
               "properties": {
-                "x": {
-                  "type": "number"
-                },
-                "y": {
-                  "type": "number"
-                },
+                "x": { "type": "number" },
+                "y": { "type": "number" },
                 "z": {
                   "type": "number",
                   "description": "Height above the ground (default 0)."
@@ -105,12 +95,8 @@ export const cadSPECS: ToolSpec[] = [
             "center": {
               "type": "object",
               "properties": {
-                "x": {
-                  "type": "number"
-                },
-                "y": {
-                  "type": "number"
-                },
+                "x": { "type": "number" },
+                "y": { "type": "number" },
                 "z": {
                   "type": "number",
                   "description": "Height above the ground (default 0)."
@@ -122,41 +108,29 @@ export const cadSPECS: ToolSpec[] = [
             "size": {
               "type": "object",
               "properties": {
-                "x": {
-                  "type": "number"
-                },
-                "y": {
-                  "type": "number"
-                },
-                "z": {
-                  "type": "number"
-                }
+                "x": { "type": "number" },
+                "y": { "type": "number" },
+                "z": { "type": "number" }
               },
               "description": "How big the box is, mm (with center)."
             },
             "x": {
               "type": "array",
-              "items": {
-                "type": "number"
-              },
+              "items": { "type": "number" },
               "minItems": 2,
               "maxItems": 2,
               "description": "[min, max] along x, mm."
             },
             "y": {
               "type": "array",
-              "items": {
-                "type": "number"
-              },
+              "items": { "type": "number" },
               "minItems": 2,
               "maxItems": 2,
               "description": "[min, max] along y, mm."
             },
             "z": {
               "type": "array",
-              "items": {
-                "type": "number"
-              },
+              "items": { "type": "number" },
               "minItems": 2,
               "maxItems": 2,
               "description": "[min, max] along z, mm."
@@ -178,9 +152,7 @@ export const cadSPECS: ToolSpec[] = [
     "parameters": {
       "type": "object",
       "properties": {
-        "id": {
-          "type": "string"
-        }
+        "id": { "type": "string" }
       },
       "required": ["id"]
     }
@@ -192,9 +164,7 @@ export const cadSPECS: ToolSpec[] = [
     "parameters": {
       "type": "object",
       "properties": {
-        "id": {
-          "type": "string"
-        }
+        "id": { "type": "string" }
       },
       "required": ["id"]
     }
@@ -206,9 +176,7 @@ export const cadSPECS: ToolSpec[] = [
     "parameters": {
       "type": "object",
       "properties": {
-        "id": {
-          "type": "string"
-        }
+        "id": { "type": "string" }
       },
       "required": ["id"]
     }
@@ -220,9 +188,7 @@ export const cadSPECS: ToolSpec[] = [
     "parameters": {
       "type": "object",
       "properties": {
-        "id": {
-          "type": "string"
-        }
+        "id": { "type": "string" }
       },
       "required": ["id"]
     }
@@ -238,12 +204,8 @@ export const cadSPECS: ToolSpec[] = [
           "type": "string",
           "enum": ["box", "roundedBox", "sphere", "cylinder", "triangle", "wedge", "pentagon", "hexagon", "octagon", "star"]
         },
-        "x": {
-          "type": "number"
-        },
-        "y": {
-          "type": "number"
-        },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
         "width": {
           "type": "number",
           "description": "Size along x, mm (default 60)."
@@ -264,9 +226,7 @@ export const cadSPECS: ToolSpec[] = [
           "type": "string",
           "description": "Id of a shape to sit on."
         },
-        "name": {
-          "type": "string"
-        },
+        "name": { "type": "string" },
         "color": {
           "type": "string",
           "description": "Hex colour such as \"#3b82f6\"."
@@ -296,12 +256,8 @@ export const cadSPECS: ToolSpec[] = [
           "items": {
             "type": "object",
             "properties": {
-              "x": {
-                "type": "number"
-              },
-              "y": {
-                "type": "number"
-              }
+              "x": { "type": "number" },
+              "y": { "type": "number" }
             },
             "required": ["x", "y"],
             "description": "A point on the ground plane, mm."
@@ -316,19 +272,13 @@ export const cadSPECS: ToolSpec[] = [
               {
                 "type": "object",
                 "properties": {
-                  "x": {
-                    "type": "number"
-                  },
-                  "y": {
-                    "type": "number"
-                  }
+                  "x": { "type": "number" },
+                  "y": { "type": "number" }
                 },
                 "required": ["x", "y"],
                 "description": "A point on the ground plane, mm."
               },
-              {
-                "type": "null"
-              }
+              { "type": "null" }
             ]
           },
           "description": "polygon: for each side (corner i to corner i+1, the last closes the shape) a point the side passes through, making it a curve; null keeps it straight."
@@ -336,12 +286,8 @@ export const cadSPECS: ToolSpec[] = [
         "from": {
           "type": "object",
           "properties": {
-            "x": {
-              "type": "number"
-            },
-            "y": {
-              "type": "number"
-            }
+            "x": { "type": "number" },
+            "y": { "type": "number" }
           },
           "required": ["x", "y"],
           "description": "rectangle: one corner."
@@ -349,12 +295,8 @@ export const cadSPECS: ToolSpec[] = [
         "to": {
           "type": "object",
           "properties": {
-            "x": {
-              "type": "number"
-            },
-            "y": {
-              "type": "number"
-            }
+            "x": { "type": "number" },
+            "y": { "type": "number" }
           },
           "required": ["x", "y"],
           "description": "rectangle: the opposite corner."
@@ -362,12 +304,8 @@ export const cadSPECS: ToolSpec[] = [
         "center": {
           "type": "object",
           "properties": {
-            "x": {
-              "type": "number"
-            },
-            "y": {
-              "type": "number"
-            }
+            "x": { "type": "number" },
+            "y": { "type": "number" }
           },
           "required": ["x", "y"],
           "description": "circle: its centre."
@@ -386,36 +324,24 @@ export const cadSPECS: ToolSpec[] = [
             {
               "type": "object",
               "properties": {
-                "topOf": {
-                  "type": "string"
-                }
+                "topOf": { "type": "string" }
               },
               "required": ["topOf"]
             },
             {
               "type": "object",
               "properties": {
-                "z": {
-                  "type": "number"
-                }
+                "z": { "type": "number" }
               },
               "required": ["z"]
             },
             {
               "type": "object",
               "properties": {
-                "wallOf": {
-                  "type": "string"
-                },
-                "wall": {
-                  "type": "integer"
-                },
-                "along": {
-                  "type": "number"
-                },
-                "up": {
-                  "type": "number"
-                }
+                "wallOf": { "type": "string" },
+                "wall": { "type": "integer" },
+                "along": { "type": "number" },
+                "up": { "type": "number" }
               },
               "required": ["wallOf", "wall"]
             }
@@ -425,9 +351,7 @@ export const cadSPECS: ToolSpec[] = [
           "type": "number",
           "description": "How far it extrudes, mm (default 20). On a wall: out from the wall."
         },
-        "name": {
-          "type": "string"
-        },
+        "name": { "type": "string" },
         "color": {
           "type": "string",
           "description": "Hex colour such as \"#3b82f6\"."
@@ -448,9 +372,7 @@ export const cadSPECS: ToolSpec[] = [
     "parameters": {
       "type": "object",
       "properties": {
-        "target": {
-          "type": "string"
-        },
+        "target": { "type": "string" },
         "form": {
           "type": "string",
           "enum": ["polygon", "rectangle", "circle"]
@@ -460,12 +382,8 @@ export const cadSPECS: ToolSpec[] = [
           "items": {
             "type": "object",
             "properties": {
-              "x": {
-                "type": "number"
-              },
-              "y": {
-                "type": "number"
-              }
+              "x": { "type": "number" },
+              "y": { "type": "number" }
             },
             "required": ["x", "y"],
             "description": "A point on the ground plane, mm."
@@ -480,19 +398,13 @@ export const cadSPECS: ToolSpec[] = [
               {
                 "type": "object",
                 "properties": {
-                  "x": {
-                    "type": "number"
-                  },
-                  "y": {
-                    "type": "number"
-                  }
+                  "x": { "type": "number" },
+                  "y": { "type": "number" }
                 },
                 "required": ["x", "y"],
                 "description": "A point on the ground plane, mm."
               },
-              {
-                "type": "null"
-              }
+              { "type": "null" }
             ]
           },
           "description": "polygon: for each side (corner i to corner i+1, the last closes the shape) a point the side passes through, making it a curve; null keeps it straight."
@@ -500,12 +412,8 @@ export const cadSPECS: ToolSpec[] = [
         "from": {
           "type": "object",
           "properties": {
-            "x": {
-              "type": "number"
-            },
-            "y": {
-              "type": "number"
-            }
+            "x": { "type": "number" },
+            "y": { "type": "number" }
           },
           "required": ["x", "y"],
           "description": "rectangle: one corner."
@@ -513,12 +421,8 @@ export const cadSPECS: ToolSpec[] = [
         "to": {
           "type": "object",
           "properties": {
-            "x": {
-              "type": "number"
-            },
-            "y": {
-              "type": "number"
-            }
+            "x": { "type": "number" },
+            "y": { "type": "number" }
           },
           "required": ["x", "y"],
           "description": "rectangle: the opposite corner."
@@ -526,12 +430,8 @@ export const cadSPECS: ToolSpec[] = [
         "center": {
           "type": "object",
           "properties": {
-            "x": {
-              "type": "number"
-            },
-            "y": {
-              "type": "number"
-            }
+            "x": { "type": "number" },
+            "y": { "type": "number" }
           },
           "required": ["x", "y"],
           "description": "circle: its centre."
@@ -550,44 +450,30 @@ export const cadSPECS: ToolSpec[] = [
             {
               "type": "object",
               "properties": {
-                "topOf": {
-                  "type": "string"
-                }
+                "topOf": { "type": "string" }
               },
               "required": ["topOf"]
             },
             {
               "type": "object",
               "properties": {
-                "z": {
-                  "type": "number"
-                }
+                "z": { "type": "number" }
               },
               "required": ["z"]
             },
             {
               "type": "object",
               "properties": {
-                "wallOf": {
-                  "type": "string"
-                },
-                "wall": {
-                  "type": "integer"
-                },
-                "along": {
-                  "type": "number"
-                },
-                "up": {
-                  "type": "number"
-                }
+                "wallOf": { "type": "string" },
+                "wall": { "type": "integer" },
+                "along": { "type": "number" },
+                "up": { "type": "number" }
               },
               "required": ["wallOf", "wall"]
             }
           ]
         },
-        "depth": {
-          "type": "number"
-        }
+        "depth": { "type": "number" }
       },
       "required": ["target", "form"]
     }
@@ -599,12 +485,8 @@ export const cadSPECS: ToolSpec[] = [
     "parameters": {
       "type": "object",
       "properties": {
-        "id": {
-          "type": "string"
-        },
-        "name": {
-          "type": "string"
-        },
+        "id": { "type": "string" },
+        "name": { "type": "string" },
         "color": {
           "type": "string",
           "description": "Hex colour such as \"#3b82f6\"."
@@ -614,18 +496,10 @@ export const cadSPECS: ToolSpec[] = [
           "enum": ["made", "matte", "metal", "glossy", "glass", "neon", "frosted", "velvet", "skin", "rubber"],
           "description": "A finish to start from: made (looks like what it is made of, cad_physics_set madeOf; what a shape gets when that is set), matte, metal, glossy, glass, neon, frosted (frosted glass), velvet (cloth with a soft sheen), skin (soft, light glows through) or rubber. cad_surface_set fine-tunes it."
         },
-        "visible": {
-          "type": "boolean"
-        },
-        "height": {
-          "type": "number"
-        },
-        "elevation": {
-          "type": "number"
-        },
-        "cornerRadius": {
-          "type": "number"
-        },
+        "visible": { "type": "boolean" },
+        "height": { "type": "number" },
+        "elevation": { "type": "number" },
+        "cornerRadius": { "type": "number" },
         "outline": {
           "type": "object",
           "properties": {
@@ -634,12 +508,8 @@ export const cadSPECS: ToolSpec[] = [
               "items": {
                 "type": "object",
                 "properties": {
-                  "x": {
-                    "type": "number"
-                  },
-                  "y": {
-                    "type": "number"
-                  }
+                  "x": { "type": "number" },
+                  "y": { "type": "number" }
                 },
                 "required": ["x", "y"],
                 "description": "A point on the ground plane, mm."
@@ -648,9 +518,7 @@ export const cadSPECS: ToolSpec[] = [
             },
             "cornerRadii": {
               "type": "array",
-              "items": {
-                "type": "number"
-              }
+              "items": { "type": "number" }
             }
           },
           "required": ["points"]
@@ -668,39 +536,25 @@ export const cadSPECS: ToolSpec[] = [
       "properties": {
         "ids": {
           "type": "array",
-          "items": {
-            "type": "string"
-          },
+          "items": { "type": "string" },
           "minItems": 1,
           "description": "Shape ids."
         },
         "by": {
           "type": "object",
           "properties": {
-            "x": {
-              "type": "number"
-            },
-            "y": {
-              "type": "number"
-            },
-            "z": {
-              "type": "number"
-            }
+            "x": { "type": "number" },
+            "y": { "type": "number" },
+            "z": { "type": "number" }
           },
           "required": []
         },
         "to": {
           "type": "object",
           "properties": {
-            "x": {
-              "type": "number"
-            },
-            "y": {
-              "type": "number"
-            },
-            "z": {
-              "type": "number"
-            }
+            "x": { "type": "number" },
+            "y": { "type": "number" },
+            "z": { "type": "number" }
           },
           "required": []
         }
@@ -717,24 +571,16 @@ export const cadSPECS: ToolSpec[] = [
       "properties": {
         "ids": {
           "type": "array",
-          "items": {
-            "type": "string"
-          },
+          "items": { "type": "string" },
           "minItems": 1,
           "description": "Shape ids."
         },
-        "degrees": {
-          "type": "number"
-        },
+        "degrees": { "type": "number" },
         "about": {
           "type": "object",
           "properties": {
-            "x": {
-              "type": "number"
-            },
-            "y": {
-              "type": "number"
-            }
+            "x": { "type": "number" },
+            "y": { "type": "number" }
           },
           "required": ["x", "y"],
           "description": "A point on the ground plane, mm."
@@ -768,19 +614,13 @@ export const cadSPECS: ToolSpec[] = [
           "enum": ["y", "z"],
           "description": "Which axis is up in the file. Default: y for GLB and OBJ, z for STL. Use it when the model arrives lying down."
         },
-        "x": {
-          "type": "number"
-        },
-        "y": {
-          "type": "number"
-        },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
         "elevation": {
           "type": "number",
           "description": "Height of its underside above the ground."
         },
-        "name": {
-          "type": "string"
-        },
+        "name": { "type": "string" },
         "color": {
           "type": "string",
           "description": "Hex colour such as \"#3b82f6\"."
@@ -814,12 +654,8 @@ export const cadSPECS: ToolSpec[] = [
               "at": {
                 "type": "object",
                 "properties": {
-                  "x": {
-                    "type": "number"
-                  },
-                  "y": {
-                    "type": "number"
-                  },
+                  "x": { "type": "number" },
+                  "y": { "type": "number" },
                   "z": {
                     "type": "number",
                     "description": "Height above the ground (default 0)."
@@ -831,12 +667,8 @@ export const cadSPECS: ToolSpec[] = [
               "to": {
                 "type": "object",
                 "properties": {
-                  "x": {
-                    "type": "number"
-                  },
-                  "y": {
-                    "type": "number"
-                  },
+                  "x": { "type": "number" },
+                  "y": { "type": "number" },
                   "z": {
                     "type": "number",
                     "description": "Height above the ground (default 0)."
@@ -856,12 +688,8 @@ export const cadSPECS: ToolSpec[] = [
               "radii": {
                 "type": "object",
                 "properties": {
-                  "x": {
-                    "type": "number"
-                  },
-                  "y": {
-                    "type": "number"
-                  },
+                  "x": { "type": "number" },
+                  "y": { "type": "number" },
                   "z": {
                     "type": "number",
                     "description": "Height above the ground (default 0)."
@@ -877,12 +705,8 @@ export const cadSPECS: ToolSpec[] = [
               "turn": {
                 "type": "object",
                 "properties": {
-                  "x": {
-                    "type": "number"
-                  },
-                  "y": {
-                    "type": "number"
-                  },
+                  "x": { "type": "number" },
+                  "y": { "type": "number" },
                   "z": {
                     "type": "number",
                     "description": "Height above the ground (default 0)."
@@ -937,9 +761,7 @@ export const cadSPECS: ToolSpec[] = [
           "type": "string",
           "description": "The id of a mesh shape to make again from these parts, in place: it keeps its id, name, colour, finish and group, and the parts say where it is (hand sculpting on the old surface is lost). The way to refine a form step by step without piling up shapes."
         },
-        "name": {
-          "type": "string"
-        },
+        "name": { "type": "string" },
         "color": {
           "type": "string",
           "description": "Hex colour such as \"#3b82f6\"."
@@ -1044,9 +866,7 @@ export const cadSPECS: ToolSpec[] = [
           "type": "string",
           "description": "A mesh shape to make again as this figure, in place."
         },
-        "name": {
-          "type": "string"
-        },
+        "name": { "type": "string" },
         "color": {
           "type": "string",
           "description": "Hex colour such as \"#3b82f6\"."
@@ -1076,12 +896,8 @@ export const cadSPECS: ToolSpec[] = [
               "at": {
                 "type": "object",
                 "properties": {
-                  "x": {
-                    "type": "number"
-                  },
-                  "y": {
-                    "type": "number"
-                  },
+                  "x": { "type": "number" },
+                  "y": { "type": "number" },
                   "z": {
                     "type": "number",
                     "description": "Height above the ground (default 0)."
@@ -1090,12 +906,8 @@ export const cadSPECS: ToolSpec[] = [
                 "required": ["x", "y"],
                 "description": "A point in the model, mm: x, y on the ground and z up."
               },
-              "radius": {
-                "type": "number"
-              },
-              "radius2": {
-                "type": "number"
-              }
+              "radius": { "type": "number" },
+              "radius2": { "type": "number" }
             },
             "required": ["at", "radius"]
           }
@@ -1108,9 +920,7 @@ export const cadSPECS: ToolSpec[] = [
           "type": "number",
           "description": "Extra smooth steps between sections (1 to 12, default 4)."
         },
-        "name": {
-          "type": "string"
-        },
+        "name": { "type": "string" },
         "color": {
           "type": "string",
           "description": "Hex colour such as \"#3b82f6\"."
@@ -1135,9 +945,7 @@ export const cadSPECS: ToolSpec[] = [
           "type": "array",
           "items": {
             "type": "array",
-            "items": {
-              "type": "number"
-            },
+            "items": { "type": "number" },
             "minItems": 3,
             "maxItems": 3
           },
@@ -1147,9 +955,7 @@ export const cadSPECS: ToolSpec[] = [
           "type": "array",
           "items": {
             "type": "array",
-            "items": {
-              "type": "integer"
-            },
+            "items": { "type": "integer" },
             "minItems": 3,
             "maxItems": 3
           },
@@ -1159,9 +965,7 @@ export const cadSPECS: ToolSpec[] = [
           "type": "array",
           "items": {
             "type": "array",
-            "items": {
-              "type": "number"
-            },
+            "items": { "type": "number" },
             "minItems": 2,
             "maxItems": 2
           },
@@ -1171,19 +975,13 @@ export const cadSPECS: ToolSpec[] = [
           "type": "array",
           "items": {
             "oneOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+              { "type": "string" },
+              { "type": "null" }
             ]
           },
           "description": "Optional colour for each vertex: hex, or null for the shape's colour."
         },
-        "name": {
-          "type": "string"
-        },
+        "name": { "type": "string" },
         "color": {
           "type": "string",
           "description": "Hex colour such as \"#3b82f6\"."
@@ -1204,9 +1002,7 @@ export const cadSPECS: ToolSpec[] = [
     "parameters": {
       "type": "object",
       "properties": {
-        "id": {
-          "type": "string"
-        },
+        "id": { "type": "string" },
         "passes": {
           "type": "number",
           "description": "Rounds of smoothing, 0 to 20 (default 2)."
@@ -1230,14 +1026,10 @@ export const cadSPECS: ToolSpec[] = [
     "parameters": {
       "type": "object",
       "properties": {
-        "id": {
-          "type": "string"
-        },
+        "id": { "type": "string" },
         "ids": {
           "type": "array",
-          "items": {
-            "type": "string"
-          },
+          "items": { "type": "string" },
           "minItems": 1,
           "description": "Shape ids."
         },
@@ -1362,12 +1154,8 @@ export const cadSPECS: ToolSpec[] = [
         },
         "image": {
           "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
+            { "type": "string" },
+            { "type": "null" }
           ],
           "description": "A picture to lay on it: an artifact id (file_...) or a path; the host reads it. null takes it off."
         },
@@ -1377,12 +1165,8 @@ export const cadSPECS: ToolSpec[] = [
         },
         "reliefImage": {
           "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
+            { "type": "string" },
+            { "type": "null" }
           ],
           "description": "A grey relief picture (a bump map: light parts stand out, dark sink in), an artifact id or path the host reads; null takes it off. It lies like the colour picture unless reliefScale says otherwise."
         },
@@ -1398,12 +1182,8 @@ export const cadSPECS: ToolSpec[] = [
         },
         "roughnessImage": {
           "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
+            { "type": "string" },
+            { "type": "null" }
           ],
           "description": "A grey roughness picture (light is rough, dark is polished), times roughness; an artifact id or path; null takes it off."
         },
@@ -1426,14 +1206,10 @@ export const cadSPECS: ToolSpec[] = [
     "parameters": {
       "type": "object",
       "properties": {
-        "id": {
-          "type": "string"
-        },
+        "id": { "type": "string" },
         "ids": {
           "type": "array",
-          "items": {
-            "type": "string"
-          },
+          "items": { "type": "string" },
           "minItems": 1,
           "description": "Shape ids."
         },
@@ -1540,18 +1316,10 @@ export const cadSPECS: ToolSpec[] = [
     "parameters": {
       "type": "object",
       "properties": {
-        "id": {
-          "type": "string"
-        },
-        "width": {
-          "type": "number"
-        },
-        "depth": {
-          "type": "number"
-        },
-        "height": {
-          "type": "number"
-        }
+        "id": { "type": "string" },
+        "width": { "type": "number" },
+        "depth": { "type": "number" },
+        "height": { "type": "number" }
       },
       "required": ["id"]
     }
@@ -1563,9 +1331,7 @@ export const cadSPECS: ToolSpec[] = [
     "parameters": {
       "type": "object",
       "properties": {
-        "id": {
-          "type": "string"
-        },
+        "id": { "type": "string" },
         "face": {
           "description": "A face: \"top\", \"bottom\", or {\"kind\":\"wall\",\"index\":n}. cad_shape_faces lists them with their indices.",
           "oneOf": [
@@ -1579,17 +1345,13 @@ export const cadSPECS: ToolSpec[] = [
                 "kind": {
                   "const": "wall"
                 },
-                "index": {
-                  "type": "integer"
-                }
+                "index": { "type": "integer" }
               },
               "required": ["kind", "index"]
             }
           ]
         },
-        "value": {
-          "type": "number"
-        }
+        "value": { "type": "number" }
       },
       "required": ["id", "face", "value"]
     }
@@ -1601,9 +1363,7 @@ export const cadSPECS: ToolSpec[] = [
     "parameters": {
       "type": "object",
       "properties": {
-        "id": {
-          "type": "string"
-        },
+        "id": { "type": "string" },
         "face": {
           "description": "A face: \"top\", \"bottom\", or {\"kind\":\"wall\",\"index\":n}. cad_shape_faces lists them with their indices.",
           "oneOf": [
@@ -1617,17 +1377,13 @@ export const cadSPECS: ToolSpec[] = [
                 "kind": {
                   "const": "wall"
                 },
-                "index": {
-                  "type": "integer"
-                }
+                "index": { "type": "integer" }
               },
               "required": ["kind", "index"]
             }
           ]
         },
-        "by": {
-          "type": "number"
-        }
+        "by": { "type": "number" }
       },
       "required": ["id", "face", "by"]
     }
@@ -1639,9 +1395,7 @@ export const cadSPECS: ToolSpec[] = [
     "parameters": {
       "type": "object",
       "properties": {
-        "id": {
-          "type": "string"
-        },
+        "id": { "type": "string" },
         "edges": {
           "type": "array",
           "items": {
@@ -1651,9 +1405,7 @@ export const cadSPECS: ToolSpec[] = [
                 "type": "string",
                 "enum": ["top", "bottom", "corner"]
               },
-              "index": {
-                "type": "integer"
-              }
+              "index": { "type": "integer" }
             },
             "required": ["kind", "index"]
           }
@@ -1675,17 +1427,13 @@ export const cadSPECS: ToolSpec[] = [
                 "kind": {
                   "const": "wall"
                 },
-                "index": {
-                  "type": "integer"
-                }
+                "index": { "type": "integer" }
               },
               "required": ["kind", "index"]
             }
           ]
         },
-        "size": {
-          "type": "number"
-        },
+        "size": { "type": "number" },
         "style": {
           "type": "string",
           "enum": ["round", "chamfer"]
@@ -1703,9 +1451,7 @@ export const cadSPECS: ToolSpec[] = [
       "properties": {
         "ids": {
           "type": "array",
-          "items": {
-            "type": "string"
-          },
+          "items": { "type": "string" },
           "minItems": 1,
           "description": "Shape ids."
         }
@@ -1722,21 +1468,15 @@ export const cadSPECS: ToolSpec[] = [
       "properties": {
         "ids": {
           "type": "array",
-          "items": {
-            "type": "string"
-          },
+          "items": { "type": "string" },
           "minItems": 1,
           "description": "Shape ids."
         },
         "by": {
           "type": "object",
           "properties": {
-            "x": {
-              "type": "number"
-            },
-            "y": {
-              "type": "number"
-            }
+            "x": { "type": "number" },
+            "y": { "type": "number" }
           },
           "required": []
         }
@@ -1753,15 +1493,11 @@ export const cadSPECS: ToolSpec[] = [
       "properties": {
         "ids": {
           "type": "array",
-          "items": {
-            "type": "string"
-          },
+          "items": { "type": "string" },
           "minItems": 1,
           "description": "Shape ids."
         },
-        "name": {
-          "type": "string"
-        }
+        "name": { "type": "string" }
       },
       "required": ["ids"]
     }
@@ -1773,9 +1509,7 @@ export const cadSPECS: ToolSpec[] = [
     "parameters": {
       "type": "object",
       "properties": {
-        "group": {
-          "type": "string"
-        }
+        "group": { "type": "string" }
       },
       "required": ["group"]
     }
@@ -1797,12 +1531,8 @@ export const cadSPECS: ToolSpec[] = [
     "parameters": {
       "type": "object",
       "properties": {
-        "group": {
-          "type": "string"
-        },
-        "name": {
-          "type": "string"
-        }
+        "group": { "type": "string" },
+        "name": { "type": "string" }
       },
       "required": ["group", "name"]
     }
@@ -1824,16 +1554,12 @@ export const cadSPECS: ToolSpec[] = [
     "parameters": {
       "type": "object",
       "properties": {
-        "group": {
-          "type": "string"
-        },
+        "group": { "type": "string" },
         "id": {
           "type": "string",
           "description": "A single ungrouped shape, when there is no group."
         },
-        "name": {
-          "type": "string"
-        },
+        "name": { "type": "string" },
         "linked": {
           "type": "boolean",
           "description": "Make the saved group a linked copy. Default false."
@@ -1849,31 +1575,17 @@ export const cadSPECS: ToolSpec[] = [
     "parameters": {
       "type": "object",
       "properties": {
-        "item": {
-          "type": "string"
-        },
-        "x": {
-          "type": "number"
-        },
-        "y": {
-          "type": "number"
-        },
-        "z": {
-          "type": "number"
-        },
+        "item": { "type": "string" },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "z": { "type": "number" },
         "angle": {
           "type": "number",
           "description": "Degrees, counter-clockwise from above."
         },
-        "onTopOf": {
-          "type": "string"
-        },
-        "name": {
-          "type": "string"
-        },
-        "linked": {
-          "type": "boolean"
-        }
+        "onTopOf": { "type": "string" },
+        "name": { "type": "string" },
+        "linked": { "type": "boolean" }
       },
       "required": ["item"]
     }
@@ -1885,12 +1597,8 @@ export const cadSPECS: ToolSpec[] = [
     "parameters": {
       "type": "object",
       "properties": {
-        "group": {
-          "type": "string"
-        },
-        "forget": {
-          "type": "boolean"
-        }
+        "group": { "type": "string" },
+        "forget": { "type": "boolean" }
       },
       "required": ["group"]
     }
@@ -1902,14 +1610,10 @@ export const cadSPECS: ToolSpec[] = [
     "parameters": {
       "type": "object",
       "properties": {
-        "item": {
-          "type": "string"
-        },
+        "item": { "type": "string" },
         "shapes": {
           "type": "array",
-          "items": {
-            "type": "string"
-          }
+          "items": { "type": "string" }
         },
         "size": {
           "type": "number",
@@ -1926,9 +1630,7 @@ export const cadSPECS: ToolSpec[] = [
     "parameters": {
       "type": "object",
       "properties": {
-        "item": {
-          "type": "string"
-        },
+        "item": { "type": "string" },
         "shared": {
           "type": "boolean",
           "description": "Default true."
@@ -1946,9 +1648,7 @@ export const cadSPECS: ToolSpec[] = [
       "properties": {
         "items": {
           "type": "array",
-          "items": {
-            "type": "string"
-          }
+          "items": { "type": "string" }
         }
       },
       "required": []
@@ -1963,9 +1663,7 @@ export const cadSPECS: ToolSpec[] = [
       "properties": {
         "items": {
           "type": "array",
-          "items": {
-            "type": "object"
-          }
+          "items": { "type": "object" }
         }
       },
       "required": ["items"]
@@ -1978,12 +1676,8 @@ export const cadSPECS: ToolSpec[] = [
     "parameters": {
       "type": "object",
       "properties": {
-        "item": {
-          "type": "string"
-        },
-        "name": {
-          "type": "string"
-        }
+        "item": { "type": "string" },
+        "name": { "type": "string" }
       },
       "required": ["item", "name"]
     }
@@ -1995,9 +1689,7 @@ export const cadSPECS: ToolSpec[] = [
     "parameters": {
       "type": "object",
       "properties": {
-        "item": {
-          "type": "string"
-        }
+        "item": { "type": "string" }
       },
       "required": ["item"]
     }
@@ -2009,9 +1701,7 @@ export const cadSPECS: ToolSpec[] = [
     "parameters": {
       "type": "object",
       "properties": {
-        "group": {
-          "type": "string"
-        }
+        "group": { "type": "string" }
       },
       "required": ["group"]
     }
@@ -2025,9 +1715,7 @@ export const cadSPECS: ToolSpec[] = [
       "properties": {
         "ids": {
           "type": "array",
-          "items": {
-            "type": "string"
-          },
+          "items": { "type": "string" },
           "minItems": 1,
           "description": "Shape ids."
         }
@@ -2044,17 +1732,13 @@ export const cadSPECS: ToolSpec[] = [
       "properties": {
         "from": {
           "type": "array",
-          "items": {
-            "type": "string"
-          },
+          "items": { "type": "string" },
           "minItems": 1,
           "description": "Shape ids."
         },
         "cutters": {
           "type": "array",
-          "items": {
-            "type": "string"
-          },
+          "items": { "type": "string" },
           "minItems": 1,
           "description": "Shape ids."
         }
@@ -2077,9 +1761,7 @@ export const cadSPECS: ToolSpec[] = [
           "type": "string",
           "enum": ["path", "around"]
         },
-        "count": {
-          "type": "integer"
-        },
+        "count": { "type": "integer" },
         "gap": {
           "type": "number",
           "description": "Distance between neighbours along the path, mm."
@@ -2087,48 +1769,32 @@ export const cadSPECS: ToolSpec[] = [
         "end": {
           "type": "object",
           "properties": {
-            "x": {
-              "type": "number"
-            },
-            "y": {
-              "type": "number"
-            }
+            "x": { "type": "number" },
+            "y": { "type": "number" }
           },
           "required": ["x", "y"],
           "description": "A point on the ground plane, mm."
         },
-        "direction": {
-          "type": "number"
-        },
+        "direction": { "type": "number" },
         "bend": {
           "oneOf": [
             {
               "type": "object",
               "properties": {
-                "x": {
-                  "type": "number"
-                },
-                "y": {
-                  "type": "number"
-                }
+                "x": { "type": "number" },
+                "y": { "type": "number" }
               },
               "required": ["x", "y"],
               "description": "A point on the ground plane, mm."
             },
-            {
-              "type": "null"
-            }
+            { "type": "null" }
           ]
         },
         "center": {
           "type": "object",
           "properties": {
-            "x": {
-              "type": "number"
-            },
-            "y": {
-              "type": "number"
-            }
+            "x": { "type": "number" },
+            "y": { "type": "number" }
           },
           "required": ["x", "y"],
           "description": "A point on the ground plane, mm."
@@ -2148,9 +1814,7 @@ export const cadSPECS: ToolSpec[] = [
     "parameters": {
       "type": "object",
       "properties": {
-        "id": {
-          "type": "string"
-        }
+        "id": { "type": "string" }
       },
       "required": ["id"]
     }
@@ -2173,12 +1837,8 @@ export const cadSPECS: ToolSpec[] = [
         "origin": {
           "type": "object",
           "properties": {
-            "x": {
-              "type": "number"
-            },
-            "y": {
-              "type": "number"
-            },
+            "x": { "type": "number" },
+            "y": { "type": "number" },
             "z": {
               "type": "number",
               "description": "Height above the ground (default 0)."
@@ -2197,15 +1857,9 @@ export const cadSPECS: ToolSpec[] = [
             {
               "type": "object",
               "properties": {
-                "x": {
-                  "type": "number"
-                },
-                "y": {
-                  "type": "number"
-                },
-                "z": {
-                  "type": "number"
-                }
+                "x": { "type": "number" },
+                "y": { "type": "number" },
+                "z": { "type": "number" }
               }
             }
           ]
@@ -2220,15 +1874,9 @@ export const cadSPECS: ToolSpec[] = [
             {
               "type": "object",
               "properties": {
-                "x": {
-                  "type": "number"
-                },
-                "y": {
-                  "type": "number"
-                },
-                "z": {
-                  "type": "number"
-                }
+                "x": { "type": "number" },
+                "y": { "type": "number" },
+                "z": { "type": "number" }
               }
             }
           ]
@@ -2244,9 +1892,7 @@ export const cadSPECS: ToolSpec[] = [
     "parameters": {
       "type": "object",
       "properties": {
-        "name": {
-          "type": "string"
-        }
+        "name": { "type": "string" }
       },
       "required": ["name"]
     }
@@ -2268,9 +1914,7 @@ export const cadSPECS: ToolSpec[] = [
     "parameters": {
       "type": "object",
       "properties": {
-        "doc": {
-          "type": "object"
-        }
+        "doc": { "type": "object" }
       },
       "required": ["doc"]
     }
@@ -2335,19 +1979,13 @@ export const cadSPECS: ToolSpec[] = [
           "type": "string",
           "enum": ["stl", "3mf", "glb", "obj", "json"]
         },
-        "scale": {
-          "type": "number"
-        },
+        "scale": { "type": "number" },
         "pivot": {
           "type": "string",
           "enum": ["scene", "asset", "shape"]
         },
-        "hair": {
-          "type": "boolean"
-        },
-        "rig": {
-          "type": "boolean"
-        },
+        "hair": { "type": "boolean" },
+        "rig": { "type": "boolean" },
         "name": {
           "type": "string",
           "description": "File name, without or with the extension."
@@ -2363,21 +2001,15 @@ export const cadSPECS: ToolSpec[] = [
     "parameters": {
       "type": "object",
       "properties": {
-        "width": {
-          "type": "number"
-        },
-        "height": {
-          "type": "number"
-        },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
         "name": {
           "type": "string",
           "description": "File name, without or with the extension."
         },
         "from": {
           "type": "array",
-          "items": {
-            "type": "number"
-          },
+          "items": { "type": "number" },
           "minItems": 3,
           "maxItems": 3,
           "description": "Direction from the model to the eye, e.g. [1, -1, 0.6]."
@@ -2393,7 +2025,11 @@ export const cadSPECS: ToolSpec[] = [
         "person": {
           "type": "string",
           "enum": ["adult", "child"],
-          "description": "Puts somebody in its seat, drawn in grey (beside it when it has no shape named seat, saddle, chair or cockpit), and says whether they reach what is named handlebar, grip, steering wheel, stick or pedal."
+          "description": "Puts somebody in its seat, or on its deck, drawn in grey (beside it when it has no shape named seat, saddle, chair, cockpit, deck or footboard), and says whether they reach what is named handlebar, grip, steering wheel, stick or pedal."
+        },
+        "hand": {
+          "type": "string",
+          "description": "A part or shape by name: a grown-up's hand holds it, as in the window, so that its size and grip can be judged."
         },
         "as": {
           "type": "string",
@@ -2416,19 +2052,13 @@ export const cadSPECS: ToolSpec[] = [
           "items": {
             "type": "object",
             "properties": {
-              "tool": {
-                "type": "string"
-              },
-              "args": {
-                "type": "object"
-              }
+              "tool": { "type": "string" },
+              "args": { "type": "object" }
             },
             "required": ["tool"]
           }
         },
-        "atomic": {
-          "type": "boolean"
-        }
+        "atomic": { "type": "boolean" }
       },
       "required": ["commands"]
     }

@@ -101,7 +101,8 @@ const design = (t) => /^cad_design_/.test(t.name);
 /** The calls that only read, for planning (server/modes.ts): all the modeller says read, but for the two that keep a file for the person. */
 const looks = TOOL_SPECS.filter((t) => t.readOnly && !["export", "render"].includes(t.name)).map((t) => `cad_${t.name}`).filter((n) => written.some((t) => t.name === n));
 /** The choices a tool offers stand on one line, not a line each. */
-const lines = (tools) => JSON.stringify(tools, null, 2).replace(/\[\n\s+("[^"\n]*"(?:,\n\s+"[^"\n]*")*)\n\s+\]/g, (_, list) => `[${list.replace(/,\n\s+/g, ", ")}]`);
+const lines = (tools) => JSON.stringify(tools, null, 2).replace(/\[\n\s+("[^"\n]*"(?:,\n\s+"[^"\n]*")*)\n\s+\]/g, (_, list) => `[${list.replace(/,\n\s+/g, ", ")}]`)
+  .replace(/\{\n\s+("type": "[a-z]+")\n\s+\}/g, "{ $1 }");
 const file = (about, imports, name, tools, more = "", after = "") => `/**
  * ${about}
  *

@@ -303,7 +303,7 @@ await test("the 3D manual teaches looking with cad_scene_view and the generation
 
 await test("the 3D manual teaches Try it, what parts are made of and joints, and that how much the agent does is the person's to say", () => {
   const cad = manualText("cad");
-  for (const needle of ["Try it and Joints: see Trying it", "brings the model alive", "exactly where it was drawn", "Start over (R)", "Only the mechanics move things while it runs", "cannot be dragged", "pulled along that joint", "Bolted down", "Turns about", "The other way round", "Goes with",
+  for (const needle of ["Try it and Joints: see Trying it", "brings the model alive", "exactly where it was drawn", "Start over (R)", "Press and hold any part that is not bolted down", "a grey hand takes hold of it", "worked along it", "runs as its own first scene says", "stops for the hand", "on a loose thing it turns the view", "Bolted down", "Turns about", "The other way round", "Goes with",
     "cad_physics_get", "cad_physics_set", "cad_joint_set", "cad_physics_try", "from none of it to all of it", "and wait", "you do the whole job", "never call something strong or safe", "Two kinds of shape", "three groups"]) {
     assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
   }
@@ -311,7 +311,7 @@ await test("the 3D manual teaches Try it, what parts are made of and joints, and
 
 await test("the 3D manual teaches playing with a model: running it, somebody in the seat, their eyes", () => {
   const cad = manualText("cad");
-  for (const needle of ["Run its motor", "Turn it over", "Put someone in the seat", "Stand someone beside it", "Look through their eyes", "Take the person out", "Go in closer", "Who (an adult or a child)", "person: adult", "Air pressure in psi", "80 psi"]) {
+  for (const needle of ["Run its motor", "Turn it over", "Put someone in the seat", "Stand someone on it", "Stand someone beside it", "press the pedals round", "Look through their eyes", "Take the person out", "Go in closer", "Who (an adult or a child)", "person: adult", "Air pressure in psi", "80 psi"]) {
     assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
   }
 });

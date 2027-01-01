@@ -693,10 +693,10 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   joint works inside it; what overlaps); `World` writes that as a MuJoCo model (`@mujoco/mujoco`, Apache-2.0, its 6 MB wasm loaded
   only when something is tried) and steps it at 1 ms. The window (`createTryView`, driven by `ModelViewer3D`'s `animate`) and the
   agent (`physics_try` in `tryout.ts`, on the server) run the same `World`, so they cannot disagree. Trying changes nothing in the
-  document: shapes are moved by their scene roots alone, and `leave()` puts the drawn matrices back exactly. Only the
-  mechanics move things: a hand (`grab(part, at)`) works a part that hangs on a joint (`pulls`) and nothing else, and on a mechanism
-  that stands loose the pull is answered on the part the rest hangs from, so it never drags the whole along. `grab(part, at, true)`
-  carries a part off level, for a scene's `carry` step alone. A change to the model goes on in the new world when
+  document: shapes are moved by their scene roots alone, and `leave()` puts the drawn matrices back exactly. A hand (`grab(part, at)`) works a part that hangs on a joint (`pulls`), and on a mechanism that stands loose the pull is answered on
+  the part the rest hangs from, so it never drags the whole along; what is loose, or what a loose machine stands on, it picks up, held
+  the way round it is. `grab(part, at, true)` carries a part off stood up, for a scene's `carry` step. While a hand is on a mechanism
+  `yieldTo(part)` has all that drives it let go and stops it; `yieldTo(null)` gives it back. A change to the model goes on in the new world when
   the parts and joints are the same (`adopt`), and ends the try when they are not. Traps: MuJoCo's glue makes functions from text,
   which the frame's Content-Security-Policy refuses: `autora-3d/scripts/mujoco-glue.mjs` writes them out when it is built (and
   fails the build if that code changes), so the policy stays as it is; model numbers are z up and mm, the scene y up, the engine
@@ -707,7 +707,16 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   finds a drive for opens the ordinary right-click menu (nothing else appears); `World.spin` turns a joint that has no motor. `personFor`
   finds a seat, holds and pedals by name (`SEATS`, `HOLDS`, `STEPS`; a valve seat is no chair), `poseOf` works out the pose each frame, and
   `body.ts` bends the body, one skin in `bodyMesh.ts` ("Human Figure T-Pose" from mint.gg, CC0, chosen by the person; 19,192
-  triangles). The agent sees the same person with `render {person}`. On a mechanism of over 2,000 pieces the window's `World` is `light`:
+  triangles). With no seat but a deck or a board (`DECKS`) they stand on it. Their fingers close round what they hold (`gripping` in
+  `body.ts`). `worker` (`physics/worked.ts`) has them do the work: legs press the pedals round, arms work a bar that rocks, as hard and as fast as people do, unless the
+  design's own scene says who pushes what. The agent sees the same person with `render {person}`.
+  **Taking hold** (`physics/hand.ts`, `handMesh.ts`, `components/handView.ts`): a press held still (`TAP_MS`) on anything not bolted down takes hold of it, by mouse or
+  finger (`TryView.takes`, so the phone's hold opens no menu there; a tap still does), and a grey hand closes round it: `takeHold` finds a bar or a flat in the triangles near the
+  press, lets the palm down on it and closes each finger until it meets something. The hand is the WebXR Input Profiles' generic hand (Amazon, MIT: `autora-3d/scripts/hand-mesh-license.txt`),
+  turned into `handMesh.ts` by `autora-3d/scripts/hand-mesh.mjs`. `render {hand: "crank"}` draws it. A quick drag still works a joint at once, and on a loose thing turns the view.
+  **Its own scene** (`project/live.ts`): what is tried in the window runs by the design's first scene (fire, forces, program, drives), on the `Player` that checks it, for as long as it is tried;
+  with no scene, by its motors. After a hand has held it the scene begins again from where it stands. `ridden` puts somebody in from the start where the scene has them. Tests: `tests/hold-3d.test.ts`,
+  which drives `createTryView` itself with no browser. On a mechanism of over 2,000 pieces the window's `World` is `light`:
   pairs in a closed ring of joints, or that follow one another (`guided`), are not tested for contact, which is most of the work (the
   radial engine: 230 ms to 66 ms for 10 ms of motion, the same angle to every digit). `physics_try` never is. Tests: `tests/play-3d.test.ts`.
   **Tyres** (`physics/tyre.ts`): `drumsOf` turns a round lined up with x, y or z into stacked cylinders, so a wheel rolls on its true round
@@ -793,6 +802,13 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   solved together in one step (`LiquidChamber.together`); what is too light for the step is made as heavy as it can follow (`World.brace`). `physics/tied.ts` says which parts do not push each other by touching, since a joint already holds
   them: "no overlaps" still looks at their true shapes. `project/curves.ts` turns `{x, y, t}` into points. `design_get {example: "rotary"}` is all of it in five files.
   No propellants, explosives, weapons or guidance go in here. Tests: `tests/engineering-3d.test.ts`, `tests/any-machine-3d.test.ts`.
+- **Whole machines, and new ones** (`autora-3d/src/calc/needs.ts`, `mechanisms.ts`, `plans.ts`, `project/plan.ts`, `closed.ts`): `plan.json` says what a thing is, what it must reach, and for each job its kinds bring which
+  parts do it. `design_check` holds the design to it: a job nothing does is MISSING, a sum that fails or gas that nothing shuts in is WRONG, and for a real thing its figures are held against what was looked up. Jobs and mechanisms are
+  elements by what they do; no machine is in there by name, and none is to be added. `project/forgive.ts` reads near misses in the files the way they can only be meant, and says so. Tests: `tests/works-3d.test.ts`,
+  `tests/new-machines-3d.test.ts` (a petrol skateboard and an arm-and-leg bike, which are fixtures of the tests and nowhere in the app).
+- **Electronics** (`autora-3d/src/project/electronics.ts`, `boards.ts`, `program.ts`, `brain.ts`, `sketch.ts`): `electronics.json` says what is sensed, moved and told by hand, and the program's lines; pins, volts, fuse, wires and the
+  shopping list are worked out, `brain.ts` runs the program with the moving machine, and `sketch.ts` writes the same program for the real board. `boards.ts` holds parts sold by name, with their datasheets' figures; any other can be given in the
+  file. Worked out truly: the circuit, the battery's sag, a sensor's fineness and lateness. Simplified: a brushless motor is a plain one, a servo or stepper holds its place, radio is a delay and a loss, and there is no electrical noise. Test: `tests/electronics-3d.test.ts`.
 - **What joints carry, and wear** (`physics/world.ts` `feel`, `physics/bearing.ts`, `calc/wear.ts`): after every step the world reads what each joint holds (`bears(id)`: now, mean, the most, and which way
   on its first part as it was drawn). Scenes expect it (`load of <joint>`), `physics_load` (`from_joint`) and a saved test (`from: {scene, joint}`) take it as their load, and the window's Strength offers it after a try. The pin a load comes through
   does not hold the part as well. A joint's `bearing` sets how it rubs from that load and its speed (Stribeck); a joint that closes a loop has none of it. A rider is a weight welded to the seat's piece (`WorldOptions.riders`). `wearOf` is the one fatigue sum, for `design_calculate` and for strength. Test: `tests/forces-3d.test.ts`.

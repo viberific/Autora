@@ -67,9 +67,7 @@ export const cadDesignSPECS: ToolSpec[] = [
         },
         "bed": {
           "type": "array",
-          "items": {
-            "type": "number"
-          },
+          "items": { "type": "number" },
           "minItems": 3,
           "maxItems": 3,
           "description": "The printer's bed and height, mm (default 220, 220, 250)."
@@ -145,9 +143,7 @@ export const cadDesignSPECS: ToolSpec[] = [
         },
         "at": {
           "type": "array",
-          "items": {
-            "type": "number"
-          },
+          "items": { "type": "number" },
           "minItems": 3,
           "maxItems": 3,
           "description": "add: the spot, [x, y, z] mm."

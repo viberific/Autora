@@ -238,8 +238,8 @@
  "parts/saddle.json": {
   "material": "abs",
   "shapes": [
-   {"make":"rod","name":"post","diameter":26,"from":[-117,0,750],"to":[-165,0,945],"material":"aluminium"},
-   {"make":"bar","name":"seat","width":150,"height":45,"from":[-280,0,965],"to":[-60,0,965]}
+   {"make":"rod","name":"post","diameter":26,"from":[-117,0,750],"to":[-165,0,905],"material":"aluminium"},
+   {"make":"bar","name":"seat","width":150,"height":45,"from":[-280,0,925],"to":[-60,0,925]}
   ]
  }
 }

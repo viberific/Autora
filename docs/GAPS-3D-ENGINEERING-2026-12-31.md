@@ -66,7 +66,12 @@ pressure times sweep, the balance against 2π√(I/k), the climb against Newton.
 7. **Belts, chains, rope, cloth, soft parts** are sums or a `ratio`, not things that move. Liquids are pressure and weight, they do not slosh.
 8. **Air flow round a shape** is by coefficients (wing sections, bluff bodies, speed of sound). No flow is computed over the drawn shape.
 9. **The four-stroke example with cams and valves** still takes about 13 s to run: its cams, followers and valves truly touch.
-10. **Electronics** are where they were: no boards, chips or programs.
+10. **Electronics** now have boards, sensors, drivers and a program that runs with the machine. Simplified: a brushless motor is a plain one, a
+   servo or stepper holds its place, radio is a delay and a loss; no electrical noise, no heat in a chip. The program for the real board was
+   built against stand-ins for the board's own code, never on a board.
+11. **The thinking is the model's.** The plan, the jobs, the mechanisms and the sums catch what is missing or does not add up, and say what would
+   put it right; a good idea has still to come from whoever writes the design. Not measured with a small model.
+12. **A hand and a person** push and hold; a person does not get up, walk or lean into a bend.
 
 ## What it is not for
 

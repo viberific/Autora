@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import type { Doc } from '../core/doc';
 import { aboutOf } from '../physics/about';
 import { bent, bodySkin } from '../physics/body';
+import { HAND_GREY, handShape, takeHold } from '../physics/hand';
 import { fitText, personFor, poseOf, type PersonSize } from '../physics/person';
 import { planOf } from '../physics/plan';
 import { solidOf } from '../physics/solid';
@@ -40,6 +41,8 @@ export interface PictureOptions {
   as?: { kind: 'xray'; inks?: 'film' | 'kinds'; exposure?: number } | { kind: 'heat'; warm: Warm };
   /** Somebody using it: in its seat, or beside it when it has none. */
   person?: PersonSize;
+  /** A hand that holds this shape or part. */
+  hand?: string;
 }
 
 /** The named camera angles, as a direction from the model to the eye (x right, y away from the front, z up). */
@@ -212,9 +215,46 @@ export function personIn(doc: Doc, size: PersonSize): { at: Float32Array; facing
   const pose = poseOf(who, () => new THREE.Matrix4());
   const skin = bodySkin();
   const [spots, ways] = [new Float32Array(skin.at.length), new Float32Array(skin.at.length)];
-  bent(pose.frames, spots, ways);
+  bent(pose.frames, spots, ways, pose.held);
   const corners = (at: (v: number, k: number) => number) => Float32Array.from({ length: skin.order.length * 3 }, (_, i) => at(skin.order[Math.floor(i / 3)], i % 3));
   return { at: corners((c, k) => spots[c * 3 + k]), facing: corners((c, k) => ways[c * 3 + k]), says: fitText(who, pose.short) };
+}
+
+/** A grown-up's hand on a part, where it is easiest to take hold of from this side: its name, or a shape's. */
+export function handOn(doc: Doc, name: string, from: V3): { at: Float32Array; facing: Float32Array } | null {
+  const ids = new Set(doc.design?.parts.find((p) => p.name === name)?.shapes ?? doc.groups.find((g) => g.name === name)?.bodyIds ?? doc.bodies.filter((b) => b.name === name || b.id === name).map((b) => b.id));
+  const soups = doc.bodies.filter((b) => b.visible && ids.has(b.id)).flatMap((b) => { const s = solidOf(b); return s ? [Float32Array.from(s.soup, (v, i) => (i % 3 === 0 ? v : i % 3 === 1 ? s.soup[i + 1] : -s.soup[i - 1]))] : []; });
+  if (!soups.length) return null;
+  const eye = new THREE.Vector3(...norm([from[0], from[2], -from[1]]));
+  const right = Math.abs(eye.y) > 0.98 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0).cross(eye).normalize();
+  const up = eye.clone().cross(right);
+  // The skin nearest the eye, over the middle of it.
+  const box = new THREE.Box3();
+  const p = new THREE.Vector3();
+  for (const s of soups) for (let i = 0; i < s.length; i += 3) box.expandByPoint(p.fromArray(s, i));
+  const middle = box.getCenter(new THREE.Vector3());
+  const spot = (at: THREE.Vector3) => {
+    const ray = new THREE.Ray(at.clone().addScaledVector(eye, 1e5), eye.clone().negate());
+    let best: { far: number; at: THREE.Vector3; out: THREE.Vector3 } | null = null;
+    const [a, b, c] = [0, 1, 2].map(() => new THREE.Vector3());
+    for (const s of soups) for (let i = 0; i < s.length; i += 9) {
+      a.fromArray(s, i); b.fromArray(s, i + 3); c.fromArray(s, i + 6);
+      const hit = ray.intersectTriangle(a, b, c, false, new THREE.Vector3());
+      const far = hit?.distanceTo(ray.origin) ?? Infinity;
+      if (hit && far < (best?.far ?? Infinity)) best = { far, at: hit, out: b.clone().sub(a).cross(c.clone().sub(a)).normalize() };
+    }
+    return best;
+  };
+  // Its middle may be a hole: then where its outline is, a step from the middle each way.
+  const size = box.getSize(new THREE.Vector3());
+  const found = spot(middle) ?? [right, up, right.clone().negate(), up.clone().negate()].flatMap((way) => [0.25, 0.4, 0.48].map((k) => spot(middle.clone().addScaledVector(way, k * (Math.abs(size.x * way.x) + Math.abs(size.y * way.y) + Math.abs(size.z * way.z)))))).find(Boolean);
+  if (!found) return null;
+  if (found.out.dot(eye) < 0) found.out.negate();
+  const held = takeHold(soups, found.at, found.out, { up, right }, 1);
+  const shape = handShape(held.curl);
+  const turn = new THREE.Matrix3().setFromMatrix4(held.place);
+  const corners = (of: Float32Array, way: boolean) => { const out = new Float32Array(shape.order.length * 3); shape.order.forEach((c, i) => { p.fromArray(of, c * 3); if (way) p.applyMatrix3(turn).normalize(); else p.applyMatrix4(held.place); p.toArray(out, i * 3); }); return out; };
+  return { at: corners(shape.at, false), facing: corners(shape.facing, true) };
 }
 
 /** A little under the window's, which has no pale floor to light it from below. */
@@ -357,6 +397,12 @@ export function* renderSteps(doc: Doc, opts: PictureOptions = {}): Generator<num
     const s: ResolvedSurface = resolveSurface({ color: '#8a919c', materialType: 'matte' } as Doc['bodies'][number]);
     skins.push({ s, colour: linear(s.color), veil: 0.6 });
     meshes.push({ at: sitting.at, facing: sitting.facing, skin: skins.length - 1 });
+  }
+  const holding = opts.hand && handOn(doc, opts.hand, opts.from ?? PICTURE_VIEWS.corner);
+  if (holding) {
+    const s: ResolvedSurface = resolveSurface({ color: HAND_GREY, materialType: 'matte' } as Doc['bodies'][number]);
+    skins.push({ s, colour: linear(s.color) });
+    meshes.push({ ...holding, skin: skins.length - 1 });
   }
   const side = opts.fine ? 3 : 2;
   const [W, H] = [width * side, height * side];

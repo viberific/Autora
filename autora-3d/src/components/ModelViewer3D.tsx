@@ -20,6 +20,7 @@ import { obstaclesNear, SCENE_STRANDS, settleHair, type GroomBrush } from '../ut
 
 /** How long the model must be still before its hair is grown again. */
 const HAIR_SETTLE_MS = 160;
+import { emptyDoc, type Doc } from '../core/doc';
 import { withGroupMates } from '../utils/groups';
 import { Brush, SculptMesh } from '../utils/sculpt';
 import { buildBodyGeometry, buildBodyShape, featureEdges, getInteriorAnchor } from '../utils/bodyGeometry';
@@ -236,6 +237,8 @@ export interface ModelViewer3DProps {
   joints?: Joint[];
   /** Its electric circuit: the wires are drawn, and its lamps shine while it is tried. */
   circuit?: CircuitPart[];
+  /** All of it, with its design files: for how it says it runs, when it is tried. */
+  doc?: Doc;
   /** The joint being set in the menu: drawn whatever is picked. */
   jointId?: string | null;
   /** Try it: while this is set the shapes are alive (tryView.ts), and the handles for changing them are away. */
@@ -495,6 +498,7 @@ export default function ModelViewer3D({
   onMoveBone,
   joints,
   circuit,
+  doc,
   jointId,
   tryout,
   onTryEnd,
@@ -674,6 +678,7 @@ export default function ModelViewer3D({
     onMoveBone,
     joints,
     circuit,
+    doc,
     tryout,
     onTryEnd,
     strength,
@@ -2066,7 +2071,8 @@ export default function ModelViewer3D({
         const trying = tryRef.current;
         trying.down(e);
         dropMenuHold();
-        if (live.current.piece && e.pointerType === 'touch' && e.isPrimary) {
+        // Held still on a part that can be held, a hand takes it; anywhere else, and with a tap, it is the menu.
+        if (live.current.piece && e.pointerType === 'touch' && e.isPrimary && !('takes' in trying && trying.takes)) {
           menuHeldAt = { x: e.clientX, y: e.clientY, slop: CLICK_SLOP_PX };
           menuHold = window.setTimeout(() => {
             const at = menuHeldAt;
@@ -2349,6 +2355,8 @@ export default function ModelViewer3D({
     const onContextMenu = (e: MouseEvent) => {
       e.preventDefault();
       if (!live.current.piece || live.current.draw || live.current.repeat) return;
+      // A phone's own long press, on a part the hand is holding.
+      if (tryRef.current && 'takes' in tryRef.current && tryRef.current.takes) return;
       menuAt(e.clientX, e.clientY);
     };
     renderer.domElement.addEventListener('contextmenu', onContextMenu);
@@ -3258,6 +3266,7 @@ export default function ModelViewer3D({
       api,
       entries: () => entriesRef.current,
       model: () => ({ bodies: live.current.bodies, groups: live.current.groups ?? [], joints: live.current.joints, circuit: live.current.circuit }),
+      doc: () => live.current.doc ?? emptyDoc(),
       onLit: (lit: Map<string, number> | null) => { if (glowRef.current) lightUp(entriesRef.current, glowRef.current, lit); invalidateRef.current(); },
       picked: () => live.current.selectedBodyIds,
       several: () => !!live.current.pickSeveral,

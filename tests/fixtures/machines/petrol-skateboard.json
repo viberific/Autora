@@ -418,8 +418,8 @@
   "part": "trigger",
   "material": "abs",
   "shapes": [
-   {"make":"rod","name":"grip","diameter":34,"from":[-60,-60,900],"to":[-60,60,900]},
-   {"make":"pipe","name":"cable","diameter":8,"bore":0,"path":[[-60,-60,900],[-60,-90,900],[-300,-80,500],[-540,-50,"top + deck_t + 150 mm"]],"bend":25}
+   {"make":"rod","name":"grip","diameter":34,"from":[-120,300,960],"to":[0,300,960]},
+   {"make":"pipe","name":"cable","diameter":8,"bore":0,"path": [[-120,300,960],[-160,300,960],[-330,170,500],[-540,-50,"top + deck_t + 150 mm"]],"bend":25}
   ]
  }
 }

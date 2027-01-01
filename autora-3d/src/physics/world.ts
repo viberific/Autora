@@ -167,8 +167,8 @@ export class World {
   time = 0;
   /** The numbers ran away (two things forced into the same place, a motor far too strong); it stopped there. */
   broke = false;
-  private m: MjModel;
-  private d: MjData;
+  private m!: MjModel;
+  private d!: MjData;
   private body: number[];
   private actuators: string[];
   private jointAt = new Map<string, { q: number; v: number; kind: Joint['kind'] }>();
@@ -176,6 +176,9 @@ export class World {
   private root: number[];
   private heft: number[];
   private held: Hold | null = null;
+  /** What drives these joints lets go while a hand has hold of their mechanism: by dof, and by their motors. */
+  private slack = new Set<number>();
+  private slackMotors = new Map<number, [number, number]>();
   private quiet = 0;
   private size: number;
   /** Pieces that bounce: which body, and how they answer a knock. */
@@ -398,7 +401,7 @@ export class World {
   /** Each step, before it: where each drive holds its joint, or how hard it pushes when it has let go. */
   private steer() {
     for (const d of this.driven.values()) {
-      if (d.target === null) continue;
+      if (d.target === null || this.slack.has(d.v)) continue;
       const q = this.d.qpos[d.q];
       const near = d.kind === 'slider' ? MM : RAD;
       const band = d.kind === 'slider' ? 0.5 * MM : 0.5 * RAD;
@@ -566,6 +569,13 @@ export class World {
     this.quiet = 0;
   }
 
+  /** From here on as from the beginning: the clock at nothing, all as it stands. */
+  restart() {
+    this.d.time = 0;
+    this.time = 0;
+    this.quiet = 0;
+  }
+
   /** Something is about to happen to it. */
   wake() { this.quiet = 0; }
 
@@ -631,6 +641,7 @@ export class World {
       for (const [v, s] of this.spun) this.crank(v, s);
       for (const [v, force] of this.wound) this.d.qfrc_applied[v] += force;
       for (const [v, force] of this.pushed) this.d.qfrc_applied[v] += force;
+      for (const v of this.slack) this.d.qfrc_applied[v] = 0;
       const before = this.d.time;
       mj!.mj_step(this.m, this.d);
       if (this.carried.size) this.feel();
@@ -795,11 +806,51 @@ export class World {
   }
 
   /**
-   * Takes hold of a part at a point (mm, where it is now): `level` carries it off whole, unless it is bolted down; otherwise it is a
-   * hand working the joint it hangs on, and false when there is none to work.
+   * A hand has hold of a mechanism (a part of it), or of none: what drives it lets go meanwhile, and it stops for the hand, as
+   * somebody would stop a machine before they turn it over. Fire, motors, programs and turning it over all start again after.
+   */
+  yieldTo(part: number | null) {
+    for (const [i, range] of this.slackMotors) this.m.actuator_forcerange.set(range, i * 2);
+    this.slackMotors.clear();
+    this.slack.clear();
+    this.quiet = 0;
+    if (part === null) return;
+    // All that moves with it: through its joints, and through what follows them, but not through what is bolted down.
+    const with_ = new Set([part]);
+    const joints = new Set<string>();
+    const loose = (i: number) => i >= 0 && !this.plan.parts[i].fixed;
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const { joint: j, a, b } of this.plan.joints) {
+        if (joints.has(j.id) || !([a, b].some((i) => loose(i) && with_.has(i)) || (j.follows && joints.has(j.follows.joint)) || this.plan.joints.some((x) => joints.has(x.joint.id) && x.joint.follows?.joint === j.id))) continue;
+        joints.add(j.id);
+        for (const i of [a, b]) if (loose(i)) with_.add(i);
+        grew = true;
+      }
+    }
+    for (const id of joints) {
+      const at = this.jointAt.get(id);
+      if (!at) continue;
+      const dofs = at.kind === 'ball' ? 3 : 1;
+      for (let k = 0; k < dofs; k++) { this.slack.add(at.v + k); this.d.qvel[at.v + k] = 0; }
+      const i = this.actuators.indexOf(id);
+      if (i >= 0) {
+        const range = this.m.actuator_forcerange as Float64Array;
+        this.slackMotors.set(i, [range[i * 2], range[i * 2 + 1]]);
+        this.m.actuator_forcerange.set([0, 0], i * 2);
+      }
+      const d = this.driven.get(id);
+      if (d?.held) this.hold(d, false);
+    }
+    mj!.mj_forward(this.m, this.d);
+  }
+
+  /**
+   * Takes hold of a part at a point (mm, where it is now): `level` carries it off whole, stood up; otherwise it is a hand, which
+   * works the joint the part hangs on, or picks up what is loose, held the way round it is. False when it is bolted down.
    */
   grab(part: number, at: V3, level = false): boolean {
-    if (level ? this.plan.parts[part].fixed : !this.pulls(part)) return false;
+    if (this.plan.parts[part].fixed) return false;
     const { at: centre, turn } = this.pose(part);
     const now = new THREE.Quaternion(turn[1], turn[2], turn[3], turn[0]);
     // Stood up the short way: whichever of its sides is nearest to being up goes up.
@@ -808,7 +859,7 @@ export class World {
     const stand = new THREE.Quaternion().setFromUnitVectors(sides.reduce((a, c) => (c.dot(up) > a.dot(up) ? c : a)), up).multiply(now);
     const q = now.clone().invert();
     const on = new THREE.Vector3(...at).sub(new THREE.Vector3(...centre)).multiplyScalar(MM).applyQuaternion(q);
-    this.held = { part, on, to: new THREE.Vector3(...at).multiplyScalar(MM), level, stand };
+    this.held = { part, on, to: new THREE.Vector3(...at).multiplyScalar(MM), level: level || this.carries(part), stand: level ? stand : now };
     this.quiet = 0;
     return true;
   }
@@ -837,7 +888,7 @@ export class World {
     return this.root[part] === part && !this.plan.parts[part].fixed;
   }
 
-  /** Whether a hand can work a part: it hangs on a joint. What is loose, or what a loose mechanism stands on, is moved by the mechanics alone. */
+  /** Whether a part hangs on a joint, for a hand to work it by. What is loose can only be picked up. */
   pulls(part: number): boolean {
     return this.root[part] !== part && !this.plan.parts[part].fixed;
   }
@@ -869,7 +920,7 @@ export class World {
     let turns = this.m.body_invweight0[b * 2 + 1];
     let gives = light + (h.level ? 0 : turns * arm.lengthSq());
     const root = this.root[h.part];
-    const base = !h.level && root >= 0 && !this.plan.parts[root].fixed ? this.body[root] : -1;
+    const base = !h.level && root >= 0 && root !== h.part && !this.plan.parts[root].fixed ? this.body[root] : -1;
     const back = new THREE.Vector3();
     if (base >= 0) {
       spin.sub(new THREE.Vector3(w[base * 6], w[base * 6 + 1], w[base * 6 + 2]));

@@ -106,9 +106,47 @@ export function bodySkin(): Skin {
   return (skin = { at, facing, order, bones, shares, back });
 }
 
-/** The skin bent to these bones: where each corner is, and which way it faces. */
-export function bent(frames: Frames, at: Float32Array, facing: Float32Array) {
+/** Where the middle of a bar lies in a hand that holds it: this far along the forearm, and this far from the hand's own middle. */
+export const GRIP = { along: LIMB.forearm + 62, off: (r: number) => 21 + r };
+const grips = new Map<string, { at: Float32Array; facing: Float32Array }>();
+/** The skin with the fingers of each hand closed round a bar this thick (its radius, mm), or as it comes (null). */
+function gripping(r: [number | null, number | null]): { at: Float32Array; facing: Float32Array } {
   const s = bodySkin();
+  const key = r.map((v) => (v === null ? '' : Math.round(v))).join();
+  const known = grips.get(key);
+  if (key === ',' || known) return known ?? s;
+  const [at, facing] = [s.at.slice(), s.facing.slice()];
+  const [p, n] = [new THREE.Vector3(), new THREE.Vector3()];
+  r.forEach((radius, side) => {
+    if (radius === null) return;
+    const bone = BONES.indexOf(side ? 'foreR' : 'foreL');
+    const out = s.back[bone].clone().invert();
+    // The palm is on this side of the forearm's frame.
+    const palm = side ? -1 : 1;
+    const round = Math.round(radius) + 11;
+    for (let i = 0; i < at.length; i += 3) {
+      if (s.bones[i] !== bone) continue;
+      p.fromArray(s.at, i).applyMatrix4(s.back[bone]);
+      const far = p.y - GRIP.along;
+      if (far <= 0) continue;
+      // Each finger goes round the bar as far as it is long.
+      const turn = Math.min(far / round, 4.4);
+      const from = Math.max(4, round - (palm * p.x - 10 - far * 0.15));
+      n.fromArray(s.facing, i).transformDirection(s.back[bone]);
+      const [c, d] = [Math.cos(turn), Math.sin(turn)];
+      const [ny, nq] = [n.y * c - palm * n.x * d, n.y * d + palm * n.x * c];
+      p.set(palm * (10 + round - from * c), GRIP.along + from * d, p.z).applyMatrix4(out).toArray(at, i);
+      n.set(palm * nq, ny, n.z).transformDirection(out).toArray(facing, i);
+    }
+  });
+  const made = { at, facing };
+  grips.set(key, made);
+  return made;
+}
+
+/** The skin bent to these bones: where each corner is, and which way it faces. `held`: how thick what each hand holds is. */
+export function bent(frames: Frames, at: Float32Array, facing: Float32Array, held: [number | null, number | null] = [null, null]) {
+  const s = { ...bodySkin(), ...gripping(held) };
   const m = BONES.map((b, i) => frames[b].clone().multiply(s.back[i]).elements);
   for (let i = 0; i < s.at.length; i += 3) {
     let [x, y, z, nx, ny, nz] = [0, 0, 0, 0, 0, 0];

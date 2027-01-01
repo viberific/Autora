@@ -26,9 +26,7 @@ export const cadPhysicsSPECS: ToolSpec[] = [
       "properties": {
         "ids": {
           "type": "array",
-          "items": {
-            "type": "string"
-          },
+          "items": { "type": "string" },
           "minItems": 1,
           "description": "Shape or group ids."
         },
@@ -89,9 +87,7 @@ export const cadPhysicsSPECS: ToolSpec[] = [
           "type": "number",
           "description": "Air: its drag coefficient with no lift, instead of its material's (0.04)."
         },
-        "reset": {
-          "type": "boolean"
-        }
+        "reset": { "type": "boolean" }
       },
       "required": ["ids"]
     }
@@ -107,9 +103,7 @@ export const cadPhysicsSPECS: ToolSpec[] = [
           "type": "string",
           "description": "Only to change a joint that is there."
         },
-        "name": {
-          "type": "string"
-        },
+        "name": { "type": "string" },
         "kind": {
           "type": "string",
           "enum": ["hinge", "revolute", "slider", "ball", "fixed"]
@@ -128,12 +122,8 @@ export const cadPhysicsSPECS: ToolSpec[] = [
             {
               "type": "object",
               "properties": {
-                "x": {
-                  "type": "number"
-                },
-                "y": {
-                  "type": "number"
-                },
+                "x": { "type": "number" },
+                "y": { "type": "number" },
                 "z": {
                   "type": "number",
                   "description": "Height above the ground (default 0)."
@@ -142,9 +132,7 @@ export const cadPhysicsSPECS: ToolSpec[] = [
               "required": [],
               "description": "A point in the model, mm: x, y on the ground and z up."
             },
-            {
-              "type": "string"
-            }
+            { "type": "string" }
           ]
         },
         "axis": {
@@ -157,15 +145,9 @@ export const cadPhysicsSPECS: ToolSpec[] = [
             {
               "type": "object",
               "properties": {
-                "x": {
-                  "type": "number"
-                },
-                "y": {
-                  "type": "number"
-                },
-                "z": {
-                  "type": "number"
-                }
+                "x": { "type": "number" },
+                "y": { "type": "number" },
+                "z": { "type": "number" }
               }
             }
           ]
@@ -183,17 +165,11 @@ export const cadPhysicsSPECS: ToolSpec[] = [
             {
               "type": "object",
               "properties": {
-                "speed": {
-                  "type": "number"
-                },
-                "strength": {
-                  "type": "number"
-                }
+                "speed": { "type": "number" },
+                "strength": { "type": "number" }
               }
             },
-            {
-              "type": "null"
-            }
+            { "type": "null" }
           ]
         },
         "spring": {
@@ -224,17 +200,11 @@ export const cadPhysicsSPECS: ToolSpec[] = [
             {
               "type": "object",
               "properties": {
-                "joint": {
-                  "type": "string"
-                },
-                "ratio": {
-                  "type": "number"
-                }
+                "joint": { "type": "string" },
+                "ratio": { "type": "number" }
               }
             },
-            {
-              "type": "null"
-            }
+            { "type": "null" }
           ]
         },
         "close": {
@@ -260,9 +230,7 @@ export const cadPhysicsSPECS: ToolSpec[] = [
     "parameters": {
       "type": "object",
       "properties": {
-        "id": {
-          "type": "string"
-        }
+        "id": { "type": "string" }
       },
       "required": ["id"]
     }
@@ -286,9 +254,7 @@ export const cadPhysicsSPECS: ToolSpec[] = [
           "type": "object",
           "description": "The ground leans this many degrees, down towards a side.",
           "properties": {
-            "degrees": {
-              "type": "number"
-            },
+            "degrees": { "type": "number" },
             "towards": {
               "type": "number",
               "description": "Degrees round from x: 0 right, 90 away, 180 left, 270 to the front."
@@ -338,9 +304,7 @@ export const cadPhysicsSPECS: ToolSpec[] = [
           "type": "object",
           "description": "Figures for this try alone, over the material's and the shape's own: a flat plate or paper wing is assumed unless given.",
           "properties": {
-            "wing": {
-              "type": "boolean"
-            },
+            "wing": { "type": "boolean" },
             "clMax": {
               "type": "number",
               "description": "Most lift coefficient (a flat wing's is about 1.2)."
@@ -378,12 +342,8 @@ export const cadPhysicsSPECS: ToolSpec[] = [
           "items": {
             "type": "object",
             "properties": {
-              "on": {
-                "type": "string"
-              },
-              "kg": {
-                "type": "number"
-              }
+              "on": { "type": "string" },
+              "kg": { "type": "number" }
             },
             "required": ["on", "kg"]
           }
@@ -394,18 +354,12 @@ export const cadPhysicsSPECS: ToolSpec[] = [
           "items": {
             "type": "object",
             "properties": {
-              "on": {
-                "type": "string"
-              },
-              "newtons": {
-                "type": "number"
-              },
+              "on": { "type": "string" },
+              "newtons": { "type": "number" },
               "towards": {
                 "description": "Degrees round from x (0 right, 90 away, 180 left, 270 to the front), or \"up\" or \"down\".",
                 "oneOf": [
-                  {
-                    "type": "number"
-                  },
+                  { "type": "number" },
                   {
                     "type": "string",
                     "enum": ["up", "down"]
@@ -434,15 +388,9 @@ export const cadPhysicsSPECS: ToolSpec[] = [
                 "type": "string",
                 "enum": ["stands", "stays", "moves", "reaches"]
               },
-              "shape": {
-                "type": "string"
-              },
-              "joint": {
-                "type": "string"
-              },
-              "value": {
-                "type": "number"
-              }
+              "shape": { "type": "string" },
+              "joint": { "type": "string" },
+              "value": { "type": "number" }
             },
             "required": ["what"]
           }
@@ -473,18 +421,14 @@ export const cadPhysicsSPECS: ToolSpec[] = [
         },
         "ids": {
           "type": "array",
-          "items": {
-            "type": "string"
-          },
+          "items": { "type": "string" },
           "description": "The shapes or groups to test, which must touch. Leave out for the whole model. What else is there holds it up."
         },
         "kg": {
           "type": "number",
           "description": "The load, as a weight (or give newtons)."
         },
-        "newtons": {
-          "type": "number"
-        },
+        "newtons": { "type": "number" },
         "load_on": {
           "type": "string",
           "description": "The shape or group the load is on: the middle of its top. Without it, the middle of the top of what is tested."
@@ -492,12 +436,8 @@ export const cadPhysicsSPECS: ToolSpec[] = [
         "at": {
           "type": "object",
           "properties": {
-            "x": {
-              "type": "number"
-            },
-            "y": {
-              "type": "number"
-            },
+            "x": { "type": "number" },
+            "y": { "type": "number" },
             "z": {
               "type": "number",
               "description": "Height above the ground (default 0)."
@@ -514,9 +454,7 @@ export const cadPhysicsSPECS: ToolSpec[] = [
         "towards": {
           "description": "\"down\" (default), \"up\", or degrees round from x (0 right, 90 away, 180 left, 270 to the front).",
           "oneOf": [
-            {
-              "type": "number"
-            },
+            { "type": "number" },
             {
               "type": "string",
               "enum": ["up", "down"]
@@ -558,9 +496,7 @@ export const cadPhysicsSPECS: ToolSpec[] = [
         "extra": {
           "type": "object",
           "description": "Heat for this run alone, W by shape id, over what the shapes have.",
-          "additionalProperties": {
-            "type": "number"
-          }
+          "additionalProperties": { "type": "number" }
         }
       },
       "required": []
@@ -575,9 +511,7 @@ export const cadPhysicsSPECS: ToolSpec[] = [
       "properties": {
         "in": {
           "type": "array",
-          "items": {
-            "type": "string"
-          },
+          "items": { "type": "string" },
           "description": "The vessel: shape or group ids that hold it together."
         },
         "with": {
@@ -596,9 +530,7 @@ export const cadPhysicsSPECS: ToolSpec[] = [
           "type": "number",
           "description": "Instead: how much."
         },
-        "name": {
-          "type": "string"
-        }
+        "name": { "type": "string" }
       },
       "required": ["in"]
     }
@@ -626,26 +558,20 @@ export const cadPhysicsSPECS: ToolSpec[] = [
           "items": {
             "type": "object",
             "properties": {
-              "name": {
-                "type": "string"
-              },
+              "name": { "type": "string" },
               "kind": {
                 "type": "string",
                 "enum": ["battery", "supply", "pulses", "switch", "lamp", "led", "resistor", "heater", "motor", "wire", "fuse", "capacitor", "coil", "diode", "dial", "transistor", "relay", "driver", "regulator", "load"]
               },
               "nets": {
                 "type": "array",
-                "items": {
-                  "type": "string"
-                },
+                "items": { "type": "string" },
                 "description": "One name for each end, in the order of its kind."
               },
               "values": {
                 "type": "object",
                 "description": "Its numbers, e.g. {\"volts\": 9, \"ampHours\": 0.5}; what is left out is usual for its kind.",
-                "additionalProperties": {
-                  "type": "number"
-                }
+                "additionalProperties": { "type": "number" }
               },
               "on": {
                 "type": "boolean",
@@ -665,9 +591,7 @@ export const cadPhysicsSPECS: ToolSpec[] = [
         },
         "remove": {
           "type": "array",
-          "items": {
-            "type": "string"
-          },
+          "items": { "type": "string" },
           "description": "Names of parts to take out."
         },
         "clear": {
@@ -692,9 +616,7 @@ export const cadPhysicsSPECS: ToolSpec[] = [
         "switches": {
           "type": "object",
           "description": "Switches put on or off for this run, by name.",
-          "additionalProperties": {
-            "type": "boolean"
-          }
+          "additionalProperties": { "type": "boolean" }
         }
       },
       "required": []
@@ -736,21 +658,13 @@ export const cadPhysicsSPECS: ToolSpec[] = [
     "parameters": {
       "type": "object",
       "properties": {
-        "id": {
-          "type": "string"
-        },
-        "name": {
-          "type": "string"
-        },
+        "id": { "type": "string" },
+        "name": { "type": "string" },
         "head": {
           "type": "object",
           "properties": {
-            "x": {
-              "type": "number"
-            },
-            "y": {
-              "type": "number"
-            },
+            "x": { "type": "number" },
+            "y": { "type": "number" },
             "z": {
               "type": "number",
               "description": "Height above the ground (default 0)."
@@ -762,12 +676,8 @@ export const cadPhysicsSPECS: ToolSpec[] = [
         "tail": {
           "type": "object",
           "properties": {
-            "x": {
-              "type": "number"
-            },
-            "y": {
-              "type": "number"
-            },
+            "x": { "type": "number" },
+            "y": { "type": "number" },
             "z": {
               "type": "number",
               "description": "Height above the ground (default 0)."
@@ -780,9 +690,7 @@ export const cadPhysicsSPECS: ToolSpec[] = [
           "type": "string",
           "description": "A new bone only: the bone it hangs from."
         },
-        "move_children": {
-          "type": "boolean"
-        }
+        "move_children": { "type": "boolean" }
       },
       "required": []
     }
@@ -804,18 +712,10 @@ export const cadPhysicsSPECS: ToolSpec[] = [
     "parameters": {
       "type": "object",
       "properties": {
-        "bone": {
-          "type": "string"
-        },
-        "x": {
-          "type": "number"
-        },
-        "y": {
-          "type": "number"
-        },
-        "z": {
-          "type": "number"
-        },
+        "bone": { "type": "string" },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "z": { "type": "number" },
         "reset": {
           "type": "boolean",
           "description": "Clear the pose of this bone, or of all when no bone is given."
