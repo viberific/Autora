@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { surfaceKey } from '../utils/creases';
 import { drumsOf } from './tyre';
 import * as THREE from 'three';
 import type { Body3D, Point2D } from '../types';
@@ -172,11 +173,11 @@ function piecesOf(body: Body3D, soup: Float64Array, min: V3, max: V3, volume: nu
     const ball = ballOf(soup, at, volume);
     if (ball) return { pieces: [ball] };
     // The mesh keeps its triangles when the shape is only moved up or down, so its pieces are kept with it.
-    let kept = splits.get(body.mesh);
+    let kept = splits.get(surfaceKey(body));
     if (!kept) {
       const like = likeOf(soup, at);
       if (like.hulls === undefined) { const hulls = convexSplit(soup); if (shuts(soup) === null) return { pieces: [{ kind: 'hull', points: distinct(soup) }], open: true }; like.hulls = hulls; like.at = at; }
-      splits.set(body.mesh, (kept = { hulls: like.hulls, at: like.at }));
+      splits.set(surfaceKey(body), (kept = { hulls: like.hulls, at: like.at }));
     }
     // A wheel's own round is exact where it rolls. One that is a ring stays a ring in pieces, unless it is a tyre, whose wheel fills it.
     if (kept.hulls && (body.physical?.pressure !== undefined || kept.hulls.length <= 2)) {

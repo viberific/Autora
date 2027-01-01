@@ -25,3 +25,6 @@ Still to do:
   that scores the findings of a final `cad_scene_view` (nothing floating, one piece, standing).
 - More plans if they earn it (a serpent, a head and bust, a tree); a hand at high detail to join to a biped.
 - The blend grid is not centred on the mirror plane, so a symmetric blend is a cell or so off true (98% at detail 72).
+
+Later (the person, 2026-12-31): no ready-made people, animals or plants; Autora itself is to model better, in any style. So no catalogue of figures was
+added; the blends got finer, limbs can be flat or broad, and `sculpt_style` and `sculpt_detail` work on whatever was made.

@@ -17,7 +17,7 @@ import { fileGroup, lastIcons } from "./panacea/pieceMenu";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
 import { MenuControls, menuControls, type MenuControl } from "./panacea/MenuControls";
 import { IconArrowRight, IconArrowUp, IconBrush, IconBulb, IconClock, IconCopyPlus, IconCube, IconDownload, IconEdit, IconEye, IconFolder, IconFrame, IconGrid, IconHand, IconImage, IconLink, IconMaximize, IconMessage, IconMonitor, IconPalette, IconPlay, IconPlus, IconReload, IconRotateCcw, IconRotateCw, IconSend, IconShapes, IconSliders, IconStop, IconTable, IconTrash, IconUser, IconWrench } from "./Icons";
-import { IconAtom, IconBone, IconBoxes, IconCheckList, IconCircuit, IconDraft, IconDumbbell, IconGlasses, IconGroup, IconMove, IconPower, IconPuzzle, IconRoller, IconRuler, IconScanEye, IconSlice, IconSubtract, IconThermometer, IconUnite, IconWeight, IconZoomIn } from "./ToolIcons";
+import { IconAtom, IconBone, IconBoxes, IconCheckList, IconCircuit, IconDraft, IconDumbbell, IconGlasses, IconGroup, IconMove, IconGears, IconPuzzle, IconRoller, IconRoundCorner, IconRuler, IconScanEye, IconSlice, IconSubtract, IconShatter, IconEyeClosed, IconSolidBall, IconSolidCylinder, IconSolidHexagon, IconSolidOctagon, IconSolidPentagon, IconSolidRounded, IconSolidStar, IconSolidTriangle, IconSolidWedge, IconThermometer, IconUnite, IconWeight, IconZoomIn } from "./ToolIcons";
 import { UNSENT, sendWords } from "../lib/sendWords";
 import { showHistory } from "../lib/pieceHistory";
 
@@ -77,7 +77,7 @@ function SettingsSections({ panels, focus, set }: { panels: FramePanel[]; focus:
   );
 }
 const PANEL_ICON: Record<string, ReactNode> = {
-  size: <IconRuler size={15} />, props: <IconSliders size={15} />, face: <IconArrowUp size={15} />, edges: <IconCube size={15} />,
+  size: <IconRuler size={15} />, props: <IconSliders size={15} />, face: <IconArrowUp size={15} />, edges: <IconRoundCorner size={15} />,
   sculpt: <IconHand size={15} />, material: <IconPalette size={15} />, texture: <IconImage size={15} />, hair: <IconBrush size={15} />,
   try: <IconPlay size={15} />, ready: <IconWrench size={15} />, apart: <IconPuzzle size={15} />, strength: <IconWeight size={15} />, checks: <IconCheckList size={15} />,
   versions: <IconClock size={15} />, comments: <IconMessage size={15} />, drawing: <IconDraft size={15} />, matter: <IconAtom size={15} />, joints: <IconLink size={15} />,
@@ -86,15 +86,22 @@ const PANEL_ICON: Record<string, ReactNode> = {
 };
 /** An icon's glyph, by the entry or panel it stands for. On a phone it stands without its name (S-F2b): a picture of the thing itself, and no
     two in one menu alike. */
+/** Each solid's own outline: on a phone a picture is all there is of it. */
+const SOLID_ICON: Record<string, ReactNode> = {
+  box: <IconCube size={16} />, roundedBox: <IconSolidRounded size={16} />, sphere: <IconSolidBall size={16} />, cylinder: <IconSolidCylinder size={16} />, triangle: <IconSolidTriangle size={16} />,
+  wedge: <IconSolidWedge size={16} />, pentagon: <IconSolidPentagon size={16} />, hexagon: <IconSolidHexagon size={16} />, octagon: <IconSolidOctagon size={16} />, star: <IconSolidStar size={16} />,
+};
+/** The picture of a tool, or null when none would say what it is: it stands as its word then (S-F2b). */
 const quickIcon = (id: string, on = false): ReactNode => {
   if (id.startsWith("panel:")) return PANEL_ICON[id.slice(6)] ?? <IconSliders size={16} />;
-  if (id.startsWith("shape:")) return <IconCube size={16} />;
-  if (id.startsWith("view:")) return <IconMaximize size={16} />;
+  if (id.startsWith("shape:")) return SOLID_ICON[id.slice(6)] ?? null;
+  if (id === "view:fit") return <IconMaximize size={16} />;
   switch (id) {
     case "try": return on ? <IconStop size={16} /> : <IconPlay size={16} />;
     case "strength": return on ? <IconStop size={16} /> : <IconDumbbell size={16} />;
     case "apart": return <IconPuzzle size={16} />;
-    case "run": return <IconPower size={16} />;
+    // What a tap on a part of a mechanism can do: set it going. Two gears turning each other.
+    case "run": return <IconGears size={16} />;
     case "person": return <IconUser size={16} />;
     case "eyes": return <IconGlasses size={16} />;
     case "xray": case "scan:xray": return <IconScanEye size={16} />;
@@ -112,13 +119,15 @@ const quickIcon = (id: string, on = false): ReactNode => {
     case "subtract": return <IconSubtract size={16} />;
     case "enter": return <IconArrowRight size={16} />;
     case "isolate": return <IconFrame size={16} />;
-    case "hide": case "unhide": return <IconEye size={16} />;
+    case "hide": return <IconEyeClosed size={16} />;
+    case "unhide": return <IconEye size={16} />;
+    case "breakrepeat": return <IconShatter size={16} />;
     case "several": return <IconGrid size={16} />;
     case "section": return <IconSlice size={16} />;
     case "comment": return <IconMessage size={16} />;
     case "undo": return <IconRotateCcw size={16} />;
     case "redo": return <IconRotateCw size={16} />;
-    default: return <IconCube size={16} />;
+    default: return null;
   }
 };
 
@@ -166,8 +175,8 @@ const OWN_DEFAULTS: Record<"form" | "machine", string[]> = {
   form: ["move", "panel:sculpt", "panel:size", "panel:material", "way:machine", "panel:hair", "clay", "group", "delete"],
   machine: ["move", "panel:size", "panel:matter", "panel:joints", "way:form", "panel:ready", "panel:material", "group", "delete"],
 };
-/** On a phone, with a shape picked, its bar is what is done to that shape (S-F2b): for one, and for several. */
-const PICKED_BAR = ["move", "panel:size", "panel:material", "duplicate", "delete", "several", "panel:edges"], SEVERAL_BAR = ["move", "join", "subtract", "panel:material", "delete", "several", "group"];
+/** On a phone, with a shape picked, its bar is what is done to that shape (S-F2b): for one, and for several. Try it keeps its place whatever was tapped: how the thing works is a tap away. */
+const PICKED_BAR = ["move", "panel:size", "panel:material", "duplicate", "delete", "panel:edges", "try", "several"], SEVERAL_BAR = ["move", "join", "subtract", "panel:material", "delete", "several", "group"];
 const defaultsFor = (has: (id: string) => boolean, phone: boolean): string[] => {
   const way = has("on:way:form") ? "form" : has("on:way:machine") ? "machine" : null;
   if (phone && has("move") && !["try", "strength", "apart"].some((id) => has(`on:${id}`))) return [...new Set([...(has("join") ? SEVERAL_BAR : PICKED_BAR), ...(way ? OWN_DEFAULTS[way] : []), ...CAD_DEFAULTS])];
@@ -407,7 +416,7 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
   const buildMenu = (m: FrameMenu): { icons: BoardMenuIcon[]; items: BoardMenuItem[] } => {
     const tool = (id: string) => () => post({ autora3d: "tool", id });
     const byId = new Map(m.entries.map((e) => [e.id, e]));
-    const entry = (e: FrameEntry) => ({ label: e.label, keys: e.keys, heading: e.heading, act: tool(e.id) });
+    const entry = (e: FrameEntry) => ({ label: e.label, icon: quickIcon(e.id, e.on) ?? undefined, keys: e.keys, heading: e.heading, act: tool(e.id) });
     const run = (fn: () => void) => () => { closeMenu(); fn(); };
     const setIn = (panel: string, id: string, value: unknown) => post({ autora3d: "set", panel, id, value });
     const panelItem = (p: FramePanel): BoardMenuItem => ({

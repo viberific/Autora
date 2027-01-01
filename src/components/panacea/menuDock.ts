@@ -12,13 +12,17 @@ interface Edges { left: number; top: number; right: number; bottom: number }
 interface DockBox { left: number; top: number; width: number; height: number }
 
 /**
- * Where a menu docked on a phone stands (docs/PANACEA-SPEC.md, S-F2a): just over the conversation, as tall as what is in it. An open
+ * Where a menu docked on a phone stands (docs/PANACEA-SPEC.md, S-F2a): in the card of the app being used, along its foot, from side to side;
+ * on the canvas, where there is no card, just over the conversation. It is as tall as what is in it, and the app's work ends where it starts
+ * (`--menu-in-card`, styles/18-panacea.css). An open
  * conversation moves down for it: the menu starts where a half sheet does, so the work keeps its room, and `room` is the height that leaves
  * the sheet. Over a folded one, or with the keyboard up, the menu stands on what is left. While one of the menu's own fields is typed in,
- * the message box is of no use and the menu ends at the keyboard. On its side a phone has the conversation at the left, and the menu over that.
+ * the message box is of no use and the menu ends at the keyboard. On its side a phone has the conversation at the left; the canvas's menu is over that.
  */
-function dockBox({ board, half, sheet, beside, folded, entry, lip, seen, content, typing, keyboard, sideways }: {
+function dockBox({ board, card, half, sheet, beside, folded, entry, lip, seen, content, typing, keyboard, sideways }: {
   board: Edges;
+  /** The app that has the room; null on the canvas. */
+  card: Edges | null;
   /** A half sheet's top edge on this board. */
   half: number;
   /** The conversation's sheet; null when there is none in sight. */
@@ -38,21 +42,24 @@ function dockBox({ board, half, sheet, beside, folded, entry, lip, seen, content
   typing: boolean; keyboard: boolean; sideways: boolean;
 }): DockBox & { room: number | null } {
   const ceiling = Math.max(seen.top, beside && sheet ? sheet.top : board.top) + GAP;
-  if (sideways) {
+  if (sideways && !card) {
     const foot = (typing || !entry ? seen.bottom : Math.min(entry.top, seen.bottom)) - GAP;
     const left = (beside && sheet ? sheet.left : seen.left) + GAP;
     return { left, top: ceiling, width: beside && sheet ? sheet.right - sheet.left - GAP * 2 : Math.min(320, (seen.right - seen.left) * 0.42), height: Math.max(0, Math.min(content, foot - ceiling)), room: null };
   }
-  const left = sheet?.left ?? seen.left + GAP, right = sheet?.right ?? seen.right - GAP;
+  // Beside the app the conversation has nothing to make way for.
+  if (beside) sheet = null;
+  const left = card?.left ?? sheet?.left ?? seen.left + GAP, right = card?.right ?? sheet?.right ?? seen.right - GAP;
   // The lowest the conversation can start: a strip where it is, an open one at its message box.
-  const under = typing || !sheet ? seen.bottom : folded || !entry ? sheet.top : entry.top - lip;
+  const under = typing || !sheet ? Math.min(seen.bottom, card ? board.bottom : Infinity) : folded || !entry ? sheet.top : entry.top - lip;
   const foot = Math.min(under, seen.bottom) - GAP;
   const space = Math.max(0, foot - ceiling);
-  const height = Math.min(content, space, Math.max(LEAST, keyboard ? space * SHARE : foot - half));
+  const height = Math.min(content, space, Math.max(LEAST, keyboard || sideways ? space * SHARE : foot - half));
   const open = !!sheet && !folded && !typing;
-  const top = open && !keyboard ? Math.min(half, foot - height) : foot - height;
+  // In a card it starts where the card ended, so the work in it keeps its size.
+  const top = open && !keyboard ? Math.min(card ? half - GAP : half, foot - height) : foot - height;
   // Typing in the menu's own field, an open conversation is as low as it goes, under the menu.
-  return { left, top, width: right - left, height, room: open ? Math.round(sheet.bottom - top - height - GAP) : sheet && !folded ? 0 : null };
+  return { left, top, width: right - left, height, room: open && sheet ? Math.round(sheet.bottom - top - height - GAP) : sheet && !folded ? 0 : null };
 }
 
 const FRAME_MENU = "autora:frame-menu";
@@ -90,8 +97,7 @@ function roomInFrame(): void {
   if (!inFrame || !board || !sheet || !entry || !inFrame.frame.closest(".is-max")) { if (inFrame) delete inFrame.frame.dataset.menuFoot; leaveSheet(null); return; }
   if (!inFrame.tall) return;
   const at = board.getBoundingClientRect(), most = entry.getBoundingClientRect().top - lipOf(sheet);
-  // The menu keeps GAP to the frame's edge, and the piece GAP to the sheet's.
-  const foot = document.documentElement.hasAttribute("data-keyboard") ? most : Math.min(most, halfSheetTop(at) + inFrame.tall + GAP * 2);
+  const foot = document.documentElement.hasAttribute("data-keyboard") ? most : Math.min(most, halfSheetTop(at) + inFrame.tall);
   inFrame.frame.dataset.menuFoot = String(Math.round(foot));
   leaveSheet(Math.round(sheet.getBoundingClientRect().bottom - foot));
   window.dispatchEvent(new Event(SHEET_MOVED));
@@ -144,8 +150,11 @@ export function useMenuDock(on: boolean, menu: RefObject<HTMLElement | null>): D
       const keyboard = document.documentElement.hasAttribute("data-keyboard");
       const at = board.getBoundingClientRect(), said = entry?.getBoundingClientRect(), of = sheet?.getBoundingClientRect(), vv = window.visualViewport;
       const beside = !!sheet?.matches(".is-beside");
+      // The app that has the room. One on the canvas beside others is no card to stand in.
+      const card = board.querySelector(".pw-engine.is-max, .pa-surface.is-max")?.getBoundingClientRect() ?? null;
+      el.classList.toggle("is-in-card", !!card);
       const where = {
-        board: at, half: halfSheetTop(at), sheet: of && of.height > 0 ? of : null, beside, folded: !!sheet?.matches(".is-collapsed, .is-empty"),
+        board: at, card, half: halfSheetTop(at), sheet: of && of.height > 0 ? of : null, beside, folded: !!sheet?.matches(".is-collapsed, .is-empty"),
         entry: said && said.height > 0 ? said : null, lip: lipOf(sheet),
         seen: { left: 0, right: window.innerWidth, top: vv?.offsetTop ?? 0, bottom: vv ? vv.offsetTop + vv.height : window.innerHeight },
         typing: typing && keyboard, keyboard, sideways: beside || at.width > at.height * 1.4,
@@ -157,6 +166,7 @@ export function useMenuDock(on: boolean, menu: RefObject<HTMLElement | null>): D
       if (same(last, next)) return;
       last = next;
       setBox(next);
+      if (card) document.documentElement.style.setProperty("--menu-in-card", `${next.height}px`); else document.documentElement.style.removeProperty("--menu-in-card");
       window.dispatchEvent(new Event(SHEET_MOVED));
       // The field being typed in stays in sight as the menu gets shorter.
       if (typing) requestAnimationFrame(() => document.activeElement?.scrollIntoView({ block: "nearest" }));
@@ -171,6 +181,7 @@ export function useMenuDock(on: boolean, menu: RefObject<HTMLElement | null>): D
     window.addEventListener("resize", later); window.addEventListener(SHEET_MOVED, place);
     return () => {
       last = null;
+      document.documentElement.style.removeProperty("--menu-in-card");
       again.current = null;
       watch.disconnect();
       vv?.removeEventListener("resize", later); vv?.removeEventListener("scroll", later);

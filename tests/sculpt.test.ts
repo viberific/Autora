@@ -8,6 +8,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { emptyDoc } from "../autora-3d/src/core/doc";
+import { Engine } from "../autora-3d/src/core/engine";
 import { blendMesh, loftMesh, mirrored, smoothMesh, subdivide } from "../autora-3d/src/utils/organic";
 
 process.env.AUTORA_STATE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "autora-sculpt-"));
@@ -333,6 +335,45 @@ await test("a Sphere is a stock shape: a ball that stands on the ground, sized b
   const up = await e.execute("shape_add", { kind: "sphere", onTopOf: id, width: 30 });
   assert.ok(up.ok, JSON.stringify(up));
   assert.ok(!(await e.execute("shape_add", { kind: "sphere", width: 0.2 })).ok, "too small is refused in words");
+});
+
+await test("a form is drawn in another style, and its skin worked, where it stands and with its colours", async () => {
+  const e = new Engine(emptyDoc());
+  const at = (x: number, y: number, z: number) => ({ x, y, z });
+  const r = await e.execute("sculpt_blend", { parts: [
+    { kind: "capsule", at: at(100, 0, 60), to: at(100, 90, 60), radius: 30, radius2: 24, wide: 0.7 },
+    { kind: "sphere", at: at(100, -40, 90), radius: 20, color: "#222222" },
+  ], detail: 90 });
+  assert.ok(r.ok, r.error);
+  const { id, size } = r.result as { id: string; size: { width: number; height: number } };
+  assert.ok(size.width < 50 && size.height > 55, `a chest narrower than it is deep: ${JSON.stringify(size)}`);
+  const body = () => e.getDoc().bodies[0]!;
+  const middle = (b = body()) => b.points.reduce((s, p) => s + p.x / 4, 0);
+  const whole = body();
+  for (const style of ["lowpoly", "voxel", "clay", "carved", "smooth", "realistic"]) {
+    const made = await e.execute("sculpt_style", { id, style });
+    assert.ok(made.ok, `${style}: ${made.error}`);
+    const { triangles, size: now } = made.result as { triangles: number; size: { height: number } };
+    assert.ok(triangles > 100 && triangles < 60_000, `${style}: ${triangles}`);
+    if (style === "lowpoly") assert.ok(triangles < 2000, `few faces: ${triangles}`);
+    assert.ok(Math.abs(now.height - size.height) < 8 && Math.abs(middle() - middle(whole)) < 4, `${style} stands where it was`);
+    assert.ok(Math.abs((body().elevation ?? 0) - (whole.elevation ?? 0)) < 4, `${style}: as high: ${body().elevation}`);
+    assert.ok(volume(body().mesh!) > volume(whole.mesh!) * 0.75, `${style} is whole, the right way out`);
+    assert.ok(body().mesh!.colors?.some((v) => v >= 0 && v < 0.2), `${style} keeps its paint`);
+    e.undo();
+  }
+  const before = body().mesh!;
+  for (const kind of ["scales", "wrinkles", "muscles"]) {
+    const made = await e.execute("sculpt_detail", { id, kind, scale: 6 });
+    assert.ok(made.ok, `${kind}: ${made.error}`);
+    assert.notDeepEqual(body().mesh!.positions.slice(0, 3000), before.positions.slice(0, 3000), kind);
+    e.undo();
+  }
+  const far = (m: Mesh) => { let n = 0; const was = new Set<string>(); for (let i = 0; i < before.positions.length; i += 3) was.add(before.positions.slice(i, i + 3).map((v) => v.toFixed(1)).join()); for (let i = 0; i < m.positions.length; i += 3) if (m.positions[i + 1]! > 60 && !was.has(m.positions.slice(i, i + 3).map((v) => v.toFixed(1)).join())) n++; return n; };
+  assert.ok((await e.execute("sculpt_detail", { id, kind: "bumps", scale: 5, at: at(100, -40, 90), radius: 30 })).ok);
+  assert.ok(far(body().mesh!) < 20, `only round the place: ${far(body().mesh!)}`);
+  assert.ok(!(await e.execute("sculpt_detail", { id, kind: "pores", scale: 0.01 })).ok, "too fine is said");
+  assert.ok(!(await e.execute("sculpt_style", { id, style: "cubist" })).ok);
 });
 
 console.log("sculpt tests passed");

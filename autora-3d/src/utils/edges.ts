@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { byCreases, creaseLines, roundEdges, roundLimit, roundingOf } from './creases';
 import { BevelStyle, Body3D, CornerBevel, EdgeBevel, EdgeSel, FaceSel, Point2D } from '../types';
 import { Outline, getBase, getOutline, holeIndex, holeLocal, holeLoops, holeOf, isHoleIndex, outwardNormal, runId, runPath, sideRun, withHoles, withOutline } from './outline';
 
@@ -87,6 +88,7 @@ export function edgeId(body: Body3D, side: number): number {
 }
 
 function computeEdges(body: Body3D): EdgePath[] {
+  if (byCreases(body)) return creaseLines(body);
   const bottom = body.elevation ?? 0;
   const top = bottom + body.extrusionHeight;
   return loopsOf(body).flatMap((ctx) => loopEdges(body, ctx, bottom, top));
@@ -233,12 +235,14 @@ const cornerBevelAt = (body: Body3D, v: number) => (body.cornerBevels ?? []).fin
 const holeRadius = (body: Body3D, index: number) => body.holeRadii?.[holeOf(index)]?.[holeLocal(index)] ?? 0;
 
 export function edgeSize(body: Body3D, sel: EdgeSel): number {
+  if (byCreases(body)) return roundingOf(body, sel.index)?.size ?? 0;
   if (sel.kind === 'corner' && isHoleIndex(sel.index)) return holeRadius(body, sel.index);
   if (sel.kind === 'corner') return cornerBevelAt(body, sel.index)?.size ?? body.cornerRadii?.[sel.index] ?? 0;
   return findBevel(body, sel.kind, sel.index)?.size ?? 0;
 }
 
 export function edgeStyle(body: Body3D, sel: EdgeSel): BevelStyle | undefined {
+  if (byCreases(body)) return roundingOf(body, sel.index)?.style;
   if (sel.kind === 'corner' && isHoleIndex(sel.index)) return holeRadius(body, sel.index) > 0 ? 'round' : undefined;
   if (sel.kind === 'corner') return cornerBevelAt(body, sel.index)?.style ?? ((body.cornerRadii?.[sel.index] ?? 0) > 0 ? 'round' : undefined);
   return findBevel(body, sel.kind, sel.index)?.style;
@@ -250,6 +254,7 @@ export function applyEdgeChange(
   sels: EdgeSel[],
   patch: { size?: number; style?: BevelStyle }
 ): Partial<Body3D> {
+  if (byCreases(body)) return roundEdges(body, sels.filter((s) => s.bodyId === body.id).map((s) => s.index), patch, defaultBevelSize(body));
   let bevels = [...(body.edgeBevels ?? [])];
   const hasRim = sels.some((e) => e.bodyId === body.id && e.kind !== 'corner');
   let corners = [...(body.cornerBevels ?? [])];
@@ -331,6 +336,13 @@ export interface FeatureRow {
 /** Bevels and rounded corners on a body, for the inspector. */
 export function listFeatures(body: Body3D): FeatureRow[] {
   const rows: FeatureRow[] = [];
+  if (byCreases(body)) {
+    for (const e of body.rounded?.length ? listEdges(body) : []) {
+      const r = roundingOf(body, e.index);
+      if (r) rows.push({ sel: { bodyId: body.id, kind: e.kind, index: e.index }, label: `${e.kind === 'corner' ? 'Corner' : e.kind === 'top' ? 'Top edge' : 'Bottom edge'} ${rows.length + 1}`, detail: `${r.style === 'round' ? 'Round' : 'Chamfer'} ${r.size} mm` });
+    }
+    return rows;
+  }
   const outline = getOutline(body);
   const n = getBase(body).length;
   const seen = new Set<string>();
@@ -504,6 +516,7 @@ export function bevelLimit(body: Body3D, edge: number): number {
 
 /** The largest size every selected edge can take at once (corner rounding has its own, larger, range). */
 export function maxBevelSize(body: Body3D, sels: EdgeSel[]): number {
+  if (byCreases(body)) return roundLimit(body, sels.map((s) => s.index));
   const limits = sels.filter((s) => s.kind !== 'corner').map((s) => bevelLimit(body, s.index));
   return Math.max(0.5, Math.min(MAX_BEVEL_SIZE, ...limits));
 }

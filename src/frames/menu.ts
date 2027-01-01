@@ -295,18 +295,16 @@ function groupsAfter(groups: readonly MenuGroup[], g: MenuGroup): MenuGroup[] {
   }
   return out;
 }
-/** Docked, every level stands in one place: half of the frame and a little, at its foot; on its side a phone has it at the left, for the whole
-    height. The work ends where it starts (menu.css), with the words it is about scrolled over it. */
+/** Docked, every level stands in one place: along the foot of the frame, from side to side, for half of it and a little at the most. The work ends where it starts (menu.css), with the words it is about scrolled over it. */
 function dockPanels(panels: readonly HTMLElement[], v: ReturnType<typeof view>, s: number, about: Range | null | undefined, rest: number): number {
-  const aside = v.width > 480 && v.width > v.height * 1.4, most = aside ? v.height - 16 : Math.min(v.height - 16, Math.max(LEAST, v.height * 0.54, v.height - rest - 8));
-  const wide = aside ? Math.min(320, v.width * 0.42) : v.width - 16;
-  for (const pn of panels) Object.assign(pn.style, { left: `${Math.round(v.left + 8)}px`, width: `${Math.round(wide / s)}px`, height: "auto", maxHeight: "none" });
+  const most = Math.min(v.height - 16, Math.max(LEAST, v.height * 0.54, v.height - rest));
+  for (const pn of panels) Object.assign(pn.style, { left: `${Math.round(v.left)}px`, width: `${Math.ceil(v.width / s)}px`, height: "auto", maxHeight: "none" });
   // As tall as the level that shows, up to that.
-  const whole = Math.ceil((panels[panels.length - 1]?.offsetHeight ?? 0) * s), high = Math.min(most, whole), top = v.top + v.height - 8 - high;
+  const whole = Math.ceil((panels[panels.length - 1]?.offsetHeight ?? 0) * s), high = Math.min(most, whole), top = v.top + v.height - high;
   for (const pn of panels) Object.assign(pn.style, { top: `${Math.round(top)}px`, maxHeight: `${Math.floor(high / s)}px` });
-  document.documentElement.style.setProperty("--pm-dock", aside ? "0px" : `${Math.round(window.innerHeight - top)}px`);
+  document.documentElement.style.setProperty("--pm-dock", `${Math.round(window.innerHeight - top)}px`);
   const words = about && !about.collapsed ? about.getBoundingClientRect() : null;
-  if (!aside && words?.height && words.bottom > top) toSight(about!, words.bottom - top + 24);
+  if (words?.height && words.bottom > top) toSight(about!, words.bottom - top + 24);
   return whole;
 }
 /** A level beside the row that opened it: at the right, or the left, or over the menu a little in when there is no room. */

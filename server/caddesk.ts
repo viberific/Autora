@@ -65,6 +65,8 @@ interface CadCommand {
 }
 
 interface CadResponse {
+  /** What in the model cannot work as the real thing does (autora-3d/src/physics/workings.ts). */
+  cannotWorkYet?: string[];
   ok: boolean;
   result?: unknown;
   error?: string;
@@ -483,7 +485,8 @@ export async function runCadTool(
       hooks.showFile?.({ id: art.id, name: art.name, mime: art.mime, size: art.size });
       return { ok: true, summary: `Exported the model as ${art.name} (${data.length} bytes), saved as artifact ${art.id}. The person can download it from the thread.`, preview: art.name };
     }
-    if (name === "scene_view") return { ok: true, summary: asAgentSees(lookText(res.result as { text?: string; findings?: string[] })), preview: stepDone(name) };
+    const yet = res.cannotWorkYet?.length ? asAgentSees(`\n\nIt cannot work yet as the real thing does (cad_physics_check {fix: true} puts right what has one answer):\n- ${res.cannotWorkYet.join("\n- ")}`) : "";
+    if (name === "scene_view") return { ok: true, summary: asAgentSees(lookText(res.result as { text?: string; findings?: string[] })) + yet, preview: stepDone(name) };
     if (name === "render") {
       const r = res.result as { width?: number; height?: number; person?: string; pictures?: Array<{ view?: string; data?: string }> };
       const shots = r.pictures ?? [];
@@ -505,12 +508,12 @@ export async function runCadTool(
         : "The picture comes back to you with this reply: look at it to judge the form, silhouette and proportions, and use cad_scene_view for exact measurements.";
       return {
         ok: true,
-        summary: `${what}, saved for the person as ${saved.join(", ")}.${r.person ? ` Somebody using it: ${r.person}` : ""} ${back}`,
+        summary: `${what}, saved for the person as ${saved.join(", ")}.${r.person ? ` Somebody using it: ${r.person}` : ""} ${back}${yet}`,
         preview: saved.length === 1 ? saved[0].split(" (")[0] : `${saved.length} pictures`,
         ...(images.length ? { images } : {}),
       };
     }
-    let summary = asAgentSees(JSON.stringify({ result: res.result, shapes: res.shapes, changed: res.changed, revision: res.revision }));
+    let summary = asAgentSees(JSON.stringify({ result: res.result, shapes: res.shapes, ...(res.cannotWorkYet ? { cannotWorkYet: res.cannotWorkYet } : {}), changed: res.changed, revision: res.revision }));
     if (summary.length > MOST) {
       summary = `${summary.slice(0, MOST)}\n[cut: the answer was ${summary.length} characters. Ask for less (cad_scene_get lists shapes; cad_shape_get takes one id).]`;
     }
@@ -580,11 +583,12 @@ export function cadBriefing(on: boolean): string {
     "STL or 3MF to print (3MF keeps each part a named object) or GLB for games. cad_render draws the model as a shaded PNG that comes back to you as a picture (views: front, right, top, corner -- one picture each in the same reply): look at it to judge the form and proportions. cad_mesh_import brings in a GLB, OBJ or STL file as a real surface (an animal, a face, a scan: " +
     "the extruded shapes cannot make those, so for organic forms build them or import a free CC0 mesh). " +
     "cad_sculpt_blend makes ONE smooth organic shape by melting spheres, tapered capsules and ellipsoids together (an animal's body, neck, head and legs; mirror reflects half of it), " +
-    "cad_sculpt_loft a smooth tube through changing cross-sections (a leg, tail, horn), and cad_sculpt_smooth evens out any mesh shape. " +
+    "cad_sculpt_loft a smooth tube through changing cross-sections (a leg, tail, horn), cad_sculpt_smooth evens out any mesh shape, cad_sculpt_detail works its skin (scales, fur, wrinkles, bark, muscles) and cad_sculpt_style draws the finished form as low poly, blocks, clay or carved. For anything alive, read the manual's Organic forms before the first part: proportions measured from the real thing, bent and tapered limbs, and several rounds of looking from every side. " +
     "cad_rig_add gives the model a 29-bone skeleton (bip29), cad_rig_bind ties the shapes to it, cad_rig_pose previews a pose, and cad_export with rig:true writes a skinned GLB. " +
     "cad_surface_set: glass, velvet, skin, patterns, pictures; cad_hair_set: hair or fur (the person grooms it); cad_scene_look: the light. " +
     "cad_physics_set says what a part is really made of (its weight, grip and bounce, or bolted down), cad_joint_set holds two parts together by a hinge, slider, ball joint or motor, " +
     "and cad_physics_try lets the model go under real gravity and says whether it stood, tipped or moved as it should: cad_physics_load puts a weight on it and says whether it holds, how far it bends and what is weakest: test what you were asked to build with both; on the person's own model offer in a line and wait. " +
+    "Whatever you build that moves must work: before drawing, name its parts and what each does (what turns on what, what slides, what is one piece, what stands free: a skateboard is a deck, two trucks and four wheels, each on its own hinge, nothing bolted down). Draw every one, group only what is really one piece, give each moving part a cad_joint_set, leave clearance, and bolt down (fixed) only what is fastened to the ground or a wall. Then cad_physics_check: while works is false it is not finished. " +
     "For something made of parts that must fit and move, cad_design_get and cad_design_set read and write the model as files (parameters, parts, how they go together, and checks such as min_wall and no_collisions), " +
     "cad_design_run works out its checks, saved tests, scenes and print layout (what cannot be worked out fails and says why), cad_design_versions keeps and brings back versions, " +
     "cad_design_calculate has physics, materials and a solver built in for any machine (what: plan and guide first, then work_out; never a remembered figure or a sum in your head), cad_design_get with example winch shows how a whole machine is written. " +

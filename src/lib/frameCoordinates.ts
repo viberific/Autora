@@ -98,10 +98,11 @@ export function phoneRoom(board: Element, was: PhoneRoom | null): PhoneRoom {
   // Only a sheet opened to full (its top at the top of the board) leaves the card the room a half sheet leaves; a sheet at
   // half or a little is followed exactly, so the card ends where the sheet starts. One pressed down by a menu leaves what a half sheet does.
   const sheetTop = pressed() ? floor : at && at.height > 0 && !sheet?.matches(".is-beside") ? (at.top <= rect.top + rect.height * 0.2 ? Math.max(at.top, floor) : at.top) : rect.bottom;
-  // A menu docked over the conversation (S-F2a) is as much the end of the room as the sheet is: the work is never under it. On its side it is beside the work.
-  const menu = document.querySelector(".pa-board-menu.is-docked")?.getBoundingClientRect();
+  // The canvas's menu, over the conversation (S-F2a), is as much the end of the room as the sheet is. An app's is in its card, along its foot: the card ends with it.
+  const up = document.querySelector(".pa-board-menu.is-docked"), menu = up?.getBoundingClientRect();
   const docked = !!menu && menu.height > 0 && menu.width > rect.width * 0.7;
-  const foot = menuFoot() ?? (docked ? pressed() ? menu.top : Math.min(sheetTop, menu.top) : sheetTop);
+  const end = menu && (up?.matches(".is-in-card") ? menu.bottom + 8 : menu.top);
+  const foot = menuFoot() ?? (docked && end !== undefined ? pressed() ? end : Math.min(sheetTop, end) : sheetTop);
   const whole = Math.max(0, foot - rect.top);
   // The card that fills the room follows the sheet as it is pulled: its height is the room above the sheet, live. The
   // pieces on the board keep the size they were drawn to, so pulling the sheet never reshapes what is on the canvas.

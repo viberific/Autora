@@ -170,7 +170,7 @@ await test("the 3D manual teaches the piece's menu and not the bars, rail, pane 
   for (const needle of ["Panacea piece with no window bar", "right-click menu", "A right-click picks what is under the pointer first", "finger held",
     "Shift+F10", "Ask Autora", "up to ten icons", "Add", "Edit", "Combine", "Shape (Size & position", "Push & pull", "Edges", "Surface (Material", "Model (Parts", "Library", "View",
     "Send to", "File", "left out, not dimmed", "Pick several", "independent copy", "Edit inside", "its entries can be ringed",
-    "on a handle too", "On a phone the model can be turned", "On a phone the menu is a bar just over the chat", "There is no All commands there", "More has every group by name", "holding a finger on it and sliding", "happen at once, with no question: Undo brings it back"]) {
+    "on a handle too", "On a phone the model can be turned", "On a phone the menu is a bar in the app's own card, along its bottom", "There is no All commands there", "More has every group by name", "holding a finger on it and sliding", "happen at once, with no question: Undo brings it back"]) {
     assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
   }
   for (const gone of ["open All tools", "parts pane runs down", "Search by name", "round, coloured tool bar", "Clear the model…", "the Rig card", "Hair card", "Light card", "Export & file", "window's top bar"]) {
@@ -288,7 +288,7 @@ await test("the 3D manual teaches checks, versions, comments and drawings, and w
 await test("the 3D manual teaches organic forms: blend, loft, smooth, and that the person decides the form", () => {
   const cad = manualText("cad");
   for (const needle of ["cad_sculpt_blend", "cad_sculpt_loft", "cad_sculpt_smooth", "tapered capsules", "mirror", "Work big to small", "they decide the character of the form",
-    "rounded boxes", "carve:true", "parts apply in order", "color paints the surface", "cad_mesh_build", "inside out", "not built from parts", "combine closed mesh shapes"]) {
+    "rounded boxes", "carve:true", "parts apply in order", "color paints the surface", "cad_mesh_build", "cad_sculpt_style", "cad_sculpt_detail", "No figures are kept ready", "inside out", "not built from parts", "combine closed mesh shapes"]) {
     assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
   }
 });
@@ -303,7 +303,7 @@ await test("the 3D manual teaches looking with cad_scene_view and the generation
 
 await test("the 3D manual teaches Try it, what parts are made of and joints, and that how much the agent does is the person's to say", () => {
   const cad = manualText("cad");
-  for (const needle of ["Try it and Joints: see Trying it", "brings the model alive", "exactly where it was drawn", "Start over (R)", "Press and hold any part that is not bolted down", "a grey hand takes hold of it", "worked along it", "runs as its own first scene says", "stops for the hand", "on a loose thing it turns the view", "Bolted down", "Turns about", "The other way round", "Goes with",
+  for (const needle of ["Try it and Joints: see Trying it", "brings the model alive", "exactly where it was drawn", "Start over (R)", "Press and hold any part that is not bolted down", "a grey hand takes hold of it", "worked along it", "runs as its own first scene says", "stops for the hand", "pulls a loose thing along the ground", "works out how to use it", "cad_physics_check", "Bolted down", "Turns about", "The other way round", "Goes with",
     "cad_physics_get", "cad_physics_set", "cad_joint_set", "cad_physics_try", "from none of it to all of it", "and wait", "you do the whole job", "never call something strong or safe", "Two kinds of shape", "three groups"]) {
     assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
   }
@@ -407,9 +407,9 @@ await test("the Office manual says where a sheet's and a deck's own things are",
 });
 
 
-await test("the Panacea manual says a phone's long press opens a piece's menu over the chat, above the keyboard (NA-8, MN-11)", () => {
+await test("the Panacea manual says a phone's long press opens a piece's menu in its card, above the keyboard (NA-8, MN-11)", () => {
   const text = manualText("panacea");
-  for (const needle of ["a long press, which opens it over the chat", "the menu moves up to stay above it"]) assert.ok(text.includes(needle), needle);
+  for (const needle of ["a long press, which opens it along the bottom of the piece's card", "the menu moves up to stay above it"]) assert.ok(text.includes(needle), needle);
 });
 
 await test("the Panacea manual says a photo's and a table's settings come in a few groups, not a row each", () => {

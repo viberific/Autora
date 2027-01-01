@@ -16,6 +16,7 @@ import { lookAt, VIEW_NAMES, type RegionBox, type ViewName } from '../utils/look
 import { PLANS, STYLES } from '../utils/figures';
 import { describeEdgesOf, describeFaces, libraryItems, meshReport, sceneSummary, summarize } from './inspect';
 import * as ops from './ops';
+import { DETAILS as FORM_DETAILS, STYLES as FORM_STYLES } from '../form/style';
 import * as rigOps from './rigOps';
 import * as physicsOps from './physicsOps';
 import { DESIGN_SPECS } from './designTools';
@@ -109,7 +110,7 @@ export const TOOL_SPECS: ToolSpec[] = [
   },
   { name: 'shape_get', description: 'Everything about one shape: its summary, raw outline, faces and edges.', inputSchema: obj({ id: { type: 'string' } }, ['id']), readOnly: true },
   { name: 'shape_faces', description: 'The faces of a shape (top, bottom, each wall) with how to name them in commands, which way each wall faces, and its measurement.', inputSchema: obj({ id: { type: 'string' } }, ['id']), readOnly: true },
-  { name: 'shape_edges', description: 'The bevel-able edges of a shape (top/bottom rims by index, vertical corners), with their length and any bevel.', inputSchema: obj({ id: { type: 'string' } }, ['id']), readOnly: true },
+  { name: 'shape_edges', description: 'The edges of a shape that can be rounded or chamfered with edge_bevel (top and bottom rims, vertical corners; on a joined, cut, imported or wall shape its sharp edges, found on the surface), with their length and any bevel.', inputSchema: obj({ id: { type: 'string' } }, ['id']), readOnly: true },
   {
     name: 'shape_measure',
     description: 'Build the real solid (bevels and all) and report its volume (mm³), surface area, triangle count and whether it is watertight (printable). Slower than the others.',
@@ -219,6 +220,8 @@ export const TOOL_SPECS: ToolSpec[] = [
               radius: { type: 'number', description: 'Sphere radius, or a capsule\'s radius at `at`.' },
               radius2: { type: 'number', description: 'A capsule\'s radius at `to` (default: the same).' },
               radii: { ...point3, description: 'An ellipsoid\'s or box\'s half-sizes along x, y and z.' },
+              wide: { type: 'number', description: 'How wide a capsule is from side to side (along x) for its height, at `at`: 0.6 is a deep narrow chest or a flat limb, 1.5 a broad back. Default 1, round.' },
+              wide2: { type: 'number', description: 'The same at `to` (default: as at `at`).' },
               round: { type: 'number', description: 'A box\'s corner rounding, mm (default 0, sharp).' },
               turn: { ...point3, description: 'An ellipsoid or box turned about x, then y, then z, in degrees (a tilted head, a foot pointing out).' },
               carve: { type: 'boolean', description: 'Take this part out of the form instead of adding it, its edge softened by smooth.' },
@@ -230,7 +233,7 @@ export const TOOL_SPECS: ToolSpec[] = [
           ),
         },
         smooth: { type: 'number', description: 'How wide the soft joins are, mm. Default: 0.6 x the smallest part radius. 0 leaves creases.' },
-        detail: { type: 'number', description: 'Fineness: grid cells along the longest side (8 to 256, default 96). Higher is smoother and slower; with many parts it is lowered to keep the call quick, and the reply says so.' },
+        detail: { type: 'number', description: 'Fineness: grid cells along the longest side (8 to 256, default 144). Higher is smoother and slower; with many parts it is lowered to keep the call quick, and the reply says so.' },
         mirror: obj({ axis: { type: 'string', enum: ['x', 'y', 'z'] }, at: { type: 'number', description: 'Where the mirror plane is on that axis. Default: the middle of the parts.' } }, ['axis']),
         replace: { type: 'string', description: 'The id of a mesh shape to make again from these parts, in place: it keeps its id, name, colour, finish and group, and the parts say where it is (hand sculpting on the old surface is lost). The way to refine a form step by step without piling up shapes.' },
         name: { type: 'string' },
@@ -320,6 +323,26 @@ export const TOOL_SPECS: ToolSpec[] = [
       },
       ['id']
     ),
+  },
+  {
+    name: 'sculpt_style',
+    description:
+      'Draw a finished mesh form another way, keeping its silhouette, colours and eyes: lowpoly (flat faces; amount 0 is about 6000 triangles, 1 about 260), voxel (blocks), clay (soft, with thumb marks), carved (flat tool cuts, as in wood), smooth (evened out, more with amount), realistic (one smooth skin). Get the form right first, as a smooth blend, then style it. It works on the surface as it is now, so undo before trying another style.',
+    inputSchema: obj({ id: { type: 'string' }, style: { type: 'string', enum: [...FORM_STYLES] }, amount: { type: 'number', description: '0 to 1, how far it goes (default 0.5).' } }, ['id', 'style']),
+  },
+  {
+    name: 'sculpt_detail',
+    description:
+      'Work the skin of a mesh form as real relief: scales, feathers, fur (combed clumps; hair_set grows strands), wrinkles, bark, bumps, pores, cracks, or muscles (deepens the swells and grooves the form already has). All over, or only round a place (at, radius): wrinkles at the knuckles, scales down the back. The last step but style, after the form is right. Eyes and teeth that are separate pieces stay smooth.',
+    inputSchema: obj({
+      id: { type: 'string' },
+      kind: { type: 'string', enum: [...FORM_DETAILS] },
+      amount: { type: 'number', description: 'How deep, up to 2 (default 1, natural).' },
+      scale: { type: 'number', description: 'How big one scale, wrinkle or bump is, mm. Default: 3% of the form\'s length.' },
+      at: { ...point3, description: 'Only round here, mm in the model.' },
+      radius: { type: 'number', description: 'How far round `at`, fading out, mm.' },
+      along: { ...point3, description: 'The way scales, feathers, fur, bark or wrinkles lie, from head to tail. Default: down, or backwards on a long form.' },
+    }, ['id', 'kind']),
   },
   {
     name: 'sculpt_apply',
@@ -601,7 +624,7 @@ export const TOOL_SPECS: ToolSpec[] = [
           span: { type: 'number', description: 'Wing span, m, instead of the measured one.' },
         },
       },
-      person: { type: 'string', enum: ['adult', 'child'], description: 'Somebody sits on its seat (a shape named seat, saddle, chair or cockpit): 75 kg, or 28 for a child, weighing on what carries it.' },
+      person: { type: 'string', enum: ['adult', 'child'], description: 'Somebody uses it: 75 kg, or 28 for a child. They work out how from the thing itself: sit on its seat (a shape named seat, saddle, chair or cockpit), stand on its deck, or stand behind or beside it; then pedal, row, kick off, push, swing, turn its crank, or start its engine. The answer says what they do and how far it carried them.' },
       upright: { type: 'boolean', description: 'Something holds it from falling over, as a rider holds a bicycle.' },
       loads: { type: 'array', description: 'Weights set on top of shapes.', items: obj({ on: { type: 'string' }, kg: { type: 'number' } }, ['on', 'kg']) },
       pushes: { type: 'array', description: 'Pushes on shapes, through their middle.', items: obj({ on: { type: 'string' }, newtons: { type: 'number' }, towards: { description: 'Degrees round from x (0 right, 90 away, 180 left, 270 to the front), or "up" or "down".', oneOf: [{ type: 'number' }, { type: 'string', enum: ['up', 'down'] }] }, from: { type: 'number', description: 'Seconds after the start (default 0).' }, seconds: { type: 'number', description: 'For how long (default 0.5).' } }, ['on', 'newtons', 'towards']) },
@@ -612,6 +635,12 @@ export const TOOL_SPECS: ToolSpec[] = [
       },
     }),
     readOnly: true,
+  },
+  {
+    name: 'physics_check',
+    description:
+      'Whether what you built works as the real thing does. It finds wheels, doors, propellers and levers that are welded to the rest, held by nothing or off their axle; a vehicle bolted to the ground; an axle or a truck that is missing; parts hanging in the air. Then it moves every joint to see whether it jams, and puts somebody on it, or behind it, or at its handle, who uses it as a person would (pedals, kicks off, rows, pushes, starts it). fix: true puts right what has only one answer (a hinge on each wheel\'s own axle, a vehicle let go of) and checks again. Call it on everything you build that has a part that moves, and do not say it is done while works is false.',
+    inputSchema: obj({ fix: { type: 'boolean', description: 'Put right what has only one answer. Your own build; on the person\'s model, ask first.' } }),
   },
   {
     name: 'physics_load',
@@ -755,7 +784,7 @@ export const TOOL_SPECS: ToolSpec[] = [
     description: 'Start or stop Try it in the live app (the shapes come alive on the canvas; stopping puts every one back). Says where each part is now (its centre, mm) and how far each joint has gone.',
     inputSchema: obj({
       on: { type: 'boolean', description: 'Leave out to only look' },
-      around: { type: 'string', enum: ['auto', 'road', 'room', 'bench', 'park', 'moon', 'space', 'none'], description: 'What is drawn round it; "auto" suits it to the model.' },
+      around: { type: 'string', enum: ['auto', 'road', 'water', 'room', 'bench', 'park', 'moon', 'space', 'none'], description: 'What is drawn round it; "auto" suits it to the model.' },
       run: { type: 'string', description: 'Id of a shape: runs what drives it (its motor, or the shaft it turns), or stops it.' },
       person: { type: 'string', enum: ['adult', 'child', 'none'], description: 'Puts somebody in its seat (beside it when it has none), and says how they fit.' },
       eyes: { type: 'boolean', description: 'Looks through their eyes.' },
@@ -869,6 +898,10 @@ export function runDocTool(ctx: ToolContext, name: string, rawArgs: unknown): To
       return done(ops.buildMesh(doc, ids, a as unknown as ops.BuildMeshArgs));
     case 'sculpt_smooth':
       return done(ops.smoothShape(doc, a as unknown as ops.SmoothArgs));
+    case 'sculpt_style':
+      return done(ops.styleShape(doc, a as unknown as ops.StyleArgs));
+    case 'sculpt_detail':
+      return done(ops.detailShape(doc, a as unknown as ops.DetailArgs));
     case 'surface_set':
       return done(ops.setSurface(doc, a as ops.SurfaceArgs));
     case 'hair_set':
@@ -966,6 +999,8 @@ export function runDocTool(ctx: ToolContext, name: string, rawArgs: unknown): To
       return done(fillVessel(doc, ids, a as FillArgs));
     case 'physics_heat':
       return { doc, result: heatOf(doc, a) };
+    case 'physics_check':
+      return fail('physics_check cannot be part of a batch.', 'Make the changes first, then call it by itself.');
     case 'physics_try':
       return fail('physics_try cannot be part of a batch.', 'Make the changes first, then call it by itself.');
     case 'rig_get':

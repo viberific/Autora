@@ -32,6 +32,10 @@ export interface BlendPart {
   radius?: number;
   /** A capsule's radius at `b` (it tapers from `radius` to this). */
   radius2?: number;
+  /** How wide a capsule is from side to side (along x) against its height, at `a`: 0.6 is a deep narrow chest, 1 is round. */
+  wide?: number;
+  /** The same at `b` (default: as at `a`). */
+  wide2?: number;
   /** An ellipsoid's or a box's half-sizes along x, y and z (before `turn`). */
   radii?: Vec;
   /** A box's corner rounding, mm (at most its smallest half-size). */
@@ -83,7 +87,13 @@ function distance(part: BlendPart, p: Vec, inv: number[] | null): number {
     const ab = sub(b, part.a);
     const t = Math.max(0, Math.min(1, dot(sub(p, part.a), ab) / (dot(ab, ab) || 1)));
     const r = (part.radius as number) + ((part.radius2 as number) - (part.radius as number)) * t;
-    return len({ x: p.x - part.a.x - ab.x * t, y: p.y - part.a.y - ab.y * t, z: p.z - part.a.z - ab.z * t }) - r;
+    const dx = p.x - part.a.x - ab.x * t, dy = p.y - part.a.y - ab.y * t, dz = p.z - part.a.z - ab.z * t;
+    if (part.wide === undefined) return Math.hypot(dx, dy, dz) - r;
+    // Narrow or broad: an ellipse across it, near enough to a distance for a blend.
+    const w = part.wide + ((part.wide2 ?? part.wide) - part.wide) * t;
+    const k0 = Math.hypot(dx / w, dy, dz) / r;
+    const k1 = Math.hypot(dx / (w * w), dy, dz) / (r * r);
+    return k1 === 0 ? -r * Math.min(1, w) : (k0 * (k0 - 1)) / k1;
   }
   const r = part.radii as Vec;
   let q = sub(p, part.a);
@@ -119,9 +129,10 @@ function reach(part: BlendPart): { lo: Vec; hi: Vec } {
   }
   const ends = part.kind === 'capsule' ? [part.a, part.b as Vec] : [part.a];
   const r = Math.max(part.radius as number, part.kind === 'capsule' ? (part.radius2 as number) : 0);
+  const rx = r * Math.max(part.wide ?? 1, part.wide2 ?? part.wide ?? 1);
   return {
-    lo: { x: Math.min(...ends.map((e) => e.x)) - r, y: Math.min(...ends.map((e) => e.y)) - r, z: Math.min(...ends.map((e) => e.z)) - r },
-    hi: { x: Math.max(...ends.map((e) => e.x)) + r, y: Math.max(...ends.map((e) => e.y)) + r, z: Math.max(...ends.map((e) => e.z)) + r },
+    lo: { x: Math.min(...ends.map((e) => e.x)) - rx, y: Math.min(...ends.map((e) => e.y)) - r, z: Math.min(...ends.map((e) => e.z)) - r },
+    hi: { x: Math.max(...ends.map((e) => e.x)) + rx, y: Math.max(...ends.map((e) => e.y)) + r, z: Math.max(...ends.map((e) => e.z)) + r },
   };
 }
 
@@ -146,9 +157,9 @@ const hexRgb = (hex: string): [number, number, number] => {
  * longest side). `smooth` is how wide the soft joins are, in mm: 0 leaves creases where parts meet. When any part has a colour
  * the mesh has `colors`: r, g, b (0..1) per vertex from the nearest part, SHAPE_COLOUR where that part has none.
  */
-export function blendMesh(parts: BlendPart[], opts: { smooth: number; detail: number }): RawMesh & { detail: number } {
+export function blendMesh(parts: BlendPart[], opts: { smooth: number; detail: number; most?: number }): RawMesh & { detail: number } {
   if (!parts.length) bad('Give at least one part.');
-  if (parts.length > MAX_PARTS) bad(`At most ${MAX_PARTS} parts (mirroring doubles them).`);
+  if (parts.length > (opts.most ?? MAX_PARTS)) bad(`At most ${MAX_PARTS} parts (mirroring doubles them).`);
   const adds = parts.filter((p) => !p.carve);
   if (!adds.length) bad('Every part is carved: give at least one that adds.');
   const k = Math.max(opts.smooth, 0);
@@ -169,6 +180,9 @@ export function blendMesh(parts: BlendPart[], opts: { smooth: number; detail: nu
   const nx = Math.ceil((hi.x - lo.x) / cell) + 1;
   const ny = Math.ceil((hi.y - lo.y) / cell) + 1;
   const nz = Math.ceil((hi.z - lo.z) / cell) + 1;
+  // The grid's middle is the form's middle, so what is the same on both sides comes out the same on both sides.
+  lo.x -= ((nx - 1) * cell - (hi.x - lo.x)) / 2;
+  lo.y -= ((ny - 1) * cell - (hi.y - lo.y)) / 2;
 
   const prepared = parts.map((part) => {
     const box = reach(part);
@@ -196,13 +210,24 @@ export function blendMesh(parts: BlendPart[], opts: { smooth: number; detail: nu
   const field = new Float32Array(nx * ny * nz);
   const at = (i: number, j: number, k2: number) => (k2 * ny + j) * nx + i;
   const point: Vec = { x: 0, y: 0, z: 0 };
-  for (let kz = 0; kz < nz; kz++) {
-    point.z = lo.z + kz * cell;
-    for (let j = 0; j < ny; j++) {
-      point.y = lo.y + j * cell;
-      for (let i = 0; i < nx; i++) {
-        point.x = lo.x + i * cell;
-        field[at(i, j, kz)] = fieldAt(point);
+  // In blocks: one whose middle is well clear of the surface is all inside or all outside, and is not worked out point by point.
+  const block = 8;
+  const clear = block * cell * 0.9 * 2 + pad;
+  for (let bz = 0; bz < nz; bz += block) for (let by = 0; by < ny; by += block) for (let bx = 0; bx < nx; bx += block) {
+    const [ex, ey, ez] = [Math.min(nx, bx + block), Math.min(ny, by + block), Math.min(nz, bz + block)];
+    point.x = lo.x + ((bx + ex - 1) / 2) * cell;
+    point.y = lo.y + ((by + ey - 1) / 2) * cell;
+    point.z = lo.z + ((bz + ez - 1) / 2) * cell;
+    const middle = fieldAt(point);
+    const plain = middle > clear;
+    for (let kz = bz; kz < ez; kz++) {
+      point.z = lo.z + kz * cell;
+      for (let j = by; j < ey; j++) {
+        point.y = lo.y + j * cell;
+        for (let i = bx; i < ex; i++) {
+          point.x = lo.x + i * cell;
+          field[at(i, j, kz)] = plain ? middle : fieldAt(point);
+        }
       }
     }
   }
@@ -234,7 +259,7 @@ export function blendMesh(parts: BlendPart[], opts: { smooth: number; detail: nu
 }
 
 /** Naive surface nets: one vertex in each grid cell the surface passes through, a quad across each edge that crosses it. */
-function surfaceNets(field: Float32Array, nx: number, ny: number, nz: number, lo: Vec, cell: number): RawMesh {
+export function surfaceNets(field: Float32Array, nx: number, ny: number, nz: number, lo: Vec, cell: number): RawMesh {
   const at = (i: number, j: number, k: number) => (k * ny + j) * nx + i;
   const cellVertex = new Int32Array((nx - 1) * (ny - 1) * (nz - 1)).fill(-1);
   const cid = (i: number, j: number, k: number) => (k * (ny - 1) + j) * (nx - 1) + i;
@@ -244,9 +269,10 @@ function surfaceNets(field: Float32Array, nx: number, ny: number, nz: number, lo
   for (let k = 0; k < nz - 1; k++) {
     for (let j = 0; j < ny - 1; j++) {
       for (let i = 0; i < nx - 1; i++) {
+        const o = at(i, j, k);
+        const first = field[o] < 0;
+        if (first === field[o + 1] < 0 && first === field[o + nx] < 0 && first === field[o + nx + 1] < 0 && first === field[o + nx * ny] < 0 && first === field[o + nx * ny + 1] < 0 && first === field[o + nx * ny + nx] < 0 && first === field[o + nx * ny + nx + 1] < 0) continue;
         const v = corners.map(([a, b, c]) => field[at(i + a, j + b, k + c)]);
-        const inside = v.filter((d) => d < 0).length;
-        if (inside === 0 || inside === 8) continue;
         let sx = 0;
         let sy = 0;
         let sz = 0;

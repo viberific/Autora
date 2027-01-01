@@ -330,7 +330,7 @@ export const cadPhysicsSPECS: ToolSpec[] = [
         "person": {
           "type": "string",
           "enum": ["adult", "child"],
-          "description": "Somebody sits on its seat (a shape named seat, saddle, chair or cockpit): 75 kg, or 28 for a child, weighing on what carries it."
+          "description": "Somebody uses it: 75 kg, or 28 for a child. They work out how from the thing itself: sit on its seat (a shape named seat, saddle, chair or cockpit), stand on its deck, or stand behind or beside it; then pedal, row, kick off, push, swing, turn its crank, or start its engine. The answer says what they do and how far it carried them."
         },
         "upright": {
           "type": "boolean",
@@ -394,6 +394,21 @@ export const cadPhysicsSPECS: ToolSpec[] = [
             },
             "required": ["what"]
           }
+        }
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "cad_physics_check",
+    "group": "files",
+    "description": "Whether what you built works as the real thing does. It finds wheels, doors, propellers and levers that are welded to the rest, held by nothing or off their axle; a vehicle bolted to the ground; an axle or a truck that is missing; parts hanging in the air. Then it moves every joint to see whether it jams, and puts somebody on it, or behind it, or at its handle, who uses it as a person would (pedals, kicks off, rows, pushes, starts it). fix: true puts right what has only one answer (a hinge on each wheel's own axle, a vehicle let go of) and checks again. Call it on everything you build that has a part that moves, and do not say it is done while works is false.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "fix": {
+          "type": "boolean",
+          "description": "Put right what has only one answer. Your own build; on the person's model, ask first."
         }
       },
       "required": []

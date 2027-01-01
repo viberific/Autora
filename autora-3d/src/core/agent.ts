@@ -14,6 +14,7 @@ import { AgentError } from './errors';
 import { ShapeSummary, summarize } from './inspect';
 import { TOOL_SPECS, mentionedShapes, runDocTool, toolByName } from './tools';
 import { loadTest, type LoadArgs } from '../physics/loadtest';
+import { checkWorks, faultLines, faultsOf, mended } from '../physics/workings';
 import { tryOut, type TryArgs } from '../physics/tryout';
 import { make3mf } from '../project/threemf';
 import { dropWaiting, runDesignTool } from './designRun';
@@ -41,6 +42,8 @@ export interface ToolResponse {
   hint?: string;
   /** The shapes the result mentions, as they are now. */
   shapes?: ShapeSummary[];
+  /** What in the model cannot work as the real thing does (physics/workings.ts). */
+  cannotWorkYet?: string[];
   /** Whether the model changed. */
   changed: boolean;
   revision: number;
@@ -78,10 +81,25 @@ export async function execute(host: AgentHost, name: string, args: unknown = {},
 
     if (personsOwn(name) && options.who !== 'person') throw refusal(name);
 
-    if (name === 'batch') return await runBatch(host, args as any, options.who);
+    if (name === 'batch') {
+      const made = await runBatch(host, args as any, options.who);
+      return made.ok && made.changed ? { ...made, ...stillWrong(host.getDoc()) } : made;
+    }
 
     // A try takes its time, so it cannot be one of the instant tools below; it reads the model and changes nothing.
     if (name === 'physics_try') return { ok: true, result: await tryOut(host.getDoc(), ((args && typeof args === 'object' ? args : {}) as TryArgs)), changed: false, revision: host.revision() };
+
+    if (name === 'physics_check') {
+      const was = host.getDoc();
+      const revision = host.revision();
+      const made = (args as { fix?: unknown })?.fix === true ? mended(was, host.newIds()) : { doc: was, mended: [] };
+      const result = await checkWorks(made.doc);
+      if (made.doc !== was) {
+        if (host.revision() !== revision) throw new AgentError('The model changed while this was being worked out.', 'Call it again.');
+        host.setDoc(made.doc);
+      }
+      return { ok: true, result: { ...result, ...(made.mended.length ? { mended: made.mended } : {}) }, changed: made.doc !== was, revision: host.revision() };
+    }
 
     if (name === 'physics_load') return { ok: true, result: await loadTest(host.getDoc(), ((args && typeof args === 'object' ? args : {}) as LoadArgs)), changed: false, revision: host.revision() };
 
@@ -109,10 +127,17 @@ export async function execute(host: AgentHost, name: string, args: unknown = {},
     const { doc, result, changed, extra } = runOne(host, host.getDoc(), host.newIds(), name, args);
     if (changed) host.setDoc(doc);
     const shapes = extra ?? mentionedShapes(doc, result).map((b) => summarize(doc, b));
-    return { ok: true, result, shapes: shapes.length ? shapes : undefined, changed, revision: host.revision() };
+    return { ok: true, result, shapes: shapes.length ? shapes : undefined, changed, revision: host.revision(), ...(LOOKS.has(name) ? stillWrong(doc) : {}) };
   } catch (e) {
     return fail(e);
   }
+}
+
+/** Where a model is looked at, what in it cannot work yet is said as well: a wheel welded on looks just like one that turns. */
+const LOOKS = new Set(['render', 'scene_view', 'physics_get', 'joint_set', 'group_create']);
+function stillWrong(doc: Doc): { cannotWorkYet?: string[] } {
+  const lines = faultLines(faultsOf(doc));
+  return lines.length ? { cannotWorkYet: lines } : {};
 }
 
 interface One {

@@ -150,6 +150,17 @@ export interface EdgeBevel {
   style: BevelStyle;
 }
 
+/**
+ * A sharp edge that was rounded (or cut flat) on a shape without an outline: a mesh, or one drawn on a wall. It is known by its
+ * middle, `[x, y, height]` in the shape's own numbers. Those of one `step` are cut together, and a later step goes by what is left.
+ */
+export interface RoundedEdge {
+  at: [number, number, number];
+  step: number;
+  size: number;
+  style: BevelStyle;
+}
+
 /** A rounded or flat bevel on a vertical corner, cut so it follows any bevel on the edges above and below it. */
 export interface CornerBevel {
   vertex: number;
@@ -183,6 +194,8 @@ export interface MeshData {
   uvs?: number[];
   /** A colour for each vertex (r, g, b, 0..1; -1 where it takes the shape's own colour): a form painted part by part. Ignored once its count no longer matches. */
   colors?: number[];
+  /** How it takes the light: `smooth` all over (a body), or every triangle its own flat face in one colour (low poly, blocks). Absent: only sharp folds crease. */
+  shade?: 'smooth' | 'flat';
 }
 
 /** What a shape is as a real thing. Its finish (`materialType`, `surface`) is only how it looks. */
@@ -338,6 +351,8 @@ export interface Body3D {
   /** Bevels on individual top/bottom edges. Nothing is beveled by default. */
   edgeBevels?: EdgeBevel[];
   cornerBevels?: CornerBevel[];
+  /** The same for a mesh, and for a shape drawn on a wall: see RoundedEdge. */
+  rounded?: RoundedEdge[];
   /** Set on a shape brought in as a mesh: its outline, bevels and holes are not used; `extrusionHeight` is the mesh's height. */
   mesh?: MeshData;
   color: string;

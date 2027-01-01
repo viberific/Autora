@@ -166,7 +166,7 @@ export interface TryFlight {
 }
 
 /** What can be round a model while it is tried. */
-const PLACES: [id: TryOptions['place'], label: string][] = [['auto', 'Fits the model'], ['road', 'Road'], ['room', 'Room'], ['bench', 'Workbench'], ['park', 'Park'], ['moon', 'The Moon'], ['space', 'Space'], ['none', 'Nothing']];
+const PLACES: [id: TryOptions['place'], label: string][] = [['auto', 'Fits the model'], ['road', 'Road'], ['water', 'Water'], ['room', 'Room'], ['bench', 'Workbench'], ['park', 'Park'], ['moon', 'The Moon'], ['space', 'Space'], ['none', 'Nothing']];
 
 /** One part's flight in a sentence: how far it went, how far it came down, and whether it glided. */
 function flightText(f: TryFlight): string {
@@ -390,7 +390,7 @@ export function describePiece(p: PieceState): PieceModel {
       c.push({ kind: 'slider', id: 'elevation', label: 'Elevation', value: one.elevation ?? 0, min: 0, max: Math.max(200, one.elevation ?? 0), step: 1, unit: 'mm' });
       on('elevation', (v) => p.onUpdateBody(one.id, { elevation: Math.max(0, Math.min(1000, num(v))) }));
     }
-    c.push({ kind: 'slider', id: 'corners', label: 'All corners', value: Math.round(Math.max(0, ...(one.cornerRadii ?? [0]))), min: 0, max: 30, step: 1, unit: 'mm' });
+    if (!one.mesh) c.push({ kind: 'slider', id: 'corners', label: 'All corners', value: Math.round(Math.max(0, ...(one.cornerRadii ?? [0]))), min: 0, max: 30, step: 1, unit: 'mm' });
     on('corners', (v) => p.onCornerRadius(one.id, Math.max(0, num(v))));
     const features = listFeatures(one);
     if (features.length) {

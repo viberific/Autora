@@ -5,9 +5,10 @@
 
 import type { ShapeGroup } from '../types';
 import type { Plan } from './plan';
+import { hullOf, waterline, weightWith, type Hull } from './water';
 
 /** Where a model is tried: the surroundings drawn round it. */
-export type PlaceKind = 'road' | 'room' | 'bench' | 'park' | 'moon' | 'space';
+export type PlaceKind = 'water' | 'road' | 'room' | 'bench' | 'park' | 'moon' | 'space';
 
 /** What can be told about a model from its parts: what it rolls on, which way, and where it would be at home. */
 export interface About {
@@ -19,6 +20,8 @@ export interface About {
   balances: boolean;
   /** What a rider would sit on and hold: the heaviest loose part that is not a wheel. -1 when nothing is loose. */
   body: number;
+  /** It is a boat: its hull, and how high the water stands on it as it is drawn, mm. Null for anything else. */
+  floats: { level: number; hull: Hull } | null;
   /** Its longest side, mm. */
   size: number;
   /** Where it would be at home. */
@@ -26,6 +29,7 @@ export interface About {
 }
 
 const ON_ROADS = /\b(bi|tri|motor|mono)?(cycle|bike|trike)s?\b|\b(car|truck|lorry|van|bus|scooter|skateboard|wagon|cart|go-?kart|tractor|vehicle|trailer|buggy|pedals?|tyres?|tires?)\b/i;
+const HULLS = /\b(boats?|hulls?|canoes?|kayaks?|rafts?|yachts?|dinghy|catamaran|ferry|barge|(row|sail|motor|speed|tug|life|house)boats?|(surf|paddle)[ -]?boards?)\b/i;
 const INDOORS = /\b(table|chair|stool|shelf|shelves|bookcase|desk|lamp|sofa|couch|bed|cabinet|drawers?|cupboard|door|wardrobe|dresser|nightstand|mirror|rug|fireplace|tv|piano)\b/i;
 const OUTDOORS = /\b(tree|swing|slide|bench|tent|garden|fence|gate|bridge|house|shed|cabin|barn|tower|well|fountain|dog|cat|horse|cow|sheep|deer|fox|bear|lion|dinosaur|dragon|elephant|giraffe|bird|birdhouse|kennel|greenhouse|see-?saw|playground|statue|windmill|rocket|plane|glider|kite)\b/i;
 
@@ -66,15 +70,18 @@ export function aboutOf(plan: Plan, groups: ShapeGroup[] = []): About {
   const track = axle ? down.flatMap((i) => [0, 1].map((s) => { const b = parts[i].box; const c = [0, 1].map((k) => (b.min[k] + b.max[k]) / 2); const half = ((b.max[0] - b.min[0]) * axle[0] ** 2 + (b.max[1] - b.min[1]) * axle[1] ** 2) / 2; return c[0] * axle[0] + c[1] * axle[1] + (s ? half : -half); })) : [];
   const balances = on.length > 0 && down.every((i) => wheels.has(i)) && Math.max(...track) - Math.min(...track) < span[2] * 0.2;
 
-  const names = [...groups.map((g) => g.name), ...parts.flatMap((p) => p.bodies.map((b) => b.name))].join(' , ');
-  const place: PlaceKind = size < ON_A_BENCH ? 'bench'
-    : on.length || ON_ROADS.test(names) ? 'road'
-    : INDOORS.test(names) && size < INDOORS_AT_MOST * 1.5 ? 'room'
-    : OUTDOORS.test(names) || size > INDOORS_AT_MOST ? 'park'
-    : 'room';
   const loose = parts.flatMap((p, i) => (p.fixed || wheels.has(i) ? [] : [i]));
   // The one its wheels are on, when it has any; else the heaviest.
   const bears = (i: number) => plan.joints.filter(({ a, b }) => (a === i && wheels.has(b)) || (b === i && wheels.has(a))).length;
   const body = loose.sort((a, b) => bears(b) - bears(a) || parts[b].mass - parts[a].mass)[0] ?? -1;
-  return { body, wheels: on, heading, balances, size, place };
+  const hull = body >= 0 && !on.length && [...groups.map((g) => g.name), parts[body].name, ...parts[body].bodies.map((b) => b.name)].some((x) => HULLS.test(x.replace(/[_\-\d.]+/g, ' '))) ? hullOf(plan, body) : null;
+  const floats = hull ? { hull, level: waterline(hull, weightWith(plan, body)) } : null;
+
+  const names = [...groups.map((g) => g.name), ...parts.flatMap((p) => p.bodies.map((b) => b.name))].join(' , ');
+  const place: PlaceKind = floats ? 'water' : size < ON_A_BENCH ? 'bench'
+    : on.length || ON_ROADS.test(names) ? 'road'
+    : INDOORS.test(names) && size < INDOORS_AT_MOST * 1.5 ? 'room'
+    : OUTDOORS.test(names) || size > INDOORS_AT_MOST ? 'park'
+    : 'room';
+  return { body, floats, wheels: on, heading: hull?.heading ?? heading, balances, size, place };
 }

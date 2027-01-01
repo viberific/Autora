@@ -72,6 +72,7 @@ import { outwardNormal, wallEnds, withOutline } from './utils/outline';
 import { wallFrame } from './utils/frame';
 import { extrudeFace, setFaceMeasure } from './utils/faces';
 import { ShapeKind } from './utils/primitives';
+import { withRoundings } from './utils/creases';
 import { applyEdgeChange, edgeKey } from './utils/edges';
 import { BodyTransform, resizeBody, selectionBounds } from './utils/transform';
 import {
@@ -993,7 +994,7 @@ export default function App() {
     // What is ridden or worked by somebody, by its own design, has them in it from the start.
     setTryOptions((o) => ({ ...o, run: {}, person: ridden(docRef.current) ? { shape: null, size: 'adult' } : null, eyes: false }));
     setTrying(true);
-    if (!told.current) notify(phone ? 'Press and hold a part to take hold of it. Stop, in the menu, puts everything back.' : 'Press and hold a part to take hold of it. Esc puts everything back.');
+    if (!told.current) notify(phone ? 'Drag it to pull it along, or hold first to pick it up. Stop, in the menu, puts everything back.' : 'Drag it to pull it along, or hold first to pick it up. Esc puts everything back.');
     told.current = true;
   };
   const tryAgain = () => setTryOptions((o) => ({ ...o, run: {}, again: o.again + 1 }));
@@ -1202,6 +1203,11 @@ export default function App() {
     ...sharedItems.filter((i) => !library.some((x) => x.id === i.id)).map((i) => ({ id: i.id, name: i.name, shapes: i.bodies.length, shared: true, inProject: false, thumb: thumbnailUrl(i, 88) })),
   ];
 
+  // A brush moves the surface's own points, so edges that were rounded are worked into it first.
+  const toSculpt = openMenu === 'sculpt' ? selectedBodies.find((b) => b.rounded?.length && sculptable(b)) : undefined;
+  useEffect(() => {
+    if (toSculpt) setBodies((prev) => prev.map((b) => (b.id === toSculpt.id ? withRoundings(b) : b)));
+  }, [toSculpt, setBodies]);
   /** Sculpting is on while its panel is open over a mesh shape: a press on that shape then paints instead of picking. */
   const sculpting = openMenu === 'sculpt' && selectedBodies.length === 1 && sculptable(selectedBodies[0]) ? { bodyId: selectedBodies[0].id, brush } : null;
   /** Grooming is on while the Hair card is open with a brush picked over a shape with hair: a press then strokes the hair. */

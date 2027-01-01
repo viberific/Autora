@@ -25,6 +25,7 @@ import { withGroupMates } from '../utils/groups';
 import { Brush, SculptMesh } from '../utils/sculpt';
 import { buildBodyGeometry, buildBodyShape, featureEdges, getInteriorAnchor } from '../utils/bodyGeometry';
 import { bottomRange, faceMeasure, moveBottom, offsetWall, sameFace, wallBase } from '../utils/faces';
+import { byCreases } from '../utils/creases';
 import { EdgePath, defaultBevelSize, maxBevelSize, edgeKey, edgeSize, edgeStyle, edgesAroundFace, edgesOfKind, listEdges, primaryEdge, toggleEdge } from '../utils/edges';
 import { getBase, holeIndex, holeLoops, isHoleIndex, outwardNormal, wallEnds } from '../utils/outline';
 import { DrawApi, createDrawTool } from './drawTool';
@@ -431,6 +432,7 @@ const bodySignature = (b: Body3D) =>
     b.elevation,
     b.edgeBevels,
     b.cornerBevels,
+    b.rounded,
   ]);
 
 interface BodyEntry {
@@ -1061,20 +1063,26 @@ export default function ModelViewer3D({
       const b = new THREE.Vector3();
 
       for (const body of live.current.bodies) {
-        if (!body.visible || body.repeatOf || body.frame) continue; // a live copy is picked through its shape; wall shapes have no bevels yet
+        if (!body.visible || body.repeatOf) continue; // a live copy is picked through its shape
+        const wall = frameOfBody(body);
         for (const edge of listEdges(body)) {
           let best = Infinity;
           let bestPoint: THREE.Vector3 | null = null;
+          let long = 0;
           for (let i = 0; i + 1 < edge.points.length; i++) {
             const p = edge.points[i];
             const q = edge.points[i + 1];
-            a.set(p.x, p.y, p.z).project(camera);
-            b.set(q.x, q.y, q.z).project(camera);
+            a.set(p.x, p.y, p.z);
+            b.set(q.x, q.y, q.z);
+            if (wall) { a.applyMatrix4(wall); b.applyMatrix4(wall); }
+            a.project(camera);
+            b.project(camera);
             if (a.z > 1 || b.z > 1) continue;
             const ax = (a.x * 0.5 + 0.5) * rect.width;
             const ay = (-a.y * 0.5 + 0.5) * rect.height;
             const bx = (b.x * 0.5 + 0.5) * rect.width;
             const by = (-b.y * 0.5 + 0.5) * rect.height;
+            long += Math.hypot(bx - ax, by - ay);
             // Cheap reject before the exact distance.
             if (Math.min(ax, bx) - pickPx > px || Math.max(ax, bx) + pickPx < px) continue;
             if (Math.min(ay, by) - pickPx > py || Math.max(ay, by) + pickPx < py) continue;
@@ -1085,7 +1093,10 @@ export default function ModelViewer3D({
             }
           }
           if (bestPoint && best <= pickPx) {
-            candidates.push({ sel: { bodyId: body.id, kind: edge.kind, index: edge.index }, dist: best, point: bestPoint });
+            if (wall) bestPoint.applyMatrix4(wall);
+            // The corner of a thin plate is a few dots long, between two long rims as near to the finger: pressed there, it is the corner that is meant.
+            const meant = edge.kind === 'corner' && long < pickPx * 3 ? best * 0.35 : best;
+            candidates.push({ sel: { bodyId: body.id, kind: edge.kind, index: edge.index }, dist: meant, point: bestPoint });
           }
         }
       }
@@ -1220,7 +1231,8 @@ export default function ModelViewer3D({
       if (sel) {
         const body = live.current.bodies.find((b) => b.id === sel.bodyId);
         const edge = body && listEdges(body).find((e) => e.kind === sel.kind && e.index === sel.index);
-        if (edge) hoverGroup.add(makeFatLine(edge.points, accentLight(), 4));
+        const wall = frameOfBody(body);
+        if (edge) hoverGroup.add(makeFatLine(wall ? edge.points.map((p) => new THREE.Vector3(p.x, p.y, p.z).applyMatrix4(wall)) : edge.points, accentLight(), 4));
       }
       invalidate();
     };
@@ -1642,7 +1654,7 @@ export default function ModelViewer3D({
         setPickerOpen(false);
         const raw = d.initialSize! + (d.startClientY - m.y) * d.mmPerPixel * 0.35;
         const owner = bodyOf(d.sels![0].bodyId);
-        const limit = owner && !d.sels!.every((x) => x.kind === 'corner') ? maxBevelSize(owner, d.sels!) : 30;
+        const limit = owner && (byCreases(owner) || !d.sels!.every((x) => x.kind === 'corner')) ? maxBevelSize(owner, d.sels!) : 30;
         const next = clamp(Math.round(raw * 2) / 2, 0, limit);
         live.current.onEdgeChange(d.sels!, { size: next });
         text = next <= 0 ? 'No bevel' : next >= limit ? `Size ${next} mm · largest that fits` : `Size ${next} mm`;
@@ -3334,7 +3346,8 @@ export default function ModelViewer3D({
     if (box.isEmpty()) return none();
     const c = box.getCenter(new THREE.Vector3());
     const light = own?.environment === 'daylight' ? 'day' : own?.environment === 'sunset' ? 'dusk' : own?.environment === 'night' ? 'night' : document.documentElement.dataset.scheme === 'light' ? 'day' : 'dusk';
-    placeRef.current({ kind, hour: light, size: about.size, height: box.max.y, at: new THREE.Vector3(c.x, Math.min(0, box.min.y) - 0.05, c.z), heading: about.heading });
+    placeRef.current({ kind, hour: light, size: about.size, height: box.max.y, at: new THREE.Vector3(c.x, kind === 'water' ? about.floats?.level ?? box.min.y + (box.max.y - box.min.y) * 0.3 : Math.min(0, box.min.y) - 0.05, c.z), heading: about.heading,
+      ...(about.floats ? { hull: { columns: about.floats.hull.columns, cell: about.floats.hull.cell, moved: () => { const t = tryRef.current; return t && 'lead' in t ? t.lead() : null; } } } : {}) });
     placeKindRef.current = kind;
   }, [wanted, pull, isSceneReady, tint]);
   useEffect(() => { if (isSceneReady && !partedBox.current) sizeToRef.current(); }, [bodies, isSceneReady]);
