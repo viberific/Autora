@@ -102,8 +102,10 @@ export class OfficePiece {
     // On a phone it folds an open conversation as it comes, and goes down with the foot of the frame.
     if (this.phone) { let was = ""; await until("the menu to be at rest", async () => { await sleep(150); const now = await this.frame.evaluate(() => { const r = document.querySelector("#autora-pmenu .pm-panel")?.getBoundingClientRect(); return `${r?.top} ${r?.height}`; }), still = now === was; was = now; return still; }, 5_000); }
   }
-  /** Opens a group from the root: `group("Page", "View")` is All commands, Page, View. Autora is at the root itself, and on a phone every group is. */
+  /** Opens a group from the root: `group("Page", "View")` is All commands, Page, View. Autora is at the root itself, and on a phone every group is under More. */
   async group(...path: string[]): Promise<void> {
+    // A phone's first level is a bar, and the groups are under More (S-F2b).
+    if (this.phone && await this.frame.evaluate(() => !!document.querySelector('#autora-pmenu .pm-panel[data-depth="0"]:not(.is-more)'))) await this.click("More", "#autora-pmenu .pm-to-more");
     for (const [depth, name] of (this.phone || path[0] === "Autora" ? path : ["All commands", ...path]).entries()) {
       const row = `#autora-pmenu .pm-panel[data-depth="${depth}"] .pm-row > [data-group="${name}"]`;
       if (await this.frame.evaluate((q) => !!document.querySelector(`${q}.open`), row)) continue;

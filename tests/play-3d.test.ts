@@ -50,7 +50,7 @@ await test("tapping a piston turns the crank it is on; a motor is found first; a
   assert.equal(whatRuns(plan, -1), null);
 });
 
-await test("while it is tried nothing is dragged across the ground: a hand works a joint, and only that", async () => {
+await test("a hand works a joint and leaves the machine where it stands, picks up what is loose the way round it is, and cannot move what is bolted down", async () => {
   await initPhysics();
   /** Takes hold of a part and pulls it towards a spot for a second. */
   const pulled = (plan: Plan, name: string, at: [number, number, number], to: [number, number, number]) => {
@@ -62,11 +62,13 @@ await test("while it is tried nothing is dragged across the ground: a hand works
     return { w, held, went: (id: string) => { const m = w.moved(plan.partOf.get(id)!).elements; return Math.hypot(m[12]!, m[14]!); } };
   };
   const loose = pulled(planned([box("crate", [0, 0, 0], [100, 100, 100])]), "crate", [0, 0, 100], [600, 0, 100]);
-  assert.equal(loose.held, false, "a loose part is not taken hold of");
-  assert.ok(loose.went("crate") < 1, `the crate stays: ${loose.went("crate")}`);
+  assert.ok(loose.held && loose.went("crate") > 560 && loose.went("crate") < 640, `a loose crate goes where it is led: ${loose.went("crate")}`);
+  assert.ok(loose.w.moved(0).elements[5]! > 0.98, "without tipping over in the hand");
+  assert.equal(pulled(planned([box("post", [0, 0, 0], [100, 100, 100], true)]), "post", [0, 0, 100], [600, 0, 100]).held, false, "what is bolted down is not taken");
 
   const crane = () => planned([box("base", [0, 0, 0], [200, 200, 60]), box("arm", [60, 0, 62], [160, 20, 10])], [joint("turn", "arm", "base", [0, 0, 62], [0, 0, 1])]);
-  assert.equal(pulled(crane(), "base", [0, 0, 60], [600, 0, 60]).held, false, "nor is what a loose mechanism stands on");
+  const whole = pulled(crane(), "base", [0, 0, 60], [600, 0, 160]);
+  assert.ok(whole.held && whole.went("base") > 500 && whole.went("arm") > 400, `by what it stands on, a loose machine is picked up whole: ${whole.went("base")}, ${whole.went("arm")}`);
   const across = pulled(crane(), "arm", [130, 0, 67], [130, 900, 67]);
   assert.ok(across.held && Math.abs(across.w.joint("turn")!) > 45, `the arm turns on its joint: ${across.w.joint("turn")}`);
   assert.ok(across.went("base") < 5, `and its base stays where it is: ${across.went("base")}`);
@@ -190,7 +192,7 @@ await test("with nowhere to sit they stand beside it on the ground; a small copy
   const pose = poseOf(who, still);
   assert.ok(pose.top.y > 1650 && pose.top.y < 1800, "about 175 cm");
   assert.ok(who.seat.at.x > 250, "clear of it");
-  assert.match(fitText(who, pose.short), /no seat/);
+  assert.match(fitText(who, pose.short), /nothing in it to sit or stand on/);
   const tiny = personFor(planned([box("seat", [0, 0, 40], [40, 40, 5])]), null, "adult", none);
   assert.ok(tiny.copy && Math.abs(tiny.scale - 0.1) < 0.01);
 });

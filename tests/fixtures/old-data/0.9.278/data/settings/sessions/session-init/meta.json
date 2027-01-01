@@ -1,0 +1,13 @@
+{
+  "id": "session-init",
+  "title": "New Session",
+  "createdAt": 1798770699,
+  "counts": {
+    "seq": 1,
+    "lastTs": 1798770699,
+    "events": 1,
+    "turns": 0,
+    "tools": 0,
+    "errors": 0
+  }
+}

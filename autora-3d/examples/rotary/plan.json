@@ -1,0 +1,39 @@
+{
+  "what": "Rotary petrol engine, one rotor, about 650 cc, that starts and runs by itself",
+  "kinds": ["push_with_gas"],
+  "targets": {"power": "45 kW", "speed": "6000 rpm"},
+  "jobs": {
+    "hold_together": {"how": "the case, with a cover at each end", "parts": ["housing", "cover"]},
+    "fasten": {"how": "eight bolts from cover to cover", "parts": ["bolts"]},
+    "control": "none: the throttle and switch are on whatever it drives",
+    "shut_in": {"how": "the case round it, its own back wall and a front cover", "parts": ["housing", "cover"]},
+    "seal": {"how": "a sprung strip in each corner of the rotor", "parts": ["seals"]},
+    "let_in": {"how": "a hole through the case that a corner uncovers", "parts": ["housing", "inlet"]},
+    "let_out": {"how": "the same, a quarter round from it", "parts": ["housing", "exhaust"]},
+    "feed": {"how": "carburettor on the inlet; its tank is on what it drives", "parts": ["inlet"]},
+    "light": {"how": "a plug at the waist of the case, where the gas is smallest", "parts": ["plug"]},
+    "turn_out": {"how": "the gas turns the rotor, its bore pushes the eccentric round; the shaft comes out at both ends", "parts": ["rotor", "shaft"]},
+    "carry_on": {"how": "three pushes a turn of the rotor, and a flywheel", "parts": ["flywheel"]},
+    "start": {"how": "an electric starter on the flywheel's teeth", "parts": ["flywheel"]},
+    "bearings": {"how": "a plain bush in each cover, one in the rotor", "parts": ["housing", "cover"]},
+    "cool": {"how": "water through the holes along the case", "parts": ["housing"]},
+    "oil": {"how": "pressed through the shaft to the bushes", "parts": ["shaft"]}
+  },
+  "sums": [
+    {
+      "name": "size",
+      "about": "push_with_gas",
+      "laws": ["engine_power"],
+      "given": {"swept": "3 * 3 * sqrt(3) * throw_ * R * W", "turns_each": 3, "mean_pressure": "9 bar", "spin": "speed"},
+      "find": ["power", "torque"],
+      "check": ["power > target_power"]
+    },
+    {
+      "name": "shaft",
+      "laws": ["section_round", "twist"],
+      "given": {"torque": "3 * size_torque", "diameter": "43 mm", "steel": {"material": "4140"}},
+      "find": ["stress"],
+      "check": ["stress < steel.strength / 4"]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "id": "session-mycdmrby-zc8r",
+  "title": "Garden shed",
+  "createdAt": 1798770700,
+  "mode": "build",
+  "counts": {
+    "seq": 117,
+    "lastTs": 1798770702,
+    "events": 117,
+    "turns": 6,
+    "tools": 6,
+    "errors": 0
+  }
+}

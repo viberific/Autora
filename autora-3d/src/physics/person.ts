@@ -5,15 +5,15 @@
 
 import * as THREE from 'three';
 import type { Plan } from './plan';
-import { BACK, LIMB, frameAlong, type Frames } from './body';
+import { GRIP, BACK, LIMB, frameAlong, type Frames } from './body';
 import { solidOf } from './solid';
 
 /**
- * Somebody using the model, to see whether it fits them: where they sit, what their hands and feet go to, and how far short they
+ * Somebody using the model, to see whether it fits them: where they sit or stand, what their hands and feet go to, and how far short they
  * come. Everything here is in the scene (y up, mm), as the model is drawn; `poseOf` puts them where its parts have got to.
  * Measures are of an average adult, 1750 mm tall.
  */
-export interface Anchor { part: number; at: THREE.Vector3; name: string; /** The ankle is this far over it, mm, however it tips. */ over?: number }
+export interface Anchor { part: number; at: THREE.Vector3; name: string; /** The ankle is this far over it, mm, however it tips. */ over?: number; /** What a hand closes round is about this thick: its radius, mm. */ thick?: number }
 export interface Person {
   posture: 'sits' | 'stands';
   /** Of a grown-up at full size: a child is smaller, and so is everybody on a scale model. */
@@ -22,12 +22,14 @@ export interface Person {
   copy: boolean;
   seat: Anchor;
   facing: THREE.Vector3;
+  /** Standing: how high their hips are over what they stand on, mm of a grown-up. */
+  hip?: number;
   /** Left, right. Null: resting on a knee, or by their side. */
   hands: [Anchor | null, Anchor | null];
   feet: [Anchor, Anchor];
 }
-/** What they weigh, kg, and where the middle of them is as they sit (mm in the model, as drawn). */
-export const weightOn = (p: Person): { part: number; at: [number, number, number]; kg: number } => ({ part: p.seat.part, at: [p.seat.at.x, -p.seat.at.z, p.seat.at.y + 230 * p.scale], kg: 75 * p.scale ** 3 });
+/** What they weigh, kg, and where the middle of them is as they sit or stand (mm in the model, as drawn). */
+export const weightOn = (p: Person): { part: number; at: [number, number, number]; kg: number } => ({ part: p.seat.part, at: [p.seat.at.x, -p.seat.at.z, p.seat.at.y + (p.posture === 'sits' ? 230 : 950) * p.scale], kg: 75 * p.scale ** 3 });
 
 export interface Pose {
   frames: Frames;
@@ -38,6 +40,8 @@ export interface Pose {
   look: THREE.Vector3;
   /** What they would be looking at: ahead, and down to what they hold. */
   gaze: THREE.Vector3;
+  /** How thick what each hand is closed round is, mm of a grown-up's; null for an open hand. */
+  held: [number | null, number | null];
   /** How far each misses what it is meant to hold or stand on, mm. */
   short: { hands: number; feet: number };
 }
@@ -53,6 +57,13 @@ const HOLDS = /\b(handle ?bars?|bars|grips?|hand ?grips?|steering( wheel| bar)?|
 const NOT_HELD = /\b(rod|shaft|column housing|stem|bolt|rack|knuckle|arm|link|tie)\b/;
 const STEPS = /\b(pedals?|foot ?(rest|peg|board)s?|pegs?|stirrups?|rudder bar)\b/;
 const NOT_STOOD_ON = /\b(crank|arm|spindle|shaft|pin|axle|bolt)\b/;
+const DECKS = /\b(deck|(foot|running|step|skate|long|snow|surf|paddle|kick)[ -]?(board|plate)|stand(ing)? (plate|board|platform))s?\b/;
+/** A plain board is one to stand on when it rolls; otherwise it may be one to cut bread on. */
+const BOARDS = /\b(board|platform)s?\b/;
+const ROLLS = /\b(wheel|tyre|tire|truck|roller|castor|caster)s?\b/;
+const NOT_A_DECK = /\b(circuit|control|dash|skirting|battery|head|side|back|key|chip|arduino|esp|pi|bread|motor|mother|bolt|screw|rail|grip|strap|stay|bearing)\b/;
+/** About how thick a thing is to hold: its least way across, halved, and no more than a hand goes round. */
+const thickOf = (t: Thing | undefined): number => { const s = t?.box.getSize(new THREE.Vector3()); return Math.min(26, Math.max(6, s ? Math.min(s.x, s.y, s.z) / 2 : 16)); };
 const BACKS = /\b(back|back ?rest|seat ?back)\b/;
 
 interface Thing { id: string; part: number; name: string; box: THREE.Box3 }
@@ -75,6 +86,20 @@ function called(plan: Plan, things: Thing[], yes: RegExp, no?: RegExp): Thing[] 
   });
 }
 const seatsOf = (plan: Plan, things: Thing[]) => called(plan, things, SEATS, /\bback( ?rest)?\b|\b(post|tube|stay|clamp|rail|bolt|leg|valve|spring|head|bearing|ball|nut|ring|insert|intake|exhaust)\b/);
+
+/** What somebody could stand on: big enough for two feet, flat, and not up in the air. */
+const decksOf = (plan: Plan, things: Thing[], low: number) => [DECKS, ...(things.some((t) => ROLLS.test(t.name)) || plan.parts.some((p) => ROLLS.test(words(p.name))) ? [BOARDS] : [])].flatMap((yes) => called(plan, things, yes, NOT_A_DECK)).filter((t) => {
+  const s = t.box.getSize(new THREE.Vector3());
+  return Math.min(s.x, s.z) >= 90 && Math.max(s.x, s.z) >= 240 && s.y < 0.5 * Math.max(s.x, s.z) && t.box.max.y - low < 900;
+});
+
+/** The shape somebody would stand on, when there is no seat: the one asked for, else the first the model has. */
+export function deckOf(plan: Plan, shape: string | null): string | null {
+  const things = thingsOf(plan);
+  if (seatsOf(plan, things).length) return null;
+  const decks = decksOf(plan, things, Math.min(0, ...things.map((t) => t.box.min.y)));
+  return (decks.find((t) => t.id === shape) ?? decks.find((t) => shape && t.part === plan.partOf.get(shape)) ?? decks[0])?.id ?? null;
+}
 
 /** The shape somebody would sit on: the one asked for if it is a seat, else the first the model has. */
 export function seatOf(plan: Plan, shape: string | null): string | null {
@@ -99,6 +124,39 @@ export function personFor(plan: Plan, shape: string | null, size: PersonSize, un
   const scale = (size === 'child' ? 0.72 : 1) * (copy ? (real ? long / real : wide / 400) : 1);
   const mm = (v: number) => v * scale;
 
+  const deck = seat ? null : decksOf(plan, things, Math.min(0, all.min.y)).find((t) => t.id === deckOf(plan, shape));
+  if (deck) {
+    const span = deck.box.getSize(new THREE.Vector3());
+    const long = span.x >= span.z ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1);
+    const c = middle(deck);
+    const held = called(plan, things, HOLDS, NOT_HELD).filter((t) => middle(t).distanceTo(c) < 1500);
+    const mean = held.reduce((s, t) => s.add(middle(t)), new THREE.Vector3()).divideScalar(Math.max(1, held.length));
+    const ahead = held.length ? mean.clone().sub(c).setY(0) : new THREE.Vector3();
+    // Behind a handlebar they face it, one foot before the other; on a long board they stand across it, as a skater does.
+    const bars = ahead.length() > 200;
+    const along = bars ? (ahead.dot(long) > 0 ? long.clone() : long.clone().negate()) : Math.cos((wheels.heading * Math.PI) / 180) * long.x - Math.sin((wheels.heading * Math.PI) / 180) * long.z < 0 ? long.clone().negate() : long.clone();
+    const facing = bars ? along.clone() : new THREE.Vector3().crossVectors(along, UP).negate().normalize();
+    const right = new THREE.Vector3().crossVectors(facing, UP).normalize();
+    // Over the lowest clear place of it, near the middle: not on the engine.
+    const half = Math.min(0.3 * Math.max(span.x, span.z), 210);
+    const top = (x: number) => under(c.clone().addScaledVector(along, x).setY(deck.box.max.y + 2000));
+    const room = Math.max(span.x, span.z) / 2 - half - 60;
+    let [from, best] = [0, Infinity];
+    for (let x = -Math.max(0, room); x <= Math.max(0, room) + 1; x += 20) {
+      const over = [x - half, x + half, x].map((v) => Math.max(0, (top(v) ?? deck.box.max.y) - deck.box.max.y));
+      const cost = over.reduce((s, v) => s + v, 0) + Math.abs(x) * 0.05;
+      if (cost < best - 1e-6) [from, best] = [x, cost];
+    }
+    const at = c.clone().addScaledVector(along, from).setY(deck.box.max.y);
+    const name = deck.name.trim();
+    const foot = (s: number): Anchor => ({ part: deck.part, at: at.clone().addScaledVector(along, (bars ? -s : s * (right.dot(along) > 0 ? 1 : -1)) * half).addScaledVector(right, bars ? s * 45 : 0), name, over: ANKLE });
+    const reachable = held.filter((t) => middle(t).distanceTo(at.clone().setY(at.y + 1100)) < 900).sort((a, b) => middle(a).sub(at).dot(right) - middle(b).sub(at).dot(right));
+    const grip = (t: Thing | undefined, by = 0): Anchor | null => (t ? { part: t.part, at: middle(t).addScaledVector(right, by), name: t.name.trim(), thick: thickOf(t) } : null);
+    const [l, r] = [reachable[0], reachable[reachable.length - 1]];
+    const wide = l ? (() => { const s = l.box.getSize(new THREE.Vector3()); return Math.abs(s.x * right.x) + Math.abs(s.z * right.z); })() : 0;
+    const hands: [Anchor | null, Anchor | null] = reachable.length > 1 ? [grip(l), grip(r)] : bars && wide > 200 ? [grip(l, -wide * 0.42), grip(l, wide * 0.42)] : [null, grip(r)];
+    return { posture: 'stands', scale: size === 'child' ? 0.72 : 1, copy: false, seat: { part: deck.part, at, name }, hip: ANKLE + Math.sqrt((0.975 * (THIGH + SHIN)) ** 2 - half ** 2), facing, hands, feet: [foot(-1), foot(1)] };
+  }
   if (!seat) {
     const facing = new THREE.Vector3(0, 0, 1);
     const at = new THREE.Vector3(all.max.x + mm(420), Math.min(0, all.min.y), (all.min.z + all.max.z) / 2);
@@ -138,7 +196,7 @@ export function personFor(plan: Plan, shape: string | null, size: PersonSize, un
     if (!ts.length) return [null, null];
     const sorted = [...ts].sort((a, b) => across(a) - across(b));
     const [l, r] = [sorted[0], sorted[sorted.length - 1]];
-    const spot = (t: Thing, by = 0): Anchor => ({ part: t.part, at: on(t).addScaledVector(right, by), name: t.name.trim() });
+    const spot = (t: Thing, by = 0): Anchor => ({ part: t.part, at: on(t).addScaledVector(right, by), name: t.name.trim(), thick: thickOf(t) });
     if (across(r) - across(l) > mm(60)) return [spot(l), spot(r)];
     const widest = ts.reduce((a, b) => (half(b) > half(a) ? b : a));
     const by = Math.min(half(widest) * 0.92, most);
@@ -182,7 +240,7 @@ export function poseOf(p: Person, moved: (part: number) => THREE.Matrix4): Pose 
   const at = (a: Anchor) => a.at.clone().applyMatrix4(moved(a.part)).addScaledVector(up, a.over ?? 0);
   const face = p.facing.clone().applyMatrix4(turn);
   const right = new THREE.Vector3().crossVectors(face, up);
-  const hip = at(p.seat).addScaledVector(up, mm(p.posture === 'sits' ? HIP : THIGH + SHIN + ANKLE));
+  const hip = at(p.seat).addScaledVector(up, mm(p.posture === 'sits' ? HIP : p.hip ?? THIGH + SHIN + ANKLE));
   const hands = p.hands.map((h) => (h ? at(h) : null));
   // They lean forward only as far as it takes to reach.
   const shoulder = (spine: THREE.Vector3, s: number) => hip.clone().addScaledVector(spine, mm(TORSO - 55)).addScaledVector(right, s * mm(SHOULDER)).addScaledVector(face, -mm(BACK));
@@ -197,6 +255,7 @@ export function poseOf(p: Person, moved: (part: number) => THREE.Matrix4): Pose 
   const tall = spine.clone().add(up).normalize();
   const frame = (from: THREE.Vector3, way: THREE.Vector3, side = right) => frameAlong(from, way, side, p.scale);
   const short = { hands: 0, feet: 0 };
+  const held: [number | null, number | null] = [null, null];
   const knees: THREE.Vector3[] = [];
   const [legs, ankles, arms]: [THREE.Matrix4[][], THREE.Vector3[], THREE.Matrix4[][]] = [[], [], []];
   p.feet.forEach((f, i) => {
@@ -212,7 +271,18 @@ export function poseOf(p: Person, moved: (part: number) => THREE.Matrix4): Pose 
     const s = i * 2 - 1;
     const from = shoulder(spine, s);
     const rest = p.posture === 'sits' ? knees[i].clone().lerp(hip, 0.25).addScaledVector(up, mm(105)) : from.clone().addScaledVector(up, -mm(ARM + FOREARM) * 0.97).addScaledVector(right, s * mm(70)).addScaledVector(face, mm(60));
-    const arm = bend(from, h ?? rest, mm(ARM), mm(FOREARM), up.clone().negate().addScaledVector(right, s * 0.6).addScaledVector(face, -0.4));
+    const elbow = up.clone().negate().addScaledVector(right, s * 0.6).addScaledVector(face, -0.4);
+    let arm = bend(from, h ?? rest, mm(ARM), mm(FOREARM), elbow);
+    if (h && arm.short === 0) {
+      // It is the palm that goes to what is held, and the wrist is short of it: found by trying, as the hand turns with the forearm.
+      const [wrist, grip] = [h.clone(), new THREE.Vector3()];
+      held[i] = (p.hands[i]!.thick ?? 16) / p.scale;
+      for (let k = 0; k < 6; k++) {
+        const hand = frame(arm.joint, arm.end.clone().sub(arm.joint), right.clone().addScaledVector(up, s * 2));
+        wrist.add(h).sub(grip.set(-s * GRIP.off(held[i]!), GRIP.along, 0).applyMatrix4(hand));
+        arm = bend(from, wrist, mm(ARM), mm(FOREARM), elbow);
+      }
+    }
     if (h) short.hands = Math.max(short.hands, arm.short);
     // What is held is held from above: the forearm turns the palm down, and the upper arm some of the way with it.
     const turned = (much: number) => (h || p.posture === 'sits' ? right.clone().addScaledVector(up, s * much) : right);
@@ -221,21 +291,23 @@ export function poseOf(p: Person, moved: (part: number) => THREE.Matrix4): Pose 
   const [[thighL, shinL, footL], [thighR, shinR, footR], [armL, foreL], [armR, foreR]] = [...legs, ...arms];
   const frames: Frames = { pelvis: frame(hip, up.clone().lerp(spine, 0.35)), torso: frame(hip, spine), head: frame(neck, tall), thighL, shinL, footL, thighR, shinR, footR, armL, foreL, armR, foreR };
   const eyes = neck.clone().addScaledVector(tall, mm(200)).addScaledVector(face, mm(90));
-  const held = hands.filter((h) => h !== null);
+  const seen = hands.filter((h) => h !== null);
   const gaze = face.clone();
-  if (held.length) gaze.add(held.reduce((sum, h) => sum.add(h), new THREE.Vector3()).divideScalar(held.length).sub(eyes).normalize().multiplyScalar(1.4)).normalize();
-  return { frames, top: neck.clone().addScaledVector(tall, mm(304)), ankles: [ankles[0], ankles[1]], eyes, look: face, gaze, short };
+  if (seen.length) gaze.add(seen.reduce((sum, h) => sum.add(h), new THREE.Vector3()).divideScalar(seen.length).sub(eyes).normalize().multiplyScalar(1.4)).normalize();
+  return { frames, top: neck.clone().addScaledVector(tall, mm(304)), ankles: [ankles[0], ankles[1]], eyes, look: face, gaze, held, short };
 }
 
 /** How it fits them, in a sentence. */
 export function fitText(p: Person, short: Pose['short']): string {
   const mm = (v: number) => `${Math.round(v / 5) * 5} mm`;
-  if (p.posture === 'stands') return 'There is no seat in it (a shape named seat, saddle or cockpit), so they stand beside it to show its size.';
+  if (p.posture === 'stands' && p.seat.part < 0) return 'There is nothing in it to sit or stand on (a shape named seat, saddle, cockpit, deck or footboard), so they stand beside it to show its size.';
   const holds = p.hands.find((h) => h)?.name;
-  const feet = p.feet[0].name === 'the floor' ? null : p.feet[0].name;
+  const sided = /\b(left|right)\b\s*/i;
+  const feet = p.feet[0].name === 'the floor' || p.posture === 'stands' ? null : sided.test(p.feet[0].name) && p.feet[0].name !== p.feet[1].name ? `${p.feet[0].name.replace(sided, '').trim()}s` : p.feet[0].name;
   const said = [
+    ...(p.posture === 'stands' ? [`they stand on the ${p.seat.name}`] : []),
     holds ? (short.hands > 5 * p.scale ? `their arms are ${mm(short.hands)} short of the ${holds}` : `their hands reach the ${holds}`) : 'there is nothing named to hold on to',
     ...(feet ? [short.feet > 5 * p.scale ? `their legs are ${mm(short.feet)} short of the ${feet}` : `their feet reach the ${feet}`] : []),
-  ].join(', and ');
+  ].filter((x, i) => !(p.posture === 'stands' && i && !holds)).join(', and ');
   return `${said[0].toUpperCase()}${said.slice(1)}.${p.copy ? ' The model is smaller than life, so they are drawn to its size.' : ''} An average ${p.scale < 1 && !p.copy ? 'child' : 'person'}: people differ.`;
 }

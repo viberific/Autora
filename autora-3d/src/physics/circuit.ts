@@ -33,7 +33,7 @@ export const CIRCUIT_KINDS: Record<CircuitPart['kind'], KindSpec> = {
   led: { label: 'LED', hint: 'Lets current through one way, and glows; it needs a resistor', ends: TWO, values: { volts: v('Lights at', 'V', 2, 0.5, 200), milliamps: v('Made for', 'mA', 20, 0.1, 20000) } },
   resistor: { label: 'Resistor', hint: 'Holds the current back', ends: ENDS, values: { ohms: v('Resistance', 'Ω', 330, 0.0001, 1e9), watts: v('Can take', 'W', 0.25, 0.001, 5000) } },
   heater: { label: 'Heater', hint: 'Turns it all into heat', ends: ENDS, values: { volts: v('Made for', 'V', 12, 0.1, 1000), watts: v('Power', 'W', 24, 0.001, 50000) } },
-  motor: { label: 'Motor', hint: 'Turns a joint, as hard as its current makes it', ends: TWO, values: { volts: v('Made for', 'V', 6, 0.1, 1000), speed: v('Free, it goes', '', 300, 0.001, 100000), strength: v('Held still, it pushes', '', 0.5, 0.00001, 1e6) } },
+  motor: { label: 'Motor', hint: 'Turns a joint, as hard as its current makes it', ends: TWO, values: { volts: v('Made for', 'V', 6, 0.1, 1000), speed: v('Free, it goes', '', 300, 0.001, 100000), strength: v('Held still, it pushes', '', 0.5, 0.00001, 1e6), idle: v('Turning nothing, it takes', 'A', 0, 0, 1000) } },
   wire: { label: 'Wire', hint: 'A long or thin one, whose own resistance matters', ends: ENDS, values: { metres: v('Length', 'm', 1, 0.001, 10000), mm2: v('Copper across', 'mm²', 0.75, 0.001, 500) } },
   fuse: { label: 'Fuse', hint: 'Melts before anything else does', ends: ENDS, values: { amps: v('Blows above', 'A', 1, 0.001, 1000) } },
   capacitor: { label: 'Capacitor', hint: 'Holds a little charge and gives it back', ends: TWO, values: { microfarads: v('Holds', 'µF', 1000, 1e-6, 1e9), volts: v('Can take', 'V', 25, 0.1, 10000) } },
@@ -42,6 +42,9 @@ export const CIRCUIT_KINDS: Record<CircuitPart['kind'], KindSpec> = {
   dial: { label: 'Dial', hint: 'A resistor whose middle can be turned from one end to the other', ends: ['one end', 'middle', 'the other end'], values: { ohms: v('Resistance', 'Ω', 10000, 0.01, 1e8), at: v('Turned to', '%', 50, 0, 100) } },
   transistor: { label: 'Transistor', hint: 'A small current into its base lets a big one through (NPN)', ends: ['collector', 'base', 'emitter'], values: { gain: v('Gain', '×', 100, 5, 5000), amps: v('Made for', 'A', 1, 0.001, 1000) } },
   relay: { label: 'Relay', hint: 'A coil that pulls a switch shut', ends: ['coil', 'other end of the coil', 'contact', 'other contact'], values: { volts: v('Pulls in for', 'V', 5, 0.1, 500), ohms: v('Coil', 'Ω', 70, 0.1, 1e6), amps: v('Contacts take', 'A', 10, 0.001, 1000) } },
+  driver: { label: 'Driver', hint: 'Lets a small signal steer a big current, both ways: a motor driver or speed controller', ends: ['plus', 'minus', 'out', 'other out'], values: { duty: v('Lets through', '%', 0, -100, 100), amps: v('At most', 'A', 10, 0.001, 1000), ohms: v('Inside resistance', 'Ω', 0.05, 0.0001, 100) } },
+  regulator: { label: 'Regulator', hint: 'Makes steady lower volts from higher ones', ends: ['in', 'minus', 'out'], values: { volts: v('Gives', 'V', 5, 0.5, 500), amps: v('At most', 'A', 3, 0.001, 1000), good: v('Gets through', '%', 88, 1, 100) } },
+  load: { label: 'Electronics', hint: 'A board, a radio, sensors: takes its amps, and stops when the volts sag', ends: TWO, values: { milliamps: v('Takes', 'mA', 100, 0.001, 1e6), least: v('Stops under', 'V', 3, 0, 500) } },
 };
 export const KIND_IDS = Object.keys(CIRCUIT_KINDS) as CircuitPart['kind'][];
 export const valueOf = (p: CircuitPart, key: string) => p.values?.[key] ?? CIRCUIT_KINDS[p.kind].values[key].usual;
@@ -91,7 +94,11 @@ export interface PartState {
   heatJoules: number;
 }
 
-interface Inner { state: PartState; nodes: number[]; closed: boolean; was: number; current: number; hot: number; over: number; turned: number; guess: number[]; held: number }
+/** What a driver is told: a share of the supply's volts (-1 to 1), or amps to hold; `free` lets its motor turn by itself. */
+export interface Command { duty?: number; amps?: number; free?: boolean }
+/** What its current is held by: nothing, or these kinds, whose law bends. */
+const BENT = new Set<CircuitPart['kind']>(['led', 'diode', 'transistor', 'supply', 'pulses', 'driver', 'regulator', 'load']);
+interface Inner { told?: Command; out?: number; state: PartState; nodes: number[]; closed: boolean; was: number; current: number; hot: number; over: number; turned: number; guess: number[]; held: number }
 
 /** Ax = b by elimination, in place. False when there is no one answer. */
 function solve(a: Float64Array[], b: Float64Array): boolean {
@@ -143,7 +150,7 @@ export class Circuit {
     for (const i of this.inner) if (i.state.part.kind === 'led' || i.state.part.kind === 'diode') i.nodes.push(own++);
     this.count = own;
     this.volts = new Float64Array(this.count);
-    this.bent = parts.some((p) => p.kind === 'led' || p.kind === 'diode' || p.kind === 'transistor' || p.kind === 'supply' || p.kind === 'pulses');
+    this.bent = parts.some((p) => BENT.has(p.kind));
     this.joints = new Set(parts.flatMap((p) => (p.kind === 'motor' && p.joint ? [p.joint] : [])));
   }
 
@@ -152,6 +159,11 @@ export class Circuit {
     const i = this.inner.find((x) => x.state.part.id === id && x.state.part.kind === 'switch');
     if (i) i.closed = on ?? !i.closed;
     return !!i?.closed;
+  }
+  /** Tells a driver what to do from now on. */
+  command(id: string, told: Command) {
+    const i = this.inner.find((x) => x.state.part.id === id);
+    if (i) i.told = told;
   }
   isOn(id: string) { return !!this.inner.find((x) => x.state.part.id === id)?.closed; }
 
@@ -169,8 +181,8 @@ export class Circuit {
     const slides = !!p.joint && this.slides(p.joint);
     const free = slides ? valueOf(p, 'speed') / 1000 : (valueOf(p, 'speed') * 2 * Math.PI) / 60;
     const k = valueOf(p, 'volts') / free;
-    // A twentieth of what it takes held still goes on turning itself.
-    return { slides, k, ohms: (valueOf(p, 'volts') * k) / valueOf(p, 'strength'), rub: 0.05 * valueOf(p, 'strength') };
+    // What goes on turning itself: as its sheet says, or a twentieth of what it takes held still.
+    return { slides, k, ohms: (valueOf(p, 'volts') * k) / valueOf(p, 'strength'), rub: valueOf(p, 'idle') ? k * valueOf(p, 'idle') : 0.05 * valueOf(p, 'strength') };
   }
 
   /**
@@ -273,6 +285,47 @@ export class Circuit {
           for (const [row, s] of [[c, 1], [e, -1]]) { add(row, base, s * (gf - gr)); add(row, e, -s * gf); add(row, c, s * gr); if (row) b[row - 1] -= s * push; }
           return 0;
         }
+        case 'driver': {
+          const [, , a, c] = i.nodes;
+          const told = i.told ?? { duty: valueOf(part, 'duty') / 100 };
+          const [most, r] = [valueOf(part, 'amps'), valueOf(part, 'ohms')];
+          const [feed, load] = [Math.max(1e-3, across), at(a) - at(c)];
+          if (told.free || (told.amps === undefined && told.duty === undefined)) { if (!amps) { source(a, c, 0, OPEN); source(p, q, 0, OPEN); } i.out = 0; return 0; }
+          // It gives a share of the supply's volts. Told amps, or past the most it lets through, it finds the share that gives those.
+          const wants = told.amps === undefined ? null : Math.max(-most, Math.min(most, told.amps));
+          const duty = Math.max(-1, Math.min(1, told.duty ?? 0));
+          if (!amps) {
+            const hold = (x: number) => Math.max(-1, Math.min(1, (load + x * r) / feed));
+            const d = wants !== null ? hold(wants) : Math.abs((duty * feed - load) / r) > most ? hold(Math.sign(duty * feed - load) * most) : duty;
+            i.held = go < 2 ? d : 0.5 * (d + i.held);
+          }
+          const d = i.held;
+          const out = (i.out = (d * feed - load) / r);
+          if (amps) return d * out;
+          const put = (row: number, col: number, x: number) => { if (row && col) g[row - 1][col - 1] += x / r; };
+          for (const [row, s] of [[a, -1], [c, 1], [p, d], [q, -d]]) { put(row, p, s * d); put(row, q, -s * d); put(row, a, -s); put(row, c, s); }
+          return 0;
+        }
+        case 'regulator': {
+          const o = i.nodes[2];
+          const r = Math.max(0.002, (0.02 * valueOf(part, 'volts')) / valueOf(part, 'amps'));
+          if (!amps) { const share = Math.min(1, valueOf(part, 'volts') / Math.max(0.1, across)); i.held = go < 2 ? share : 0.5 * (share + i.held); }
+          const k = i.held;
+          const now = (i.out = Math.max(0, (k * across - (at(o) - at(q))) / r));
+          const takes = k / (valueOf(part, 'good') / 100);
+          if (amps) return takes * now;
+          if (go > 0 && now <= 0) { source(o, q, 0, OPEN); return 0; }
+          const put = (row: number, col: number, x: number) => { if (row && col) g[row - 1][col - 1] += x / r; };
+          for (const [row, s] of [[o, -1], [p, takes], [q, 1 - takes]]) { put(row, p, s * k); put(row, q, s * (1 - k)); put(row, o, -s); }
+          return 0;
+        }
+        case 'load': {
+          const [draw, least] = [valueOf(part, 'milliamps') / 1000, Math.max(0.3, valueOf(part, 'least'))];
+          // Steady amps while it has its volts; less and less under that.
+          if (across < least) return plain(least / draw);
+          if (!amps) law(p, q, 1e-6, draw - 1e-6 * across);
+          return draw;
+        }
         case 'relay': {
           if (!amps) { source(p, q, 0, valueOf(part, 'ohms')); source(i.nodes[2], i.nodes[3], 0, i.closed ? CLOSED : OPEN); }
           return across / valueOf(part, 'ohms');
@@ -357,6 +410,20 @@ export class Circuit {
         s.heat = 0; i.was = across;
         if (Math.abs(across) > valueOf(part, 'volts')) this.note(part.id, `${part.name} has ${Number(across.toPrecision(3))} V on it and takes ${valueOf(part, 'volts')}.`);
         break;
+      case 'driver':
+        s.amps = i.out ?? 0;
+        s.heat = s.amps ** 2 * valueOf(part, 'ohms');
+        if (Math.abs(s.amps) >= valueOf(part, 'amps') * 0.999) this.note(part.id, `${part.name} is at the most it lets through (${valueOf(part, 'amps')} A).`);
+        break;
+      case 'regulator':
+        s.heat = Math.max(0, s.watts) * (1 - valueOf(part, 'good') / 100);
+        s.amps = i.out ?? 0;
+        if (s.amps > valueOf(part, 'amps') * 1.001) this.note(part.id, `${part.name} gives ${Number(s.amps.toPrecision(3))} A and is made for ${valueOf(part, 'amps')}: it gets hot and lets go.`);
+        break;
+      case 'load':
+        s.lit = across < valueOf(part, 'least') ? 0 : 1;
+        if (!s.lit && this.time > 0.02) this.note(part.id, `${part.name} had only ${Number(across.toPrecision(3))} V at ${Number(this.time.toPrecision(3))} s and needs ${valueOf(part, 'least')}: it stops and starts again.`);
+        break;
       case 'coil': i.current = s.amps; s.heat = s.amps ** 2 * valueOf(part, 'ohms'); break;
       case 'dial': s.heat = s.amps ** 2 * valueOf(part, 'ohms'); break;
       case 'relay': i.closed = Math.abs(across) > valueOf(part, 'volts') * (i.closed ? 0.2 : 0.7); break;
@@ -403,10 +470,13 @@ export class Circuit {
   }
 }
 
+/** The circuit of a model, before anything runs it. */
+export const circuitFor = (parts: CircuitPart[], joints: Joint[] | undefined) => new Circuit(parts, (id) => joints?.find((j) => j.id === id)?.kind === 'slider');
+
 /** Runs the model's motors from its circuit: from now on, each step of the world is a step of the circuit too. */
 export function wireUp(world: World, parts: CircuitPart[] | undefined, joints: Joint[] | undefined): Circuit | null {
   if (!parts?.length) return null;
-  const circuit = new Circuit(parts, (id) => joints?.find((j) => j.id === id)?.kind === 'slider');
+  const circuit = circuitFor(parts, joints);
   hook(world, circuit);
   return circuit;
 }

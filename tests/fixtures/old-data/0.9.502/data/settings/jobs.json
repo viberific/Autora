@@ -1,0 +1,19 @@
+[
+  {
+    "id": "job-mycdmsz7-7z0p",
+    "name": "Oil the hinges",
+    "cron": "0 9 1 4 *",
+    "prompt": "Remind me to oil the hinges.",
+    "command": null,
+    "enabled": false,
+    "created": 1798770702,
+    "last_run": null,
+    "last_session": null,
+    "last_error": null,
+    "next_run": 1806570000,
+    "cron_error": null,
+    "watch": null,
+    "last_seen": null,
+    "runs": []
+  }
+]

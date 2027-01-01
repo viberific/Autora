@@ -1,0 +1,16 @@
+{
+  "id": "session-mycdmt2c-f564d4a73980b0ba",
+  "title": "Bread & butter: crème",
+  "createdAt": 1798770702,
+  "pinned": true,
+  "mode": "build",
+  "counts": {
+    "seq": 20,
+    "lastTs": 1798770703,
+    "events": 20,
+    "turns": 3,
+    "tools": 0,
+    "errors": 0,
+    "bytes": 4275
+  }
+}

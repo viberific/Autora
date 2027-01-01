@@ -114,7 +114,6 @@ export function useHoldMenu(label: string, entries: () => ChatMenuEntry[]) {
         press.current = null;
         p.off();
         held.current = true;
-        navigator.vibrate?.(10);
         setOpen({ x, y, entries: entries() });
       }, HOLD_MS),
     };

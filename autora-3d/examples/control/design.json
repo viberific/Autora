@@ -1,0 +1,6 @@
+{
+  "format": "autora-3d/1",
+  "title": "A wheel that holds its speed",
+  "assembly": "main.asm.json",
+  "params": {"wheel_d": "160 mm", "top_speed": "300 rpm"}
+}

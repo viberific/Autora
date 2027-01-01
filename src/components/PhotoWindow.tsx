@@ -12,7 +12,8 @@ import { photoGroups, type GroupName, type PhotoEntry, type PhotoRow } from "../
 import { toolChange, toolPanels, type PhotoTools } from "../lib/photoTools";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
 import { MenuControls } from "./panacea/MenuControls";
-import { IconDownload, IconEye, IconImage, IconMousePointer, IconShapes, IconSliders, IconSparkle, IconTitle, IconZap, IconBrush, IconCrop, IconEraser, IconLayers, IconSelect } from "./Icons";
+import { IconDownload, IconEye, IconImage, IconMousePointer, IconShapes, IconSliders, IconTitle, IconBrush, IconCrop, IconEraser, IconLayers, IconSelect, IconLooks } from "./Icons";
+import { IconMove, IconWand } from "./ToolIcons";
 import { beforeLeaving } from "../lib/leaving";
 import { asPage, madeElsewhere, overtaken } from "../lib/page";
 import { AWAY, useAway } from "../lib/away";
@@ -45,10 +46,10 @@ type PhotoMenu = {
 const GROUP_ICON: Record<GroupName, ReactNode> = {
   "Move and select": <IconMousePointer size={15} />,
   Paint: <IconBrush size={15} />,
-  Retouch: <IconSparkle size={15} />,
+  Retouch: <IconWand size={15} />,
   "Text and shapes": <IconShapes size={15} />,
   Image: <IconImage size={15} />,
-  Filter: <IconZap size={15} />,
+  Filter: <IconLooks size={15} />,
   Layers: <IconLayers size={15} />,
   View: <IconEye size={15} />,
 };
@@ -102,6 +103,9 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
       board there and would cover it. */
   const phoneRef = useRef(phone);
   phoneRef.current = phone;
+  /** A phone's bar is up: it stays while the picture is worked on (S-F2a), so it is told what changed under it. */
+  const barUp = useRef(false);
+  barUp.current = phone && menu !== null;
   const menuHost = useCallback((): HTMLElement | null => (phoneRef.current ? document.body : root.current?.closest<HTMLElement>(".pa-board") ?? root.current), []);
   /** Open the menu at a point of the page (client pixels), drawn where its host is. */
   const openAt = useCallback((cx: number, cy: number) => {
@@ -204,6 +208,8 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
         void load();
       } else if (msg.autoraPhoto === "changed" && msg.bytes instanceof ArrayBuffer) {
         void save(msg.bytes);
+        // Worked on with a phone's bar open: there is a step to take back now.
+        if (barUp.current) post({ autoraPhoto: "menu" });
       } else if (msg.autoraPhoto === "flushed") {
         flushed();
       } else if (msg.autoraPhoto === "file" && msg.bytes instanceof ArrayBuffer && typeof msg.name === "string") {
@@ -232,7 +238,7 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [flushed, load, look, offer, openAt, save, sessionId]);
+  }, [flushed, load, look, offer, openAt, post, save, sessionId]);
 
   // Until the editor says it has the picture it was sent, it is asked again.
   useEffect(() => {
@@ -308,7 +314,11 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
   }, [ask]);
 
   /** An entry of the menu, picked: the editor runs it (a tool, a panel or one of its commands). */
-  const run = useCallback((id: string) => post({ autoraPhoto: "run", id }), [post]);
+  const run = useCallback((id: string) => {
+    post({ autoraPhoto: "run", id });
+    // The bar stays up after a pick: asked again, it shows the tool now in hand, and the sheet that is open.
+    if (barUp.current) post({ autoraPhoto: "menu" });
+  }, [post]);
   const closeMenu = useCallback(() => {
     setMenu(null);
     frame.current?.focus();
@@ -360,7 +370,7 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
         const mine = d.tool === id && d.tools ? toolPanels(d.tools).find((p) => p.id === (id === "t:Type" ? "words" : "tool"))?.label : undefined;
         if (live.has(id)) icons.push({ label, icon, on: d.tool === id, act: mine ? () => undefined : go(id), why, ...(mine ? { opens: mine } : {}) });
       };
-      tool("t:Move", "Move", <IconMousePointer size={16} />);
+      tool("t:Move", "Move", <IconMove size={16} />);
       tool("t:RectMarquee", "Select", <IconSelect size={16} />);
       tool("t:Crop", "Crop", <IconCrop size={16} />);
       tool("t:Brush", "Brush", <IconBrush size={16} />);
@@ -396,11 +406,12 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
     if (ag) items.push(ag);
     // BoardMenu closes itself before an entry runs: put the keys back in the editor too.
     const told = (it: BoardMenuItem): BoardMenuItem => ("folder" in it ? { ...it, folder: it.folder.map(told) } : "items" in it ? { ...it, items: it.items.map((e) => ({ ...e, act: () => { closeMenu(); e.act(); } })) } : "act" in it ? { ...it, act: () => { closeMenu(); it.act(); } } : it);
-    return { icons: icons.map((i) => (i.opens ? i : { ...i, act: () => { closeMenu(); i.act(); } })), items: items.map(told) };
+    return { icons: icons.map((i) => (i.opens || phone ? i : { ...i, act: () => { closeMenu(); i.act(); } })), items: items.map(told) };
   };
 
   /* With the menu open the picture is behind glass: a press there puts the menu away and is not a dab of the brush, a right-click
-     opens it in the new place. The glass goes a moment after the menu, once the press that closed it is over. */
+     opens it in the new place. The glass goes a moment after the menu, once the press that closed it is over. None on a phone: there
+     the menu is not over the picture, and the tool picked in its bar works with it open (S-F2a). */
   const open = menu !== null;
   const [glass, setGlass] = useState(false);
   useEffect(() => {
@@ -426,7 +437,7 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
            the agent wrote runs in it: the picture is data, and the editor draws it. */
         allow="fullscreen; clipboard-read; clipboard-write"
       />
-      {glass && <div className="photo-glass" aria-hidden="true" onContextMenu={(e) => {
+      {glass && !phone && <div className="photo-glass" aria-hidden="true" onContextMenu={(e) => {
         e.preventDefault();
         e.stopPropagation();
         const f = frame.current;

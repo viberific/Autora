@@ -1,0 +1,13 @@
+{
+  "format": "autora-3d/1",
+  "title": "Run",
+  "scenes": [
+    {
+      "title": "Half speed, then a hand leans on it",
+      "duration": 9,
+      "hands": {"dial": 0.5},
+      "forces": [{"joint": "axle", "effort": "if(time > 5 s, -0.3 N·m, 0 N·m)"}],
+      "expect": ["value of speed near 150 rpm", "highest of speed under 200 rpm", "no overlaps"]
+    }
+  ]
+}

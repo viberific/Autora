@@ -1,0 +1,35 @@
+{
+  "what": "Hand winch that lifts 50 kg",
+  "kinds": ["pass_on_turning"],
+  "targets": {"load": "50 kg", "hand": "150 N", "life": "20 years"},
+  "jobs": {
+    "hold_together": {"how": "two side plates on a base", "parts": ["frame"]},
+    "fasten": {"how": "four bolts to the bench", "parts": ["bolts"]},
+    "control": {"how": "the handle", "parts": ["crank"]},
+    "take_in": {"how": "the handle, one piece with its pinion", "parts": ["crank"]},
+    "change": {"how": "15 teeth turning 60: four times the pull", "parts": ["crank", "drum"]},
+    "give_out": {"how": "the drum, one piece with its wheel", "parts": ["drum"]},
+    "keep_mesh": {"how": "both shafts run in the same two plates", "parts": ["frame"]},
+    "let_go": "none: it lifts and lowers by hand, and the hand holds it",
+    "bearings": {"how": "greased holes in both plates", "parts": ["frame"]},
+    "hold_along": {"how": "shoulders against the plates", "parts": ["crank", "drum"]},
+    "oil": "none: grease, turned by hand now and then"
+  },
+  "sums": [
+    {
+      "name": "pull",
+      "laws": ["gears"],
+      "given": {"teeth_in": 15, "teeth_out": 60, "torque_out": "load * 9.81 m/s^2 * 45 mm"},
+      "equations": ["at_hand = torque_in / arm"],
+      "find": ["torque_in", "at_hand in N"],
+      "check": ["at_hand < hand / 2"]
+    },
+    {
+      "name": "shaft",
+      "laws": ["section_round", "twist"],
+      "given": {"torque": "2 * pull_torque_in", "diameter": "shaft_d", "steel": {"material": "4140"}},
+      "find": ["stress"],
+      "check": ["stress < steel.strength / 4"]
+    }
+  ]
+}

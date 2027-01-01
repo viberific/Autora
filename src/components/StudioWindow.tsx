@@ -23,9 +23,8 @@ import { keptAs } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
 import { UNSENT, sendWords } from "../lib/sendWords";
 import { showHistory } from "../lib/pieceHistory";
-import {
-  IconCopy, IconCopyPlus, IconDownload, IconEdit, IconEraser, IconHeadphones, IconMetronome, IconMinus, IconMusic, IconPause, IconPlay, IconPlus,
-    IconRepeat, IconScissors, IconSearch, IconSkipBack, IconSliders, IconSpeaker, IconSpeakerOff, IconTable, IconTrash, IconX } from "./Icons";
+import { IconCopy, IconCopyPlus, IconDownload, IconEdit, IconEraser, IconHeadphones, IconMetronome, IconMinus, IconMusic, IconPause, IconPlay, IconPlus, IconRepeat, IconScissors, IconSkipBack, IconSliders, IconSpeaker, IconSpeakerOff, IconTable, IconTrash, IconX, IconEye, IconGrid, IconPaste, IconTimeline } from "./Icons";
+import { IconPiano } from "./ToolIcons";
 
 const timeText = (project: Project, beat: number): string => {
   const bar = Math.floor(beat / project.beatsPerBar + 1e-9);
@@ -361,7 +360,7 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
     if (e.pointerType !== "touch") return;
     const { clientX: x, clientY: y } = e;
     if (holdTimer.current) window.clearTimeout(holdTimer.current.t);
-    holdTimer.current = { x, y, t: window.setTimeout(() => { holdTimer.current = null; navigator.vibrate?.(10); openMenuAt(x, y); }, 500) };
+    holdTimer.current = { x, y, t: window.setTimeout(() => { holdTimer.current = null; openMenuAt(x, y); }, 500) };
   };
   const holdMove = (e: ReactPointerEvent) => {
     const h = holdTimer.current;
@@ -442,7 +441,7 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
           {INSTRUMENTS.map((i) => <button key={i.id} type="button" className="st-add-chip" disabled={full_} title={i.about} onClick={() => addTrack(i.id)}>{i.name}</button>)}
         </div>
       ) },
-      ...(track ? [{ label: "Track", icon: <IconMusic size={15} />, items: [
+      ...(track ? [{ label: "Track", icon: <IconTimeline size={15} />, items: [
         { label: track.mute ? "Unmute" : "Mute", icon: track.mute ? <IconSpeaker size={15} /> : <IconSpeakerOff size={15} />, act: run(() => muteSolo("mute")) },
         { label: track.solo ? "Stop solo" : "Solo", icon: <IconHeadphones size={15} />, act: run(() => muteSolo("solo")) },
         { label: "Rename", icon: <IconEdit size={15} />, act: run(() => setRenaming(track.id)) },
@@ -450,7 +449,7 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
         ...(track.clips.length ? [{ label: "Clear clips", icon: <IconEraser size={15} />, act: run(clearClips) }] : []),
         { label: "Delete track", icon: <IconTrash size={15} />, act: run(removeTrack) },
       ] }] : []),
-      ...(track && kinds.length > 1 ? [{ label: "Instrument", icon: <IconSliders size={15} />, controls: () => (
+      ...(track && kinds.length > 1 ? [{ label: "Instrument", icon: <IconPiano size={15} />, controls: () => (
         <div className="st-menu-chips" role="group" aria-label={`Instrument for ${track.name}`}>
           {kinds.map((i) => (
             <button key={i.id} type="button" className={`st-add-chip${track.instrument === i.id ? " is-on" : ""}`} aria-pressed={track.instrument === i.id} title={i.about}
@@ -467,7 +466,7 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
         { label: "Delete", icon: <IconTrash size={15} />, act: run(removeClip), keys: shortcut("remove") },
         ...(shownDock !== "editor" ? [{ label: `Open in the ${roll}`, icon: <IconTable size={15} />, act: run(() => setDock("editor")) }] : []),
       ] }] : []),
-      ...(copiedClip && track ? [{ label: "Paste", icon: <IconCopy size={15} />, act: run(paste), keys: shortcut("paste") }] : []),
+      ...(copiedClip && track ? [{ label: "Paste", icon: <IconPaste size={15} />, act: run(paste), keys: shortcut("paste") }] : []),
       ...(notesOn ? [{ label: "Notes", icon: <IconTable size={15} />, items: [
         ...(api.tidy ? [{ label: "Tidy timing", act: run(api.tidy) }] : []),
         { label: "Humanize", act: run(api.humanize) },
@@ -479,7 +478,7 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
         ...(api.selectAll && api.total ? [{ label: "Select all", act: run(api.selectAll), keys: "Ctrl+A" }] : []),
         ...(api.remove && api.picked ? [{ label: "Delete the picked notes", icon: <IconTrash size={15} />, act: run(api.remove), keys: shortcut("remove") }] : []),
         ...(api.total ? [{ label: "Clear every note", act: run(api.clear) }] : []),
-      ] }, { label: api.drums ? "Step length" : api.force !== undefined ? "Grid and force" : "Grid", icon: <IconSliders size={15} />, controls: () => (
+      ] }, { label: api.drums ? "Step length" : api.force !== undefined ? "Grid and force" : "Grid", icon: <IconGrid size={15} />, controls: () => (
         <div className="st-menu-controls">
           <label className="st-field">{api.drums ? "Each step" : "Snap"}
             <select defaultValue={api.snap} onChange={(e) => api.setSnap(Number(e.target.value))}>
@@ -502,7 +501,7 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
           { label: "Metronome", on: metro, icon: <IconMetronome size={15} />, act: run(() => setMetro(!metro)) },
         ] : []),
       ] },
-      ...(hasTracks ? [{ label: "View", icon: <IconSearch size={15} />, items: [
+      ...(hasTracks ? [{ label: "View", icon: <IconEye size={15} />, items: [
         { label: shownDock === "editor" ? `Hide the ${roll}` : roll === "piano roll" ? "Piano roll" : "Drum steps", icon: <IconTable size={15} />, act: run(() => setDock(dock === "editor" ? "closed" : "editor")) },
         { label: dock === "mixer" ? "Hide the mixer" : "Mixer", icon: <IconSliders size={15} />, act: run(() => setDock(dock === "mixer" ? "editor" : "mixer")) },
       ] }] : []),

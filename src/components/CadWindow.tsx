@@ -16,11 +16,8 @@ import { schemeNow } from "../lib/scheme";
 import { fileGroup, lastIcons } from "./panacea/pieceMenu";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
 import { MenuControls, menuControls, type MenuControl } from "./panacea/MenuControls";
-import {
-  IconArrowDown, IconArrowRight, IconArrowUp, IconCube, IconDownload, IconEdit, IconEye, IconFolder, IconGame, IconGrid, IconHand, IconImage, IconLink, 
-  IconLayers, IconMaximize, IconMinus, IconMousePointer, IconPalette, IconPlay, IconPlus, IconRepeat, IconRotateCcw, IconRotateCw, 
-  IconWrench, IconSearch, IconSliders, IconSparkle, IconStop, IconTidy, IconTrash, IconUser, 
-} from "./Icons";
+import { IconArrowRight, IconArrowUp, IconBrush, IconBulb, IconClock, IconCopyPlus, IconCube, IconDownload, IconEdit, IconEye, IconFolder, IconFrame, IconGrid, IconHand, IconImage, IconLink, IconMaximize, IconMessage, IconMonitor, IconPalette, IconPlay, IconPlus, IconReload, IconRotateCcw, IconRotateCw, IconSend, IconShapes, IconSliders, IconStop, IconTable, IconTrash, IconUser, IconWrench } from "./Icons";
+import { IconAtom, IconBone, IconBoxes, IconCheckList, IconCircuit, IconDraft, IconDumbbell, IconGlasses, IconGroup, IconMove, IconPower, IconPuzzle, IconRoller, IconRuler, IconScanEye, IconSlice, IconSubtract, IconThermometer, IconUnite, IconWeight, IconZoomIn } from "./ToolIcons";
 import { UNSENT, sendWords } from "../lib/sendWords";
 import { showHistory } from "../lib/pieceHistory";
 
@@ -47,16 +44,16 @@ function menuOf(msg: Record<string, unknown>): FrameMenu {
 /** The menu's groups of entries, in order; the settings panels sit between Combine and View, File is last (docs/MEDIA-MENUS.md,
     3D). */
 const GROUPS: Array<[string, ReactNode]> = [
-  ["Add", <IconPlus key="a" size={15} />], ["Edit", <IconEdit key="e" size={15} />], ["Combine", <IconCube key="c" size={15} />],
+  ["Add", <IconPlus key="a" size={15} />], ["Edit", <IconEdit key="e" size={15} />], ["Combine", <IconUnite key="c" size={15} />],
 ];
-const LATER: Array<[string, ReactNode]> = [["View", <IconEye key="v" size={15} />], ["Send to", <IconGame key="s" size={15} />]];
+const LATER: Array<[string, ReactNode]> = [["View", <IconEye key="v" size={15} />], ["Send to", <IconSend key="s" size={15} />]];
 /** The settings, three groups and not one row each, so the menu stays short (ten rows at most): what the picked shape is, how it
     looks, and the model as a whole (trying it, its joints, its parts). Each group opens its settings beside the list, one under the
     other with its name above it. A panel the frame adds that is in none of these keeps a row of its own. */
 const SETTINGS: Array<[string, ReactNode, string[]]> = [
-  ["Shape", <IconSliders key="sh" size={15} />, ["size", "props", "ready", "matter", "face", "edges", "sculpt"]],
-  ["Surface", <IconPalette key="su" size={15} />, ["material", "texture", "hair"]],
-  ["Model", <IconGrid key="mo" size={15} />, ["parts", "try", "apart", "strength", "heat", "scan", "section", "checks", "joints", "circuit", "versions", "comments", "drawing", "library", "light", "graphics", "rig"]],
+  ["Shape", <IconShapes key="sh" size={15} />, ["size", "props", "ready", "matter", "face", "edges", "sculpt"]],
+  ["Surface", <IconRoller key="su" size={15} />, ["material", "texture", "hair"]],
+  ["Model", <IconBoxes key="mo" size={15} />, ["parts", "try", "apart", "strength", "heat", "scan", "section", "checks", "joints", "circuit", "versions", "comments", "drawing", "library", "light", "graphics", "rig"]],
 ];
 /** The settings group a panel is in. */
 const settingsOf = (panel: string) => SETTINGS.find(([, , ids]) => ids.includes(panel))?.[0];
@@ -80,35 +77,45 @@ function SettingsSections({ panels, focus, set }: { panels: FramePanel[]; focus:
   );
 }
 const PANEL_ICON: Record<string, ReactNode> = {
-  size: <IconSliders size={15} />, props: <IconTidy size={15} />, face: <IconArrowUp size={15} />, edges: <IconTidy size={15} />,
-  sculpt: <IconHand size={15} />, material: <IconPalette size={15} />, texture: <IconImage size={15} />, hair: <IconSparkle size={15} />,
-  try: <IconPlay size={15} />, ready: <IconWrench size={15} />, apart: <IconLayers size={15} />, strength: <IconArrowDown size={15} />, checks: <IconTidy size={15} />, versions: <IconRotateCcw size={15} />, comments: <IconEdit size={15} />, drawing: <IconImage size={15} />, matter: <IconCube size={15} />, joints: <IconLink size={15} />, circuit: <IconSparkle size={15} />, heat: <IconSearch size={15} />, scan: <IconEye size={15} />, section: <IconEye size={15} />, light: <IconSearch size={15} />, graphics: <IconSliders size={15} />, rig: <IconUser size={15} />, parts: <IconGrid size={15} />, library: <IconFolder size={15} />,
+  size: <IconRuler size={15} />, props: <IconSliders size={15} />, face: <IconArrowUp size={15} />, edges: <IconCube size={15} />,
+  sculpt: <IconHand size={15} />, material: <IconPalette size={15} />, texture: <IconImage size={15} />, hair: <IconBrush size={15} />,
+  try: <IconPlay size={15} />, ready: <IconWrench size={15} />, apart: <IconPuzzle size={15} />, strength: <IconWeight size={15} />, checks: <IconCheckList size={15} />,
+  versions: <IconClock size={15} />, comments: <IconMessage size={15} />, drawing: <IconDraft size={15} />, matter: <IconAtom size={15} />, joints: <IconLink size={15} />,
+  circuit: <IconCircuit size={15} />, heat: <IconThermometer size={15} />, scan: <IconScanEye size={15} />, section: <IconSlice size={15} />, light: <IconBulb size={15} />,
+  graphics: <IconMonitor size={15} />, rig: <IconBone size={15} />, parts: <IconTable size={15} />, library: <IconFolder size={15} />,
 };
-/** An icon's glyph, by the entry or panel it stands for. */
+/** An icon's glyph, by the entry or panel it stands for. On a phone it stands without its name (S-F2b): a picture of the thing itself, and no
+    two in one menu alike. */
 const quickIcon = (id: string, on = false): ReactNode => {
   if (id.startsWith("panel:")) return PANEL_ICON[id.slice(6)] ?? <IconSliders size={16} />;
   if (id.startsWith("shape:")) return <IconCube size={16} />;
   if (id.startsWith("view:")) return <IconMaximize size={16} />;
   switch (id) {
     case "try": return on ? <IconStop size={16} /> : <IconPlay size={16} />;
-    case "strength": return on ? <IconStop size={16} /> : <IconArrowDown size={16} />;
-    case "apart": return on ? <IconStop size={16} /> : <IconLayers size={16} />;
-    case "run": return on ? <IconStop size={16} /> : <IconPlay size={16} />;
+    case "strength": return on ? <IconStop size={16} /> : <IconDumbbell size={16} />;
+    case "apart": return <IconPuzzle size={16} />;
+    case "run": return <IconPower size={16} />;
     case "person": return <IconUser size={16} />;
-    case "eyes": case "xray": case "scan:xray": case "scan:heat": return <IconEye size={16} />;
-    case "closer": return <IconMaximize size={16} />;
-    case "again": return <IconRepeat size={16} />;
+    case "eyes": return <IconGlasses size={16} />;
+    case "xray": case "scan:xray": return <IconScanEye size={16} />;
+    case "scan:heat": return <IconThermometer size={16} />;
+    case "closer": return <IconZoomIn size={16} />;
+    case "again": return <IconReload size={16} />;
     case "way:form": case "clay": return <IconHand size={16} />;
     case "way:machine": return <IconWrench size={16} />;
-    case "draw": return <IconEdit size={16} />;
-    case "move": return <IconMousePointer size={16} />;
-    case "repeat": return <IconRepeat size={16} />;
+    case "draw": return <IconDraft size={16} />;
+    case "move": return <IconMove size={16} />;
+    case "repeat": case "duplicate": return <IconCopyPlus size={16} />;
     case "delete": return <IconTrash size={16} />;
-    case "group": return <IconGrid size={16} />;
-    case "join": return <IconPlus size={16} />;
-    case "subtract": return <IconMinus size={16} />;
+    case "group": return <IconGroup size={16} />;
+    case "join": return <IconUnite size={16} />;
+    case "subtract": return <IconSubtract size={16} />;
     case "enter": return <IconArrowRight size={16} />;
-    case "isolate": return <IconEye size={16} />;
+    case "isolate": return <IconFrame size={16} />;
+    case "hide": case "unhide": return <IconEye size={16} />;
+    case "several": return <IconGrid size={16} />;
+    case "section": return <IconSlice size={16} />;
+    case "comment": return <IconMessage size={16} />;
     case "undo": return <IconRotateCcw size={16} />;
     case "redo": return <IconRotateCw size={16} />;
     default: return <IconCube size={16} />;
@@ -159,8 +166,11 @@ const OWN_DEFAULTS: Record<"form" | "machine", string[]> = {
   form: ["move", "panel:sculpt", "panel:size", "panel:material", "way:machine", "panel:hair", "clay", "group", "delete"],
   machine: ["move", "panel:size", "panel:matter", "panel:joints", "way:form", "panel:ready", "panel:material", "group", "delete"],
 };
-const defaultsFor = (has: (id: string) => boolean): string[] => {
-  const way = has("way:form") ? "form" : has("way:machine") ? "machine" : null;
+/** On a phone, with a shape picked, its bar is what is done to that shape (S-F2b): for one, and for several. */
+const PICKED_BAR = ["move", "panel:size", "panel:material", "duplicate", "delete", "several", "panel:edges"], SEVERAL_BAR = ["move", "join", "subtract", "panel:material", "delete", "several", "group"];
+const defaultsFor = (has: (id: string) => boolean, phone: boolean): string[] => {
+  const way = has("on:way:form") ? "form" : has("on:way:machine") ? "machine" : null;
+  if (phone && has("move") && !["try", "strength", "apart"].some((id) => has(`on:${id}`))) return [...new Set([...(has("join") ? SEVERAL_BAR : PICKED_BAR), ...(way ? OWN_DEFAULTS[way] : []), ...CAD_DEFAULTS])];
   return way ? [...CAD_DEFAULTS.filter((id) => !OWN_DEFAULTS[way].includes(id)), ...OWN_DEFAULTS[way]] : CAD_DEFAULTS;
 };
 
@@ -411,7 +421,7 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
     /* The row's ten defaults, always in this order (S-M2a): one the model cannot use now (nothing picked to move) is passed
        over and the rest keep their order; Save, Undo and Redo last, as on every piece (S-M2b). */
     const why = "A default for 3D";
-    const icons: BoardMenuIcon[] = defaultsFor((id) => !!byId.get(id)?.on).flatMap((id): BoardMenuIcon[] => {
+    const icons: BoardMenuIcon[] = defaultsFor((id) => (id.startsWith("on:") ? !!byId.get(id.slice(3))?.on : byId.has(id)), phoneRef.current).flatMap((id): BoardMenuIcon[] => {
       if ((id.endsWith("strength") && !byId.get("strength")?.on) || (id === "panel:apart" && !byId.get("apart")?.on)) return [];
       if (id.startsWith("panel:")) {
         const p = m.panels.find((x) => `panel:${x.id}` === id);
@@ -438,7 +448,7 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
       out: m.entries.filter((e) => e.group === "File" && e.id.startsWith("export:")).map((e) => ({ ...entry(e), icon: <IconDownload size={15} /> })) }));
     // BoardMenu closes itself before an entry runs: the frame is told so it stops sending updates.
     const told = (it: BoardMenuItem): BoardMenuItem => ("items" in it ? { ...it, items: it.items.map((e) => ({ ...e, act: run(e.act) })) } : "act" in it ? { ...it, act: run(it.act) } : it);
-    return { icons: icons.map((i) => (i.opens ? i : { ...i, act: run(i.act) })), items: items.map(told) };
+    return { icons: icons.map((i) => (i.opens || phoneRef.current ? i : { ...i, act: run(i.act) })), items: items.map(told) };
   };
 
   /** Ask Autora, from the menu: a message to this chat about the model (what is picked is already in its briefing). */

@@ -1,0 +1,33 @@
+{
+  "part": "frame",
+  "material": "steel",
+  "fixed": true,
+  "shapes": [
+    {
+      "make": "outline",
+      "name": "base",
+      "points": [[-90, -70], [90, -70], [90, 70], [-90, 70]],
+      "holes": [{"at": [75, 55], "diameter": 8.5}, {"at": [-75, 55], "diameter": 8.5}, {"at": [75, -55], "diameter": 8.5}, {"at": [-75, -55], "diameter": 8.5}],
+      "length": 12,
+      "at": [0, 0, -12]
+    },
+    {
+      "make": "outline",
+      "name": "near",
+      "points": [[-50, 0], [50, 0], [30, 205], [-30, 205]],
+      "holes": [{"at": [0, 100], "diameter": 20.4}, {"at": [0, "100 mm + apart"], "diameter": "shaft_d + 0.4 mm"}],
+      "length": 8,
+      "at": [0, -52, 0],
+      "axis": [0, -1, 0]
+    },
+    {
+      "make": "outline",
+      "name": "far",
+      "points": [[-50, 0], [50, 0], [30, 205], [-30, 205]],
+      "holes": [{"at": [0, 100], "diameter": 20.4}, {"at": [0, "100 mm + apart"], "diameter": "shaft_d + 0.4 mm"}],
+      "length": 8,
+      "at": [0, 60, 0],
+      "axis": [0, -1, 0]
+    }
+  ]
+}

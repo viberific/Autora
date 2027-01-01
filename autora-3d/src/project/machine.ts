@@ -6,6 +6,7 @@
 import { C0, Cylinder, OUTSIDE, PETROL, type Books } from '../physics/gas';
 import type { World } from '../physics/world';
 import type { Joint } from '../types';
+import { said } from './fault';
 import { amount, figure, type Quantity, type Scope } from './quantity';
 
 /** Something burning in cylinders, in a scene: the pistons, valves and crank are the model's own joints, and the gas pushes them. */
@@ -58,7 +59,7 @@ export class Machine {
     this.until = duration;
     const joint = (name: unknown, what: string, kind?: Joint['kind']) => {
       const j = typeof name === 'string' ? named(name) : null;
-      if (!j) throw new MachineError(`${what}: no joint "${String(name)}".`);
+      if (!j) throw new MachineError(`${what}: no joint ${said(name)}.`);
       if (kind && j.kind !== kind) throw new MachineError(`${what}: ${String(name)} must be a ${kind === 'hinge' ? 'revolute joint' : 'slider'}.`);
       if (world.joint(j.id) === null || j.kind === 'ball') throw new MachineError(`${what}: ${String(name)} closes a loop, so nothing can push it. Put close: true on the pin joints (wrist pins) instead, and leave it off this one.`);
       return j;
@@ -102,8 +103,8 @@ export class Machine {
   }
   private volume = (mm: number) => this.clearance + (this.area * mm) / 1000;
 
-  /** Before each step of the physics: what the gas and the loads do to the joints. */
-  step(dt: number) {
+  /** Before each step of the physics: what the gas and the loads do to the joints. `push` takes each, added to what others do to it. */
+  step(dt: number, push: (joint: string, effort: number) => void) {
     const t = this.world.time;
     if (!this.book && t >= SETTLED * this.until) {
       this.book = this.pots.map((p) => ({ ...p.gas.books }));
@@ -115,8 +116,11 @@ export class Machine {
       const v = ((this.world.speed(d.joint.id) ?? 0) * PI) / 180;
       const s = d.joint.kind === 'slider' ? (this.world.speed(d.joint.id) ?? 0) / 1000 : v;
       // A steady drag eases in from standing, or it would shake there.
-      const f = t < d.from ? 0 : d.steady * Math.tanh(s / 0.5) + d.viscous * s + d.square * s * Math.abs(s);
-      this.world.effortOn(d.joint.id, -f);
+      const all = t < d.from ? 0 : d.steady * Math.tanh(s / 0.5) + d.viscous * s + d.square * s * Math.abs(s);
+      // A drag that would stop so light a thing within a step is worked in with the stopping, or it would throw it back and forth.
+      const quick = ((d.viscous + 2 * d.square * Math.abs(s)) * dt) / (this.world.heavy(d.joint.id) ?? 1);
+      const f = quick > 0.2 ? all / (1 + quick) : all;
+      push(d.joint.id, -f);
       d.took += f * s * dt;
     }
     if (!this.crank) return;
@@ -139,7 +143,7 @@ export class Machine {
       p.gas.step(dt, this.volume(away), angle, way * (now - p.fires), way * rate, lifts[0] / 1000, lifts[1] / 1000, (this.stroke / 1000) * (Math.abs(rate) / 180), this.sense !== 0 && t >= this.from);
       // Gas pushes the piston away from the top, whichever way the joint counts.
       const out = Math.sign(x - p.top) || Math.sign((p.went[0] + p.went[1]) / 2 - p.top) || 1;
-      this.world.effortOn(p.piston.id, out * (p.gas.p - OUTSIDE) * this.area);
+      push(p.piston.id, out * (p.gas.p - OUTSIDE) * this.area);
     }
   }
 

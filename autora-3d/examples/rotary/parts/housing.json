@@ -1,0 +1,38 @@
+{
+  "part": "housing",
+  "material": "aluminium-cast",
+  "fixed": true,
+  "shapes": [
+    {
+      "make": "outline",
+      "name": "wall",
+      "points": {"x": "145 mm * cos(t)", "y": "130 mm * sin(t)", "t": ["0 deg", "360 deg"]},
+      "holes": [
+        {"x": "throw_ * cos(3 * t) + (R + play) * cos(t)", "y": "throw_ * sin(3 * t) + (R + play) * sin(t)", "t": ["0 deg", "360 deg"]},
+        {"at": [-105.84, 70.56], "diameter": 9},
+        {"at": [-23.52, 109.75999999999999], "diameter": 9},
+        {"at": [68.6, 99.96], "diameter": 9},
+        {"at": [122.5, 37.24], "diameter": 9},
+        {"at": [-105.84, -70.56], "diameter": 9},
+        {"at": [-23.52, -109.75999999999999], "diameter": 9},
+        {"at": [68.6, -99.96], "diameter": 9},
+        {"at": [122.5, -37.24], "diameter": 9}
+      ],
+      "length": "W"
+    },
+    {
+      "make": "outline",
+      "name": "back",
+      "points": {"x": "145 mm * cos(t)", "y": "130 mm * sin(t)", "t": ["0 deg", "360 deg"]},
+      "holes": [{"at": [0, 0], "diameter": 52}],
+      "length": 12,
+      "at": [0, 0, -12]
+    },
+    {"make": "tube", "name": "back_bush", "diameter": 52, "bore": 43.1, "length": 12, "at": [0, 0, -12]},
+    {"make": "gear", "name": "fixed_gear", "teeth": 30, "module": 2, "width": 14, "bore": 46, "at": [0, 0, 0]},
+    {"make": "rod", "name": "cut_in", "diameter": 30, "from": [-59.5, 53.5, 40], "to": [-111.5, 100.4, 40]},
+    {"make": "rod", "name": "cut_out", "diameter": 30, "from": [60.4, 52.5, 40], "to": [113.2, 98.4, 40]},
+    {"make": "rod", "name": "cut_plug", "diameter": 12, "from": [0, -80, 40], "to": [0, -135, 40]}
+  ],
+  "features": [{"tool": "shapes_subtract", "args": {"from": ["@wall"], "cutters": ["@cut_in", "@cut_out", "@cut_plug"]}}]
+}

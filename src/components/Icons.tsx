@@ -9,9 +9,10 @@
  * family (Lucide is the closest match; IconMask below came from it) instead
  * of inventing the geometry, so nothing lands beside the others looking odd.
  */
-type Props = { className?: string; size?: number };
+export type IconProps = { className?: string; size?: number };
+type Props = IconProps;
 
-const base = (size: number) => ({
+export const base = (size: number) => ({
   width: size,
   height: size,
   // The size in Settings -> Appearance scales every icon: a CSS length beats
@@ -32,7 +33,7 @@ const base = (size: number) => ({
  * the etched-into-stone treatment, so the whole set stays consistent and a
  * call site keeps passing its own class beside it. The filled vendor marks
  * ask for the solid variant, which tunes the emboss for a filled shape. */
-const ic = (c?: string, extra?: string) => ["ic", extra, c].filter(Boolean).join(" ");
+export const ic = (c?: string, extra?: string) => ["ic", extra, c].filter(Boolean).join(" ");
 
 export const IconTerminal = ({ size = 16, className }: Props) => (
   <svg {...base(size)} className={ic(className)}>
@@ -875,4 +876,13 @@ export const IconAlignTop = ({ size = 16, className }: Props) => (
 
 export const IconInfo = ({ size = 16, className }: Props) => (
   <svg {...base(size)} className={ic(className)}><circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" /></svg>
+);
+export const IconSend = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z" /><path d="m21.854 2.147-10.94 10.939" /></svg>
+);
+export const IconPinOff = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}><path d="M12 17v5" /><path d="M15 9.34V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H7.89" /><path d="m2 2 20 20" /><path d="M9 9v1.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h11" /></svg>
+);
+export const IconPaste = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}><path d="M11 14h10" /><path d="M16 4h2a2 2 0 0 1 2 2v1.344" /><path d="m17 18 4-4-4-4" /><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 1.793-1.113" /><rect x="8" y="2" width="8" height="4" rx="1" /></svg>
 );

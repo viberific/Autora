@@ -7,7 +7,7 @@ import crypto from "node:crypto";
 import path from "node:path";
 import type { Duplex } from "node:stream";
 import express, { type Request, type Response } from "express";
-import { captureConsole, log, setLogRedactor, type LogLevel } from "./server/logs";
+import { captureConsole, forgetLogs, keepLogs, log, setLogRedactor, type LogLevel } from "./server/logs";
 import { WebSocketServer, WebSocket } from "ws";
 import {
   PROVIDERS, cheaperSibling, contextWindow, isPriced, modelsFor, priceCall, providerSpec, vendorLabel, } from "./server/providers";
@@ -46,7 +46,6 @@ import { writeWaiting } from "./server/later";
 import { sessionRoutes } from "./server/routes/sessions";
 import { HeldText } from "./server/heldtext";
 import { gateConnections, peerGate } from "./server/peers";
-import { isDevHost, proxyDev, proxyDevUpgrade, stopDev } from "./server/devmode";
 import { certificateSource, tlsSettings } from "./server/tls";
 import {
   disconnect as disconnectMcp, mcpTools, resume as resumeMcp, startIdleSweep, setSecretLookup as setMcpSecretLookup,
@@ -496,6 +495,7 @@ function forgetSession(id: string) {
   forgetCliThread(id);
   dropHeldSpoken(id);
   forgetForumSession(id);
+  forgetLogs(id);
   const waiting = ephemeralDrops.get(id);
   if (waiting) {
     clearTimeout(waiting);
@@ -619,8 +619,9 @@ function housekeeping(): void {
 function redactForPerson(text: string): string {
   return redactCredentials(redactStored(text), { identity: false });
 }
-// The Logs page gets the same treatment as the thread.
+// The Logs page gets the same treatment as the thread, and only then is the log saved.
 setLogRedactor(redactForPerson);
+keepLogs(path.join(stateDir(), "logs"), VERSION);
 
 const redactDeep = (value: unknown): unknown => redactDeepWith(value, redactForPerson);
 
@@ -4769,15 +4770,6 @@ async function startServer() {
   app.use((req, res, next) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "same-origin");
-    /* The dev copy's own name (server/devmode.ts): handed on to the copy, body unread, after the same cross-site
-       check. The name is one the deployment set in AUTORA_DEV_HOSTS, so it passes the rebinding check as an
-       allowed host would; the copy checks both again itself. */
-    if (isDevHost(req.headers.host)) {
-      const refusedDev = refuseRequest(req.method, req.headers);
-      if (refusedDev) return res.status(403).json({ error: refusedDev });
-      keepOnUse(req.headers.host);
-      return proxyDev(req, res);
-    }
     /* A name nobody can point at this machine from outside, first: a
        rebinding page sends `same-origin` and is only told apart by its Host. */
     const misnamed = refuseHost(req.headers.host);
@@ -5107,11 +5099,6 @@ async function startServer() {
     },
   });
   const upgrade = (req: http.IncomingMessage, socket: Duplex, head: Buffer) => {
-    // The dev copy's sockets go to the copy (server/devmode.ts), after the same cross-site check.
-    if (isDevHost(req.headers.host)) {
-      if (!allowSocket(req.headers)) return void socket.destroy();
-      return proxyDevUpgrade(req, socket, head);
-    }
     /* Every socket, the editors' and the terminal's included: one opened from
        another site, or under a name a rebinding page could have used, reads
        whole threads and documents. */
@@ -5359,8 +5346,7 @@ async function startServer() {
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
       /* Live reload over this server's own port rather than a second one (24678), so it also works where only
-         one port reaches the app: behind a tunnel, and in Autora's dev mode, which reaches the copy through the
-         released Autora (server/devmode.ts). */
+         one port reaches the app, as behind a tunnel. */
       server: { middlewareMode: true, hmr: { server } },
       appType: "spa",
     });
@@ -5428,7 +5414,6 @@ async function startServer() {
         await Promise.allSettled([run.serve?.close(), run.live.close()]);
       });
     }
-    closers.push(() => stopDev("shutdown"));
     // stdio MCP servers are child processes; do not leave them running.
     for (const cfg of state.mcpServers) closers.push(() => disconnectMcp(cfg.id));
     const { pending } = await closeAll(closers, SHUTDOWN_DEADLINE_MS);
@@ -5512,7 +5497,7 @@ async function startServer() {
      byte from it; the socket waits, paused, while a name is looked up.
      Said on the console too (so in `docker logs`, and the app's log through
      captureConsole): a refused tunnel cannot open the app to read why. */
-  const peerLog = (line: string) => console.warn(`[http] ${line}`);
+  const peerLog = (line: string, again = false) => (again ? log("debug", "http", line) : console.warn(`[http] ${line}`));
   const gate = peerGate(process.env.AUTORA_TRUSTED_PEERS, peerLog);
   gateConnections(server, gate, peerLog).listen(PORT, HOST, listening);
 

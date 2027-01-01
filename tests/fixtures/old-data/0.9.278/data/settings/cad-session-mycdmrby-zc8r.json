@@ -1,0 +1,103 @@
+{
+  "doc": {
+    "bodies": [
+      {
+        "id": "body_1",
+        "name": "Walls",
+        "points": [
+          {
+            "x": -150,
+            "y": -100
+          },
+          {
+            "x": 150,
+            "y": -100
+          },
+          {
+            "x": 150,
+            "y": 100
+          },
+          {
+            "x": -150,
+            "y": 100
+          }
+        ],
+        "basePoints": [
+          {
+            "x": -150,
+            "y": -100
+          },
+          {
+            "x": 150,
+            "y": -100
+          },
+          {
+            "x": 150,
+            "y": 100
+          },
+          {
+            "x": -150,
+            "y": 100
+          }
+        ],
+        "extrusionHeight": 220,
+        "elevation": 0,
+        "color": "#3b82f6",
+        "materialType": "matte",
+        "visible": true,
+        "createdAt": "2027-01-01T02:31:41.574Z"
+      },
+      {
+        "id": "body_2",
+        "name": "Roof",
+        "points": [
+          {
+            "x": -170,
+            "y": -120
+          },
+          {
+            "x": 170,
+            "y": -120
+          },
+          {
+            "x": 170,
+            "y": 120
+          },
+          {
+            "x": -170,
+            "y": 120
+          }
+        ],
+        "basePoints": [
+          {
+            "x": -170,
+            "y": -120
+          },
+          {
+            "x": 170,
+            "y": -120
+          },
+          {
+            "x": 170,
+            "y": 120
+          },
+          {
+            "x": -170,
+            "y": 120
+          }
+        ],
+        "extrusionHeight": 12,
+        "elevation": 220,
+        "color": "#475569",
+        "materialType": "matte",
+        "visible": true,
+        "createdAt": "2027-01-01T02:31:41.574Z"
+      }
+    ],
+    "groups": [],
+    "repeats": [],
+    "library": []
+  },
+  "open": true,
+  "since": 1798770701572
+}

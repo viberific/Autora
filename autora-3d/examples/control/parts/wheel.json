@@ -1,0 +1,17 @@
+{
+  "material": "aluminium",
+  "shapes": [
+    {
+      "make": "tube",
+      "name": "rim",
+      "diameter": "wheel_d",
+      "bore": "wheel_d - 30 mm",
+      "length": 24,
+      "at": [0, 0, 120],
+      "axis": [0, 1, 0],
+      "middle": true
+    },
+    {"make": "rod", "name": "web", "diameter": "wheel_d - 30 mm", "from": [0, -3, 120], "to": [0, 3, 120]},
+    {"make": "rod", "name": "shaft", "diameter": 6, "from": [0, 3, 120], "to": [0, 40, 120]}
+  ]
+}

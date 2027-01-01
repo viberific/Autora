@@ -176,8 +176,9 @@ async function main() {
       const spot = await emptySpot(page);
       await page.evaluate(({ x, y }) => { document.elementFromPoint(x, y)!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 2 })); }, spot);
       const boardMenu = page.getByRole("menu", { name: "Board", exact: true });
-      // On a phone what New holds is in the menu at once (S-F2b).
-      if (!phone) await boardMenu.getByRole("menuitem", { name: /New/ }).click();
+      // On a phone what New holds is under More at once (S-F2b).
+      if (phone) await boardMenu.getByRole("button", { name: "More", exact: true }).click();
+      else await boardMenu.getByRole("menuitem", { name: /New/ }).click();
       const flowchart = (phone ? boardMenu : page.getByRole("menu", { name: "New", exact: true })).getByRole("menuitem", { name: "Flowchart", exact: true });
       await flowchart.scrollIntoViewIfNeeded();
       const flowBox = (await flowchart.boundingBox())!;

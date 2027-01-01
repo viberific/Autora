@@ -16,7 +16,7 @@ import { TOOL_SPECS, mentionedShapes, runDocTool, toolByName } from './tools';
 import { loadTest, type LoadArgs } from '../physics/loadtest';
 import { tryOut, type TryArgs } from '../physics/tryout';
 import { make3mf } from '../project/threemf';
-import { runDesignTool } from './designRun';
+import { dropWaiting, runDesignTool } from './designRun';
 
 /** What a tool call needs from whoever holds the model: the headless Engine, or the live app. */
 export interface AgentHost {
@@ -91,7 +91,7 @@ export async function execute(host: AgentHost, name: string, args: unknown = {},
     if (name.startsWith('design_')) {
       const was = host.getDoc();
       const revision = host.revision();
-      const { doc, result } = await runDesignTool(was, name, (args && typeof args === 'object' ? args : {}) as Record<string, any>);
+      const { doc, result } = await runDesignTool(was, name, (args && typeof args === 'object' ? args : {}) as Record<string, any>, host);
       const changed = doc !== was;
       // Someone else's edit while this was being worked out is not written over.
       if (changed && host.revision() !== revision) throw new AgentError('The model changed while this was being worked out.', 'Call it again.');
@@ -105,6 +105,7 @@ export async function execute(host: AgentHost, name: string, args: unknown = {},
       return { ok: true, result, changed: false, revision: host.revision() };
     }
 
+    if (name === 'doc_set' || name === 'doc_clear') dropWaiting(host);
     const { doc, result, changed, extra } = runOne(host, host.getDoc(), host.newIds(), name, args);
     if (changed) host.setDoc(doc);
     const shapes = extra ?? mentionedShapes(doc, result).map((b) => summarize(doc, b));

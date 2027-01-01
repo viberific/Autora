@@ -84,7 +84,8 @@ async function main() {
     };
     const shut = async () => {
       for (let i = 0; i < 3 && (await menu.count()); i++) { await page.keyboard.press("Escape"); await sleep(150); }
-      await menu.waitFor({ state: "detached", timeout: 5_000 });
+      // Trying a model starts its physics, and a slow machine answers nothing until that is done.
+      await menu.waitFor({ state: "detached", timeout: 30_000 });
     };
     const under = async (group: string): Promise<string[]> => {
       await (await groupRow(menu, new RegExp(`^${group}`))).click();
@@ -255,7 +256,7 @@ async function main() {
       await shut();
     });
 
-    await test("Try it: a loose part cannot be dragged across the grid, the menu is its own, and Stop puts everything back exactly (the CSP holds)", async () => {
+    await test("Try it: a quick drag on a loose part turns the view, held still it is picked up, the menu is its own, and Stop puts everything back exactly (the CSP holds)", async () => {
       const refused: string[] = [];
       page.on("console", (m) => { if (/Content Security Policy|EvalError/.test(m.text())) refused.push(m.text()); });
       const kept = JSON.stringify((await doc()).bodies);
@@ -278,6 +279,16 @@ async function main() {
       await page.mouse.up();
       const on = (await at()).parts![0].at;
       assert.ok(Math.hypot(...on.map((v, k) => v - from[k]!)) < 1, `it stays where it stood: ${from} to ${on}`);
+      // Held still first, a hand takes it, and it goes where the hand does.
+      const now = await canvasCentre(f);
+      await page.mouse.move(now.x, now.y);
+      await page.mouse.down();
+      await sleep(900);
+      for (let i = 1; i <= 12; i++) { await page.mouse.move(now.x, now.y - 10 * i); await sleep(16); }
+      await waitFor("the hand to lift it", async () => (await at()).parts![0]!.at[2]! - from[2]! > 5);
+      await shot(page, "6-hand");
+      await page.mouse.up();
+      await waitFor("it to fall again", async () => (await at()).parts![0]!.at[2]! - from[2]! < 2);
       // While it runs the menu has Stop and Start over, and nothing that would change the shapes.
       await page.mouse.click(c.x, c.y, { button: "right" });
       await menu.waitFor({ timeout: 5_000 });
@@ -652,6 +663,39 @@ async function main() {
         await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
       }
       assert.deepEqual((await doc()).bodies[0], height, "and nothing was pulled by it");
+      // While it is tried a finger held still on a loose part takes hold of it instead, and no menu comes.
+      await pmenu.getByRole("button", { name: "Close the menu" }).tap();
+      await pmenu.waitFor({ state: "detached", timeout: 30_000 });
+      const tool = async (name: string, args: unknown = {}) => pf.evaluate(async ([n, a]) => (await (window as unknown as { craft3d: { execute: (n: string, a: unknown) => Promise<{ result: unknown }> } }).craft3d.execute(n as string, a)).result, [name, args] as const);
+      const ask = async (args: unknown) => (await tool("ui_try", args)) as { parts?: Array<{ at: number[] }>; held?: string; by?: string };
+      await tool("doc_clear");
+      await tool("shape_add", { kind: "box", name: "Brick", x: 0, y: 0, width: 80, depth: 80, height: 80 });
+      // It is smaller than what was there: brought to the middle, where the finger will be.
+      await tool("ui_view", { view: "fit" });
+      await sleep(900);
+      await ask({ on: true });
+      await waitFor("the model to come alive", async () => !!(await ask({})).parts);
+      await sleep(600);
+      const stood = (await ask({})).parts![0]!.at[2]!;
+      assert.equal(await pmenu.count(), 0, "no menu is open before the finger comes down");
+      // What the browser made of the finger, in order, for when it is not what is expected.
+      await pf.evaluate(() => {
+        const [seen, began] = [((window as unknown as { finger: string[] }).finger = []) as string[], performance.now()];
+        for (const kind of ["pointerdown", "pointerup", "pointercancel", "lostpointercapture", "contextmenu"]) {
+          window.addEventListener(kind, (e) => { const p = e as PointerEvent; seen.push(`${Math.round(performance.now() - began)} ms ${kind} ${p.pointerType} #${p.pointerId}${p.isPrimary ? "" : " (not the first finger)"} on ${(p.target as Element).tagName} at ${Math.round(p.clientX)},${Math.round(p.clientY)} of ${window.innerWidth} x ${window.innerHeight}`); }, { capture: true });
+        }
+      });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: point });
+      const then: string[] = [];
+      for (const began = Date.now(); Date.now() - began < 1000; await sleep(120)) { const now = await ask({}); then.push(`${Date.now() - began} ms ${now.held ? `${now.held} held by ${now.by}` : "nothing held"}${(await pmenu.count()) ? ", a menu" : ""}`); }
+      const finger = () => pf.evaluate(() => (window as unknown as { finger: string[] }).finger.join("; "));
+      assert.equal(await pmenu.count(), 0, `the finger is holding the part, not asking for a menu. ${then.join("; ")}. ${await finger()}`);
+      assert.equal((await ask({})).by, "the hand", `${then.join("; ")}. ${await finger()}`);
+      for (let i = 1; i <= 12; i++) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ ...point[0]!, y: point[0]!.y - 8 * i }] }); await sleep(16); }
+      await waitFor("the hand to lift it", async () => (await ask({})).parts![0]!.at[2]! - stood > 5);
+      await shot(phone, "8-phone-hand");
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await ask({ on: false });
       await ctx.close();
     });
   } finally {

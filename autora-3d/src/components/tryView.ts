@@ -12,15 +12,22 @@ import { hook, wireUp, type Circuit } from '../physics/circuit';
 import { partSays } from '../physics/circuitSays';
 import { planOf, type Plan } from '../physics/plan';
 import { solidOf, type V3 } from '../physics/solid';
-import { fitText, personFor, poseOf, seatOf, weightOn, type Person, type PersonSize, type Pose } from '../physics/person';
+import { deckOf, fitText, personFor, poseOf, seatOf, weightOn, type Person, type PersonSize, type Pose } from '../physics/person';
 import { TURN_OVER, whatRuns } from '../physics/runs';
+import { worker } from '../physics/worked';
+import type { Doc } from '../core/doc';
+import { liveOf, play, type Live } from '../project/live';
+import type { Player } from '../project/scene';
 import { createFigure } from './figure';
+import { createHandView } from './handView';
 import { frameMatrix } from '../utils/frame';
 
 /**
- * Try it: the shapes on the canvas come alive, and are played with where they stand. Only the mechanics move them: press one that
- * hangs on a joint and it is worked along it, while a loose one is not dragged anywhere (that is for when it is not being tried).
- * Let go and it swings or falls on. Stop puts every one back exactly where it was drawn: the model is never touched.
+ * Try it: the shapes on the canvas come alive, and are played with where they stand, run by what the design's own first scene says
+ * (its fire, its loads, its program), or by their motors. Press and hold any part that is not bolted down and a hand takes hold of
+ * it: what hangs on a joint is worked along it, with all that moves with it, and what is loose is picked up. A machine stops for the
+ * hand and goes on when it is let go. A quick drag works a joint at once; on a loose thing it turns the view. Stop puts every part
+ * back exactly where it was drawn: the model is never touched.
  */
 export interface TryOptions {
   gravity: 'earth' | 'moon' | 'none';
@@ -48,6 +55,8 @@ export interface TryHost {
   api: DrawApi;
   entries: () => Map<string, { body: Body3D; root: THREE.Object3D }>;
   model: () => { bodies: Body3D[]; groups: ShapeGroup[]; joints?: Joint[]; circuit?: CircuitPart[] };
+  /** All of the model, its design files with it: for how it says it runs. */
+  doc: () => Doc;
   picked: () => string[];
   /** Each tap adds to the pick, as Shift does (a phone's Pick several). */
   several: () => boolean;
@@ -82,6 +91,8 @@ const TAP_MS = 350;
 /** How much of a frame may go into working things out, ms: past that the world runs slower rather than the screen. */
 const BUDGET_MS = 10;
 const BACK_MS = 300;
+/** What turns faster than this, rad/s, is a blur on a screen: a machine that stays where it is is then shown slower than life. */
+const SEEN = 5 * 2 * Math.PI;
 
 const toScene = (p: V3) => new THREE.Vector3(p[0], p[2], -p[1]);
 const toModel = (p: THREE.Vector3): V3 => [p.x, -p.z, p.y];
@@ -100,8 +111,10 @@ interface Grab {
   pulling: boolean;
   /** Where the press landed, as the shape was drawn: it may be on its way while it is pressed. */
   on: THREE.Vector3;
-  /** Holding still takes hold of it too. A finger held still asks for the menu instead. */
+  /** Holding still takes hold of it. */
   holds: boolean;
+  /** Which way its skin faces where it was pressed, as it was drawn. */
+  out: THREE.Vector3;
   /** What it is pulled in: the plane facing the camera through where it was taken. */
   plane: THREE.Plane;
 }
@@ -112,7 +125,16 @@ export function createTryView(host: TryHost, options: TryOptions) {
   let opts = options;
   let world: World | null = null;
   let circuit: Circuit | null = null;
+  /** How the design says it runs, and that going on now. */
+  let live: Live | null = null;
+  let player: Player | null = null;
+  let running: World['before'] = null;
+  const hand = createHandView(api.scene);
+  /** The part the hand is on, while it opens as well. */
+  let on = -1;
   let shone = '';
+  /** How fast time goes in it, of real time. */
+  let pace = 1;
   let gone = false;
   let last = 0;
   let grab: Grab | null = null;
@@ -145,9 +167,8 @@ export function createTryView(host: TryHost, options: TryOptions) {
   // ---- What is drawn while something is held: the pull ------------------------------------------------------------------
   const lineMaterial = new THREE.LineBasicMaterial({ color: host.accent(), transparent: true, opacity: 0.9, depthTest: false });
   const pull = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), lineMaterial);
-  const dot = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: host.accent(), depthTest: false, transparent: true, opacity: 0.95 }));
   const marks = new THREE.Group();
-  marks.add(pull, dot);
+  marks.add(pull);
   marks.children.forEach((c) => {
     c.visible = false;
     c.frustumCulled = false;
@@ -160,13 +181,16 @@ export function createTryView(host: TryHost, options: TryOptions) {
   const shapesOf = (part: number) => [...new Set(plan().parts[part].bodies.map((b) => b.repeatOf ?? b.id))];
 
   /** The shape and the part under the pointer. */
-  const under = (x: number, y: number): { part: number; shape: string; at: THREE.Vector3 } | null => {
+  const under = (x: number, y: number): { part: number; shape: string; at: THREE.Vector3; out: THREE.Vector3 } | null => {
     ray(x, y);
-    const hit = raycaster.intersectObjects(api.bodyGroup.children, true).find((h) => { let x: THREE.Object3D | null = h.object; while (x && x.visible) x = x.parent; return h.object instanceof THREE.Mesh && !x; });
+    const hit = raycaster.intersectObjects(api.bodyGroup.children, true).find((h) => { let x: THREE.Object3D | null = h.object; while (x && x.visible) x = x.parent; return (h.object as THREE.Mesh).isMesh && !x; });
     let o: THREE.Object3D | null = hit?.object ?? null;
     while (o && !o.userData.bodyId) o = o.parent;
     const part = o && world ? world.plan.partOf.get(o.userData.bodyId) : undefined;
-    return hit && o && part !== undefined ? { part, shape: o.userData.bodyId, at: hit.point.clone() } : null;
+    if (!hit || !o || part === undefined) return null;
+    const out = hit.face ? hit.face.normal.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld)) : raycaster.ray.direction.clone().negate();
+    if (out.dot(raycaster.ray.direction) > 0) out.negate();
+    return { part, shape: o.userData.bodyId, at: hit.point.clone(), out: out.normalize() };
   };
 
   const m = new THREE.Matrix4();
@@ -215,9 +239,34 @@ export function createTryView(host: TryHost, options: TryOptions) {
     const hit = down.intersectObjects(roots, true).find((h) => h.object instanceof THREE.Mesh);
     return hit ? hit.point.y : null;
   };
+  /** Sets going whatever runs it: the design's own scene, its circuit, and whoever works it. */
   const wire = () => {
-    if (circuit) hook(world!, circuit);
-    else circuit = wireUp(world!, opts.motors ? host.model().circuit : undefined, host.model().joints);
+    const w = world!;
+    if (live) {
+      // Its scene begins anew each time, from where things stand.
+      w.restart();
+      player = play(live, w);
+      circuit = player.circuit;
+    } else if (circuit) hook(w, circuit);
+    else circuit = wireUp(w, opts.motors ? host.model().circuit : undefined, host.model().joints);
+    work();
+    running = w.before;
+    if (!opts.motors) rest();
+  };
+  /** Somebody in it works what they hold and tread, unless the design says already who pushes what. */
+  const work = () => {
+    const w = world!;
+    const does = person && !live?.prepared.scene.forces && worker(plan(), person.who);
+    if (!does) return;
+    const before = w.before;
+    w.before = (dt) => { before?.(dt); does(w, dt); };
+  };
+  /** Nothing drives it: the motors are off. */
+  const rest = () => {
+    if (!world || !player) return;
+    world.before = null;
+    for (const d of live!.prepared.drives) world.drive(d.joint, null);
+    world.plan.joints.forEach((j) => world!.effortOn(j.joint.id, 0));
   };
   /** Tells the window how brightly the lamps shine, when that changed enough to see. */
   const shine = (): boolean => {
@@ -229,10 +278,10 @@ export function createTryView(host: TryHost, options: TryOptions) {
     host.onLit(lit);
     return true;
   };
-  const make = () => new World(planOf(host.model()), { gravity: GRAVITY[opts.gravity], motors: opts.motors, light: true, air: opts.air, ambientC: opts.ambientC, riders: rider ? [rider] : [] });
+  const make = () => new World(live?.prepared.plan ?? planOf(host.model()), { ...live?.world, gravity: live && opts.gravity === 'earth' ? live.prepared.gravity : GRAVITY[opts.gravity], motors: opts.motors, light: true, air: opts.air, ambientC: opts.ambientC, riders: rider ? [rider] : [] });
   /** Somebody got on or off: the same world, going on as it was, with their weight in it or out. */
   const weigh = (next: typeof rider) => {
-    if (!world || (rider?.part === next?.part && rider?.kg === next?.kg)) return;
+    if (!world || (!rider && !next)) return;
     rider = next;
     const other = make();
     if (!other.adopt(world)) return other.dispose();
@@ -261,8 +310,8 @@ export function createTryView(host: TryHost, options: TryOptions) {
     const about = aboutOf(plan());
     const who = personFor(plan(), opts.person.shape, opts.person.size, heightAt, { count: about.wheels.length, heading: about.heading, balances: about.balances });
     back.forEach((put) => put());
-    weigh(who.posture === 'sits' ? weightOn(who) : null);
     person = { who, figure: createFigure(scene), short: { hands: 0, feet: 0 } };
+    weigh(who.seat.part >= 0 ? weightOn(who) : null);
     stand();
     if (!inside) host.onRoom(person.figure.box());
     lookIn();
@@ -327,6 +376,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
       // Working out a big model takes a moment: whatever was pressed to get here is drawn first.
       await new Promise((go) => requestAnimationFrame(go));
       if (gone) return;
+      live = liveOf(host.doc());
       world = make();
       wire();
       ({ balances, body: lead } = aboutOf(plan()));
@@ -346,7 +396,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
   const drop = () => {
     blank = null;
     if (!grab) return;
-    world?.release();
+    if (grab.pulling) letGo();
     grab = null;
     controls.enabled = true;
     marks.children.forEach((c) => (c.visible = false));
@@ -355,14 +405,46 @@ export function createTryView(host: TryHost, options: TryOptions) {
     api.invalidate();
   };
 
-  /** Starts moving what is pressed, once the press has turned out to be more than a tap. */
-  const take = (g: Grab) => {
-    const at = g.on.clone().applyMatrix4(world!.moved(g.part, m));
-    if (!world!.grab(g.part, toModel(at))) return;
+  /** The hand opens, and what it stopped goes on: a machine that starts itself starts again from where it was left. */
+  const letGo = () => {
+    hand.drop();
+    if (!world) return;
+    world.release();
+    world.yieldTo(null);
+    if (!live || !opts.motors) return;
+    wire();
+  };
+
+  /** Where a spot on a part, and the way its skin faces there, were as it was drawn. */
+  const drawn = (hit: { part: number; at: THREE.Vector3; out: THREE.Vector3 }) => {
+    const back = world!.moved(hit.part, new THREE.Matrix4()).invert();
+    return { on: hit.at.clone().applyMatrix4(back), out: hit.out.clone().transformDirection(back) };
+  };
+
+  /** Takes hold of what is pressed: once the press has turned out to be more than a tap. */
+  const take = (g: Grab, still = false) => {
+    const w = world!;
+    // Held still while the machine ran on under it: it is what is there now that is taken hold of.
+    const there = still ? under(g.x, g.y) : null;
+    if (there && !plan().parts[there.part].fixed) Object.assign(g, { part: there.part, shape: there.shape }, drawn(there));
+    const now = w.moved(g.part, new THREE.Matrix4());
+    const at = g.on.clone().applyMatrix4(now);
+    g.holds = false;
+    w.yieldTo(g.part);
+    if (!w.grab(g.part, toModel(at))) return void w.yieldTo(null);
     g.pulling = true;
+    controls.enabled = false;
+    if (!dom.hasPointerCapture(g.pointerId)) try { dom.setPointerCapture(g.pointerId); } catch { /* The finger has just gone. */ }
     g.plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()), at);
     dom.style.cursor = 'grabbing';
     host.onHover([]);
+    // The hand is put on the part as it is drawn, and goes with it from there.
+    const back = now.clone().invert();
+    const [right, up] = [0, 1].map((k) => new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, k).transformDirection(back));
+    const soups = plan().parts[g.part].bodies.flatMap((b) => { const s = solidOf(b)?.soup; return s ? [Float32Array.from(s, (v, i) => (i % 3 === 0 ? v : i % 3 === 1 ? s[i + 1] : -s[i - 1]))] : []; });
+    const r = dom.getBoundingClientRect();
+    hand.take(soups, g.on, g.out, { up, right }, (2 * Math.tan((camera.fov * Math.PI) / 360) * camera.position.distanceTo(at)) / r.height, Math.min(r.width, r.height));
+    on = g.part;
   };
   /** Where the pointer wants what is held to be, worked out every frame: the view may have moved. */
   const aim = (g: Grab) => {
@@ -379,14 +461,11 @@ export function createTryView(host: TryHost, options: TryOptions) {
       at.setXYZ(1, to.x, to.y, to.z);
       at.needsUpdate = true;
     }
-    dot.visible = true;
-    dot.position.copy(grip);
-    dot.scale.setScalar(px * 2);
     // Pulled along a joint, it says how far that has gone.
-    const on = plan().joints.find((j) => (j.a === g.part || j.b === g.part) && j.joint.kind !== 'ball');
-    const v = on && w.joint(on.joint.id);
+    const along = plan().joints.find((j) => (j.a === g.part || j.b === g.part) && j.joint.kind !== 'ball');
+    const v = along && w.joint(along.joint.id);
     const rect = dom.getBoundingClientRect();
-    if (on && v !== null && v !== undefined) say(`${on.joint.name} · ${Math.round(v)}${on.joint.kind === 'slider' ? ' mm' : '°'}`, g.x - rect.left + 18, g.y - rect.top - 34);
+    if (along && v !== null && v !== undefined) say(`${along.joint.name} · ${Math.round(v)}${along.joint.kind === 'slider' ? ' mm' : '°'}`, g.x - rect.left + 18, g.y - rect.top - 34);
     else say('');
   };
 
@@ -413,6 +492,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
     lookOut();
     person?.figure.dispose();
     person = null;
+    hand.dispose();
     if (followed.lengthSq()) host.onFollow(followed.clone().negate());
     followed.set(0, 0, 0);
     leaving?.from.forEach(({ root, home }) => {
@@ -437,7 +517,10 @@ export function createTryView(host: TryHost, options: TryOptions) {
 
     set(next: TryOptions) {
       if (world && next.gravity !== opts.gravity) world.setGravity(GRAVITY[next.gravity]);
-      if (world && next.motors !== opts.motors) world.setMotors(next.motors);
+      if (world && next.motors !== opts.motors) {
+        world.setMotors(next.motors);
+        if (player && next.motors) { world.before = running; world.wake(); } else if (player) rest();
+      }
       if (world && next.upright !== opts.upright) { opts = next; hold(); }
       const was = opts;
       opts = next;
@@ -452,6 +535,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
     changed() {
       if (!world || gone) return;
       try {
+        live = liveOf(host.doc());
         const next = make();
         if (next.adopt(world)) {
           drop();
@@ -509,10 +593,17 @@ export function createTryView(host: TryHost, options: TryOptions) {
       if (!world || gone || over) return false;
       // A big model takes long to draw as well: what it does may then have more of the time too, or it would hardly move.
       const took = now - last;
-      const seconds = Math.min(0.05, took / 1000) * (opts.slow ? SLOW : 1);
+      // An engine on its stand turns so fast that the screen shows nothing of it: it is slowed until each turn can be followed. What
+      // drives off keeps its own pace.
+      const fastest = followed.lengthSq() || inside ? 0 : plan().joints.reduce((most, { joint: j }) => (j.kind === 'hinge' ? Math.max(most, Math.abs(world!.rate(j.id) ?? 0)) : most), 0);
+      pace += (Math.min(1, SEEN / Math.max(SEEN, fastest)) - pace) * (fastest > SEEN ? 0.3 : 0.08);
+      const seconds = Math.min(0.05, took / 1000) * pace * (opts.slow ? SLOW : 1);
       last = now;
-      if (grab?.holds && !grab.pulling && now - grab.since > TAP_MS) take(grab);
-      if (world.still && !grab?.pulling) {
+      if (grab?.holds && !grab.pulling && now - grab.since > TAP_MS) take(grab, true);
+      // A hand that has let go still opens, whether or not anything else moves.
+      const opening = hand.shown && !grab?.pulling && hand.follow(world.moved(on, m));
+      const going = player && opts.motors;
+      if (world.still && !grab?.pulling && !going && !opening) {
         // Nothing moves, but a capacitor may still be filling, or a light blinking.
         circuit?.step(seconds || 0.001, (id) => world!.rate(id), (id, effort, less) => { world!.wind(id, effort, less); });
         return shine();
@@ -525,6 +616,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
           break;
         }
         const step = Math.min(0.004, Math.floor(owed * 1000 + 1e-6) / 1000);
+        if (going) player!.apply(world);
         world.advance(step);
         owed -= step;
       }
@@ -535,6 +627,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
       show();
       shine();
       stand();
+      if (grab?.pulling) hand.follow(world.moved(on, m));
       follow(seconds);
       return true;
     },
@@ -551,9 +644,8 @@ export function createTryView(host: TryHost, options: TryOptions) {
         blank = { x: e.clientX, y: e.clientY, pointerId: e.pointerId };
         return false;
       }
-      const on = hit.at.clone().applyMatrix4(world.moved(hit.part, m).clone().invert());
-      grab = { part: hit.part, pointerId: e.pointerId, x: e.clientX, y: e.clientY, downX: e.clientX, downY: e.clientY, since: performance.now(), shape: hit.shape, pulling: false, on, holds: e.pointerType !== 'touch', plane: new THREE.Plane() };
-      // What no joint lets move stays where the mechanics have it: a drag that starts on it turns the view.
+      grab = { part: hit.part, pointerId: e.pointerId, x: e.clientX, y: e.clientY, downX: e.clientX, downY: e.clientY, since: performance.now(), shape: hit.shape, pulling: false, ...drawn(hit), holds: !plan().parts[hit.part].fixed, plane: new THREE.Plane() };
+      // What is bolted down, or loose, a quick drag does not take along: it turns the view. Held still, a loose thing is picked up.
       if (!world.pulls(hit.part)) return true;
       controls.enabled = false;
       dom.setPointerCapture(e.pointerId);
@@ -565,7 +657,10 @@ export function createTryView(host: TryHost, options: TryOptions) {
       if (!grab || e.pointerId !== grab.pointerId || !world) return false;
       grab.x = e.clientX;
       grab.y = e.clientY;
-      if (!grab.pulling && Math.hypot(e.clientX - grab.downX, e.clientY - grab.downY) > TAP_PX) take(grab);
+      if (!grab.pulling && Math.hypot(e.clientX - grab.downX, e.clientY - grab.downY) > TAP_PX) {
+        if (world.pulls(grab.part)) take(grab);
+        else grab.holds = false;
+      }
       return true;
     },
 
@@ -586,13 +681,13 @@ export function createTryView(host: TryHost, options: TryOptions) {
       const button = !extend && circuit?.parts.find((s) => s.part.kind === 'switch' && s.part.shape === g.shape);
       if (button) {
         circuit!.toggle(button.part.id);
-        world.wake();
+        world!.wake();
         api.invalidate();
         return true;
       }
       this.pick(g.part, g.shape, extend);
       // Something that runs, or is sat on, is asked what to do.
-      if (!extend && (whatRuns(plan(), g.part) || seatOf(plan(), g.shape) === g.shape)) host.onTap(e.clientX, e.clientY);
+      if (!extend && (whatRuns(plan(), g.part) || (seatOf(plan(), g.shape) ?? deckOf(plan(), g.shape)) === g.shape)) host.onTap(e.clientX, e.clientY);
       return true;
     },
 
@@ -619,6 +714,11 @@ export function createTryView(host: TryHost, options: TryOptions) {
       return !!grab;
     },
 
+    /** Whether holding still on what is pressed takes hold of it, so that it is no press for a menu. */
+    get takes() {
+      return !!grab && (grab.holds || grab.pulling);
+    },
+
     /** The pointer over it with nothing pressed: outlines what would move, and says what a press does. */
     hover(x: number, y: number): string {
       if (!world || grab) return '';
@@ -628,9 +728,10 @@ export function createTryView(host: TryHost, options: TryOptions) {
       dom.style.cursor = !hit ? 'default' : world.pulls(part) ? 'grab' : 'pointer';
       const button = hit && circuit?.parts.find((s) => s.part.kind === 'switch' && s.part.shape === hit.shape);
       if (button) { dom.style.cursor = 'pointer'; return `Click to turn it ${circuit!.isOn(button.part.id) ? 'off' : 'on'}`; }
-      if (!hit) return 'Drag to turn the view · Esc stops';
-      if (plan().parts[part].fixed) return 'Bolted in place · click for what it does';
-      return world.pulls(part) ? 'Drag to pull it along its joint · click for what it does' : 'Click for what it does · drag to turn the view';
+      const slowed = pace < 0.67 ? ` · shown ${Math.round(1 / pace)} times slower than life` : '';
+      if (!hit) return `Drag to turn the view · Esc stops${slowed}`;
+      if (plan().parts[part].fixed) return `Bolted in place · click for what it does${slowed}`;
+      return world.pulls(part) ? `Press and hold to take hold of it · click for what it does${slowed}` : 'Press and hold to pick it up · click for what it does · drag to turn the view';
     },
 
     /** Over: everything goes back to where it is drawn, quickly but in sight (at once when motion is not wanted, or `now`). */
@@ -677,7 +778,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
     /** For tests and the agent's eyes: where a shape's part is now (mm) and how far each joint has gone. */
     state() {
       if (!world) return null;
-      return { ...(person ? { person: { posture: person.who.posture, on: person.who.seat.name, says: fitText(person.who, person.short), eyes: !!inside } } : {}), ...(circuit ? { circuit: Object.fromEntries(circuit.parts.map((s) => [s.part.id, partSays(s, plan().joints.some((j) => j.joint.id === s.part.joint && j.joint.kind === 'slider'))])), wrong: circuit.notes } : {}), time: world.time, still: world.still, parts: plan().parts.map((p, i) => ({ name: p.name, at: world!.pose(i).at, shapes: p.bodies.map((b) => b.id) })), joints: plan().joints.map((j) => ({ id: j.joint.id, value: world!.joint(j.joint.id) })), ...(world.flying.length ? { flying: world.flying.map((f) => ({ name: plan().parts[f.part].name, wing: f.aero.wing, area: Number((f.aero.area / 100).toPrecision(3)), span: Number(f.aero.span.toPrecision(3)), from: f.aero.from, distance: Math.round(f.distance), drop: Math.round(f.drop), sinkRate: Number(f.sink.toPrecision(3)) || 0, peakSpeed: Number(f.peakSpeed.toPrecision(3)) || 0, lifted: f.lifted, liftShare: Number(f.liftShare.toPrecision(2)) || 0, glided: f.aero.wing && f.liftShare >= 0.5 && f.distance > Math.max(f.drop, 1) })) } : {}) };
+      return { ...(person ? { person: { posture: person.who.posture, on: person.who.seat.name, says: fitText(person.who, person.short), eyes: !!inside } } : {}), ...(circuit ? { circuit: Object.fromEntries(circuit.parts.map((s) => [s.part.id, partSays(s, plan().joints.some((j) => j.joint.id === s.part.joint && j.joint.kind === 'slider'))])), wrong: circuit.notes } : {}), ...(grab ? { held: plan().parts[grab.part].name, by: grab.pulling ? 'the hand' : 'a press' } : {}), time: world.time, slower: pace < 0.67 ? Math.round(1 / pace) : 1, still: world.still, parts: plan().parts.map((p, i) => ({ name: p.name, at: world!.pose(i).at, shapes: p.bodies.map((b) => b.id) })), joints: plan().joints.map((j) => ({ id: j.joint.id, value: world!.joint(j.joint.id) })), ...(world.flying.length ? { flying: world.flying.map((f) => ({ name: plan().parts[f.part].name, wing: f.aero.wing, area: Number((f.aero.area / 100).toPrecision(3)), span: Number(f.aero.span.toPrecision(3)), from: f.aero.from, distance: Math.round(f.distance), drop: Math.round(f.drop), sinkRate: Number(f.sink.toPrecision(3)) || 0, peakSpeed: Number(f.peakSpeed.toPrecision(3)) || 0, lifted: f.lifted, liftShare: Number(f.liftShare.toPrecision(2)) || 0, glided: f.aero.wing && f.liftShare >= 0.5 && f.distance > Math.max(f.drop, 1) })) } : {}) };
     },
   };
 }

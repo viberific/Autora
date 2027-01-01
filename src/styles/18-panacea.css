@@ -333,8 +333,6 @@ a.history-act { padding: 0; }
   border: 1px solid var(--border-strong); border-radius: var(--r-lg); background: var(--solid-2); box-shadow: var(--glass-shadow);
   animation: paArrive var(--dur-2) var(--ease) both;
 }
-/* The folded conversation's last lines, which would show as a sliver under it. */
-body:has(.pa-board-menu.is-docked) .conversation-flow__preview { visibility: hidden; }
 /* An editor's own menu is at the foot of its frame, which has the room down to the message box while it is up. */
 @media (--phone) { body:has(iframe[data-menu-up]) .conversation-flow.is-collapsed .conversation-flow__preview { display: none; } }
 .pa-board-menu-head { flex: none; display: flex; align-items: center; height: 44px; padding-left: 6px; touch-action: none; }
@@ -346,15 +344,19 @@ body:has(.pa-board-menu.is-docked) .conversation-flow__preview { visibility: hid
 .pa-board-menu-head > .is-back > svg { transform: rotate(180deg); }
 .pa-board-menu-head > .pa-board-menu-ask { flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; }
 .pa-board-menu.is-docked > .pa-board-menu-list {
-  position: absolute; inset: 44px 0 0; width: auto; max-width: none; max-height: none; border: 0; border-radius: 0; box-shadow: none; animation: none;
+  position: absolute; inset: 44px 0 auto; width: auto; max-width: none; max-height: calc(100% - 44px); border: 0; border-radius: 0; box-shadow: none; animation: none;
 }
 .pa-board-menu.is-docked > .pa-board-menu-list:not(:last-child) { visibility: hidden; }
-/* Its card is wide and not tall, so what is in it stands side by side and fills it (S-F2b). The icons keep their two rows of five, and have the
-   room for their names; every group is in sight under them, three to a row. Both share out the height there is. */
+/* The first level is a bar (S-F2b): seven tools for what is picked, More, and the way out. */
+.pa-board-menu.is-docked.is-bar > .pa-board-menu-list { top: 0; max-height: 100%; padding: 4px; }
+.pa-board-menu-bar { flex: none; display: flex; touch-action: none; }
+.pa-board-menu.is-docked .pa-board-menu-bar > .pa-board-menu-icons { flex: 1; min-width: 0; display: flex; gap: 0; padding: 0; margin: 0; border: 0; }
+.pa-board-menu.is-docked .pa-board-menu-bar > .pa-board-menu-icons > button { flex: 1 1 0; max-width: 64px; min-width: 0; height: 44px; padding: 0; }
+.pa-board-menu-bar > .pa-board-menu-icons > button > span { padding: 0 2px; overflow: hidden; font-size: var(--fs-2xs); line-height: 1.15; }
+.pa-board-menu-bar > button { flex: none; display: grid; place-items: center; width: 40px; height: 44px; padding: 0; border: 0; background: transparent; color: var(--text-2); }
+.pa-board-menu-bar > .is-out { width: 34px; margin-left: 2px; border-left: 1px solid var(--glass-line); color: var(--text-3); }
+/* No taller than what is in it, and nothing in it wasted (S-F2b). */
 .pa-board-menu.is-docked > [data-root] { padding: 0 6px 6px; }
-.pa-board-menu.is-docked .pa-board-menu-icons { flex: 1 1 auto; grid-auto-rows: minmax(48px, 1fr); max-height: 128px; padding-bottom: 6px; margin-bottom: 6px; }
-.pa-board-menu.is-docked .pa-board-menu-icons > button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: auto; height: auto; min-width: 0; padding: 2px; }
-.pa-board-menu.is-docked .pa-board-menu-icons > button > span { max-width: 100%; overflow: hidden; font-size: var(--fs-2xs); line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .pa-board-menu.is-docked .pa-board-menu-main { flex: 1 1 auto; display: flex; flex-flow: row wrap; gap: 4px; }
 .pa-board-menu.is-docked .pa-board-menu-main > button { flex: 1 1 calc(33.3% - 3px); min-width: 0; min-height: 40px; padding: 0 8px; border-radius: var(--r-sm); background: var(--s2); }
 .pa-board-menu.is-docked .pa-board-menu-main > button > :is(.pa-board-menu-pin, svg:last-child:not(:first-child)) { display: none; }
@@ -377,7 +379,7 @@ body:has(.pa-board-menu.is-docked) .conversation-flow__preview { visibility: hid
 .pa-board-menu .pa-board-menu-sections { flex: 1; min-width: 0; flex-wrap: nowrap; overflow: auto hidden; scrollbar-width: none; touch-action: pan-x; }
 .pa-board-menu-sections::-webkit-scrollbar { display: none; }
 .pa-board-menu-sections > button { flex: none; min-height: 32px; }
-.pa-board-menu.is-docked > .pa-board-menu-controls { width: auto; max-width: none; max-height: none; padding: 0 12px 12px; --pad-y: 0px; }
+.pa-board-menu.is-docked > .pa-board-menu-controls { width: auto; max-width: none; padding: 0 12px 12px; --pad-y: 0px; }
 .pa-board-menu.is-docked > .pa-board-menu-controls > .pa-board-menu-h { display: none; }
 .is-docked .pa-menu-section:has(> .pa-menu-controls > .pa-group-title:first-child) > .pa-group-title { display: none; }
 .is-docked .pa-board-menu-controls :is(.pa-menu-controls, .pa-stack:has(> .pa-slider)) { flex-flow: row wrap; align-items: flex-end; gap: 8px 12px; }
@@ -385,6 +387,9 @@ body:has(.pa-board-menu.is-docked) .conversation-flow__preview { visibility: hid
 .is-docked .pa-board-menu-controls :is(.pa-menu-controls, .pa-stack) > :is(.pa-slider, .pa-toggle-row, .pa-color, .pa-menu-btn, .pa-field:has(> .pa-menu-btn, > .pa-input)) { flex-basis: calc(50% - 6px); }
 .is-docked .pa-board-menu-controls :is(.pa-menu-controls, .pa-stack) > .pa-stepper.pa-stepper { flex: 1 1 calc(33% - 12px); flex-direction: column; align-items: stretch; gap: 3px; }
 .pa-board-menu.is-docked .pa-menu-controls > .pa-stepper > .pa-menu-num { width: 100%; text-align: left; }
+/* A number slides under a finger (S-F2c): the marks at its end say so. */
+.pa-board-menu.is-docked .pa-menu-controls > .pa-stepper:not(:focus-within) { position: relative; }
+.pa-board-menu.is-docked .pa-menu-controls > .pa-stepper:not(:focus-within)::after { content: "‹ ›"; position: absolute; right: 8px; bottom: 5px; color: var(--text-3); pointer-events: none; }
 .is-docked .pa-menu-swatches { grid-template-columns: repeat(auto-fill, minmax(26px, 1fr)); gap: 4px; }
 .is-docked .pa-menu-list ul { max-height: none; }
 /* Joined windows (lib/panacea/joins.ts): the person's own link, thick and solid with a round end at each window and an
@@ -607,6 +612,8 @@ body:has(.pa-board-menu.is-docked) .conversation-flow__preview { visibility: hid
 .pa-step button:disabled { color: var(--text-3); cursor: default; }
 .pa-step input { width: 4.2em; height: 28px; border: 0; background: transparent; color: var(--text); text-align: center; font: var(--fs-sm) var(--sans); font-variant-numeric: tabular-nums; -moz-appearance: textfield; }
 .pa-step input::-webkit-inner-spin-button { -webkit-appearance: none; }
+/* A finger is sliding the number (S-F2c). */
+input.is-sliding { border-color: var(--accent-light); color: var(--accent-light); }
 .pa-stepper { flex-direction: row; align-items: center; justify-content: space-between; }
 
 .pa-toggle-row { flex-direction: row; align-items: center; justify-content: space-between; }

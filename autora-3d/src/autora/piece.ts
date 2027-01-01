@@ -180,10 +180,12 @@ function flightText(f: TryFlight): string {
 export interface Motion {
   /** What the picked part runs on while it is tried: its motor, or the shaft it turns. */
   runs: { id: string; name: string; motor: boolean; on: boolean } | null;
-  /** The model has a seat. */
-  seated: boolean | null;
+  /** What it has for somebody: a seat, a deck to stand on, or only the ground beside it. */
+  seated: 'seat' | 'deck' | 'ground' | null;
   /** How the person in it fits, in a sentence. */
   fit: () => string | null;
+  /** How many times slower than life it is shown, when it turns too fast to be seen. */
+  slower: () => number;
   /** Goes in close on what is picked. */
   onCloser: () => void;
 trying: boolean;
@@ -300,7 +302,7 @@ export function describePiece(p: PieceState): PieceModel {
     if (t.trying) {
       const { runs, options: o } = t;
       if (runs) entry('', 'run', runs.on ? (runs.motor ? 'Stop its motor' : 'Stop turning it') : runs.motor ? 'Run its motor' : 'Turn it over', () => t.onOptions({ run: { ...o.run, [runs.id]: !runs.on } }), { on: runs.on });
-      entry('', 'person', o.person ? 'Take the person out' : t.seated ? 'Put someone in the seat' : 'Stand someone beside it', () => t.onOptions(o.person ? { person: null, eyes: false } : { person: { shape: p.selected[0]?.id ?? null, size: 'adult' } }), { on: !!o.person });
+      entry('', 'person', o.person ? 'Take the person out' : t.seated === 'seat' ? 'Put someone in the seat' : t.seated === 'deck' ? 'Stand someone on it' : 'Stand someone beside it', () => t.onOptions(o.person ? { person: null, eyes: false } : { person: { shape: p.selected[0]?.id ?? null, size: 'adult' } }), { on: !!o.person });
       if (o.person) entry('', 'eyes', o.eyes ? 'Look from outside' : 'Look through their eyes', () => t.onOptions({ eyes: !o.eyes }), { on: o.eyes });
       if (n) entry('', 'closer', 'Go in closer', t.onCloser);
       entry('', 'again', 'Start over', t.onAgain);
@@ -662,6 +664,8 @@ export function describePiece(p: PieceState): PieceModel {
     }
     c.push({ kind: 'toggle', id: 'slow', label: 'Slow motion', value: t.options.slow });
     on('slow', (v) => t.onOptions({ slow: !!v }));
+    const slower = t.slower();
+    if (slower > 1) c.push({ kind: 'note', text: `It turns too fast to be seen, so it is shown about ${slower} times slower than life.` });
     c.push({ kind: 'toggle', id: 'air', label: 'Air', value: t.options.air, hint: 'Still air: lift and drag on each part, so a wing glides' });
     on('air', (v) => t.onOptions({ air: !!v }));
     c.push({ kind: 'number', id: 'ambientC', label: 'Temperature', value: t.options.ambientC, min: -50, max: 1500, unit: '°C' });

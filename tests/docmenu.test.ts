@@ -3,7 +3,7 @@
  * - a turn that came from the document skips planning and thinking, as a quick one does;
  * - the rules on their own: when `#` and `/` ask, which files are named, which commands answer what is typed, which word a finger picks;
  * - in Chromium: a click off the menu keeps the picked words, the `#` and `/` boxes (a phone keyboard's `#` too), ten icons in two rows of
- *   five, the same on a phone, a root of All commands and Autora only, and three suggestions with ArrowDown and Enter.
+ *   five, one row on a phone, a root of All commands and Autora only, and three suggestions with ArrowDown and Enter.
  *
  *   npx tsx tests/docmenu.test.ts
  */
@@ -307,7 +307,7 @@ try {
     await page.close();
   });
 
-  await test("browser: ten quick icons are two rows of five on desktop (and shrink without a third row); phone the same", async () => {
+  await test("browser: ten quick icons are two rows of five on desktop (and shrink without a third row); a phone has one row", async () => {
     const { page, frame } = await openFrame(1200, 760);
     await openMenuAt(frame);
     const desktop = await frame.evaluate(() => {
@@ -340,17 +340,16 @@ try {
     assert.equal(shrunk.overflow, false);
     await narrow.page.close();
 
-    // A phone opens the same floating menu, two rows of five.
+    // A phone's is a bar, one row (S-F2b).
     const phone = await openFrame(390, 800, true);
     await openMenuAt(phone.frame, 60, 80);
     const sheet = await phone.frame.evaluate(() => {
       const buttons = [...document.querySelectorAll<HTMLElement>("#autora-pmenu .pm-icons button")];
       const tops = new Set(buttons.map((b) => Math.round(b.getBoundingClientRect().top)));
-      const cols = getComputedStyle(document.querySelector("#autora-pmenu .pm-icons")!).gridTemplateColumns.split(" ").length;
-      return { rows: tops.size, cols };
+      return { rows: tops.size, many: buttons.length };
     });
-    assert.equal(sheet.cols, 5);
-    assert.equal(sheet.rows, 2, "the phone menu keeps two rows of five");
+    assert.ok(sheet.many > 1 && sheet.many <= 7, `a bar of seven tools at most (S-F2b): ${sheet.many}`);
+    assert.equal(sheet.rows, 1, "in one row");
     await phone.page.close();
   });
 

@@ -8,15 +8,20 @@ import type { Doc } from '../core/doc';
 import { settle } from '../core/doc';
 import { matterNamed } from '../physics/matter';
 import { planOf, list, type Plan } from '../physics/plan';
-import { wireUp, type Circuit } from '../physics/circuit';
+import { circuitFor, hook, type Circuit } from '../physics/circuit';
 import { circuitReport } from '../physics/circuitRun';
 import { EARTH, PhysicsError, World, initPhysics } from '../physics/world';
 import type { V3 } from '../physics/solid';
+import { tied } from '../physics/tied';
 import { counterIds, emptyDoc } from '../core/doc';
 import { runDocTool } from '../core/tools';
+import { Acting, type ChamberSpec, type ForceSpec } from './acting';
 import { Clearance } from './clearance';
 import { Machine, MachineError, type EngineSpec, type LoadSpec } from './machine';
 import { compile, scopeFor, type Params } from './design';
+import { planned } from './plan';
+import { Brain, brainFor, electricOf } from './brain';
+import { said } from './fault';
 import { FormulaError, Quantity, Scope, amount, evaluate, figure, sameDims, show, unitOf } from './quantity';
 
 /**
@@ -88,6 +93,14 @@ export interface SceneSpec {
   /** Petrol burning in cylinders, and what joints work against (project/machine.ts). */
   engine?: EngineSpec;
   loads?: LoadSpec[];
+  /** Gas or liquid in any space the joints change, and any other push, as formulas of how it all stands (project/acting.ts). */
+  /** What the hands do with its controls while it plays, by name: a formula of time. And while what holds there is a radio: "time < 5 s". */
+  hands?: Record<string, number | string>; radio?: string;
+  chambers?: ChamberSpec[];
+  forces?: ForceSpec[];
+  /** The pressure round it all, and the longest step of time, for what goes very fast. */
+  outside?: number | string;
+  step?: number | string;
   camera?: Record<string, unknown>;
 }
 export interface TabFile {
@@ -109,6 +122,7 @@ export interface TabFile {
 
 export class SceneError extends Error {}
 
+const list3 = <T,>(v: T[] | undefined, what: string): T[] => { if (v !== undefined && !Array.isArray(v)) throw new MachineError(`${what} must be a list.`); return v ?? []; };
 const sec = (v: number | string | undefined, what: string, fallback: number, scope?: Scope) => (v === undefined ? fallback : amount(v, 's', what, scope));
 
 /** The people and animals a scene can have: how tall (m) and how heavy (kg). Only their weight and reach take part. */
@@ -148,9 +162,12 @@ export function parseTab(text: string, path = 'tab'): TabFile {
   if (tab.format && tab.format !== 'autora-3d/1') throw new SceneError(`${path}: format must be "autora-3d/1".`);
   if (tab.scenes !== undefined && !Array.isArray(tab.scenes)) throw new SceneError(`${path}: scenes must be a list.`);
   for (const [i, s] of (tab.scenes ?? []).entries()) if (!s || typeof s.title !== 'string') throw new SceneError(`${path}: scene ${i + 1} needs a title.`);
+  for (const s of tab.scenes ?? []) for (const [i, l] of (s.expect ?? []).entries()) if (typeof l !== 'string') throw new SceneError(`${path}: ${s.title}: expect ${i + 1} is a line of text such as "no overlaps" or "turns of crank over 2", not ${said(l)}.`);
   for (const s of tab.sliders ?? []) if (!s || typeof s.id !== 'string' || !Array.isArray(s.range)) throw new SceneError(`${path}: each slider needs an id and a range.`);
   return tab;
 }
+
+const jointsOf = (doc: Doc) => ` (joints: ${(doc.joints ?? []).map((j) => j.name).join(', ') || 'none'})`;
 
 /** Whether a tab is a Try it scene (it has scenes) rather than a build or a plain tab. */
 export const isTryTab = (tab: TabFile) => Array.isArray(tab.scenes) && tab.scenes.length > 0;
@@ -188,10 +205,10 @@ export function sliderValues(tab: TabFile, set: Record<string, number | string> 
   return out;
 }
 
-export function valuesOf(tab: TabFile, params: Params | null, sliders: Map<string, Quantity>): Values {
+export function valuesOf(tab: TabFile, params: Params | null, sliders: Map<string, Quantity>, plan: Scope = () => undefined): Values {
   const lets = new Map<string, Quantity>();
   const base = params ? scopeFor(params) : () => undefined;
-  const scope: Scope = (name) => sliders.get(name) ?? lets.get(name) ?? base(name);
+  const scope: Scope = (name) => sliders.get(name) ?? lets.get(name) ?? base(name) ?? plan(name);
   for (const [name, f] of Object.entries(tab.let ?? {})) {
     try {
       lets.set(name, evaluate(f, scope));
@@ -222,6 +239,9 @@ export interface Prepared {
   notes: string[];
   values: Values;
   gravity: number;
+  /** Pa round it all, and the step it is to be played in, s (null: as the design needs). */
+  outside: number;
+  step: number | null;
 }
 
 interface Actor { name: string; model: string; kg: number; tall: number; hips: V3; facing: number; pose: string; reach: { name: string; at: V3 }[]; on: number | null }
@@ -308,7 +328,7 @@ export function prepare(doc: Doc, tab: TabFile, sceneIndex: number, set: Record<
     // The model as the person has it, unless a slider changed the design.
     if (Object.keys(wired).length) model = c.doc;
   }
-  const values = valuesOf(tab, params, sliders);
+  const values = valuesOf(tab, params, sliders, params ? planned(model, params) : undefined);
   const scope = values.scope;
 
   // The design held still, lifted, and with its flexible parts out of the way.
@@ -317,7 +337,7 @@ export function prepare(doc: Doc, tab: TabFile, sceneIndex: number, set: Record<
   const fixedName = tab.design?.fixed;
   if (fixedName) {
     let part = typeof fixedName === 'string' ? partNamed(model, plan0, fixedName) : null;
-    if (typeof fixedName === 'string' && part === null) throw new SceneError(`design.fixed: no part "${fixedName}".`);
+    if (typeof fixedName === 'string' && part === null) throw new SceneError(`design.fixed: no part ${said(fixedName)}.`);
     if (part === null) {
       // The part everything else hangs on: held by joints, moved by none.
       const moved = new Set(plan0.joints.map((j) => j.a));
@@ -334,7 +354,7 @@ export function prepare(doc: Doc, tab: TabFile, sceneIndex: number, set: Record<
   const flexible: string[] = [];
   for (const name of tab.design?.flexible ?? []) {
     const p = partNamed(model, plan0, name);
-    if (p === null) throw new SceneError(`design.flexible: no part "${name}".`);
+    if (p === null) throw new SceneError(`design.flexible: no part ${said(name)}.`);
     const ids = new Set(plan0.parts[p].bodies.map((b) => b.id));
     bodies = bodies.map((b) => (ids.has(b.id) ? { ...b, visible: false } : b));
     flexible.push(name);
@@ -375,7 +395,7 @@ export function prepare(doc: Doc, tab: TabFile, sceneIndex: number, set: Record<
   // Per-scene joint settings: a spring and where it rests, damping.
   let joints = sceneDoc.joints ?? [];
   for (const [name, set] of Object.entries(tab.joints ?? {})) {
-    const j = jointNamed(sceneDoc, name) ?? (() => { throw new SceneError(`joints: no joint "${name}".`); })();
+    const j = jointNamed(sceneDoc, name) ?? (() => { throw new SceneError(`joints: no joint ${said(name)}${jointsOf(sceneDoc)}.`); })();
     const turns = j.kind === 'hinge';
     joints = joints.map((x) => (x.id === j.id ? { ...x, ...(set.spring !== undefined ? { spring: turns ? amount(set.spring, 'N·mm/deg', `joint ${name} spring`, scope) : amount(set.spring, 'N/mm', `joint ${name} spring`, scope) } : {}), ...(set.rest !== undefined ? { rest: amount(set.rest, turns ? 'deg' : 'mm', `joint ${name} rest`, scope) } : {}) } : x));
     if (set.damping !== undefined) notes.push(`joint ${name}: damping is the engine's own; the figure given is not used.`);
@@ -398,7 +418,7 @@ export function prepare(doc: Doc, tab: TabFile, sceneIndex: number, set: Record<
     const span = sec(s.for, `${what} for`, 0, scope);
     if (t < 0 || t > duration) throw new SceneError(`${what}: t is outside the scene (0 to ${figure(duration)} s).`);
     if (s.drive !== undefined) {
-      const j = jointNamed(finalDoc, s.drive) ?? (() => { throw new SceneError(`${what}: no joint "${s.drive}".`); })();
+      const j = jointNamed(finalDoc, s.drive) ?? (() => { throw new SceneError(`${what}: no joint ${said(s.drive)}${jointsOf(finalDoc)}.`); })();
       if (j.kind === 'ball' || j.kind === 'fixed') throw new SceneError(`${what}: ${s.drive} is a ${j.kind === 'ball' ? 'ball joint' : 'fixed joint'}; only a hinge or a slider can be driven.`);
       if (s.to === undefined) throw new SceneError(`${what}: say what to drive it to ("to").`);
       const unit = j.kind === 'slider' ? 'mm' : 'deg';
@@ -411,7 +431,7 @@ export function prepare(doc: Doc, tab: TabFile, sceneIndex: number, set: Record<
       paces.set(j.id, Math.max(paces.get(j.id) ?? 0, rate));
       steps.push({ kind: 'drive', t, for: span, joint: j, to, most, starter: s.starter === true, label: `drive ${s.drive}`, ...(s.button ? { button: s.button } : {}) });
     } else if (s.release !== undefined) {
-      const j = jointNamed(finalDoc, s.release) ?? (() => { throw new SceneError(`${what}: no joint "${s.release}".`); })();
+      const j = jointNamed(finalDoc, s.release) ?? (() => { throw new SceneError(`${what}: no joint ${said(s.release)}${jointsOf(finalDoc)}.`); })();
       steps.push({ kind: 'release', t, joint: j });
     } else if (s.switch !== undefined) {
       const all = (finalDoc.circuit ?? []).filter((c) => c.kind === 'switch');
@@ -419,15 +439,15 @@ export function prepare(doc: Doc, tab: TabFile, sceneIndex: number, set: Record<
       steps.push({ kind: 'switch', t, id: it.id, on: s.on !== false });
     } else if (s.push !== undefined) {
       const part = partNamed(finalDoc, plan, s.push);
-      if (part === null) throw new SceneError(`${what}: no part "${s.push}" to push.`);
+      if (part === null) throw new SceneError(`${what}: no part ${said(s.push)} to push.`);
       const force = v3(s.force, `${what} force`, scope, 'N');
       steps.push({ kind: 'push', t, for: span || 0.5, part, at: plan.parts[part].centre, force, label: `push ${s.push}` });
     } else if (s.carry !== undefined) {
       const part = partNamed(finalDoc, plan, s.carry);
-      if (part === null) throw new SceneError(`${what}: no part "${s.carry}" to carry.`);
+      if (part === null) throw new SceneError(`${what}: no part ${said(s.carry)} to carry.`);
       steps.push({ kind: 'carry', t, for: span || 1, part, to: v3(s.to, `${what} to`, scope), label: `carry ${s.carry}` });
     } else if (s.change !== undefined || s.camera !== undefined || s.actor !== undefined || s.sound !== undefined) {
-      if (s.change !== undefined && partNamed(finalDoc, plan, s.change) === null) throw new SceneError(`${what}: no part "${s.change}" to change.`);
+      if (s.change !== undefined && partNamed(finalDoc, plan, s.change) === null) throw new SceneError(`${what}: no part ${said(s.change)} to change.`);
       steps.push({ kind: 'look', t, for: span, label: s.change !== undefined ? `change ${s.change}` : s.camera ? 'camera' : s.actor ? `actor ${s.actor}` : 'sound', spec: s });
     } else throw new SceneError(`${what}: a step drives, releases, pushes, carries or changes something, or moves the camera.`);
   }
@@ -456,7 +476,10 @@ export function prepare(doc: Doc, tab: TabFile, sceneIndex: number, set: Record<
     actors.push({ name, model: a.model, kg: model.kg, tall: model.tall, hips, facing: a.facing === undefined ? 0 : amount(a.facing, 'deg', `actor ${name} facing`, scope), pose, reach, on: a.weighs === false ? null : on });
   }
   const gravity = tab.gravity === undefined ? EARTH : amount(tab.gravity, 'm/s^2', 'gravity', scope);
-  return { doc: finalDoc, plan, scene, duration, steps, drives: [...drives].map(([joint, most]) => ({ joint, most, pace: paces.get(joint) })), joints: jointById, jointNames, actors, props, flexible, notes, values, gravity };
+  const outside = scene.outside === undefined ? 101_325 : amount(scene.outside, 'Pa', `${scene.title} outside`, scope);
+  const step = scene.step === undefined ? null : amount(scene.step, 's', `${scene.title} step`, scope);
+  if (step !== null && (!(step > 0) || step > 0.001 || duration / step > 400_000)) throw new SceneError(`${scene.title}: step must be 1 ms or less, and no more than 400000 of them in the scene.`);
+  return { outside, step, doc: finalDoc, plan, scene, duration, steps, drives: [...drives].map(([joint, most]) => ({ joint, most, pace: paces.get(joint) })), joints: jointById, jointNames, actors, props, flexible, notes, values, gravity };
 }
 
 // ------------------------------------------------------------------------------------------------ playing --
@@ -480,7 +503,7 @@ export class Player {
   private drives = new Map<string, DriveRun>();
   private finishedDrives: DriveRun[] = [];
   /** For each joint: its reading at the start, lowest, highest and last, and how far it has gone all told. */
-  readonly trace = new Map<string, { first: number; least: number; most: number; last: number; turned: number; prev: number }>();
+  readonly trace = new Map<string, { first: number; least: number; most: number; last: number; turned: number; prev: number; swings: { way: number; times: number[] } }>();
   readonly partStart: V3[];
   readonly partPeak: { rise: number; moved: number }[];
   readonly touches = new Map<string, { a: number; b: number; first: number; deepest: number; whileStalled: boolean }>();
@@ -488,30 +511,48 @@ export class Player {
   private carrying: { step: Extract<Step, { kind: 'carry' }>; from: V3 } | null = null;
   /** What a step changed in how things look, for the page: part name, and what. */
   readonly looks: { t: number; label: string; spec: StepSpec }[] = [];
-  /** The gas and the loads. */
+  /** The gas and the loads, and what the scene's own formulas do. */
   readonly machine: Machine;
+  readonly acting: Acting;
   /** Its batteries, switches and motors. */
   readonly circuit: Circuit | null;
+  /** What its sensors and its program do. */
+  readonly brain: Brain | null;
   /** Whether parts run through each other, when the scene asks ("no overlaps"). */
   readonly clearance: Clearance | null;
+  /** The same for parts tied to each other by their joints, which no touch is felt between, whether asked or not. */
+  readonly fits: Clearance | null;
 
-  constructor(prepared: Prepared, world: World) {
+  constructor(prepared: Prepared, world: World, untouched: [number, number][] = []) {
     this.p = prepared;
     this.partStart = prepared.plan.parts.map((_, i) => world.pose(i).at);
     this.partPeak = prepared.plan.parts.map(() => ({ rise: 0, moved: 0 }));
     for (const pj of prepared.plan.joints) {
       const v = this.reading(world, pj.joint);
-      this.trace.set(pj.joint.id, { first: v, least: v, most: v, last: v, turned: 0, prev: v });
+      this.trace.set(pj.joint.id, { first: v, least: v, most: v, last: v, turned: 0, prev: v, swings: { way: 0, times: [] } });
     }
     for (const c of world.contacts()) this.atStart.add(`${c.a},${c.b}`);
+    this.circuit = prepared.doc.circuit?.length ? circuitFor(prepared.doc.circuit, prepared.doc.joints) : null;
     try {
-      this.machine = new Machine(prepared.scene.engine, prepared.scene.loads ?? [], world, prepared.duration, (n) => jointNamed(prepared.doc, n), prepared.values.scope);
+      const joint = (n: string) => jointNamed(prepared.doc, n);
+      this.machine = new Machine(prepared.scene.engine, prepared.scene.loads ?? [], world, prepared.duration, joint, prepared.values.scope);
+      this.acting = new Acting(list3(prepared.scene.chambers, 'chambers'), list3(prepared.scene.forces, 'forces'), { joint, part: (n) => partNamed(prepared.doc, prepared.plan, n), place: (n) => placeOf(prepared.doc, prepared.plan, n), scope: prepared.values.scope, world, outside: prepared.outside, electric: electricOf(() => this.circuit) }, prepared.duration);
     } catch (e) {
       throw e instanceof MachineError || e instanceof FormulaError ? new SceneError(`${prepared.scene.title}: ${e.message}`) : e;
     }
-    world.before = (dt) => this.machine.step(dt);
-    this.circuit = wireUp(world, prepared.doc.circuit, prepared.doc.joints);
-    this.clearance = (prepared.scene.expect ?? []).some((l) => OVERLAPS.test(l.trim())) ? new Clearance(prepared.plan, prepared.duration) : null;
+    // What pushes on one joint adds up, whoever it is.
+    const pushes = new Map<string, number>();
+    const push = (joint: string, effort: number) => void pushes.set(joint, (pushes.get(joint) ?? 0) + effort);
+    world.before = (dt) => {
+      for (const k of pushes.keys()) pushes.set(k, 0);
+      this.machine.step(dt, push);
+      this.acting.step(dt, push);
+      for (const [joint, effort] of pushes) world.effortOn(joint, effort);
+    };
+    if (this.circuit) hook(world, this.circuit);
+    try { this.brain = brainFor(prepared.doc, prepared.values.params, prepared.scene, this.acting, world, this.circuit); } catch (e) { throw new SceneError(`${prepared.scene.title}: ${e instanceof Error ? e.message : String(e)}`); }
+    this.clearance = (prepared.scene.expect ?? []).some((l) => OVERLAPS.test(l.trim())) ? new Clearance(prepared.plan, prepared.duration, [...prepared.plan.passing, ...untouched]) : null;
+    this.fits = !this.clearance && untouched.length ? new Clearance(prepared.plan, prepared.duration, untouched, 24, 6000) : null;
     // Actors' weight, for the whole scene.
     for (const a of prepared.actors) if (a.on !== null) world.push(a.on, a.hips, [0, 0, -a.kg * prepared.gravity]);
   }
@@ -570,6 +611,10 @@ export class Player {
       const v = this.reading(world, pj.joint);
       this.machine.mark(pj.joint.id, v, t);
       tr.turned += Math.abs(v - tr.prev);
+      // Where it turned back, for how long a swing takes.
+      const way = Math.sign(v - tr.prev);
+      if (way && tr.swings.way && way !== tr.swings.way) tr.swings.times.push(t);
+      if (way) tr.swings.way = way;
       tr.prev = v;
       tr.last = v;
       tr.least = Math.min(tr.least, v);
@@ -582,7 +627,7 @@ export class Player {
       this.partPeak[i].rise = Math.max(this.partPeak[i].rise, at[2] - s[2]);
       this.partPeak[i].moved = Math.max(this.partPeak[i].moved, Math.hypot(at[0] - s[0], at[1] - s[1], at[2] - s[2]));
     });
-    this.clearance?.sample(world);
+    (this.clearance ?? this.fits)?.sample(world);
     let stalledNow = false;
     for (const run of this.drives.values()) {
       const s = run.step;
@@ -606,7 +651,8 @@ export class Player {
       const key = `${c.a},${c.b}`;
       // What rested against something as drawn is no news, unless it is well into it while a drive is stuck.
       const drawn = this.atStart.has(key);
-      if (jointed.has(key) || c.depth < (drawn ? DRAWN_IN : 0.02) || ((drawn || c.a < 0) && !stalledNow)) continue;
+      // Two parts on one joint lie against each other as a rule; while a drive is stuck, or when they only meet as it turns, that may be what holds it.
+      if ((jointed.has(key) && drawn && !stalledNow) || c.depth < (drawn ? DRAWN_IN : stalledNow ? 0.0002 : 0.02) || ((drawn || c.a < 0) && !stalledNow)) continue;
       const was = this.touches.get(key);
       if (was) {
         was.deepest = Math.max(was.deepest, c.depth);
@@ -630,13 +676,13 @@ export class Player {
 
 /** A measure a scene can name: "turns of pedal", "travel of lever", "ratio of rear to pedal", "rise of saddle". */
 export function measure(text: string, player: Player, world: World | null): Quantity | null {
-  const m = /^\s*(turns|joint|travel|effort|load|speed|ratio|rise|tilt|moves|reach|settled_speed|power|fuel|efficiency|peak_pressure|peak_temperature|knock|fires|volts|amps|watts|brightness|charge)\s+of\s+([\w.-]+)(?:\s+to\s+([\w.-]+))?\s*$/i.exec(text);
+  const m = /^\s*(turns|joint|travel|period|inertia|effort|load|speed|ratio|rise|tilt|moves|reach|settled_speed|power|fuel|efficiency|pressure|least_pressure|peak_pressure|temperature|peak_temperature|flow|knock|fires|volts|amps|watts|brightness|charge|value|highest|lowest)\s+of\s+([\w.-]+)(?:\s+to\s+([\w.-]+))?\s*$/i.exec(text);
   if (!m) return null;
   const [, what, name, other] = m;
   const p = player.p;
   const jointOf = (n: string) => {
     const j = jointNamed(p.doc, n);
-    if (!j) throw new SceneError(`"${text}": no joint "${n}".`);
+    if (!j) throw new SceneError(`"${text}": no joint ${said(n)}${jointsOf(p.doc)}.`);
     const tr = player.trace.get(j.id);
     if (!tr) throw new SceneError(`"${text}": ${n} does not move in this scene.`);
     return { j, tr };
@@ -655,7 +701,18 @@ export function measure(text: string, player: Player, world: World | null): Quan
       const { j, tr } = jointOf(name);
       return angle(j, tr.most - tr.least);
     }
+    case 'period': {
+      const { times } = jointOf(name).tr.swings;
+      if (times.length < 3) throw new SceneError(`"${text}": ${name} did not swing to and fro.`);
+      return { value: (2 * (times[times.length - 1] - times[0])) / (times.length - 1), dims: [0, 0, 1] };
+    }
+    case 'inertia': {
+      const { j } = jointOf(name);
+      return { value: world?.heavy(j.id) ?? 0, dims: j.kind === 'slider' ? [0, 1, 0] : [2, 1, 0] };
+    }
     case 'speed': {
+      const moving = jointNamed(p.doc, name) ? null : partNamed(p.doc, p.plan, name);
+      if (moving !== null && world) return { value: Math.hypot(...world.going(moving)), dims: [1, 0, -1] };
       const { j, tr } = jointOf(name);
       const t = Math.max(1e-6, world?.time ?? p.duration);
       return j.kind === 'slider' ? { value: (tr.last - tr.first) / 1000 / t, dims: [1, 0, -1] } : { value: ((tr.last - tr.first) * Math.PI) / 180 / t, dims: [0, 0, -1] };
@@ -668,7 +725,7 @@ export function measure(text: string, player: Player, world: World | null): Quan
     case 'load': {
       const j = jointNamed(p.doc, name);
       const c = j && world?.bears(j.id);
-      if (!c) throw new SceneError(`"${text}": no joint "${name}" that carries anything.`);
+      if (!c) throw new SceneError(`"${text}": no joint ${said(name)} that carries anything.`);
       return { value: c.peak, dims: [1, 1, -2] };
     }
     case 'ratio': {
@@ -682,7 +739,7 @@ export function measure(text: string, player: Player, world: World | null): Quan
     case 'rise':
     case 'moves': {
       const part = partNamed(p.doc, p.plan, name);
-      if (part === null) throw new SceneError(`"${text}": no part "${name}".`);
+      if (part === null) throw new SceneError(`"${text}": no part ${said(name)}.`);
       const peak = player.partPeak[part];
       return { value: (what === 'rise' ? peak.rise : peak.moved) / 1000, dims: [1, 0, 0] };
     }
@@ -695,14 +752,14 @@ export function measure(text: string, player: Player, world: World | null): Quan
     }
     case 'tilt': {
       const part = partNamed(p.doc, p.plan, name);
-      if (part === null || !world) throw new SceneError(`"${text}": no part "${name}".`);
+      if (part === null || !world) throw new SceneError(`"${text}": no part ${said(name)}.`);
       const [w] = world.pose(part).turn;
       return { value: 2 * Math.acos(Math.min(1, Math.abs(w))), dims: [0, 0, 0], angle: true };
     }
     default: {
       const j = jointNamed(p.doc, name);
-      const q = player.machine.measure(what.toLowerCase(), name, j);
-      if (!q) throw new SceneError(`"${text}": the scene has no engine, or no joint "${name}", to measure that of.`);
+      const q = player.brain?.measure(what.toLowerCase(), name) ?? player.acting.measure(what.toLowerCase(), name) ?? player.machine.measure(what.toLowerCase(), name, j);
+      if (!q) throw new SceneError(`"${text}": the scene has no engine, chamber or joint "${name}" to measure that of.`);
       return q;
     }
   }
@@ -730,16 +787,18 @@ export function check(line: string, player: Player, world: World | null): { line
     const got = valueOf(word[1], player, world);
     const want = evaluate(word[3], player.p.values.scope, sameDims(got.dims, [0, 0, 0]) ? undefined : undefined);
     if (!sameDims(got.dims, want.dims) && !(want.value === 0)) {
-      // An angle measure checked against a plain number means degrees; a length against a plain number means mm.
+      // An angle measure checked against a plain number means degrees; a length against a plain number means mm, how hot it is °C.
       const plain = sameDims(want.dims, [0, 0, 0]);
       if (!plain) throw new SceneError(`"${line}": ${word[1]} and ${word[3]} are not the same kind.`);
-      want.value *= got.dims[0] === 1 ? 1e-3 : 1;
+      if (got.dims[3] === 1) want.value += 273.15;
+      else want.value *= got.dims[0] === 1 ? 1e-3 : 1;
       want.dims = got.dims;
     }
+    const warm = got.dims[3] === 1 && got.dims.every((d, i) => i === 3 || !d);
     const op = word[2].toLowerCase();
     const near = Math.max(Math.abs(want.value) * 0.05, got.angle ? Math.PI / 180 : sameDims(got.dims, [0, 0, 0]) ? 0.01 : 0);
     const pass = op === 'over' || op === 'above' ? got.value > want.value : op === 'under' || op === 'below' ? got.value < want.value : Math.abs(got.value - want.value) <= near;
-    return { line, pass, got: show(got) };
+    return { line, pass, got: warm ? `${figure(got.value - 273.15)} °C` : show(got) };
   }
   // Comparisons, chained: a <= b <= c.
   const parts = s.split(/(<=|>=|<|>)/).map((x) => x.trim());
@@ -817,15 +876,16 @@ const r1 = (v: number) => Math.round(v * 10) / 10;
 export async function runScene(prepared: Prepared, readouts: ReadoutSpec[] = [], tested: Set<string> = new Set(), pause?: () => Promise<void>): Promise<SceneReport> {
   await initPhysics();
   const p = prepared;
+  const untouched = tied(p.plan);
   let world: World;
   try {
-    world = new World(p.plan, { gravity: p.gravity, drives: p.drives, fine: !!p.scene.engine });
+    world = new World(p.plan, { gravity: p.gravity, drives: p.drives, untouched, fine: p.step ?? !!(p.scene.engine || p.scene.chambers?.length) });
   } catch (e) {
     if (e instanceof PhysicsError) throw new SceneError(e.message);
     throw e;
   }
   try {
-    const player = new Player(p, world);
+    const player = new Player(p, world, untouched);
     const STEP = 0.01;
     let last = Date.now();
     while (world.time < p.duration - 1e-9 && !world.broke) {
@@ -890,6 +950,13 @@ export async function runScene(prepared: Prepared, readouts: ReadoutSpec[] = [],
     ];
     const stalled = drives.filter((d) => d.stalled);
     const machine = player.machine.report((j) => jointLabel(p, j));
+    const acting = player.acting.report();
+    machine.lines.push(...acting.lines);
+    machine.wrong.push(...acting.wrong);
+    const thought = player.brain?.report();
+    if (thought) { machine.lines.push(...thought.lines); machine.wrong.push(...thought.wrong); }
+    const fits = player.fits?.result();
+    if (fits && !fits.pass) machine.wrong.push(fits.got);
     const electric = player.circuit ? circuitReport(player.circuit, p.doc.joints) : null;
     machine.wrong.push(...(player.circuit?.parts.filter((s) => s.dead).map((s) => `${s.part.name} ${s.dead}`) ?? []));
     const failed = checks.filter((c) => !c.pass);
@@ -940,7 +1007,7 @@ export async function runTab(doc: Doc, tabText: string, path: string, options: {
 export function sceneText(r: SceneReport): string[] {
   const out = [`SCENE "${r.title}" (${r.seconds} s)`];
   for (const d of r.drives) out.push(d.stalled ? `  ${d.stalled}` : `  drive ${d.joint}: ${d.from} to ${d.to}, reached ${d.reached}, peak effort ${d.peak} (may push ${d.most})`);
-  for (const f of r.follows) out.push(`  ${f.joint} follows ${f.leader} at ${f.ratio}: measured ${f.measured === null ? 'nothing (it did not move)' : f.measured}${f.measured !== null && Math.abs(f.measured - f.ratio) <= Math.max(0.01, Math.abs(f.ratio) * 0.02) ? ' (holds)' : f.measured === null ? '' : ' (DOES NOT HOLD)'}`);
+  for (const f of r.follows) out.push(`  ${f.joint} follows ${f.leader} at ${figure(f.ratio)}: measured ${f.measured === null ? 'nothing (it did not move)' : f.measured}${f.measured !== null && Math.abs(f.measured - f.ratio) <= Math.max(0.01, Math.abs(f.ratio) * 0.02) ? ' (holds)' : f.measured === null ? '' : ' (DOES NOT HOLD)'}`);
   for (const ro of r.readouts) out.push(`  ${ro.name}: ${ro.value}`);
   for (const c of r.inputs) out.push(`  input ${c.pass ? 'ok' : 'FAILS'}: ${c.line}${c.got ? ` (${c.got})` : ''}`);
   for (const c of r.checks) out.push(`  expect ${c.pass ? 'PASS' : 'FAIL'}: ${c.line}${c.got ? ` (got ${c.got})` : ''}`);

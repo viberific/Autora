@@ -203,7 +203,10 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   HTTPS, including upgrades: configured names fail closed until resolved,
   loopback remains allowed; direct authenticated tunnel connectors must be
   explicitly trusted), `tls.ts` (the optional https listener and the
-  certificates it issues), `logs.ts` (the Logs page's ring buffer).
+  certificates it issues), `logs.ts` (the log: the newest
+  5000 lines in memory for the Logs page, every line on disk, and the download), `logstore.ts` (the saved log: one file of JSON
+  lines for each version of Autora in `$AUTORA_HOME/logs`, 20 MB each and 100 MB in all, the oldest version cleared first;
+  incognito chats never written, a deleted chat's lines taken out), `scrub.ts` (blanks what has the shape of a secret).
 - How it learns and runs on its own:
   - `memory.ts`: the memory graph (ranked recall, merging near-copies,
     provisional to confirmed).
@@ -631,7 +634,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   drawn that pick, posts `menu`; while it is open each change posts `menu-update`. `CadWindow` draws it with `BoardMenu`
   (`pins="cad"`; an icon with `opens` opens a panel), its panels with `MenuControls` (which posts `set`, a file as its bytes),
   and adds File's own entries (Save, Rename, Link to…, Open a file…, Maximise, Close). The handle's name is kept by
-  `server/piecefile.ts` (the model has none). On a phone the menu, like every `BoardMenu`, is docked over the chat (S-F2a, S-F2b; placed by `panacea/menuDock.ts`): not in the top layer, so what the app opens over everything is over it too, and the piece ends at its top (`phoneRoom`, and `sheetMotion.ts` while the sheet glides). It stays through touches in the frame (`live`) and in the message box; any other press outside puts it away. Test: `tests/ui-phone-3d-menu.test.ts`.
+  `server/piecefile.ts` (the model has none). On a phone the menu, like every `BoardMenu`, is docked just over the chat, which makes way for it (S-F2a; placed by `panacea/menuDock.ts`; `leaveSheet` in `chatLayout.ts` tells the sheet how much), and its first level is a bar (S-F2b): seven tools (`barOf` in `src/frames/bar.ts`, shared with the editors' menu) out of the piece's `icons`, in their order, so what is picked must come first in that list (`PICKED_BAR` in `CadWindow.tsx`), then More. A number in it slides (S-F2c, `src/frames/scrub.ts`, `lib/useScrub.ts`): not in the top layer, so what the app opens over everything is over it too, and the piece ends at its top (`phoneRoom`, and `sheetMotion.ts` while the sheet glides). It stays through touches in the frame (`live`) and in the message box; any other press outside puts it away. Test: `tests/ui-phone-3d-menu.test.ts`. A long hold buzzes once, by the browser (`autora-3d/patches/one-buzz.patch`, applied last; `tests/one-buzz.test.ts`).
   Modes that outlast the menu (Sculpting, a Groom brush, Show the bones) are switches in their panels. Tests:
   `tests/ui-cad-piece.test.ts`, `tests/ui-cad-parts.test.ts`. The patch is to be applied to the 3D-Modeling repository, or the
   next sync loses it.
@@ -690,10 +693,10 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   joint works inside it; what overlaps); `World` writes that as a MuJoCo model (`@mujoco/mujoco`, Apache-2.0, its 6 MB wasm loaded
   only when something is tried) and steps it at 1 ms. The window (`createTryView`, driven by `ModelViewer3D`'s `animate`) and the
   agent (`physics_try` in `tryout.ts`, on the server) run the same `World`, so they cannot disagree. Trying changes nothing in the
-  document: shapes are moved by their scene roots alone, and `leave()` puts the drawn matrices back exactly. Only the
-  mechanics move things: a hand (`grab(part, at)`) works a part that hangs on a joint (`pulls`) and nothing else, and on a mechanism
-  that stands loose the pull is answered on the part the rest hangs from, so it never drags the whole along. `grab(part, at, true)`
-  carries a part off level, for a scene's `carry` step alone. A change to the model goes on in the new world when
+  document: shapes are moved by their scene roots alone, and `leave()` puts the drawn matrices back exactly. A hand (`grab(part, at)`) works a part that hangs on a joint (`pulls`), and on a mechanism that stands loose the pull is answered on
+  the part the rest hangs from, so it never drags the whole along; what is loose, or what a loose machine stands on, it picks up, held
+  the way round it is. `grab(part, at, true)` carries a part off stood up, for a scene's `carry` step. While a hand is on a mechanism
+  `yieldTo(part)` has all that drives it let go and stops it; `yieldTo(null)` gives it back. A change to the model goes on in the new world when
   the parts and joints are the same (`adopt`), and ends the try when they are not. Traps: MuJoCo's glue makes functions from text,
   which the frame's Content-Security-Policy refuses: `autora-3d/scripts/mujoco-glue.mjs` writes them out when it is built (and
   fails the build if that code changes), so the policy stays as it is; model numbers are z up and mm, the scene y up, the engine
@@ -704,7 +707,16 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   finds a drive for opens the ordinary right-click menu (nothing else appears); `World.spin` turns a joint that has no motor. `personFor`
   finds a seat, holds and pedals by name (`SEATS`, `HOLDS`, `STEPS`; a valve seat is no chair), `poseOf` works out the pose each frame, and
   `body.ts` bends the body, one skin in `bodyMesh.ts` ("Human Figure T-Pose" from mint.gg, CC0, chosen by the person; 19,192
-  triangles). The agent sees the same person with `render {person}`. On a mechanism of over 2,000 pieces the window's `World` is `light`:
+  triangles). With no seat but a deck or a board (`DECKS`) they stand on it. Their fingers close round what they hold (`gripping` in
+  `body.ts`). `worker` (`physics/worked.ts`) has them do the work: legs press the pedals round, arms work a bar that rocks, as hard and as fast as people do, unless the
+  design's own scene says who pushes what. The agent sees the same person with `render {person}`.
+  **Taking hold** (`physics/hand.ts`, `handMesh.ts`, `components/handView.ts`): a press held still (`TAP_MS`) on anything not bolted down takes hold of it, by mouse or
+  finger (`TryView.takes`, so the phone's hold opens no menu there; a tap still does), and a grey hand closes round it: `takeHold` finds a bar or a flat in the triangles near the
+  press, lets the palm down on it and closes each finger until it meets something. The hand is the WebXR Input Profiles' generic hand (Amazon, MIT: `autora-3d/scripts/hand-mesh-license.txt`),
+  turned into `handMesh.ts` by `autora-3d/scripts/hand-mesh.mjs`. `render {hand: "crank"}` draws it. A quick drag still works a joint at once, and on a loose thing turns the view.
+  **Its own scene** (`project/live.ts`): what is tried in the window runs by the design's first scene (fire, forces, program, drives), on the `Player` that checks it, for as long as it is tried;
+  with no scene, by its motors. After a hand has held it the scene begins again from where it stands. `ridden` puts somebody in from the start where the scene has them. Tests: `tests/hold-3d.test.ts`,
+  which drives `createTryView` itself with no browser. On a mechanism of over 2,000 pieces the window's `World` is `light`:
   pairs in a closed ring of joints, or that follow one another (`guided`), are not tested for contact, which is most of the work (the
   radial engine: 230 ms to 66 ms for 10 ms of motion, the same angle to every digit). `physics_try` never is. Tests: `tests/play-3d.test.ts`.
   **Tyres** (`physics/tyre.ts`): `drumsOf` turns a round lined up with x, y or z into stacked cylinders, so a wheel rolls on its true round
@@ -781,6 +793,22 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   on a strong spring, or an engine), so a scene with those takes several times as long. A cam or gear with a bore is cut into wedges
   for touching and pushes unevenly: leave the bore out when the shaft is the same part. What is still missing: `docs/GAPS-3D-MACHINES-2026-12-30.md`.
   Tests: `tests/machines-3d.test.ts`, `tests/calc-3d.test.ts`.
+- **Any other machine** (`autora-3d/src/calc/`, `physics/chamber.ts`, `project/acting.ts`; what it closed and what is open: `docs/GAPS-3D-ENGINEERING-2026-12-31.md`).
+  No machine is built in: only what never changes, in pieces. `calc/laws/` holds the laws as text (`"stress = force / area"`), each name with its unit and where the
+  law holds; to add one, write it there, with a published answer in `tests/engineering-3d.test.ts`: units are checked when it is read, and it can be turned round, found, listed and asked for by itself.
+  `project/formula.ts` reads formulas (units in five kinds, compiled to plain functions), `calc/solver.ts` picks which equation gives which name and solves the rings,
+  `calc/sheet.ts`, `workout.ts`, `overtime.ts` and `best.ts` are `design_calculate {what: "work_out"}`, `calc/guides.ts` is `{what: "guide"}`: by what a machine does, never by its name. `physics/nature.ts` has air, gases, liquids, planets, threads.
+  In a scene, `chambers` and `forces` are `project/acting.ts`: a chamber is its volume as a formula of the joints, and its push on each joint is pressure times how that volume grows with it. Liquids are
+  solved together in one step (`LiquidChamber.together`); what is too light for the step is made as heavy as it can follow (`World.brace`). `physics/tied.ts` says which parts do not push each other by touching, since a joint already holds
+  them: "no overlaps" still looks at their true shapes. `project/curves.ts` turns `{x, y, t}` into points. `design_get {example: "rotary"}` is all of it in five files.
+  No propellants, explosives, weapons or guidance go in here. Tests: `tests/engineering-3d.test.ts`, `tests/any-machine-3d.test.ts`.
+- **Whole machines, and new ones** (`autora-3d/src/calc/needs.ts`, `mechanisms.ts`, `plans.ts`, `project/plan.ts`, `closed.ts`): `plan.json` says what a thing is, what it must reach, and for each job its kinds bring which
+  parts do it. `design_check` holds the design to it: a job nothing does is MISSING, a sum that fails or gas that nothing shuts in is WRONG, and for a real thing its figures are held against what was looked up. Jobs and mechanisms are
+  elements by what they do; no machine is in there by name, and none is to be added. `project/forgive.ts` reads near misses in the files the way they can only be meant, and says so. Tests: `tests/works-3d.test.ts`,
+  `tests/new-machines-3d.test.ts` (a petrol skateboard and an arm-and-leg bike, which are fixtures of the tests and nowhere in the app).
+- **Electronics** (`autora-3d/src/project/electronics.ts`, `boards.ts`, `program.ts`, `brain.ts`, `sketch.ts`): `electronics.json` says what is sensed, moved and told by hand, and the program's lines; pins, volts, fuse, wires and the
+  shopping list are worked out, `brain.ts` runs the program with the moving machine, and `sketch.ts` writes the same program for the real board. `boards.ts` holds parts sold by name, with their datasheets' figures; any other can be given in the
+  file. Worked out truly: the circuit, the battery's sag, a sensor's fineness and lateness. Simplified: a brushless motor is a plain one, a servo or stepper holds its place, radio is a delay and a loss, and there is no electrical noise. Test: `tests/electronics-3d.test.ts`.
 - **What joints carry, and wear** (`physics/world.ts` `feel`, `physics/bearing.ts`, `calc/wear.ts`): after every step the world reads what each joint holds (`bears(id)`: now, mean, the most, and which way
   on its first part as it was drawn). Scenes expect it (`load of <joint>`), `physics_load` (`from_joint`) and a saved test (`from: {scene, joint}`) take it as their load, and the window's Strength offers it after a try. The pin a load comes through
   does not hold the part as well. A joint's `bearing` sets how it rubs from that load and its speed (Stribeck); a joint that closes a loop has none of it. A rider is a weight welded to the seat's piece (`WorldOptions.riders`). `wearOf` is the one fatigue sum, for `design_calculate` and for strength. Test: `tests/forces-3d.test.ts`.
@@ -1193,7 +1221,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   - The menu itself, its panels, field, icons, pins, keys and values, is `src/frames/menu.ts` and `menu.css`: one for Documents,
     Sheets, Slides and the PDF editor. Office's pages take it as a script that `office/shims.mjs` makes of it (`window.__autoraPieceMenu`);
     the PDF editor imports it. On a phone it is docked at the foot of its frame (`docked`, S-F2a): it cannot be drawn outside the frame, so the page is told (`menuInFrame`,
-    `panacea/menuDock.ts`), folds the chat while it is up and lets the frame end at the message box above the keyboard (`phoneRoom`); `--pm-dock` ends the work where it starts. Change it there and both change; tests drive it through `office/shim/rail.js` (`docmenu`) and the PDF (`ui-pdfwindow`).
+    `panacea/menuDock.ts`), moves the chat down by the menu's height (`tall`) and lets the frame end where the chat starts (`phoneRoom`); `--pm-dock` ends the work where the menu starts. Its bar is the host's `bar()`: `bar` in `office/shim/menu-map.js` by what is picked, `PDF_WORDS_BAR` in the PDF's `piece-menu.ts`. **Trap:** a finger in a frame is not seen by the page, so the frame says when one is down (`finger`, `iframe[data-finger]`); without it the page took a hold for reaching into the work and folded the chat under it (`lib/reach.ts`). Change it there and both change; tests drive it through `office/shim/rail.js` (`docmenu`) and the PDF (`ui-pdfwindow`).
     Its search tries the words as typed first; when they name nothing, `src/frames/words.ts` says what else they may be called (image is Picture, a
     plural, color), for this menu and the canvas's (`src/lib/panacea/menuSearch.ts`). A word only one entry goes by is its `says`, or `ALSO` in `menu-map.js`.
   - `rail.js` says what is in the menu and when it opens, keeps the piece bare (the ribbon out of sight, no status bar, side panes floating over the
@@ -1388,6 +1416,9 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
     thread card must be added to the `:has()` exemption there.
 - `tests/`: plain `tsx` scripts, one per area. `npm test` runs every
   `tests/*.test.ts` it finds (`tests/run.ts`), so a new file needs no wiring.
+  Updates have two: `update.test.ts` starts the server on data folders that older versions wrote (`fixtures/old-data`, made by
+  `scripts/make-old-data.mjs`), and `scripts/check-image.mjs` starts the built image on what the version Umbrel offers now left,
+  in the image workflow. `scripts/old-chats.mjs` is what both put in, look for and go on with, all of it made up.
 - `docs/ARCHITECTURE.md`: why it is built this way.
 
 ## The agent loop (`server/turn/`)

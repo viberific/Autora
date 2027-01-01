@@ -1,9 +1,8 @@
 /**
- * Where this installation is reached: the public names it answers to, the dev copy's name, and its address and name on
- * the home network (docs/REVIEW-2026-12.md R23).
+ * Where this installation is reached: the public names it answers to, and its address and name on the home network
+ * (docs/REVIEW-2026-12.md R23).
  *
- * Each has two sources. The server's environment (AUTORA_ALLOWED_HOSTS, AUTORA_DEV_HOSTS, AUTORA_LAN_URL,
- * AUTORA_LAN_HOST: a compose file, its .env, a shell) and what the person saved in Settings, System, Addresses, kept
+ * Each has two sources. The server's environment (AUTORA_ALLOWED_HOSTS, AUTORA_LAN_URL, AUTORA_LAN_HOST: a compose file, its .env, a shell) and what the person saved in Settings, System, Addresses, kept
  * in `addresses.json` beside the settings file so it outlives an update. The names are the two lists together; an
  * address or name saved in Settings wins over the environment's.
  *
@@ -19,8 +18,6 @@ import { stateDir } from "./state";
 interface Addresses {
   /** Public names Autora answers to beyond addresses, localhost and private names (server/crosssite.ts). */
   allowedHosts: string[];
-  /** Names dev mode's live copy is opened at (server/devmode.ts). */
-  devHosts: string[];
   /** The box's address on the home network, scheme and port included: the relay's way in from the house. */
   lanUrl: string;
   /** The name the box answers to at home (umbrel.local): the Home page's house links. */
@@ -31,6 +28,12 @@ const MAX_NAMES = 20;
 
 let file = (): string => path.join(stateDir(), "addresses.json");
 let saved: Addresses | null = null;
+/**
+ * Names that used to open dev mode's copy of Autora, which is gone: saved ones, and any in an old AUTORA_DEV_HOSTS. They are
+ * refused, and not let through to Autora itself by a domain they are under: nobody set them up to lead here. Typed in Settings
+ * as a name of Autora's own, one is let in like any other.
+ */
+let retired: string[] = [];
 
 /** Tests: keep the file somewhere else, and forget what was read. */
 export function useAddressesFile(at: string): void {
@@ -73,24 +76,24 @@ function load(): Addresses {
   const kept = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   saved = {
     allowedHosts: cleanNames(Array.isArray(kept.allowedHosts) ? kept.allowedHosts : [], true),
-    devHosts: cleanNames(Array.isArray(kept.devHosts) ? kept.devHosts : [], false),
     lanUrl: cleanUrl(kept.lanUrl),
     lanHost: cleanName(kept.lanHost, false),
   };
+  retired = cleanNames(Array.isArray(kept.devHosts) ? kept.devHosts : [], false);
   return saved;
 }
 
 function persist(next: Addresses): void {
-  writeAtomic(file(), JSON.stringify(next, null, 2));
+  writeAtomic(file(), JSON.stringify({ ...next, ...(retired.length ? { devHosts: retired } : {}) }, null, 2));
   saved = next;
   inForce = null;
 }
 
-/* Read on every request (the name check), so the environment's four strings are parsed once per value they hold. */
+/* Read on every request (the name check), so the environment's strings are parsed once per value they hold. */
 let parsedEnv: { key: string; value: Addresses } | null = null;
 let inForce: { key: string; value: Addresses } | null = null;
 const envKey = (env: NodeJS.ProcessEnv) =>
-  [env.AUTORA_ALLOWED_HOSTS, env.AUTORA_DEV_HOSTS, env.AUTORA_LAN_URL, env.AUTORA_LAN_HOST].map((v) => v ?? "").join("\n");
+  [env.AUTORA_ALLOWED_HOSTS, env.AUTORA_LAN_URL, env.AUTORA_LAN_HOST].map((v) => v ?? "").join("\n");
 
 /** What the environment says. `*` in AUTORA_ALLOWED_HOSTS (the check turned off) is kept as it is. */
 export function environmentAddresses(env: NodeJS.ProcessEnv = process.env): Addresses {
@@ -99,7 +102,6 @@ export function environmentAddresses(env: NodeJS.ProcessEnv = process.env): Addr
   const allowed = String(env.AUTORA_ALLOWED_HOSTS ?? "");
   const value: Addresses = {
     allowedHosts: allowed.split(",").some((n) => n.trim() === "*") ? ["*"] : cleanNames(allowed, true),
-    devHosts: cleanNames(env.AUTORA_DEV_HOSTS, false),
     lanUrl: cleanUrl(env.AUTORA_LAN_URL),
     lanHost: cleanName(env.AUTORA_LAN_HOST, false),
   };
@@ -120,7 +122,6 @@ export function effectiveAddresses(env: NodeJS.ProcessEnv = process.env): Addres
   const theirs = environmentAddresses(env);
   const value: Addresses = {
     allowedHosts: [...new Set([...theirs.allowedHosts, ...mine.allowedHosts])],
-    devHosts: [...new Set([...theirs.devHosts, ...mine.devHosts])],
     lanUrl: mine.lanUrl || theirs.lanUrl,
     lanHost: mine.lanHost || theirs.lanHost,
   };
@@ -128,13 +129,11 @@ export function effectiveAddresses(env: NodeJS.ProcessEnv = process.env): Addres
   return value;
 }
 
-/** The allowed names as server/crosssite.ts reads them: comma-separated. */
-export function allowedHostsSetting(): string {
-  return effectiveAddresses().allowedHosts.join(",");
-}
-
-export function devHostsSetting(): string {
-  return effectiveAddresses().devHosts.join(",");
+/** The allowed names as server/crosssite.ts reads them: comma-separated, a name kept out with a "!" before it. */
+export function allowedHostsSetting(env: NodeJS.ProcessEnv = process.env): string {
+  const names = effectiveAddresses(env).allowedHosts;
+  const out = [...retired, ...cleanNames(env.AUTORA_DEV_HOSTS, false)].filter((n) => !names.includes(n));
+  return [...out.map((n) => `!${n}`), ...names].join(",");
 }
 
 export function lanUrlSetting(): string | undefined {
@@ -155,19 +154,15 @@ export function keepOnUse(host: string | undefined, env: NodeJS.ProcessEnv = pro
   const authority = host.trim().toLowerCase().replace(/\.$/, "");
   const name = authority.replace(/:\d+$/, "");
   const theirs = environmentAddresses(env);
-  if (!theirs.allowedHosts.length && !theirs.devHosts.length && !theirs.lanUrl) return;
+  if (!theirs.allowedHosts.length && !theirs.lanUrl) return;
   const mine = load();
-  const next: Addresses = { ...mine, allowedHosts: [...mine.allowedHosts], devHosts: [...mine.devHosts] };
+  const next: Addresses = { ...mine, allowedHosts: [...mine.allowedHosts] };
   let changed = false;
   /* The environment's entry this name came in under: the name itself, or a `.domain` it is under (a wildcard behind a
      reverse proxy), which is kept whole so every name under it goes on working. Never `*`, the check turned off. */
   const entry = theirs.allowedHosts.find((e) => e === name || (e.startsWith(".") && (name === e.slice(1) || name.endsWith(e))));
   if (entry && !mine.allowedHosts.includes(entry) && next.allowedHosts.length < MAX_NAMES) {
     next.allowedHosts.push(entry);
-    changed = true;
-  }
-  if (theirs.devHosts.includes(name) && !mine.devHosts.includes(name) && next.devHosts.length < MAX_NAMES) {
-    next.devHosts.push(name);
     changed = true;
   }
   /* An origin is `scheme://host[:port]`, the port left out when it is the scheme's own, as a Host header leaves it. */
@@ -188,7 +183,7 @@ export function keepOnUse(host: string | undefined, env: NodeJS.ProcessEnv = pro
  * the page making the change (the name it is open at, `arrivedAs`).
  */
 export function setAddresses(
-  input: { allowedHosts?: unknown; devHosts?: unknown; lanUrl?: unknown; lanHost?: unknown },
+  input: { allowedHosts?: unknown; lanUrl?: unknown; lanHost?: unknown },
   arrivedAs: { host?: string; stillAllowed: (host: string, allowed: string) => boolean },
 ): { ok: true; addresses: Addresses } | { ok: false; error: string } {
   const mine = load();
@@ -201,13 +196,6 @@ export function setAddresses(
     if (bad) return { ok: false, error: `"${bad}" is not a domain name.` };
     if (typed.length > MAX_NAMES) return { ok: false, error: `At most ${MAX_NAMES} names.` };
     next.allowedHosts = cleanNames(typed, true);
-  }
-  if (input.devHosts !== undefined) {
-    const typed = listed(input.devHosts);
-    const bad = typed.find((n) => !cleanName(n, false));
-    if (bad) return { ok: false, error: `"${bad}" is not a host name.` };
-    if (typed.length > MAX_NAMES) return { ok: false, error: `At most ${MAX_NAMES} names.` };
-    next.devHosts = cleanNames(typed, false);
   }
   if (input.lanUrl !== undefined) {
     const typed = String(input.lanUrl ?? "").trim();
@@ -223,9 +211,6 @@ export function setAddresses(
   }
   const theirs = environmentAddresses();
   const allowed = [...new Set([...theirs.allowedHosts, ...next.allowedHosts])];
-  const devs = new Set([...theirs.devHosts, ...next.devHosts]);
-  const both = allowed.find((n) => devs.has(n));
-  if (both) return { ok: false, error: `"${both}" cannot be both Autora's name and dev mode's: dev mode takes every request for it.` };
   if (arrivedAs.host && !arrivedAs.stillAllowed(arrivedAs.host, allowed.join(","))) {
     return { ok: false, error: `This page is open at ${arrivedAs.host.replace(/:\d+$/, "")}; without it in the list, this page would be shut out.` };
   }

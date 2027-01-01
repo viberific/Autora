@@ -200,15 +200,18 @@ async function main() {
       await sleep(900);
       await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
       await phone.locator(".pa-board-menu-icons").waitFor({ timeout: 5_000 });
+      // A bar first: one row, seven tools at most, and the rest under More (S-F2b).
+      const bar = await phone.locator(".pa-board-menu-bar button").evaluateAll((els) => els.map((e) => ({ top: Math.round(e.getBoundingClientRect().top), w: (e as HTMLElement).offsetWidth, h: (e as HTMLElement).offsetHeight })));
+      assert.equal(new Set(bar.map((b) => b.top)).size, 1, "one row");
+      assert.ok(bar.length <= 9 && bar.every((b) => b.h >= 40 && b.w >= 34), `a finger's size each (${JSON.stringify(bar)})`);
+      await phone.getByRole("button", { name: "More", exact: true }).last().tap();
+      await phone.locator(".pa-board-menu-main").waitFor({ timeout: 5_000 });
       const tall = (sel: string) => phone.locator(sel).first().evaluate((el) => Math.round((el as HTMLElement).offsetHeight));
       assert.ok(await tall(".pa-board-menu-main > button") >= 40, "a row");
       const field = phone.locator(".pa-board-menu-ask input");
       assert.ok(await tall(".pa-board-menu-ask input") >= 38, "the field");
       // Under 16px a phone zooms the whole page in as the field is tapped.
       assert.ok(parseFloat(await field.evaluate((el) => getComputedStyle(el).fontSize)) >= 16, "the field's letters");
-      // The icons keep the person's two rows of five (S-M2a).
-      const rows = await phone.locator(".pa-board-menu-icons > button").evaluateAll((els) => [...new Set(els.map((e) => Math.round(e.getBoundingClientRect().top)))].length);
-      assert.ok(rows <= 2, `${rows} rows of icons`);
       await phone.touchscreen.tap(...Object.values(await middle(root(phone).filter({ hasText: "File" }))) as [number, number]);
       const rename = panel(phone, 1).locator(":scope > button").filter({ hasText: "Rename" });
       await rename.waitFor();
@@ -220,7 +223,8 @@ async function main() {
       assert.ok(seen.w >= 34 && seen.h >= 34, `and hit (${seen.w} by ${seen.h})`);
       await phone.touchscreen.tap(...Object.values(await middle(pin)) as [number, number]);
       await phone.touchscreen.tap(...Object.values(await middle(rename)) as [number, number]);
-      await phone.getByRole("button", { name: "Back", exact: true }).tap();
+      // Back to More, and Back to the bar.
+      for (let i = 0; i < 2; i++) { await phone.locator(".pa-board-menu").getByRole("button", { name: "Back", exact: true }).tap(); await sleep(200); }
       await until("Rename among the quick icons", async () => (await phone.locator('.pa-board-menu-icons > button[aria-label^="Rename"]').count()) === 1);
       assert.equal(await phone.locator(".pa-board-menu").count(), 1, "the menu is still there");
       await phone.context().close();

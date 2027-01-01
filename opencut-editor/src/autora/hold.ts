@@ -28,7 +28,6 @@ export function beginHold(e: React.PointerEvent, opts: HoldOptions): () => void 
   const at = { x: e.clientX, y: e.clientY };
   let timer: number | null = window.setTimeout(() => {
     timer = null;
-    navigator.vibrate?.(10);
     opts.onHold(at);
   }, HOLD_MS);
   const stop = () => {

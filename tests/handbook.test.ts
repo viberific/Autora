@@ -170,7 +170,7 @@ await test("the 3D manual teaches the piece's menu and not the bars, rail, pane 
   for (const needle of ["Panacea piece with no window bar", "right-click menu", "A right-click picks what is under the pointer first", "finger held",
     "Shift+F10", "Ask Autora", "up to ten icons", "Add", "Edit", "Combine", "Shape (Size & position", "Push & pull", "Edges", "Surface (Material", "Model (Parts", "Library", "View",
     "Send to", "File", "left out, not dimmed", "Pick several", "independent copy", "Edit inside", "its entries can be ringed",
-    "on a handle too", "On a phone the model can be turned", "On a phone the menu stands over the chat", "There is no All commands there", "happen at once, with no question: Undo brings it back"]) {
+    "on a handle too", "On a phone the model can be turned", "On a phone the menu is a bar just over the chat", "There is no All commands there", "More has every group by name", "holding a finger on it and sliding", "happen at once, with no question: Undo brings it back"]) {
     assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
   }
   for (const gone of ["open All tools", "parts pane runs down", "Search by name", "round, coloured tool bar", "Clear the model…", "the Rig card", "Hair card", "Light card", "Export & file", "window's top bar"]) {
@@ -279,7 +279,7 @@ await test("the Video manual says how a person makes the edits video_edit makes"
 
 await test("the 3D manual teaches checks, versions, comments and drawings, and what the strength test now covers", () => {
   const cad = manualText("cad");
-  for (const needle of ["Run its checks", "Lay it out on a print bed", "Go back to this", "Leave a comment", "Mark done", "cad_design_set", "cad_design_run", "min_wall(", "cad_design_calculate", "example engine", "ready-made shapes", "no overlaps", "NOT PROVED", "95 real materials", "no_collisions(sweep", "CANNOT SAY", "it is not a pass", "3MF", "bucklesAtKg"]) {
+  for (const needle of ["Run its checks", "Lay it out on a print bed", "Go back to this", "Leave a comment", "Mark done", "cad_design_set", "cad_design_run", "min_wall(", "cad_design_calculate", "example engine", "example rotary", "work_out", "guide", "chambers", "OUTSIDE", "ready-made shapes", "no overlaps", "NOT PROVED", "95 real materials", "no_collisions(sweep", "CANNOT SAY", "it is not a pass", "3MF", "bucklesAtKg"]) {
     assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
   }
   assert.ok(!cad.includes("long thin parts buckling"), "buckling is no longer left out");
@@ -303,7 +303,7 @@ await test("the 3D manual teaches looking with cad_scene_view and the generation
 
 await test("the 3D manual teaches Try it, what parts are made of and joints, and that how much the agent does is the person's to say", () => {
   const cad = manualText("cad");
-  for (const needle of ["Try it and Joints: see Trying it", "brings the model alive", "exactly where it was drawn", "Start over (R)", "Only the mechanics move things while it runs", "cannot be dragged", "pulled along that joint", "Bolted down", "Turns about", "The other way round", "Goes with",
+  for (const needle of ["Try it and Joints: see Trying it", "brings the model alive", "exactly where it was drawn", "Start over (R)", "Press and hold any part that is not bolted down", "a grey hand takes hold of it", "worked along it", "runs as its own first scene says", "stops for the hand", "on a loose thing it turns the view", "Bolted down", "Turns about", "The other way round", "Goes with",
     "cad_physics_get", "cad_physics_set", "cad_joint_set", "cad_physics_try", "from none of it to all of it", "and wait", "you do the whole job", "never call something strong or safe", "Two kinds of shape", "three groups"]) {
     assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
   }
@@ -311,7 +311,7 @@ await test("the 3D manual teaches Try it, what parts are made of and joints, and
 
 await test("the 3D manual teaches playing with a model: running it, somebody in the seat, their eyes", () => {
   const cad = manualText("cad");
-  for (const needle of ["Run its motor", "Turn it over", "Put someone in the seat", "Stand someone beside it", "Look through their eyes", "Take the person out", "Go in closer", "Who (an adult or a child)", "person: adult", "Air pressure in psi", "80 psi"]) {
+  for (const needle of ["Run its motor", "Turn it over", "Put someone in the seat", "Stand someone on it", "Stand someone beside it", "press the pedals round", "Look through their eyes", "Take the person out", "Go in closer", "Who (an adult or a child)", "person: adult", "Air pressure in psi", "80 psi"]) {
     assert.ok(cad.includes(needle), `the 3D manual lacks "${needle}"`);
   }
 });
@@ -523,7 +523,7 @@ await test("the Photo manual says the menu follows the picture: Undo once there 
 
 await test("the PDF manual says a phone's PDF is a piece with no bar or grid: every tool through the menu a press and hold opens (PD-7)", () => {
   const pdf = manualText("pdf");
-  for (const needle of ["On a phone too the PDF is a piece with no bar", "a press and hold on the page (half a second, without moving) opens", "has Rename and Close there too", "on a phone it is \"press and hold the page, Pages, Merge files"]) {
+  for (const needle of ["On a phone too the PDF is a piece with no bar", "a press and hold on the page (half a second, without moving) opens", "has Rename and Close there too", "on a phone it is \"press and hold the page, More, Pages, Merge files"]) {
     assert.ok(pdf.includes(needle), `the PDF manual lacks "${needle}"`);
   }
   for (const gone of ["The bar follows the work", "open All tools", "one floating bar", "Maximise is called Full screen"]) assert.ok(!pdf.includes(gone), `the PDF manual still says "${gone}"`);

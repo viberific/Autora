@@ -1,0 +1,26 @@
+{
+  "part": "cover",
+  "material": "aluminium-cast",
+  "fixed": true,
+  "shapes": [
+    {
+      "make": "outline",
+      "name": "front",
+      "points": {"x": "145 mm * cos(t)", "y": "130 mm * sin(t)", "t": ["0 deg", "360 deg"]},
+      "holes": [
+        {"at": [0, 0], "diameter": 52},
+        {"at": [-125, 38], "diameter": 8.5},
+        {"at": [-70, 102], "diameter": 8.5},
+        {"at": [24, 112], "diameter": 8.5},
+        {"at": [108, 72], "diameter": 8.5},
+        {"at": [-125, -38], "diameter": 8.5},
+        {"at": [-70, -102], "diameter": 8.5},
+        {"at": [24, -112], "diameter": 8.5},
+        {"at": [108, -72], "diameter": 8.5}
+      ],
+      "length": 12,
+      "at": [0, 0, "W"]
+    },
+    {"make": "tube", "name": "front_bush", "diameter": 52, "bore": 43.1, "length": 12, "at": [0, 0, "W"]}
+  ]
+}

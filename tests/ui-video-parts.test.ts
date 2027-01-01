@@ -66,6 +66,9 @@ async function main() {
       el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.x + r.width / 3, clientY: r.y + r.height / 3, button: 2 }));
     }, where);
     await page.waitForSelector(".pa-board-menu", { timeout: 8_000 });
+    // On a phone the field is under the bar's More (S-F2b).
+    const more = page.locator(".pa-board-menu-bar").getByRole("button", { name: "More" });
+    if (await more.count()) await more.click();
     await page.locator(".pa-board-menu-ask input").fill(words);
     await sleep(200);
     const found = await page.locator(".pa-board-menu-hits [role=option]").allInnerTexts();

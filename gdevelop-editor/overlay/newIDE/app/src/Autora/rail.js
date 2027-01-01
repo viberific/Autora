@@ -311,7 +311,6 @@ export const sceneMenu = (x: number, y: number): boolean => {
     const canvas = document.elementFromPoint(x, y);
     if (canvas)
       canvas.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: pressed, pointerType: 'touch', isPrimary: true }));
-    if (navigator.vibrate) navigator.vibrate(10);
     tellAutora({ menu: { x: Math.round(x), y: Math.round(y) } });
   }
   return true;

@@ -128,8 +128,9 @@ export function allowedHost(host: string | undefined, extra = allowedSource()): 
   return listed(name, extra);
 }
 
-/** Whether the allowed names include `name`: exactly, or under a `.domain` entry; `*` names everything. */
+/** Whether the allowed names include `name`: exactly, or under a `.domain` entry; `*` names everything, `!name` keeps one out. */
 function listed(name: string, extra: string): boolean {
+  if (extra.split(",").some((raw) => raw.trim().toLowerCase() === `!${name}`)) return false;
   for (const raw of extra.split(",")) {
     const entry = raw.trim().toLowerCase();
     if (!entry) continue;

@@ -10,6 +10,7 @@ import type { V3 } from '../physics/solid';
 import { lastsText } from '../calc/wear';
 import { jointNamed, partNamed, runTab, type SceneReport } from './scene';
 import { DesignError, matterFor } from './design';
+import { said } from './fault';
 
 /** A saved stress test: one part, how it is held, what pushes on it, and what passing means. */
 export interface TestFile {
@@ -77,7 +78,7 @@ async function pushedIn(doc: Doc, scene: string, joint: string, tested: Set<stri
   const text = doc.design?.files[scene];
   if (text === undefined) throw new DesignError(`${path}: there is no scene file "${scene}".`);
   const j = jointNamed(doc, joint);
-  if (!j) throw new DesignError(`${path}: there is no joint "${joint}".`);
+  if (!j) throw new DesignError(`${path}: there is no joint ${said(joint)}.`);
   const [onA, onB] = [tested.has(j.a), j.b !== null && tested.has(j.b)];
   if (onA === onB) throw new DesignError(`${path}: ${joint} does not push on the part that is tested.`);
   const kept = played.get(doc) ?? new Map<string, Promise<SceneReport[]>>();
@@ -100,7 +101,7 @@ export async function runTest(doc: Doc, text: string, path = 'test'): Promise<Te
   const part = partNamed(doc, plan, bodyName);
   if (part === null) {
     const names = doc.design?.parts.map((p) => p.name) ?? [];
-    throw new DesignError(`${path}: no part called "${bodyName}".`, names.length ? `Parts: ${names.join(', ')}` : 'Compile a design first.');
+    throw new DesignError(`${path}: no part called ${said(bodyName)}.`, names.length ? `Parts: ${names.join(', ')}` : 'Compile a design first.');
   }
   const tested = doc.bodies.filter((b) => plan.partOf.get(b.id) === part);
   const others = doc.bodies.filter((b) => plan.partOf.has(b.id) && plan.partOf.get(b.id) !== part);
@@ -190,7 +191,7 @@ export async function runTest(doc: Doc, text: string, path = 'test'): Promise<Te
 /** A stress test's report as plain lines, for the command line and the agent. */
 export function testText(r: TestReport): string[] {
   const out = [`TEST "${r.title}" on ${r.body}`];
-  for (const a of r.applied) out.push(`  ${a.name}: ${a.newtons} N at [${a.at.map((v) => Number(v.toFixed(2))).join(', ')}], pushing [${a.way.map((v) => Number(v.toFixed(3))).join(', ')}]`);
+  for (const a of r.applied) out.push(`  ${typeof a.name === 'string' ? a.name : 'force'}: ${a.newtons} N at [${a.at.map((v) => Number(v.toFixed(2))).join(', ')}], pushing [${a.way.map((v) => Number(v.toFixed(3))).join(', ')}]`);
   if (r.weakest) out.push(`  Weakest: ${r.weakest.shape} (${r.weakest.material}) at [${r.weakest.at.map((v) => Number(v.toFixed(1))).join(', ')}]`);
   if (r.holdsUpToN !== null) out.push(`  Gives way at ${r.holdsUpToN} N; bends ${r.bendsMm} mm at this load`);
   if (r.bucklesAtN !== null) out.push(`  Bows sideways and folds (buckles) at ${r.bucklesAtN} N, before the material gives way`);

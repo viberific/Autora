@@ -1,0 +1,7 @@
+{
+  "title": "A hard pull on the handle",
+  "target": 2,
+  "body": "crank",
+  "clamps": [{"name": "pinion", "faces": [[[-14, 28, 161], [14, 28, 161], [14, 48, 189], [-14, 48, 189]]]}],
+  "forces": [{"name": "hand", "faces": [[[150, -150, 189]]], "force": [0, 0, -150]}]
+}

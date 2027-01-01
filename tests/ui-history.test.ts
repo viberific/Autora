@@ -89,6 +89,7 @@ void officeTests(async ({ app, browser, test }) => {
     const tracks = async () => ((await app.api("GET", `/api/studio/${s}/doc`)).body.doc.tracks as { name: string }[]).map((t) => t.name);
     assert.equal((await tracks()).length, 2);
     await page.locator(".st-window .st-transport").evaluate((el) => { const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.right - 20, clientY: r.y + 10, button: 2 })); });
+    await page.locator(".pa-board-menu-bar").getByRole("button", { name: "More" }).click();
     await page.locator(".pa-board-menu-ask input").fill("history");
     await page.keyboard.press("Enter");
     await page.waitForSelector(".history li");

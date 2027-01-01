@@ -17,7 +17,7 @@ const laid = (piece: OfficePiece) => piece.frame.evaluate(() => {
   const v = { w: innerWidth, h: innerHeight }, panels = [...document.querySelectorAll("#autora-pmenu .pm-panel")];
   return {
     outside: panels.map((p) => p.getBoundingClientRect()).filter((r) => r.x < 0 || r.y < 0 || r.right > v.w + 1 || r.bottom > v.h + 1).map((r) => [r.x, r.y, r.right, r.bottom].map(Math.round)),
-    low: [...(panels.at(-1)?.querySelectorAll(".pm-row > button:not(.pm-pin)") ?? [])].map((b) => Math.round(b.getBoundingClientRect().height)).filter((h) => h < 40),
+    low: [...(panels.at(-1)?.querySelectorAll<HTMLElement>(":is(.pm-row > button:not(.pm-pin), .pm-bar button)") ?? [])].filter((b) => b.offsetWidth).map((b) => Math.round(b.getBoundingClientRect().height)).filter((h) => h < 40),
     keyboard: !!document.activeElement?.closest("input, textarea, [contenteditable='true']"),
   };
 });
@@ -60,8 +60,13 @@ await officeTests(async ({ app, browser, test }) => {
       await sleep(250);
       assert.equal(await piece.menuUp(), true, "it is still there after the finger is lifted");
       assert.deepEqual(await laid(piece), { outside: [], low: [], keyboard: false });
+      const icons = (await piece.shown()).icons;
+      assert.ok(icons.length > 1 && icons.length <= 7, `a bar of seven tools at most (S-F2b): ${icons.join(", ")}`);
+      await piece.click("More", "#autora-pmenu .pm-to-more");
+      await sleep(250);
+      assert.deepEqual(await laid(piece), { outside: [], low: [], keyboard: false }, "under More");
       const root = (await piece.shown()).groups;
-      assert.ok(root.includes(group) && root.includes("Autora") && !root.includes("All commands"), `every group is at the root (S-F2b): ${root.join(", ")}`);
+      assert.ok(root.includes(group) && !root.includes("All commands"), `every group is under More (S-F2b): ${root.join(", ")}`);
     });
     await test(`${name}: a press held while the editor is busy is a press held, once it hears of it`, async () => {
       await piece.closeMenu();
@@ -136,6 +141,7 @@ await officeTests(async ({ app, browser, test }) => {
       await test("Documents: a tap on the menu straight after the lift is heard: the field takes the caret, and the words typed find a command", async () => {
         const now = await doc.line(0);
         await doc.menu({ x: now.x - 10, y: now.y });
+        await doc.click("More", "#autora-pmenu .pm-to-more");
         await doc.click("the field", ".pm-launch-in");
         await until("the caret in the field", () => doc.frame.evaluate(() => document.activeElement?.className === "pm-launch-in"), 2_000);
         await doc.page.keyboard.type("table");

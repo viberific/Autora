@@ -42,7 +42,7 @@ export function createFigure(scene: THREE.Scene) {
   return {
     /** `inside`: seen from inside their own head, of which nothing is drawn. */
     show(pose: Pose, inside = false) {
-      bent(inside ? { ...pose.frames, head: new THREE.Matrix4().makeScale(0, 0, 0).setPosition(pose.eyes.clone().addScaledVector(pose.look, -400)) } : pose.frames, at, facing);
+      bent(inside ? { ...pose.frames, head: new THREE.Matrix4().makeScale(0, 0, 0).setPosition(pose.eyes.clone().addScaledVector(pose.look, -400)) } : pose.frames, at, facing, pose.held);
       spots.needsUpdate = true;
       ways.needsUpdate = true;
     },

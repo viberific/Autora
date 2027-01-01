@@ -1,0 +1,27 @@
+{
+  "records": [
+    {
+      "id": "mem-tqxwcu2ffj",
+      "kind": "fact",
+      "scope": "workspace",
+      "title": "Shed door faces south",
+      "body": "The door of the garden shed faces south.",
+      "tags": [
+        "agent-authored"
+      ],
+      "status": "confirmed",
+      "pinned": false,
+      "source_session": "session-mycdmrhy-28ec1ac05f052aa4",
+      "source_seq": 26,
+      "created": 1798770702,
+      "updated": 1798770702,
+      "uses": 2,
+      "last_used": 1798770702,
+      "superseded_by": null,
+      "worked": 0,
+      "replaces": null,
+      "subject": "shed"
+    }
+  ],
+  "links": []
+}

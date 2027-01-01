@@ -23,6 +23,15 @@ export function workRectVisible(
     rect.top + rect.height <= viewport.top + viewport.height + 1;
 }
 
+/** A menu is over the conversation, which has moved down for it (sheetMotion.ts): the work keeps the room a half sheet leaves. */
+const pressed = () => !!document.querySelector(".conversation-flow.is-sheet[data-pressed]");
+
+/** Where a maximised piece ends while a menu of its own is at the foot of its frame (menuDock.ts, menuInFrame); null when there is none. */
+export function menuFoot(): number | null {
+  const at = document.querySelector<HTMLElement>("iframe[data-menu-foot]")?.dataset.menuFoot;
+  return at ? Number(at) : null;
+}
+
 /** Where the room for work ends on a phone: just above the conversation's sheet, which lies over the foot of the board.
     A sheet opened to the full screen covers the board; the work keeps the room a half sheet leaves, so nothing is
     re-framed into no room at all while the person reads. */
@@ -33,7 +42,7 @@ function aboveSheet(board: DOMRect): number {
   /* A full sheet keeps the room a half sheet leaves. That room is the half sheet's own top edge (its 8px foot inset
      and its height, sheetHeights.ts), not a fraction of the board: the two differed by 7px, so opening to full
      re-framed the board and the dotted grid behind it shifted (2026-12-28). */
-  const top = sheet.top - 8 > board.top + board.height * 0.2 ? sheet.top - 8 : halfSheetTop(board) - 8;
+  const top = sheet.top - 8 > board.top + board.height * 0.2 && !pressed() ? sheet.top - 8 : halfSheetTop(board) - 8;
   return Math.min(board.bottom, top);
 }
 
@@ -87,12 +96,12 @@ export function phoneRoom(board: Element, was: PhoneRoom | null): PhoneRoom {
   const floor = halfSheetTop(rect);
   // On its side the open conversation is a column beside the board (ConversationFlow.css, .is-beside) and takes none of its height.
   // Only a sheet opened to full (its top at the top of the board) leaves the card the room a half sheet leaves; a sheet at
-  // half or a little is followed exactly, so the card ends where the sheet starts.
-  const sheetTop = at && at.height > 0 && !sheet?.matches(".is-beside") ? (at.top <= rect.top + rect.height * 0.2 ? Math.max(at.top, floor) : at.top) : rect.bottom;
+  // half or a little is followed exactly, so the card ends where the sheet starts. One pressed down by a menu leaves what a half sheet does.
+  const sheetTop = pressed() ? floor : at && at.height > 0 && !sheet?.matches(".is-beside") ? (at.top <= rect.top + rect.height * 0.2 ? Math.max(at.top, floor) : at.top) : rect.bottom;
   // A menu docked over the conversation (S-F2a) is as much the end of the room as the sheet is: the work is never under it. On its side it is beside the work.
   const menu = document.querySelector(".pa-board-menu.is-docked")?.getBoundingClientRect();
   const docked = !!menu && menu.height > 0 && menu.width > rect.width * 0.7;
-  const foot = docked ? Math.min(sheetTop, menu.top) : sheetTop;
+  const foot = menuFoot() ?? (docked ? pressed() ? menu.top : Math.min(sheetTop, menu.top) : sheetTop);
   const whole = Math.max(0, foot - rect.top);
   // The card that fills the room follows the sheet as it is pulled: its height is the room above the sheet, live. The
   // pieces on the board keep the size they were drawn to, so pulling the sheet never reshapes what is on the canvas.

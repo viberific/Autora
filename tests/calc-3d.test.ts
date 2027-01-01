@@ -29,7 +29,7 @@ await test("the sums are listed, each says what it takes, and a wrong name or fi
   const { sums } = (await engine.execute("design_calculate", {})).result as { sums: Record<string, string> };
   assert.ok(Object.keys(sums).length >= 35);
   for (const what of Object.keys(sums)) assert.ok((await engine.execute("design_calculate", { what })).ok, what);
-  for (const [args, words] of [[{ what: "gears" }, /Sums: .*gear_pair/], [{ what: "pressure_wall", with: { across: 80 } }, /does not take across.*bore \(mm\)/], [{ what: "pressure_wall", with: { bore: 80, pressure: "50 bar", material: "cheese" } }, /cheese/]] as const) {
+  for (const [args, words] of [[{ what: "cogs" }, /Sums: .*gear_pair/], [{ what: "pressure_wall", with: { across: 80 } }, /does not take across.*bore \(mm\)/], [{ what: "pressure_wall", with: { bore: 80, pressure: "50 bar", material: "cheese" } }, /cheese/]] as const) {
     const r = await engine.execute("design_calculate", args);
     assert.ok(!r.ok && words.test(`${r.error} ${r.hint}`), JSON.stringify(r));
   }

@@ -3,7 +3,7 @@ import { shortcut } from "../../lib/panacea/keys";
 import { FILE_WORDS } from "../../lib/panacea/fileOrder";
 import type { PieceKey } from "../../lib/workspace";
 import type { BoardMenuEntry, BoardMenuIcon, BoardMenuItem } from "./BoardMenu";
-import { IconCopy, IconEdit, IconFolder, IconHand, IconLink, IconMaximize, IconMinimize, IconRotateCcw, IconRotateCw, IconSave, IconX, IconClock } from "../Icons";
+import { IconCopy, IconEdit, IconFolder, IconHand, IconLink, IconMaximize, IconMinimize, IconRotateCcw, IconRotateCw, IconSave, IconX, IconClock, IconSparkle } from "../Icons";
 
 type Act = () => void;
 /** A step back or forward: `off` while there is none (it stays, greyed, S-W3); `label` names the step ("Undo Crop"). */
@@ -83,7 +83,7 @@ export function autoraGroup(p: { writes?: { person: boolean; set: (person: boole
     ...(p.control ? [{ label: p.control.mine ? "Hand back" : "Take control", icon: <IconHand size={15} />, on: p.control.mine, act: w(p.control.act) }] : []),
     ...(p.extra ?? []).map((e) => ({ ...e, act: w(e.act) })),
   ];
-  return items.length ? { label: "Autora", items } : null;
+  return items.length ? { label: "Autora", icon: <IconSparkle size={15} />, items } : null;
 }
 
 /**

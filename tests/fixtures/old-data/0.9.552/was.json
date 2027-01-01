@@ -1,0 +1,176 @@
+{
+ "settings": {
+  "provider": "local",
+  "model": "made-up-1",
+  "address": "http://127.0.0.1:38041/v1",
+  "look": "dark"
+ },
+ "chats": {
+  "session-mycdmt2c-f564d4a73980b0ba": {
+   "title": "Bread & butter: crème",
+   "pinned": true,
+   "mode": "build",
+   "said": [
+    "user: How long does sourdough rise?",
+    "agent: About 12 hours at 20 °C. 🍞\n\n```\nflour 500 g\nwater 350 g\n```",
+    "user: And with cold water?",
+    "agent: Longer: about 16 hours.",
+    "user: What is in this picture?",
+    "agent: A small red square."
+   ]
+  },
+  "session-mycdmrhy-28ec1ac05f052aa4": {
+   "title": "Garden shed",
+   "pinned": false,
+   "mode": "build",
+   "said": [
+    "user: Write my shed notes to a file.",
+    "artifact_save {\"name\":\"shed-notes.md\",\"content\":\"# Shed notes\\n\\n- 3 m by 2 m, door to the south\\n- Roof: 30 degrees, cedar shingles\\n- Crème brûlée paint for the trim\\n\",\"note\":\"Notes on the shed\"}",
+    "agent: Your shed notes are saved.",
+    "user: Draw the shed.",
+    "cad_batch {\"commands\":[{\"tool\":\"shape_add\",\"args\":{\"kind\":\"box\",\"name\":\"Walls\",\"x\":0,\"y\":0,\"width\":300,\"depth\":200,\"height\":220}},{\"tool\":\"shape_add\",\"args\":{\"kind\":\"box\",\"name\":\"Roof\",\"x\":0,\"y\":0,\"elevation\":220,\"width\":340,\"depth\":240,\"height\":12}}]}",
+    "agent: Here is the shed: walls and a flat roof for now.",
+    "user: Remember that my shed door faces south.",
+    "memory_write {\"title\":\"Shed door faces south\",\"body\":\"The door of the garden shed faces south.\",\"kind\":\"fact\",\"subject\":\"shed\"}",
+    "agent: I will remember that.",
+    "user: What do I still have to buy?",
+    "todo {\"todos\":[\"Buy cedar shingles\",\"Buy two hinges\"]}",
+    "agent: | Thing | How many |\n|---|---|\n| Shingles | 240 |\n| Hinges | 2 |\n\nThat is **all**.",
+    "agent: | Thing | How many |\n|---|---|\n| Shingles | 240 |\n| Hinges | 2 |\n\nThat is **all**.",
+    "user: How many files are in the shed folder?",
+    "terminal {\"command\":\"echo 3 files\"}",
+    "agent: There are 3 files.",
+    "agent: There are 3 files.",
+    "user: Make a tool that tells the floor area of the shed.",
+    "tool_create {\"name\":\"shed_floor\",\"description\":\"Tells the floor area of the garden shed.\",\"parameters\":[],\"script\":\"echo The floor is 6 square metres\"}",
+    "agent: The tool is made.",
+    "agent: The tool is made."
+   ]
+  },
+  "session-init": {
+   "title": "New Session",
+   "pinned": false,
+   "mode": "agent",
+   "said": []
+  }
+ },
+ "files": {
+  "file_e9234f0d893bea33": {
+   "name": "Händel, notes.txt",
+   "type": "text/plain",
+   "folder": "fold_b05268758c54",
+   "sum": "a7b2c13a0d76751369c9cc92eaaf067a6fe6c0757c9876905e94655f280a7337"
+  },
+  "file_bac543b7ac8028c4": {
+   "name": "red square.png",
+   "type": "image/png",
+   "folder": null,
+   "sum": "0b103e7d0065f481b7a671435c51a0f79dfe701f6bd069484bb33ab08c715b99"
+  },
+  "file_1d1065621c2c33ea": {
+   "name": "shed-notes.md",
+   "type": "text/markdown",
+   "folder": null,
+   "sum": "4bf1dbda7866500f9cd3aefb14f2805be4b6c7d7a789e17087356c132c6f930a"
+  }
+ },
+ "folders": {
+  "fold_b05268758c54": "House"
+ },
+ "models": {
+  "session-mycdmrhy-28ec1ac05f052aa4": [
+   {
+    "name": "Walls",
+    "elevation": 0,
+    "height": 220,
+    "points": [
+     {
+      "x": -150,
+      "y": -100
+     },
+     {
+      "x": 150,
+      "y": -100
+     },
+     {
+      "x": 150,
+      "y": 100
+     },
+     {
+      "x": -150,
+      "y": 100
+     }
+    ]
+   },
+   {
+    "name": "Roof",
+    "elevation": 220,
+    "height": 12,
+    "points": [
+     {
+      "x": -170,
+      "y": -120
+     },
+     {
+      "x": 170,
+      "y": -120
+     },
+     {
+      "x": 170,
+      "y": 120
+     },
+     {
+      "x": -170,
+      "y": 120
+     }
+    ]
+   }
+  ]
+ },
+ "memory": {
+  "mem-tqxwcu2ffj": {
+   "title": "Shed door faces south",
+   "body": "The door of the garden shed faces south.",
+   "kind": "fact",
+   "status": "confirmed"
+  }
+ },
+ "agents": {
+  "agent_autora": {
+   "name": "Autora",
+   "instructions": "",
+   "enabled": true
+  },
+  "agent_15a5ec6734": {
+   "name": "Gardener",
+   "instructions": "You know about sheds.",
+   "enabled": true
+  }
+ },
+ "skills": {
+  "shed-care": {
+   "description": "How to look after a shed. Use when a shed comes up.",
+   "status": "live"
+  }
+ },
+ "jobs": {
+  "job-mycdmtca-i6z1": {
+   "name": "Oil the hinges",
+   "cron": "0 9 1 4 *",
+   "prompt": "Remind me to oil the hinges.",
+   "enabled": false
+  }
+ },
+ "notebooks": {
+  "nb_d375ae0a3691": {
+   "title": "Garden",
+   "entries": [
+    {
+     "id": "en_37c0b06e5b",
+     "title": "Roses",
+     "text": "Prune them in March."
+    }
+   ]
+  }
+ }
+}

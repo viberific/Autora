@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import type { Joint } from '../types';
 import type { Matter } from './matter';
 import { list, type Plan, type PlannedJoint } from './plan';
-import type { Piece } from './solid';
+import { overlapOf, solidOf, type Piece } from './solid';
 import { rubbing } from './bearing';
 import { tyreStiffness, tyreUnder } from './tyre';
 import { AIR, aeroOf, airOn, type Aero, type AeroOverride, type Flying } from './aero';
@@ -56,8 +56,10 @@ export interface WorldOptions {
    * piston in its bore, meshed gears) are not felt for against each other, which is most of the work.
    */
   light?: boolean;
-  /** The shortest step there is, for what happens fast (gas burning in a cylinder). */
-  fine?: boolean;
+  /** Parts that pass each other here because something else looks whether they fit (physics/tied.ts). */
+  untouched?: [number, number][];
+  /** The shortest step there is, for what happens fast (gas burning in a cylinder), or a shorter one still, s. */
+  fine?: boolean | number;
   /** Air: lift and drag on every part that moves, as a wing (or a blunt body) in still air. Off unless asked for. */
   air?: boolean;
   /** kg/m³, instead of the sea-level 1.225. */
@@ -83,7 +85,8 @@ const MM = 0.001;
 const RAD = Math.PI / 180;
 
 /** The step a design needs, seconds: a light part on a strong spring (a valve) would jump through its seat in one ordinary step. */
-export function stepOf(plan: Plan, fine = false): number {
+export function stepOf(plan: Plan, fine: boolean | number = false): number {
+  if (typeof fine === 'number') return fine;
   let need = fine ? FINEST : STEP;
   for (const { joint: j, a, b } of plan.joints) {
     if (!j.spring || j.kind === 'ball') continue;
@@ -164,8 +167,8 @@ export class World {
   time = 0;
   /** The numbers ran away (two things forced into the same place, a motor far too strong); it stopped there. */
   broke = false;
-  private m: MjModel;
-  private d: MjData;
+  private m!: MjModel;
+  private d!: MjData;
   private body: number[];
   private actuators: string[];
   private jointAt = new Map<string, { q: number; v: number; kind: Joint['kind'] }>();
@@ -173,6 +176,9 @@ export class World {
   private root: number[];
   private heft: number[];
   private held: Hold | null = null;
+  /** What drives these joints lets go while a hand has hold of their mechanism: by dof, and by their motors. */
+  private slack = new Set<number>();
+  private slackMotors = new Map<number, [number, number]>();
   private quiet = 0;
   private size: number;
   /** Pieces that bounce: which body, and how they answer a knock. */
@@ -198,6 +204,8 @@ export class World {
   private wound = new Map<number, number>();
   before: ((seconds: number) => void) | null = null;
   private pushed = new Map<number, number>();
+  /** What a braced joint weighs of itself, by dof. */
+  private own = new Map<number, { armature: number; all: number }>();
   /** Joints turned over with no motor of their own, by dof: how fast (rad/s or m/s), what they weigh to turn, and the push it has come to need. */
   private spun = new Map<number, { speed: number; heavy: number; extra: number }>();
   private carried = new Map<string, Carried>();
@@ -210,16 +218,26 @@ export class World {
     if (!plan.parts.length) throw new PhysicsError('There is nothing visible to try.');
     this.plan = plan;
     this.step = stepOf(plan, options.fine);
-    const built = write(plan, options);
+    const raise = (o: WorldOptions) => {
+      const xml = write(plan, o);
+      try {
+        this.m = mj!.MjModel.from_xml_string(xml.xml);
+      } catch (e) {
+        throw new PhysicsError(`This model cannot be tried: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      this.d = new mj!.MjData(this.m);
+      return xml;
+    };
+    let built = raise(options);
+    const bitten = this.bitten(plan, built.root, built.size);
+    if (bitten.length) {
+      this.d.delete();
+      this.m.delete();
+      built = raise({ ...options, untouched: [...(options.untouched ?? []), ...bitten] });
+    }
     this.notes = [...plan.notes, ...built.notes, ...stiffly(plan)];
     this.root = built.root;
     this.size = built.size;
-    try {
-      this.m = mj.MjModel.from_xml_string(built.xml);
-    } catch (e) {
-      throw new PhysicsError(`This model cannot be tried: ${e instanceof Error ? e.message : String(e)}`);
-    }
-    this.d = new mj.MjData(this.m);
     const id = (kind: 'mjOBJ_BODY' | 'mjOBJ_JOINT', name: string) => mj!.mj_name2id(this.m, mj!.mjtObj[kind].value, name);
     this.body = plan.parts.map((_, i) => id('mjOBJ_BODY', `p${i}`));
     built.tree.forEach((p, i) => {
@@ -313,6 +331,28 @@ export class World {
     return deep;
   }
 
+  /**
+   * Parts held to each other by joints that start inside each other only because of what they touch with: a round hole is made of
+   * flats, and a tyre rolls as a full drum though its wheel is in its hole. Drawn clear of each other, they would jam from the
+   * first moment, so they are left to pass.
+   */
+  private bitten(plan: Plan, root: number[], size: number): [number, number][] {
+    mj!.mj_forward(this.m, this.d);
+    const at = new Map(plan.parts.map((_, i) => [mj!.mj_name2id(this.m, mj!.mjtObj.mjOBJ_BODY.value, `p${i}`), i]));
+    const deep = new Map<string, [number, number]>();
+    const from = (i: number) => (plan.parts[i].fixed ? -1 : root[i]);
+    const slight = 0.05 * MM * Math.min(1, size / (100 * MM));
+    this.touching((c) => {
+      const [a, b] = c.bodies.map((x) => at.get(x) ?? -1).sort((x, y) => x - y);
+      if (a < 0 || a === b || c.dist > -slight || from(a) !== from(b)) return;
+      deep.set(`${a},${b}`, [a, b]);
+    });
+    return [...deep.values()].filter(([a, b]) => plan.parts[a].bodies.every((x) => plan.parts[b].bodies.every((y) => {
+      const [s, t] = [solidOf(x), solidOf(y)];
+      return !s || !t || overlapOf(s, t) <= 0.0005;
+    })));
+  }
+
   private touching(look: (c: { dist: number; bodies: [number, number] }) => void) {
     const all = this.d.contact;
     const of = this.m.geom_bodyid;
@@ -361,7 +401,7 @@ export class World {
   /** Each step, before it: where each drive holds its joint, or how hard it pushes when it has let go. */
   private steer() {
     for (const d of this.driven.values()) {
-      if (d.target === null) continue;
+      if (d.target === null || this.slack.has(d.v)) continue;
       const q = this.d.qpos[d.q];
       const near = d.kind === 'slider' ? MM : RAD;
       const band = d.kind === 'slider' ? 0.5 * MM : 0.5 * RAD;
@@ -470,6 +510,72 @@ export class World {
     if (Math.abs(effort) > 1e-6) this.quiet = 0;
   }
 
+  /** Seconds since it began, to the very step (`time` moves on only at the end of each stretch). */
+  get now() { return this.d.time; }
+
+  /** What a joint has to move, kg or kg·m², as it is drawn. */
+  heavy(id: string): number | null {
+    const j = this.jointAt.get(id);
+    return !j || j.kind === 'ball' ? null : Math.max(1e-15, this.own.get(j.v)?.all ?? this.m.dof_M0[j.v]);
+  }
+
+  /**
+   * A push that grows very quickly as a joint moves (a shut-in liquid): `stiff`, N/m or N·m/rad. A light part on it would swing to
+   * and fro many times within one step and shake itself to pieces; it is made as heavy as the step can follow. What holds it, and
+   * how fast it goes on the whole, stay the same; only how quickly it gets going does not. Asked for from `before`, at every step.
+   */
+  brace(id: string, stiff: number) {
+    const j = this.jointAt.get(id);
+    if (!j || j.kind === 'ball') return;
+    const more = Math.max(0, stiff) * this.step ** 2;
+    let own = this.own.get(j.v);
+    if (!own) this.own.set(j.v, (own = { armature: this.m.dof_armature[j.v], all: this.m.dof_M0[j.v] }));
+    const mass = more > 0.02 * own.all ? more : 0;
+    if (this.m.dof_armature[j.v] !== own.armature + mass) {
+      (this.m.dof_armature as Float64Array)[j.v] = own.armature + mass;
+      // A part that hangs on one plain joint has its weight worked out once and for all: there it is told as well.
+      (this.m.dof_M0 as Float64Array)[j.v] = own.all + mass;
+    }
+  }
+
+  /** How fast a part's middle goes, m/s along x, y and z. */
+  going(part: number): V3 {
+    const b = this.body[part];
+    const [p, w, r] = [this.d.xpos, this.d.cvel, this.m.body_rootid[b] * 3];
+    // cvel is measured at the centre of the whole assembly, turning first.
+    const out = new THREE.Vector3(w[b * 6], w[b * 6 + 1], w[b * 6 + 2]).cross(new THREE.Vector3(p[b * 3] - this.d.subtree_com[r], p[b * 3 + 1] - this.d.subtree_com[r + 1], p[b * 3 + 2] - this.d.subtree_com[r + 2]));
+    return [out.x + w[b * 6 + 3], out.y + w[b * 6 + 4], out.z + w[b * 6 + 5]];
+  }
+
+  /** How fast a part turns, rad/s about x, y and z. */
+  spinning(part: number): V3 {
+    const b = this.body[part] * 6;
+    return [this.d.cvel[b], this.d.cvel[b + 1], this.d.cvel[b + 2]];
+  }
+
+  /**
+   * A push on a part for this step alone (asked for from `before`): newtons at a point of it (mm, as it is drawn), and newton-metres.
+   * `turns`: they are said as the part is drawn, and turn with it.
+   */
+  lean(part: number, on: V3, force: V3, torque: V3, turns: boolean) {
+    if (this.plan.parts[part].fixed || ![...force, ...torque].every(Number.isFinite)) return;
+    const c = this.plan.parts[part].centre;
+    const [b, q] = [this.body[part], this.d.xquat];
+    const now = new THREE.Quaternion(q[b * 4 + 1], q[b * 4 + 2], q[b * 4 + 3], q[b * 4]);
+    const arm = new THREE.Vector3(...on.map((v, k) => (v - c[k]) * MM) as V3).applyQuaternion(now);
+    const [f, t] = [new THREE.Vector3(...force), new THREE.Vector3(...torque)];
+    if (turns) { f.applyQuaternion(now); t.applyQuaternion(now); }
+    this.apply(b, f, arm.cross(f).add(t));
+    this.quiet = 0;
+  }
+
+  /** From here on as from the beginning: the clock at nothing, all as it stands. */
+  restart() {
+    this.d.time = 0;
+    this.time = 0;
+    this.quiet = 0;
+  }
+
   /** Something is about to happen to it. */
   wake() { this.quiet = 0; }
 
@@ -535,6 +641,7 @@ export class World {
       for (const [v, s] of this.spun) this.crank(v, s);
       for (const [v, force] of this.wound) this.d.qfrc_applied[v] += force;
       for (const [v, force] of this.pushed) this.d.qfrc_applied[v] += force;
+      for (const v of this.slack) this.d.qfrc_applied[v] = 0;
       const before = this.d.time;
       mj!.mj_step(this.m, this.d);
       if (this.carried.size) this.feel();
@@ -699,11 +806,51 @@ export class World {
   }
 
   /**
-   * Takes hold of a part at a point (mm, where it is now): `level` carries it off whole, unless it is bolted down; otherwise it is a
-   * hand working the joint it hangs on, and false when there is none to work.
+   * A hand has hold of a mechanism (a part of it), or of none: what drives it lets go meanwhile, and it stops for the hand, as
+   * somebody would stop a machine before they turn it over. Fire, motors, programs and turning it over all start again after.
+   */
+  yieldTo(part: number | null) {
+    for (const [i, range] of this.slackMotors) this.m.actuator_forcerange.set(range, i * 2);
+    this.slackMotors.clear();
+    this.slack.clear();
+    this.quiet = 0;
+    if (part === null) return;
+    // All that moves with it: through its joints, and through what follows them, but not through what is bolted down.
+    const with_ = new Set([part]);
+    const joints = new Set<string>();
+    const loose = (i: number) => i >= 0 && !this.plan.parts[i].fixed;
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const { joint: j, a, b } of this.plan.joints) {
+        if (joints.has(j.id) || !([a, b].some((i) => loose(i) && with_.has(i)) || (j.follows && joints.has(j.follows.joint)) || this.plan.joints.some((x) => joints.has(x.joint.id) && x.joint.follows?.joint === j.id))) continue;
+        joints.add(j.id);
+        for (const i of [a, b]) if (loose(i)) with_.add(i);
+        grew = true;
+      }
+    }
+    for (const id of joints) {
+      const at = this.jointAt.get(id);
+      if (!at) continue;
+      const dofs = at.kind === 'ball' ? 3 : 1;
+      for (let k = 0; k < dofs; k++) { this.slack.add(at.v + k); this.d.qvel[at.v + k] = 0; }
+      const i = this.actuators.indexOf(id);
+      if (i >= 0) {
+        const range = this.m.actuator_forcerange as Float64Array;
+        this.slackMotors.set(i, [range[i * 2], range[i * 2 + 1]]);
+        this.m.actuator_forcerange.set([0, 0], i * 2);
+      }
+      const d = this.driven.get(id);
+      if (d?.held) this.hold(d, false);
+    }
+    mj!.mj_forward(this.m, this.d);
+  }
+
+  /**
+   * Takes hold of a part at a point (mm, where it is now): `level` carries it off whole, stood up; otherwise it is a hand, which
+   * works the joint the part hangs on, or picks up what is loose, held the way round it is. False when it is bolted down.
    */
   grab(part: number, at: V3, level = false): boolean {
-    if (level ? this.plan.parts[part].fixed : !this.pulls(part)) return false;
+    if (this.plan.parts[part].fixed) return false;
     const { at: centre, turn } = this.pose(part);
     const now = new THREE.Quaternion(turn[1], turn[2], turn[3], turn[0]);
     // Stood up the short way: whichever of its sides is nearest to being up goes up.
@@ -712,7 +859,7 @@ export class World {
     const stand = new THREE.Quaternion().setFromUnitVectors(sides.reduce((a, c) => (c.dot(up) > a.dot(up) ? c : a)), up).multiply(now);
     const q = now.clone().invert();
     const on = new THREE.Vector3(...at).sub(new THREE.Vector3(...centre)).multiplyScalar(MM).applyQuaternion(q);
-    this.held = { part, on, to: new THREE.Vector3(...at).multiplyScalar(MM), level, stand };
+    this.held = { part, on, to: new THREE.Vector3(...at).multiplyScalar(MM), level: level || this.carries(part), stand: level ? stand : now };
     this.quiet = 0;
     return true;
   }
@@ -741,7 +888,7 @@ export class World {
     return this.root[part] === part && !this.plan.parts[part].fixed;
   }
 
-  /** Whether a hand can work a part: it hangs on a joint. What is loose, or what a loose mechanism stands on, is moved by the mechanics alone. */
+  /** Whether a part hangs on a joint, for a hand to work it by. What is loose can only be picked up. */
   pulls(part: number): boolean {
     return this.root[part] !== part && !this.plan.parts[part].fixed;
   }
@@ -773,7 +920,7 @@ export class World {
     let turns = this.m.body_invweight0[b * 2 + 1];
     let gives = light + (h.level ? 0 : turns * arm.lengthSq());
     const root = this.root[h.part];
-    const base = !h.level && root >= 0 && !this.plan.parts[root].fixed ? this.body[root] : -1;
+    const base = !h.level && root >= 0 && root !== h.part && !this.plan.parts[root].fixed ? this.body[root] : -1;
     const back = new THREE.Vector3();
     if (base >= 0) {
       spin.sub(new THREE.Vector3(w[base * 6], w[base * 6 + 1], w[base * 6 + 2]));
@@ -848,6 +995,24 @@ export class World {
     mj!.mj_forward(this.m, this.d);
     return true;
   }
+}
+
+/** How thick a cloud of points is, as a share of how long: nothing when they all lie in one plane. */
+function flatness(p: ArrayLike<number>): number {
+  const at = (i: number) => new THREE.Vector3(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
+  const all = Array.from({ length: p.length / 3 }, (_, i) => at(i));
+  const far = (by: (v: THREE.Vector3) => number) => all.reduce((best, v) => (by(v) > by(best) ? v : best), all[0]);
+  const a = all[0];
+  const b = far((v) => v.distanceTo(a));
+  const long = b.distanceTo(a);
+  if (!(long > 0)) return 0;
+  const u = b.clone().sub(a).divideScalar(long);
+  const off = (v: THREE.Vector3) => { const d = v.clone().sub(a); return d.addScaledVector(u, -d.dot(u)); };
+  const c = off(far((v) => off(v).length()));
+  if (!(c.length() > 1e-6 * long)) return 0;
+  const n = new THREE.Vector3().crossVectors(u, c.normalize());
+  const heights = all.map((v) => v.clone().sub(a).dot(n));
+  return (Math.max(...heights) - Math.min(...heights)) / long;
 }
 
 /** Touching: how grippy and how bouncy, in the engine's words. */
@@ -989,6 +1154,8 @@ function write(plan: Plan, options: WorldOptions): Written {
     }
     if (piece.kind === 'cylinder') return `<geom type="cylinder" size="${n(piece.radius * MM)} ${n(piece.half * MM)}" pos="${at(piece.at)}" zaxis="${vec(piece.axis)}" condim="6" ${touch(matter.friction, matter.bounce, piece.radius * MM, stiff)}/>`;
     if (piece.kind === 'box') return `<geom type="box" size="${vec(piece.half, MM)}" pos="${at(piece.at)}" quat="${vec(piece.turn)}" ${touch(matter.friction, matter.bounce, Math.min(...piece.half) * MM, stiff)}/>`;
+    // A sliver as flat as paper has no inside for the engine to work with, and nothing to rest on that its neighbours have not.
+    if (flatness(piece.points) < 1e-5) return '';
     const name = `m${meshes.length}`;
     const points: string[] = [];
     for (let i = 0; i < piece.points.length; i += 3) points.push(at([piece.points[i], piece.points[i + 1], piece.points[i + 2]]));
@@ -1067,7 +1234,7 @@ function write(plan: Plan, options: WorldOptions): Written {
   }
   const skipped = options.light && parts.reduce((n, p) => n + p.pieces.length, 0) > MANY ? guided(plan) : [];
   if (skipped.length) notes.push('So many pieces that parts guided by their joints are not felt for against each other here: whether they would jam is for a try by Autora to say.');
-  const passing = [...new Set([...plan.passing, ...skipped].filter(([a, b]) => a !== b).map(([a, b]) => [a, b].map((i) => (i < 0 ? 'world' : `p${i}`)).sort().join(' ')))].map((k) => k.split(' '));
+  const passing = [...new Set([...plan.passing, ...skipped, ...(options.untouched ?? [])].filter(([a, b]) => a !== b).map(([a, b]) => [a, b].map((i) => (i < 0 ? 'world' : `p${i}`)).sort().join(' ')))].map((k) => k.split(' '));
   const g = options.gravity ?? EARTH;
   const [lean, side] = [(options.tilt?.degrees ?? 0) * RAD, (options.tilt?.towards ?? 0) * RAD];
   const down = [g * Math.sin(lean) * Math.cos(side), g * Math.sin(lean) * Math.sin(side), -g * Math.cos(lean)];

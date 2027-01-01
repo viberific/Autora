@@ -13,7 +13,8 @@ import { solidOf } from '../physics/solid';
 import { wearMatter } from '../utils/made';
 import { matterById, matterNamed } from '../physics/matter';
 import type { CircuitPartArgs } from '../core/circuitOps';
-import { DesignError } from './fault';
+import { MADE, electronicsOf } from './electronics';
+import { DesignError, faults, said } from './fault';
 import { makeShapes } from './makers';
 import { DEG, FormulaError, MM, Quantity, Scope, amount, evaluate, unitOf } from './quantity';
 
@@ -100,7 +101,7 @@ export interface JointSpec {
   sameWay?: boolean;
   free?: boolean;
   follows?: string;
-  ratio?: number;
+  ratio?: Num;
   close?: boolean;
   /** Moves the moving part so its frame sits on the holder's (with `offset`, in the holder frame's axes). */
   mate?: boolean;
@@ -127,7 +128,7 @@ const where = (file: string, what: string) => `${file}: ${what}`;
 
 export function readJson<T>(files: Files, path: string): T {
   const text = files[path];
-  if (text === undefined) throw new DesignError(`There is no file "${path}".`, `Files: ${Object.keys(files).sort().join(', ') || 'none'}`);
+  if (text === undefined) throw new DesignError(`There is no file ${said(path)}.`, `Files: ${Object.keys(files).sort().join(', ') || 'none'}`);
   try {
     return JSON.parse(text) as T;
   } catch (e) {
@@ -156,8 +157,8 @@ export interface Params {
 
 function paramQuantity(raw: ParamSpec | number | string, name: string, file: string, scope: Scope): { q: Quantity; spec: { min?: number; max?: number; unit?: string; label?: string } } {
   const spec: ParamSpec = typeof raw === 'object' && raw !== null ? raw : { value: raw as number | string };
-  const u = spec.unit ? unitOf(spec.unit) : null;
-  if (spec.unit && !u) throw new DesignError(where(file, `param ${name}: "${spec.unit}" is not a unit.`));
+  const u = typeof spec.unit === 'string' && spec.unit ? unitOf(spec.unit) : null;
+  if (spec.unit && !u) throw new DesignError(where(file, `param ${name}: ${said(spec.unit)} is not a unit.`));
   const one = (v: Num, what: string) => {
     try {
       return evaluate(v, scope, u ?? undefined);
@@ -193,6 +194,8 @@ export interface Compiled {
   /** Parts as files say them. */
   partFiles: Map<string, PartFile>;
   notes: string[];
+  /** Parts the assembly uses that nobody has drawn yet. */
+  blank: string[];
 }
 
 /** The scope a formula in a part sees: its own params, then the design's, then any part's by "part.param". */
@@ -239,7 +242,7 @@ const unitVec = (v: unknown, file: string, what: string): V3 => {
 
 /** Which matter (for weight, grip and strength) a design's material name is, and whether its breaking strength is known. */
 export function matterFor(material: string | undefined): { id: string; known: boolean } {
-  if (!material?.trim()) return { id: 'plastic', known: true };
+  if (typeof material !== 'string' || !material.trim()) return { id: 'plastic', known: true };
   // Cloth and leather have no breaking strength here: they weigh and grip about as rubber does.
   if (/leather|cloth|fabric|textile/i.test(material)) return { id: 'rubber', known: false };
   const hit = matterNamed(material);
@@ -278,12 +281,47 @@ function layDown(body: Body3D, axis: 'x' | 'y', centre: V3): Body3D {
 
 const ALLOWED_FEATURES = new Set(['shape_cut', 'shape_set', 'shape_move', 'shape_turn', 'shape_resize', 'face_set', 'face_push', 'edge_bevel', 'shapes_join', 'shapes_subtract', 'shape_duplicate', 'surface_set', 'shape_delete', 'repeat_set', 'sculpt_blend', 'sculpt_loft', 'sculpt_smooth', 'mesh_build']);
 
+/** What a joint reads like, for whoever wrote one wrong. */
+export const JOINT_READS = 'A joint reads { "name": "rotor", "kind": "revolute", "a": "shaft", "b": "rotor", "point": [15, 0, 0], "axis": [0, 0, 1], "follows": "shaft", "ratio": -0.667 }: a holds, b moves, follows is another joint\'s name.';
+
+const onGround = (s: string) => s === 'ground' || s === 'world' || s.startsWith('ground.') || s.startsWith('world.');
+
+/** What is wrong with the joints as written, before anything is made: found with the parts' own faults, so all of it is told at once. */
+function jointFaults(joints: JointSpec[] | undefined, parts: Set<string>, file: string): DesignError[] {
+  if (joints === undefined) return [];
+  if (!Array.isArray(joints)) return [new DesignError(where(file, 'joints must be a list.'), JOINT_READS)];
+  const out: DesignError[] = [];
+  const say = (text: string, hint = JOINT_READS) => out.push(new DesignError(where(file, text), hint));
+  const names = new Set<string>();
+  for (const j of joints) {
+    if (!j || typeof j.name !== 'string' || !j.name.trim()) { say(`each joint needs a name${j ? `, not ${said(j.name)}` : ''}.`); continue; }
+    if (names.has(j.name)) say(`two joints are called "${j.name}".`);
+    names.add(j.name);
+    if (!['revolute', 'hinge', 'slider', 'ball', 'fixed', 'free'].includes(j.kind)) say(`joint ${j.name}: kind must be revolute, slider, ball, fixed or free, not ${said(j.kind)}.`);
+    for (const end of ['a', 'b'] as const) {
+      const ref = j[end] as unknown;
+      if (typeof ref !== 'string' || !ref) say(`joint ${j.name}: ${end} is ${said(ref)}. a (what holds) and b (what moves) name a part ("frame") or a part's frame ("frame.steer"), or "ground".`, `Parts: ${[...parts].join(', ')}`);
+      else if (!onGround(ref) && !parts.has(ref.split('.')[0])) say(`joint ${j.name}: ${said(ref.split('.')[0])} is not a part.`, `Parts: ${[...parts].join(', ')}`);
+    }
+  }
+  return out;
+}
+
 /** Compiles a design's files into a model. Throws a DesignError naming the file and what is wrong. */
 export function compile(files: Files, options: CompileOptions = {}): Compiled {
+  // The same files give the same model: a check, a scene and a test that follow each other do not build it again each time.
+  const key = JSON.stringify([files, options.set ?? {}]);
+  const made = lately.find((l) => l.key === key)?.made ?? build(files, options);
+  lately = [{ key, made }, ...lately.filter((l) => l.key !== key)].slice(0, 3);
+  return { ...made, notes: [...made.notes] };
+}
+let lately: { key: string; made: Compiled }[] = [];
+
+function build(files: Files, options: CompileOptions): Compiled {
   const notes: string[] = [];
   const designPath = files['design.json'] !== undefined ? 'design.json' : null;
   const design: DesignFile = designPath ? readJson<DesignFile>(files, designPath) : {};
-  if (design.format && design.format !== FORMAT) throw new DesignError(where('design.json', `format must be "${FORMAT}", not "${design.format}".`));
+  if (design.format && design.format !== FORMAT) throw new DesignError(where('design.json', `format must be "${FORMAT}", not ${said(design.format)}.`));
   const asmPath = design.assembly ?? (files['main.asm.json'] !== undefined ? 'main.asm.json' : null);
   const assembly: AssemblyFile = asmPath ? readJson<AssemblyFile>(files, asmPath) : {};
   const asmFile = asmPath ?? 'design.json';
@@ -299,7 +337,12 @@ export function compile(files: Files, options: CompileOptions = {}): Compiled {
     if (seen.has(u.name)) throw new DesignError(where(asmFile, `two parts are called "${u.name}".`));
     seen.add(u.name);
   }
-  const partFiles = new Map<string, PartFile>(uses.map((u) => [u.name, readJson<PartFile>(files, u.part)]));
+  const wrong = faults();
+  const partFiles = new Map<string, PartFile>();
+  for (const u of uses) wrong.try(() => partFiles.set(u.name, readJson<PartFile>(files, u.part)));
+  wrong.out();
+  // A part used but not drawn yet is left out for now: a big machine is written a system at a time.
+  const blank = new Set(uses.map((u) => u.name).filter((n) => { const f = partFiles.get(n)!; return !f.bodies?.length && Array.isArray(f.shapes) && !f.shapes.length; }));
 
   // 2. Params: the design's, then each part's (a part's may use the design's), then what is set from outside.
   const params: Params = { values: new Map(), specs: new Map() };
@@ -334,7 +377,8 @@ export function compile(files: Files, options: CompileOptions = {}): Compiled {
   const parts: DesignPart[] = [];
   const frameSpecs: { name: string; part: string | null; spec: FrameSpec; file: string; place?: { at: V3; turn: number } }[] = [];
   const placeOf = new Map<string, { at: V3; turn: number }>();
-  for (const u of uses) {
+  for (const f of jointFaults(assembly.joints, seen, asmFile)) wrong.found.push(f);
+  for (const u of uses) if (!blank.has(u.name)) wrong.try(() => {
     const pf = partFiles.get(u.name)!;
     const file = u.part;
     const scope = scopeFor(params, u.name);
@@ -394,9 +438,12 @@ export function compile(files: Files, options: CompileOptions = {}): Compiled {
         if (axis !== undefined && axis !== 'z' && !lying) throw new DesignError(`${what}: axis must be "x", "y" or "z".`);
         const height = (rest.length ?? rest.height) as number | undefined;
         delete rest.length;
-        const args = { ...rest, x: lying ? 0 : rest.x ?? 0, y: lying ? 0 : rest.y ?? 0, ...(height !== undefined ? { height } : {}), elevation: lying ? 0 : rest.elevation ?? z ?? 0, name: local, ...(rest.color ?? pf.color ? { color: rest.color ?? pf.color } : {}) };
+        const stands = Number(rest.elevation ?? z ?? 0);
+        const args = { ...rest, x: lying ? 0 : rest.x ?? 0, y: lying ? 0 : rest.y ?? 0, ...(height !== undefined ? { height } : {}), elevation: lying ? 0 : Math.max(0, stands), name: local, ...(rest.color ?? pf.color ? { color: rest.color ?? pf.color } : {}) };
         const r = tool(b, what, 'shape_add', args) as { id: string };
         id = r.id;
+        // Drawn by hand a shape stands on the ground; in a part's own numbers it may well lie below its 0.
+        if (!lying && stands < 0) b.doc = settle({ ...b.doc, bodies: b.doc.bodies.map((x) => (x.id === id ? { ...x, elevation: stands } : x)) });
         if (lying) {
           const body = b.doc.bodies.find((x) => x.id === id)!;
           const centre: V3 = [Number(rest.x ?? 0), Number(rest.y ?? 0), Number(z ?? rest.elevation ?? 0)];
@@ -418,6 +465,8 @@ export function compile(files: Files, options: CompileOptions = {}): Compiled {
     }
     const shapes = b.doc.bodies.filter((x) => !before.has(x.id) && !x.repeatOf).map((x) => x.id);
     if (!shapes.length) throw new DesignError(where(file, `part ${u.name} has no shapes.`));
+    // Joined or cut, a shape carries the colours of what it was made of; where the file gives none, those are only the ones it was handed.
+    if (pf.features?.length && !pf.color && !(pf.shapes ?? []).some((x) => { const c = x as { color?: unknown; draw?: { color?: unknown } } | null; return c?.color ?? c?.draw?.color; })) b.doc = { ...b.doc, bodies: b.doc.bodies.map((x) => (x.mesh?.colors && shapes.includes(x.id) ? { ...x, mesh: { ...x.mesh, colors: undefined } } : x)) };
 
     // What it is made of, and how heavy when the file says.
     const matter = matterFor(pf.material);
@@ -483,18 +532,19 @@ export function compile(files: Files, options: CompileOptions = {}): Compiled {
       ...(pf.params ? { params: Object.fromEntries(Object.keys(pf.params).map((k) => [k, inOwnUnit(params.values.get(`${u.name}.${k}`)!, params.specs.get(`${u.name}.${k}`)?.unit)])) } : {}),
       mark: '',
     });
-  }
+  });
+  wrong.out();
 
   // 4. Named frames: a part's own (in its numbers, so they go where it was used) and the assembly's.
-  for (const [key, spec] of Object.entries(assembly.frames ?? {})) {
+  for (const [key, spec] of Object.entries(assembly.frames ?? {})) wrong.try(() => {
     const dot = key.indexOf('.');
     const on = spec.on ?? (dot > 0 && seen.has(key.slice(0, dot)) ? key.slice(0, dot) : null);
-    if (on && !seen.has(on)) throw new DesignError(where(asmFile, `frame ${key} is on "${on}", which is not a part.`));
-    frameSpecs.push({ name: on && !key.startsWith(`${on}.`) ? `${on}.${key}` : key, part: on, spec, file: asmFile });
-  }
+    if (on && !seen.has(on)) throw new DesignError(where(asmFile, `frame ${key} is on ${said(on)}, which is not a part.`));
+    if (!on || !blank.has(on)) frameSpecs.push({ name: on && !key.startsWith(`${on}.`) ? `${on}.${key}` : key, part: on, spec, file: asmFile });
+  });
   const partByName = new Map(parts.map((p) => [p.name, p]));
   const anchor = (part: string | null) => (part ? partByName.get(part)!.group ?? partByName.get(part)!.shapes[0] : null);
-  for (const f of frameSpecs) {
+  for (const f of frameSpecs) wrong.try(() => {
     const scope = scopeFor(params, f.part ?? undefined);
     let origin = vec(f.spec.origin, f.file, `frame ${f.name} origin`, scope);
     let z = unitVec(f.spec.z ?? [0, 0, 1], f.file, `frame ${f.name} z`);
@@ -507,24 +557,23 @@ export function compile(files: Files, options: CompileOptions = {}): Compiled {
       x = spin(x);
     }
     tool(b, f.file, 'frame_set', { name: f.name, on: anchor(f.part), origin: { x: origin[0], y: origin[1], z: origin[2] }, z: { x: z[0], y: z[1], z: z[2] }, x: { x: x[0], y: x[1], z: x[2] } });
-  }
+  });
+  wrong.out();
 
   // 5. Joints. Fixed ones and mates first, since they move parts into place.
   const jointIds: Record<string, string> = {};
-  const specs = assembly.joints ?? [];
-  const names = new Set<string>();
-  for (const j of specs) {
-    if (!j || typeof j.name !== 'string' || !j.name.trim()) throw new DesignError(where(asmFile, 'each joint needs a name.'));
-    if (names.has(j.name)) throw new DesignError(where(asmFile, `two joints are called "${j.name}".`));
-    names.add(j.name);
-  }
-  const ground = (s: string) => s === 'ground' || s === 'world' || s.startsWith('ground.') || s.startsWith('world.');
+  const waits = new Set<string>();
+  const specs = (assembly.joints ?? []).filter((j) => {
+    const missing = [j.a, j.b].map((r) => r.split('.')[0]).filter((n) => blank.has(n));
+    if (missing.length) waits.add(j.name);
+    return !missing.length;
+  });
   const end = (ref: string, joint: string): { part: string | null; frame: NamedFrame | null } => {
     if (typeof ref !== 'string' || !ref) throw new DesignError(where(asmFile, `joint ${joint}: a and b name a part ("frame") or a part's frame ("frame.steer"), or "ground".`));
     const frames = b.doc.frames ?? [];
-    if (ground(ref)) {
+    if (onGround(ref)) {
       const name = ref.includes('.') ? ref.slice(ref.indexOf('.') + 1) : null;
-      return { part: null, frame: name ? frames.find((f) => f.name === name && f.on === null) ?? frames.find((f) => f.name === name) ?? (() => { throw new DesignError(where(asmFile, `joint ${joint}: no frame "${name}" on the ground.`)); })() : null };
+      return { part: null, frame: name ? frames.find((f) => f.name === name && f.on === null) ?? frames.find((f) => f.name === name) ?? (() => { throw new DesignError(where(asmFile, `joint ${joint}: no frame ${said(name)} on the ground.`)); })() : null };
     }
     const dot = ref.indexOf('.');
     const part = dot > 0 ? ref.slice(0, dot) : ref;
@@ -537,14 +586,14 @@ export function compile(files: Files, options: CompileOptions = {}): Compiled {
   };
   const partShapes = (part: string) => partByName.get(part)!.shapes;
   const moveFirst = [...specs].sort((p, q) => Number(!(p.kind === 'fixed' || p.mate)) - Number(!(q.kind === 'fixed' || q.mate)));
-  for (const j of moveFirst) {
+  for (const j of moveFirst) wrong.try(() => {
     const holder = end(j.a, j.name);
     const mover = end(j.b, j.name);
     if (!mover.part && !holder.part) throw new DesignError(where(asmFile, `joint ${j.name} holds the ground to the ground.`));
     const [hold, move] = mover.part ? [holder, mover] : [mover, holder];
     if (j.kind === 'free') {
       if (move.part) notes.push(`${move.part} is free: it is held by nothing but what it rests on.`);
-      continue;
+      return;
     }
     if ((j.kind === 'fixed' && (j.offset || j.mate !== false) && hold.frame && move.frame) || j.mate) {
       if (!hold.frame || !move.frame) throw new DesignError(where(asmFile, `joint ${j.name}: to put one part on the other, both ends need a frame.`));
@@ -565,10 +614,10 @@ export function compile(files: Files, options: CompileOptions = {}): Compiled {
       const apart = Math.hypot(...hold.frame.origin.map((v, k) => v - move.frame!.origin[k]));
       if (apart > 0.5 && kind !== 'slider') throw new DesignError(where(asmFile, `joint ${j.name}: ${j.a} and ${j.b} are ${Math.round(apart * 10) / 10} mm apart, so they cannot be joined there.`), 'Move the part, fix the frames, or give "mate": true to put it there.');
     }
-    if (kind === 'fixed' && !move.part) continue;
+    if (kind === 'fixed' && !move.part) return;
     if (kind === 'fixed' && !hold.part) {
       tool(b, asmFile, 'physics_set', { ids: partShapes(move.part!), fixed: true });
-      continue;
+      return;
     }
     const frame = hold.frame ?? move.frame;
     const point = j.point ? vec(j.point, asmFile, `joint ${j.name} point`, scopeFor(params)) : null;
@@ -609,20 +658,21 @@ export function compile(files: Files, options: CompileOptions = {}): Compiled {
     const r = tool(b, asmFile, 'joint_set', args) as { joint: { id: string }; note?: string };
     jointIds[j.name] = r.joint.id;
     if (r.note) notes.push(r.note);
-  }
+  });
+  wrong.out();
   // A joint follows another by its name: every joint is there by now.
   for (const j of specs) {
-    if (!j.follows) continue;
-    const lead = jointIds[j.follows] ?? (() => { throw new DesignError(where(asmFile, `joint ${j.name} follows "${j.follows}", which is not a joint that moves.`)); })();
+    if (!j.follows || waits.has(j.follows)) continue;
+    const lead = jointIds[j.follows] ?? (() => { throw new DesignError(where(asmFile, `joint ${j.name} follows ${said(j.follows)}, which is not a joint that moves.`), `Joints that move: ${Object.keys(jointIds).filter((n) => n !== j.name).join(', ') || 'none'}. ${JOINT_READS}`); })();
     if (!jointIds[j.name]) throw new DesignError(where(asmFile, `joint ${j.name} cannot follow: it does not move.`));
-    tool(b, asmFile, 'joint_set', { id: jointIds[j.name], follows: { joint: lead, ratio: j.ratio ?? 1 } });
+    tool(b, asmFile, 'joint_set', { id: jointIds[j.name], follows: { joint: lead, ratio: j.ratio === undefined ? 1 : amount(j.ratio, 'rad', `joint ${j.name} ratio`, scopeFor(params)) } });
   }
 
   // Its circuit: the parts and joints it names are all there by now.
   if (assembly.circuit?.length) tool(b, asmFile, 'circuit_set', { parts: assembly.circuit.map((c) => ({
     ...c,
-    ...(c.shape ? { shape: partByName.has(c.shape) ? anchor(c.shape) : c.shape } : {}),
-    ...(c.joint ? { joint: jointIds[c.joint] ?? (() => { throw new DesignError(where(asmFile, `circuit ${c.name}: "${c.joint}" is not a joint that moves.`)); })() } : {}),
+    ...(c.shape ? { shape: partByName.has(c.shape) ? anchor(c.shape) ?? undefined : blank.has(c.shape) ? undefined : c.shape } : {}),
+    ...(c.joint ? { joint: waits.has(c.joint) ? undefined : jointIds[c.joint] ?? (() => { throw new DesignError(where(asmFile, `circuit ${c.name}: ${said(c.joint)} is not a joint that moves.`), `Joints that move: ${Object.keys(jointIds).join(', ') || 'none'}.`); })() } : {}),
   })) });
 
   // 6. Kept with the model: the files, and marks to tell later whether a part was changed by hand.
@@ -630,13 +680,18 @@ export function compile(files: Files, options: CompileOptions = {}): Compiled {
   for (const p of parts) p.mark = partMark(doc, p.shapes);
   const state: DesignState = {
     files: { ...files },
-    built: builtMark(doc),
+    built: '',
     parts,
     params: Object.fromEntries([...params.values].filter(([k]) => !k.includes('.')).map(([k, q]) => [k, inOwnUnit(q, params.specs.get(k)?.unit)])),
     joints: jointIds,
     jointMark: markOf((doc.joints ?? []).map(({ ref: _r, ...j }) => j)),
   };
-  return { doc: { ...doc, design: state }, design, assembly, params, partFiles, notes };
+  const finished: Doc = { ...doc, design: state };
+  // What its electronics come to, worked out from what it has to do: a circuit like any other, but never written out again.
+  const made = electronicsOf(finished, params)?.circuit;
+  if (made?.length) finished.circuit = [...(finished.circuit ?? []), ...made];
+  state.built = builtMark(finished);
+  return { doc: finished, design, assembly, params, partFiles, notes, blank: [...blank] };
 }
 
 /** The params of a model compiled from a design, by full name, as a formula sees them. */
@@ -736,10 +791,14 @@ export function decompile(doc: Doc): { files: Files; rewritten: string[]; asWrit
   const byName = (id: string | null) => (id === null ? 'ground' : partOfShape.get(id) ?? partOfShape.get(doc.groups.find((g) => g.id === id)?.bodyIds[0] ?? '') ?? 'ground');
   const asm: AssemblyFile = {
     assembly: asmOld.assembly ?? designOld.title ?? 'Assembly',
-    use: out.map((o) => {
-      const old = asmOld.use?.find((u) => u.name === o.name);
-      return old && old.part === o.file && !rewritten.includes(o.file) ? old : { name: o.name, part: o.file };
-    }),
+    use: [
+      ...out.map((o) => {
+        const old = asmOld.use?.find((u) => u.name === o.name);
+        return old && old.part === o.file && !rewritten.includes(o.file) ? old : { name: o.name, part: o.file };
+      }),
+      // Still to be drawn: it has no shapes to have been changed.
+      ...(asmOld.use ?? []).filter((u) => !d?.parts.some((p) => p.name === u.name) && !out.some((o) => o.name === u.name) && files[u.part] !== undefined),
+    ],
     ...(sameJoints && asmOld.frames ? { frames: asmOld.frames } : {}),
     joints: sameJoints && asmOld.joints
       ? asmOld.joints
@@ -764,7 +823,7 @@ export function decompile(doc: Doc): { files: Files; rewritten: string[]; asWrit
             ...(j.resist ? { resist: `${j.resist} ${j.kind === 'slider' ? 'N' : 'N·m'}` } : {}),
           };
         }),
-    ...(doc.circuit?.length ? { circuit: doc.circuit.map(({ id: _id, shape, joint, ...c }) => ({ ...c, ...(shape && byName(shape) !== 'ground' ? { shape: byName(shape) } : {}), ...(joint ? { joint: doc.joints?.find((j) => j.id === joint)?.name } : {}) })) } : {}),
+    ...(doc.circuit?.some((c) => !c.id.startsWith(MADE)) ? { circuit: doc.circuit.filter((c) => !c.id.startsWith(MADE)).map(({ id: _id, shape, joint, ...c }) => ({ ...c, ...(shape && byName(shape) !== 'ground' ? { shape: byName(shape) } : {}), ...(joint ? { joint: doc.joints?.find((j) => j.id === joint)?.name } : {}) })) } : {}),
   };
   // Parts bolted to the ground that no joint names stay bolted by their file's "fixed".
   if (!sameJoints || JSON.stringify(asm.circuit) !== JSON.stringify(asmOld.circuit) || out.some((o) => rewritten.includes(o.file)) || !files[asmPath]) {
@@ -784,6 +843,7 @@ export function decompile(doc: Doc): { files: Files; rewritten: string[]; asWrit
     units: designOld.units ?? 'metric',
     ...(designOld.params ? { params: designOld.params } : {}),
     assembly: asmPath,
+    ...(designOld.couldInjure ? { couldInjure: true } : {}),
     ...(designOld.tabs ? { tabs: designOld.tabs } : {}),
     ...(designOld.tests ? { tests: designOld.tests } : {}),
     ...(designOld.risks ? { risks: designOld.risks } : {}),

@@ -1,0 +1,32 @@
+{"seq":1,"ts":1798770702,"kind":"session.started","actor":"system","span":null,"payload":{"title":"Bread & butter: crème"},"blob":null}
+{"seq":2,"ts":1798770702,"kind":"context.note","actor":"system","span":null,"payload":{"text":"The chat's mode is now Build. Does the work straight away, and shows each step as it happens.","mode":"build"},"blob":null}
+{"seq":3,"ts":1798770702,"kind":"turn.user","actor":"user","span":null,"payload":{"text":"How long does sourdough rise?"},"blob":null}
+{"seq":4,"ts":1798770702,"kind":"turn.agent.text","actor":"agent","span":null,"payload":{"text":"About"},"blob":null}
+{"seq":5,"ts":1798770702,"kind":"turn.agent.text","actor":"agent","span":null,"payload":{"text":" 12"},"blob":null}
+{"seq":6,"ts":1798770702,"kind":"turn.agent.text","actor":"agent","span":null,"payload":{"text":" ho"},"blob":null}
+{"seq":7,"ts":1798770702,"kind":"turn.agent.text","actor":"agent","span":null,"payload":{"text":"urs "},"blob":null}
+{"seq":8,"ts":1798770702,"kind":"turn.agent.text","actor":"agent","span":null,"payload":{"text":"at 2"},"blob":null}
+{"seq":9,"ts":1798770702,"kind":"turn.agent.text","actor":"agent","span":null,"payload":{"text":"0 °C"},"blob":null}
+{"seq":10,"ts":1798770702,"kind":"turn.agent.text","actor":"agent","span":null,"payload":{"text":". 🍞\n\n"},"blob":null}
+{"seq":11,"ts":1798770702,"kind":"turn.agent.text","actor":"agent","span":null,"payload":{"text":"```\n"},"blob":null}
+{"seq":12,"ts":1798770702,"kind":"turn.agent.text","actor":"agent","span":null,"payload":{"text":"fl"},"blob":null}
+{"seq":13,"ts":1798770702,"kind":"turn.agent.text","actor":"agent","span":null,"payload":{"text":"our 50"},"blob":null}
+{"seq":14,"ts":1798770702,"kind":"turn.agent.text","actor":"agent","span":null,"payload":{"text":"0 g\n"},"blob":null}
+{"seq":15,"ts":1798770702,"kind":"turn.agent.text","actor":"agent","span":null,"payload":{"text":"wa"},"blob":null}
+{"seq":16,"ts":1798770702,"kind":"turn.agent.text","actor":"agent","span":null,"payload":{"text":"ter"},"blob":null}
+{"seq":17,"ts":1798770702,"kind":"turn.agent.text","actor":"agent","span":null,"payload":{"text":" 350 g\n```"},"blob":null}
+{"seq":18,"ts":1798770702,"kind":"usage.turn","actor":"system","span":null,"payload":{"provider":"local","model":"made-up-1","input_tokens":100,"output_tokens":20,"cached_tokens":0,"cache_write_tokens":0,"tools_changed":false,"cost_usd":0,"priced":false,"estimated":false,"context":{"used":6200,"limit":100000,"compact_at":0.75,"window_from":"default"}},"blob":null}
+{"seq":19,"ts":1798770702,"kind":"turn.agent.done","actor":"agent","span":null,"payload":{},"blob":null}
+{"seq":20,"ts":1798770702,"kind":"turn.user","actor":"user","span":null,"payload":{"text":"And with cold water?"},"blob":null}
+{"seq":21,"ts":1798770702,"kind":"turn.agent.text","actor":"agent","span":null,"payload":{"text":"Long"},"blob":null}
+{"seq":22,"ts":1798770702,"kind":"turn.agent.text","actor":"agent","span":null,"payload":{"text":"er:"},"blob":null}
+{"seq":23,"ts":1798770702,"kind":"turn.agent.text","actor":"agent","span":null,"payload":{"text":" about"},"blob":null}
+{"seq":24,"ts":1798770702,"kind":"turn.agent.text","actor":"agent","span":null,"payload":{"text":" 16 hours."},"blob":null}
+{"seq":25,"ts":1798770702,"kind":"usage.turn","actor":"system","span":null,"payload":{"provider":"local","model":"made-up-1","input_tokens":100,"output_tokens":20,"cached_tokens":0,"cache_write_tokens":0,"tools_changed":false,"cost_usd":0,"priced":false,"estimated":false,"context":{"used":6220,"limit":100000,"compact_at":0.75,"window_from":"default"}},"blob":null}
+{"seq":26,"ts":1798770702,"kind":"turn.agent.done","actor":"agent","span":null,"payload":{},"blob":null}
+{"seq":27,"ts":1798770702,"kind":"turn.user","actor":"user","span":null,"payload":{"text":"What is in this picture?","attachments":[{"id":"file_02d5bf5b78a34f7f","name":"red square.png","mime":"image/png","size":75}]},"blob":null}
+{"seq":28,"ts":1798770702,"kind":"turn.agent.text","actor":"agent","span":null,"payload":{"text":"A "},"blob":null}
+{"seq":29,"ts":1798770702,"kind":"turn.agent.text","actor":"agent","span":null,"payload":{"text":"small r"},"blob":null}
+{"seq":30,"ts":1798770702,"kind":"turn.agent.text","actor":"agent","span":null,"payload":{"text":"ed square."},"blob":null}
+{"seq":31,"ts":1798770702,"kind":"usage.turn","actor":"system","span":null,"payload":{"provider":"local","model":"made-up-1","input_tokens":100,"output_tokens":20,"cached_tokens":0,"cache_write_tokens":0,"tools_changed":false,"cost_usd":0,"priced":false,"estimated":false,"context":{"used":7366,"limit":100000,"compact_at":0.75,"window_from":"default"}},"blob":null}
+{"seq":32,"ts":1798770702,"kind":"turn.agent.done","actor":"agent","span":null,"payload":{},"blob":null}

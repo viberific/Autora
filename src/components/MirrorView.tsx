@@ -235,7 +235,7 @@ export function MirrorView({
       if (e.pointerType === "touch" && live.current.onMenu) {
         holdEnd();
         const at0 = outer(e);
-        hold = { x: e.clientX, y: e.clientY, t: window.setTimeout(() => { hold = null; heldOpen = true; down = null; navigator.vibrate?.(10); live.current.onMenu?.(at0.x, at0.y); }, 500) };
+        hold = { x: e.clientX, y: e.clientY, t: window.setTimeout(() => { hold = null; heldOpen = true; down = null; live.current.onMenu?.(at0.x, at0.y); }, 500) };
       }
       if (!live.current.usable || e.button !== 0) return;
       down = { x: e.clientX, y: e.clientY, dragging: false, mouse: e.pointerType === "mouse", at: at(e) };

@@ -10,8 +10,8 @@ import { matterOf } from '../physics/matter';
 import { planOf, type Plan } from '../physics/plan';
 import { near, solidOf } from '../physics/solid';
 import { gapBetween, meeting } from '../utils/manifoldBoolean';
-import { whose } from './clearance';
-import { matterFor, readJson, type Files, type PartFile } from './design';
+import { leastFor, whose } from './clearance';
+import { matterFor, readJson, type AssemblyFile, type DesignFile, type Files, type PartFile } from './design';
 import { figure } from './quantity';
 import { parseTab, type TabFile } from './scene';
 
@@ -20,7 +20,7 @@ import { parseTab, type TabFile } from './scene';
  * stuck together, joints that do nothing, parts nothing holds, no material, weights counted twice, gears that will fight, and
  * everything the design claims but nothing proves. `WRONG` fails it; `LOOK` is worth a look; `NOT PROVED` says what is missing.
  */
-export interface Remark { grade: 'WRONG' | 'LOOK' | 'NOT PROVED'; text: string; fix: string }
+export interface Remark { grade: 'MISSING' | 'WRONG' | 'LOOK' | 'NOT PROVED'; text: string; fix: string }
 
 /** Two shapes of one part share more than this of the part: its weight is counted twice there. */
 const TWICE = 0.03;
@@ -40,12 +40,13 @@ export function review(doc: Doc): { remarks: Remark[]; pass: boolean } {
 
   joined(plan, owner, nameOf, say);
   clashes(plan, nameOf, say);
-  adrift(doc, say);
+  adrift(doc, plan, say);
   materials(doc, files, say);
   weights(plan, nameOf, say);
   gears(plan, nameOf, say);
-  proofs(files, plan, nameOf, parts.map((p) => p.name), say);
-  return { remarks: out, pass: !out.some((r) => r.grade === 'WRONG') };
+  rings(plan, say);
+  proofs(files, plan, nameOf, parts.map((p) => p.name), !!doc.circuit?.length, say);
+  return { remarks: out, pass: !out.some((r) => r.grade === 'WRONG' || r.grade === 'MISSING') };
 }
 
 type Say = (grade: Remark['grade'], text: string, fix: string) => void;
@@ -90,7 +91,8 @@ function clashes(plan: Plan, nameOf: (i: number) => string, say: Say) {
       const [s, t] = [solidOf(x), solidOf(y)];
       if (!s || !t || s.open || t.open || !near(s.box, t.box, 0) || left-- <= 0) continue;
       const hit = meeting(s.soup, t.soup);
-      if (!hit || hit.volume < 1 || hit.thick < 0.05) continue;
+      const least = leastFor(s, t);
+      if (!hit || hit.volume < least.volume || hit.thick < least.thick) continue;
       const how = `${whose(nameOf(i), x.name)} and ${whose(nameOf(k), y.name)} are drawn ${figure(hit.volume)} mm³ into each other, near [${hit.at.map((v) => figure(v)).join(', ')}]`;
       say('WRONG', passes.has(`${i},${k}`) ? `${how}; a joint holds them or gears them together, so they pass through each other here and would not in metal.` : `${how}, so they jam.`, 'Move or trim one of them (a gear: set its teeth with "meshes").');
     }
@@ -98,7 +100,7 @@ function clashes(plan: Plan, nameOf: (i: number) => string, say: Say) {
 }
 
 /** Shapes of one part that touch none of the rest of it: a bearing left hanging in the air moves with its part, so nothing else shows it. */
-function adrift(doc: Doc, say: Say) {
+function adrift(doc: Doc, plan: Plan, say: Say) {
   for (const part of doc.design?.parts ?? []) {
     const shapes = doc.bodies.filter((b) => part.shapes.includes(b.id)).flatMap((b) => { const s = solidOf(b); return s && !s.open ? [{ name: b.name, s, in: -1 }] : []; });
     let clumps = 0;
@@ -114,9 +116,21 @@ function adrift(doc: Doc, say: Say) {
     }
     if (clumps < 2) continue;
     const big = shapes.reduce((a, b) => (b.s.volume > a.s.volume ? b : a)).in;
-    const off = shapes.filter((x) => x.in !== big).map((x) => x.name);
+    // A set of bolts, or the strips in a rotor's corners: each is held by what it touches that stands still with it.
+    const mine = plan.partOf.get(part.shapes[0]);
+    const beside = doc.bodies.filter((b) => !part.shapes.includes(b.repeatOf ?? b.id) && together(plan, mine, plan.partOf.get(b.id))).flatMap((b) => { const s = solidOf(b); return s && !s.open ? [s] : []; });
+    const loose = [...new Set(shapes.filter((x) => x.in !== big).map((x) => x.in))].filter((c) => !shapes.some((x) => x.in === c && beside.some((s) => near(x.s.box, s.box, TOUCHING) && gapBetween(x.s.soup, s.soup, 2 * TOUCHING) <= TOUCHING)));
+    const off = shapes.filter((x) => loose.includes(x.in)).map((x) => x.name);
+    if (!off.length) continue;
     say('WRONG', `${part.name}: ${off.length > 6 ? `${off.slice(0, 6).join(', ')} and ${off.length - 6} more` : off.join(', ')} ${off.length > 1 ? 'touch' : 'touches'} nothing else of this part: ${off.length > 1 ? 'they hang' : 'it hangs'} in the air.`, 'Check where it was put (an outline\'s points count from its "at"), join it on, or make it a part of its own.');
   }
+}
+
+/** Whether two parts stand still with each other: both bolted down, one lump, or held by a joint that does not move. */
+function together(plan: Plan, a: number | undefined, b: number | undefined): boolean {
+  if (a === undefined || b === undefined) return false;
+  if (a === b || (plan.parts[a].fixed && plan.parts[b].fixed)) return true;
+  return plan.joints.some((j) => j.joint.kind === 'fixed' && ((j.a === a && j.b === b) || (j.a === b && j.b === a)));
 }
 
 function materials(doc: Doc, files: Files, say: Say) {
@@ -160,7 +174,26 @@ function gears(plan: Plan, nameOf: (i: number) => string, say: Say) {
   }
 }
 
-function proofs(files: Files, plan: Plan, nameOf: (i: number) => string, parts: string[], say: Say) {
+/** Four pins in a ring: whether any bar of it can go all the way round is settled by how far apart they are, before anything moves. */
+function rings(plan: Plan, say: Say) {
+  const hinges = plan.joints.filter((p) => p.joint.kind === 'hinge');
+  const ground = (i: number) => (i < 0 || plan.parts[i].fixed ? -1 : i);
+  for (const last of hinges.filter((p) => p.joint.close)) {
+    const [from, to] = [ground(last.a), ground(last.b)];
+    const rest = hinges.filter((p) => p !== last && !p.joint.close);
+    const across = (p: typeof last, i: number) => (ground(p.a) === i ? ground(p.b) : ground(p.b) === i ? ground(p.a) : null);
+    const way = rest.flatMap((p) => { const i = across(p, from); return i === null ? [] : rest.flatMap((q) => { const k = q === p ? null : across(q, i); return k === null ? [] : rest.filter((r) => r !== p && r !== q && across(r, k) === to).map((r) => [last, p, q, r]); }); })[0];
+    if (!way) continue;
+    const axis = new THREE.Vector3(...last.joint.axis).normalize();
+    if (way.some((p) => Math.abs(new THREE.Vector3(...p.joint.axis).normalize().dot(axis)) < 0.999)) continue;
+    const bars = way.map((p, i) => { const d = new THREE.Vector3(...p.joint.at).sub(new THREE.Vector3(...way[(i + 1) % 4].joint.at)); return d.addScaledVector(axis, -d.dot(axis)).length(); }).sort((a, b) => a - b);
+    if (bars[0] + bars[3] > bars[1] + bars[2] + 1e-6) say('LOOK', `The ring of ${way.map((p) => p.joint.name).join(', ')} only rocks: no bar of it can go all the way round. Between its pins are ${bars.map((v) => figure(v)).join(', ')} mm, and the shortest and the longest together are more than the other two.`, 'If one of them is to turn right round, make that one shorter, or the two in the middle longer.');
+  }
+}
+
+function proofs(files: Files, plan: Plan, nameOf: (i: number) => string, parts: string[], hasCircuit: boolean, say: Say) {
+  const design = files['design.json'] === undefined ? null : safely(() => readJson<DesignFile>(files, 'design.json'));
+  const assembly = safely(() => readJson<AssemblyFile>(files, design?.assembly ?? 'main.asm.json'));
   const tabs = Object.keys(files).filter((f) => f.endsWith('.tab.json')).map((f) => safely(() => parseTab(files[f], f))).filter((t): t is TabFile => !!t);
   const scenes = tabs.flatMap((t) => t.scenes ?? []);
   const lines = scenes.flatMap((s) => s.expect ?? []);
@@ -174,7 +207,10 @@ function proofs(files: Files, plan: Plan, nameOf: (i: number) => string, parts: 
   const moving = [...new Set(plan.parts.map((_, i) => i).filter((i) => !plan.parts[i].fixed).map(nameOf))].filter((n) => parts.includes(n) && !tested.has(n));
   const untested = tested.size ? moving : parts.filter((n) => !tested.has(n));
   if (untested.length) say('NOT PROVED', `Strength: no saved test covers ${untested.length > 8 ? `${untested.slice(0, 8).join(', ')} and ${untested.length - 8} more` : untested.join(', ')}.`, 'For each one that carries load, work the load out (design_calculate) and write <part>.test.json.');
-  const engines = scenes.filter((s) => s.engine);
+  const words = [design?.title, assembly?.assembly, ...tabs.map((t) => t.title)].filter((t): t is string => typeof t === 'string').join(' ');
+  if (plan.joints.length && /\b(engine|motor|turbine)s?\b/i.test(words) && !files['plan.json'] && scenes.length && !scenes.some((s) => s.engine || s.chambers?.length || s.forces?.length) && !plan.joints.some((j) => j.joint.motor) && !hasCircuit) say('WRONG', 'It is called an engine, and nothing in it makes any power: its scenes only turn it by hand.', 'Give it what it works by (a scene\'s chambers with burn, engine, forces, or a circuit) and every part that takes; a plan.json lists them.');
+  if (plan.joints.length > 1 && !files['plan.json']) say('NOT PROVED', 'Whether everything is there that it needs: it has no plan.json.', 'design_calculate { what: "plan", with: { for: "what it is" } } gives one to fill in.');
+  const engines = scenes.filter((s) => s.engine || s.chambers?.some((c) => c.burn));
   if (engines.length) say('NOT PROVED', 'How hot the parts of the engine get: run its scene, then physics_heat with the heat into its walls as extra. Its oil is not worked out from the shapes.', 'cooling in physics_set says what blows on it; size the rest with design_calculate: fins, running_fit, plain_bearing.');
 }
 
@@ -182,5 +218,5 @@ const safely = <T,>(f: () => T): T | null => { try { return f(); } catch { retur
 
 export function reviewText(r: ReturnType<typeof review>): string[] {
   if (!r.remarks.length) return ['Nothing found.'];
-  return (['WRONG', 'LOOK', 'NOT PROVED'] as const).flatMap((g) => r.remarks.filter((x) => x.grade === g).map((x) => `${g}: ${x.text} ${x.fix}`));
+  return (['MISSING', 'WRONG', 'LOOK', 'NOT PROVED'] as const).flatMap((g) => r.remarks.filter((x) => x.grade === g).map((x) => `${g}: ${x.text} ${x.fix}`));
 }

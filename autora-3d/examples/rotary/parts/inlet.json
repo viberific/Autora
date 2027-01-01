@@ -1,0 +1,9 @@
+{
+  "part": "inlet",
+  "material": "aluminium-cast",
+  "fixed": true,
+  "shapes": [
+    {"make": "tube", "name": "pipe", "diameter": 42, "bore": 30, "from": [-103.3, 93, 40], "to": [-137.5, 123.8, 40]},
+    {"make": "tube", "name": "carburettor", "diameter": 56, "bore": 32, "from": [-137.5, 123.8, 40], "to": [-174.6, 157.2, 40]}
+  ]
+}

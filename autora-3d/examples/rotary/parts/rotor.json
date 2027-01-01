@@ -1,0 +1,27 @@
+{
+  "part": "rotor",
+  "material": "iron-ductile",
+  "shapes": [
+    {
+      "make": "fitted",
+      "name": "body",
+      "at": ["throw_", 0, 16],
+      "length": "W - 16.5 mm",
+      "bore": 74.2,
+      "gap": "play",
+      "against": {"x": "throw_ * cos(3 * t) + (R + play) * cos(t)", "y": "throw_ * sin(3 * t) + (R + play) * sin(t)", "t": ["0 deg", "360 deg"]},
+      "moves": {"x": "throw_ * cos(3 * s)", "y": "throw_ * sin(3 * s)", "turn": "s", "s": ["0 deg", "360 deg"]}
+    },
+    {
+      "make": "gear",
+      "name": "ring",
+      "ring": "yes",
+      "teeth": 45,
+      "module": 2,
+      "width": 15.5,
+      "rim": 110,
+      "at": ["throw_", 0, 0.5],
+      "meshes": {"teeth": 30, "at": [0, 0, 0], "turn": 0}
+    }
+  ]
+}

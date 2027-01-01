@@ -1,0 +1,6 @@
+{
+  "format": "autora-3d/1",
+  "title": "Rotary engine",
+  "assembly": "main.asm.json",
+  "params": {"throw_": "15 mm", "R": "105 mm", "W": "80 mm", "play": "0.3 mm", "ratio": 9}
+}

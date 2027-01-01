@@ -1,0 +1,425 @@
+{
+ "plan.json": {
+  "what": "Petrol skateboard for one adult",
+  "kinds": ["roll_along","push_with_gas","pass_on_turning"],
+  "targets": {"rider":"90 kg","speed":"30 km/h","slope":"4.6 deg","climb_speed":"15 km/h","stop_in":"10 m","tank":"1 l"},
+  "jobs": {
+   "hold_together": {"how":"the deck itself: everything bolts under or on it","parts":["deck"]},
+   "fasten": {"how":"four bolts for each truck","parts":["bolts"]},
+   "control": {"how":"a trigger in the hand, cable to the throttle; let go and it idles","parts":["trigger"]},
+   "carry": {"how":"14 mm plywood with a gritty top and two foot straps","parts":["deck","straps"]},
+   "wheels": {"how":"200 mm air tyres, so a stone does not stop them","parts":["front_left","front_right","rear_axle"]},
+   "bearings": {"how":"two ball bearings in each front wheel, two blocks for the rear axle","parts":["front_left","front_right","blocks"]},
+   "drive": {"how":"both rear wheels are fixed on one axle, chain to it","parts":["rear_axle","chain"]},
+   "steer": {"how":"lean: the front truck hangs on a pin tilted 45 deg, so it turns as the deck tips, and rubber takes it back","parts":["front_truck"]},
+   "stop": {"how":"a disc on the rear axle, squeezed by a cable from the same hand","parts":["rear_axle","caliper","trigger"]},
+   "soften": "none: the tyres and the plywood do it",
+   "controls": {"how":"throttle and brake on one hand grip","parts":["trigger"]},
+   "shut_in": {"how":"a bought 49 cc two-stroke: its cylinder, head and case","parts":["engine"]},
+   "seal": {"how":"the engine's own piston rings","parts":["engine"]},
+   "let_in": {"how":"ports in its cylinder, uncovered by the piston","parts":["engine"]},
+   "let_out": {"how":"the same, into a silencer","parts":["engine","silencer"]},
+   "feed": {"how":"its carburettor, and a tank over it","parts":["engine","tank"]},
+   "light": {"how":"its plug and magneto","parts":["engine"]},
+   "turn_out": {"how":"its shaft, through a 3 to 1 gear in its case","parts":["output"]},
+   "carry_on": {"how":"its fan flywheel","parts":["engine"]},
+   "start": {"how":"pull cord on the side, both feet on the ground","parts":["engine"]},
+   "cool": {"how":"its fins and fan, open to the air behind the rider","parts":["engine"]},
+   "oil": {"how":"2% oil in the petrol; grease in the blocks","parts":["engine","blocks"]},
+   "take_in": {"how":"clutch bell keyed on the gear shaft","parts":["output"]},
+   "change": {"how":"chain, 11 teeth to 30","parts":["output","chain","rear_axle"]},
+   "give_out": {"how":"sprocket bolted to the axle","parts":["rear_axle"]},
+   "keep_mesh": {"how":"slots under the engine plate pull the chain tight","parts":["engine"]},
+   "let_go": {"how":"thrown-out clutch: free under 3000 rpm, so it idles standing and starts by itself","parts":["output"]},
+   "hold_along": {"how":"collars against the blocks","parts":["rear_axle"]}
+  },
+  "sums": [
+   {
+    "name": "flat",
+    "laws": ["driving"],
+    "given": {"slope":"0 deg","mass":"rider + mass_all","drag_area":"0.6 m^2","roll":0.02,"good":0.85},
+    "equations": [],
+    "find": ["power","force"],
+    "check": ["power < 1.6 kW"]
+   },
+   {
+    "name": "hill",
+    "laws": ["driving"],
+    "given": {"mass":"rider + mass_all","drag_area":"0.6 m^2","roll":0.02,"good":0.85,"speed":"climb_speed"},
+    "find": ["power","force"],
+    "check": ["power < 1.6 kW"]
+   },
+   {
+    "name": "engine",
+    "laws": ["engine_power"],
+    "given": {"swept":"49 cc","turns_each":1,"mean_pressure":"4 bar","spin":"6500 rpm"},
+    "find": ["power","torque"],
+    "check": ["power > 1.6 kW"]
+   },
+   {
+    "name": "wheel",
+    "about": "pass_on_turning",
+    "laws": [{"law":"gears","as":"box"},{"law":"gears","as":"run"}],
+    "given": {"box.teeth_in":15,"box.teeth_out":45,"box.torque_in":"engine_torque","run.teeth_in":"pinion","run.teeth_out":"sprocket","run.good":0.96},
+    "equations": ["run.torque_in = box.torque_out","push = run.torque_out / (wheel_d / 2)","top = 6500 rpm / box.ratio / run.ratio * wheel_d / 2"],
+    "find": ["push in N","top in km/h"],
+    "check": ["push > hill_force","top > speed"]
+   },
+   {
+    "name": "deck_bends",
+    "about": "hold_up_a_load",
+    "laws": ["section_rectangle","bending","beam_rests"],
+    "given": {"force":"2 * rider * 9.81 m/s^2","near":"base / 2","far":"base / 2","width":"deck_w","height":"deck_t","stiff":"9 GPa"},
+    "find": ["stress","sag"],
+    "check": ["stress < 40 MPa / 1.5","sag < 60 mm"]
+   },
+   {
+    "name": "stop",
+    "laws": ["braking","disc_brake"],
+    "given": {"speed":"speed","mass":"rider + mass_all","grip":0.4,"distance":"stop_in"},
+    "equations": ["slows = speed^2 / (2 * stop_in)","needed = mass * slows * wheel_d / 2","pads = needed / (2 * 0.4 * 65 mm)"],
+    "find": ["slows","needed in N·m","pads in N"],
+    "check": ["slows < 0.5 * 9.81 m/s^2","pads < 900 N"]
+   }
+  ]
+ },
+ "design.json": {
+  "format": "autora-3d/1",
+  "title": "Petrol skateboard",
+  "assembly": "main.asm.json",
+  "params": {"deck_w":"240 mm","deck_t":"18 mm","base":"700 mm","wheel_d":"200 mm","pinion":11,"sprocket":29,"top":"164 mm"}
+ },
+ "main.asm.json": {
+  "assembly": "Petrol skateboard",
+  "use": [
+   {"name":"deck","part":"parts/deck.json"},
+   {"name":"bolts","part":"parts/bolts.json"},
+   {"name":"straps","part":"parts/straps.json"},
+   {"name":"front_truck","part":"parts/front_truck.json"},
+   {"name":"front_left","part":"parts/front_left.json"},
+   {"name":"front_right","part":"parts/front_right.json"},
+   {"name":"blocks","part":"parts/blocks.json"},
+   {"name":"rear_axle","part":"parts/rear_axle.json"},
+   {"name":"caliper","part":"parts/caliper.json"},
+   {"name":"engine","part":"parts/engine.json"},
+   {"name":"silencer","part":"parts/silencer.json"},
+   {"name":"tank","part":"parts/tank.json"},
+   {"name":"output","part":"parts/output.json"},
+   {"name":"chain","part":"parts/chain.json"},
+   {"name":"trigger","part":"parts/trigger.json"}
+  ],
+  "joints": [
+   {
+    "name": "lean",
+    "kind": "revolute",
+    "a": "deck",
+    "b": "front_truck",
+    "point": ["base / 2",0,120],
+    "axis": [-1,0,1],
+    "limit": ["-10 deg","10 deg"],
+    "spring": "1500 N·mm/deg",
+    "rest": 0
+   },
+   {
+    "name": "left",
+    "kind": "revolute",
+    "a": "front_truck",
+    "b": "front_left",
+    "point": ["base / 2",162,"wheel_d / 2"],
+    "axis": [0,1,0],
+    "bearing": {"kind":"ball","across":12}
+   },
+   {
+    "name": "right",
+    "kind": "revolute",
+    "a": "front_truck",
+    "b": "front_right",
+    "point": ["base / 2",-162,"wheel_d / 2"],
+    "axis": [0,1,0],
+    "bearing": {"kind":"ball","across":12}
+   },
+   {
+    "name": "axle",
+    "kind": "revolute",
+    "a": "deck",
+    "b": "rear_axle",
+    "point": ["-base / 2",0,"wheel_d / 2"],
+    "axis": [0,1,0],
+    "follows": "output",
+    "ratio": "pinion / sprocket",
+    "bearing": {"kind":"ball","across":15}
+   },
+   {"name":"output","kind":"revolute","a":"deck","b":"output","point":[-520,0,230],"axis":[0,1,0],"bearing":{"kind":"ball","across":15}},
+   {"name":"bolts_on","kind":"fixed","a":"deck","b":"bolts"},
+   {"name":"straps_on","kind":"fixed","a":"deck","b":"straps"},
+   {"name":"blocks_on","kind":"fixed","a":"deck","b":"blocks"},
+   {"name":"caliper_on","kind":"fixed","a":"deck","b":"caliper"},
+   {"name":"engine_on","kind":"fixed","a":"deck","b":"engine"},
+   {"name":"silencer_on","kind":"fixed","a":"deck","b":"silencer"},
+   {"name":"tank_on","kind":"fixed","a":"deck","b":"tank"},
+   {"name":"chain_on","kind":"fixed","a":"deck","b":"chain"},
+   {"name":"trigger_on","kind":"fixed","a":"deck","b":"trigger"}
+  ]
+ },
+ "run.tab.json": {
+  "format": "autora-3d/1",
+  "title": "Ride",
+  "scenes": [
+   {
+    "title": "Full throttle from standing",
+    "duration": 12,
+    "forces": [
+     {"joint":"output","effort":"if(output.speed < 230 rad/s, 7.5 N·m, 0 N·m)"},
+     {"on":"deck","push":["-0.6 * 0.6 * deck.vx * abs(deck.vx) * 1 kg/m^3 * 1 m^2","0 N","0 N"],"at":[0,0,900]}
+    ],
+    "actors": {"rider":{"model":"man","at":["deck",0,0,0],"pose":"stand"}},
+    "expect": ["speed of deck over 25 km/h","no overlaps"]
+   }
+  ]
+ },
+ "parts/deck.json": {
+  "part": "deck",
+  "material": "plywood",
+  "shapes": [
+   {
+    "make": "outline",
+    "name": "board",
+    "points": [[-690,"-deck_w / 2"],[380,"-deck_w / 2"],[440,-70],[440,70],[380,"deck_w / 2"],[-690,"deck_w / 2"]],
+    "holes": [[[-545,56],[-330,56],[-330,84],[-545,84]],[[-440,-124],[-270,-124],[-270,-105],[-440,-105]]],
+    "length": "deck_t",
+    "at": [0,0,"top"]
+   },
+   {
+    "make": "outline",
+    "name": "grip",
+    "points": [[-250,"-deck_w / 2 + 6 mm"],[375,"-deck_w / 2 + 6 mm"],[375,"deck_w / 2 - 6 mm"],[-250,"deck_w / 2 - 6 mm"]],
+    "length": 1.5,
+    "at": [0,0,"top + deck_t"],
+    "color": "#22252a"
+   }
+  ]
+ },
+ "parts/bolts.json": {
+  "part": "bolts",
+  "material": "steel",
+  "shapes": [
+   {"make":"bolt","name":"b1","size":"M6","length":"deck_t + 8 mm","at":["base / 2 - 25 mm",25,"top + deck_t + 1.5 mm"],"axis":[0,0,-1]},
+   {"make":"bolt","name":"b2","size":"M6","length":"deck_t + 8 mm","at":["base / 2 + 25 mm",25,"top + deck_t + 1.5 mm"],"axis":[0,0,-1]},
+   {"make":"bolt","name":"b3","size":"M6","length":"deck_t + 8 mm","at":["base / 2 - 25 mm",-25,"top + deck_t + 1.5 mm"],"axis":[0,0,-1]},
+   {"make":"bolt","name":"b4","size":"M6","length":"deck_t + 8 mm","at":["base / 2 + 25 mm",-25,"top + deck_t + 1.5 mm"],"axis":[0,0,-1]}
+  ]
+ },
+ "parts/straps.json": {
+  "part": "straps",
+  "material": "rubber",
+  "shapes": [
+   {
+    "make": "pipe",
+    "name": "front",
+    "diameter": 22,
+    "bore": 0,
+    "path": [[150,-110,0],[170,-70,70],[170,70,70],[150,110,0]],
+    "bend": 40,
+    "at": [0,0,"top + deck_t + 1.5 mm"]
+   },
+   {
+    "make": "pipe",
+    "name": "rear",
+    "diameter": 22,
+    "bore": 0,
+    "path": [[-200,-110,0],[-180,-70,70],[-180,70,70],[-200,110,0]],
+    "bend": 40,
+    "at": [0,0,"top + deck_t"]
+   }
+  ]
+ },
+ "parts/front_truck.json": {
+  "part": "front_truck",
+  "material": "aluminium-cast",
+  "shapes": [
+   {"make":"bar","name":"hanger","width":50,"height":34,"from":["base / 2",-110,"wheel_d / 2"],"to":["base / 2",110,"wheel_d / 2"]},
+   {"make":"rod","name":"spindle","diameter":12,"from":["base / 2",-190,"wheel_d / 2"],"to":["base / 2",190,"wheel_d / 2"]},
+   {"make":"rod","name":"stem","diameter":30,"from":["base / 2",0,117],"to":["base / 2",0,"top - 0.6 mm"]}
+  ]
+ },
+ "parts/front_left.json": {
+  "part": "front_left",
+  "material": "rubber",
+  "friction": 0.8,
+  "shapes": [
+   {
+    "make": "turned",
+    "name": "tyre",
+    "profile": [[55,-25],[92,-25],["wheel_d / 2",-14],["wheel_d / 2",14],[92,25],[55,25]],
+    "at": ["base / 2",162,"wheel_d / 2"],
+    "axis": [0,1,0],
+    "color": "#1d1f22"
+   },
+   {"make":"tube","name":"hub","diameter":110,"bore":12.4,"length":44,"at":["base / 2",162,"wheel_d / 2"],"axis":[0,1,0],"middle":true}
+  ]
+ },
+ "parts/front_right.json": {
+  "part": "front_right",
+  "material": "rubber",
+  "friction": 0.8,
+  "shapes": [
+   {
+    "make": "turned",
+    "name": "tyre",
+    "profile": [[55,-25],[92,-25],["wheel_d / 2",-14],["wheel_d / 2",14],[92,25],[55,25]],
+    "at": ["base / 2",-162,"wheel_d / 2"],
+    "axis": [0,1,0],
+    "color": "#1d1f22"
+   },
+   {"make":"tube","name":"hub","diameter":110,"bore":12.4,"length":44,"at":["base / 2",-162,"wheel_d / 2"],"axis":[0,1,0],"middle":true}
+  ]
+ },
+ "parts/blocks.json": {
+  "part": "blocks",
+  "material": "aluminium-cast",
+  "shapes": [
+   {
+    "make": "outline",
+    "name": "left_block",
+    "points": [[-28,-26],[28,-26],[28,"top - wheel_d / 2"],[-28,"top - wheel_d / 2"]],
+    "holes": [{"at":[0,0],"diameter":15.4}],
+    "length": 18,
+    "at": ["-base / 2",104,"wheel_d / 2"],
+    "axis": [0,-1,0]
+   },
+   {
+    "make": "outline",
+    "name": "right_block",
+    "points": [[-28,-26],[28,-26],[28,"top - wheel_d / 2"],[-28,"top - wheel_d / 2"]],
+    "holes": [{"at":[0,0],"diameter":15.4}],
+    "length": 18,
+    "at": ["-base / 2",-84,"wheel_d / 2"],
+    "axis": [0,-1,0]
+   }
+  ]
+ },
+ "parts/rear_axle.json": {
+  "part": "rear_axle",
+  "material": "4140",
+  "friction": 0.8,
+  "shapes": [
+   {"make":"rod","name":"axle","diameter":15,"from":["-base / 2",-190,"wheel_d / 2"],"to":["-base / 2",190,"wheel_d / 2"]},
+   {"make":"gear","name":"sprocket","teeth":"sprocket","module":2.02,"width":3,"bore":15,"at":["-base / 2",68.5,"wheel_d / 2"],"axis":[0,1,0]},
+   {"make":"tube","name":"disc","diameter":150,"bore":15,"length":3,"at":["-base / 2",-117,"wheel_d / 2"],"axis":[0,1,0]},
+   {
+    "make": "turned",
+    "name": "tyre_1",
+    "profile": [[55,-25],[92,-25],["wheel_d / 2",-14],["wheel_d / 2",14],[92,25],[55,25]],
+    "at": ["-base / 2",162,"wheel_d / 2"],
+    "axis": [0,1,0],
+    "color": "#1d1f22"
+   },
+   {"make":"tube","name":"hub_1","diameter":110,"bore":15,"length":44,"at":["-base / 2",162,"wheel_d / 2"],"axis":[0,1,0],"middle":true},
+   {
+    "make": "turned",
+    "name": "tyre_2",
+    "profile": [[55,-25],[92,-25],["wheel_d / 2",-14],["wheel_d / 2",14],[92,25],[55,25]],
+    "at": ["-base / 2",-162,"wheel_d / 2"],
+    "axis": [0,1,0],
+    "color": "#1d1f22"
+   },
+   {"make":"tube","name":"hub_2","diameter":110,"bore":15,"length":44,"at":["-base / 2",-162,"wheel_d / 2"],"axis":[0,1,0],"middle":true}
+  ]
+ },
+ "parts/caliper.json": {
+  "part": "caliper",
+  "material": "aluminium-cast",
+  "shapes": [
+   {
+    "make": "bar",
+    "name": "near",
+    "width": 44,
+    "height": 54,
+    "from": ["-base / 2 + 40 mm",-124,"wheel_d / 2 + 51 mm"],
+    "to": ["-base / 2 + 40 mm",-117.5,"wheel_d / 2 + 51 mm"]
+   },
+   {
+    "make": "bar",
+    "name": "far",
+    "width": 44,
+    "height": 54,
+    "from": ["-base / 2 + 40 mm",-113.5,"wheel_d / 2 + 51 mm"],
+    "to": ["-base / 2 + 40 mm",-106,"wheel_d / 2 + 51 mm"]
+   },
+   {
+    "make": "bar",
+    "name": "bridge",
+    "width": 44,
+    "height": 8,
+    "from": ["-base / 2 + 40 mm",-124,"wheel_d / 2 + 82 mm"],
+    "to": ["-base / 2 + 40 mm",-106,"wheel_d / 2 + 82 mm"]
+   }
+  ]
+ },
+ "parts/engine.json": {
+  "part": "engine",
+  "mass": "5.5 kg",
+  "bought": true,
+  "designation": "49 cc two-stroke with 3:1 gear and thrown-out clutch",
+  "shapes": [
+   {"kind":"box","name":"plate","x":-590,"y":-40,"z":"top + deck_t","width":190,"depth":140,"height":8},
+   {"make":"rod","name":"case","diameter":110,"from":[-600,-100,"top + deck_t + 63 mm"],"to":[-600,0,"top + deck_t + 63 mm"]},
+   {"make":"tube","name":"fins","diameter":96,"bore":0,"length":3,"at":[-600,-50,"top + deck_t + 118 mm"],"along":{"count":9,"step":8}},
+   {"make":"rod","name":"cylinder","diameter":60,"from":[-600,-50,"top + deck_t + 100 mm"],"to":[-600,-50,"top + deck_t + 190 mm"]},
+   {"make":"rod","name":"plug","diameter":14,"from":[-600,-50,"top + deck_t + 190 mm"],"to":[-600,-50,"top + deck_t + 225 mm"]},
+   {"make":"tube","name":"gear_case","diameter":70,"bore":16,"length":28,"at":[-520,12,230],"axis":[0,1,0]},
+   {"make":"bar","name":"gear_arm","width":50,"height":28,"from":[-590,14,"top + deck_t + 58 mm"],"to":[-551,14,232]},
+   {"make":"rod","name":"cord","diameter":80,"from":[-600,-118,"top + deck_t + 63 mm"],"to":[-600,-100,"top + deck_t + 63 mm"]},
+   {"make":"rod","name":"carburettor","diameter":34,"from":[-570,-50,"top + deck_t + 150 mm"],"to":[-520,-50,"top + deck_t + 150 mm"]}
+  ],
+  "material": "aluminium-cast"
+ },
+ "parts/silencer.json": {
+  "part": "silencer",
+  "material": "steel",
+  "shapes": [
+   {"make":"pipe","name":"pipe","diameter":28,"bore":24,"path":[[-632,-50,310],[-675,-50,310],[-675,-50,240]],"bend":25},
+   {"make":"rod","name":"can","diameter":64,"from":[-675,-100,214],"to":[-675,60,214]}
+  ]
+ },
+ "parts/tank.json": {
+  "part": "tank",
+  "material": "abs",
+  "shapes": [
+   {"kind":"box","name":"tank","x":-480,"y":-55,"z":"top + deck_t","width":70,"depth":110,"height":135},
+   {"make":"rod","name":"cap","diameter":34,"from":[-480,-55,"top + deck_t + 135 mm"],"to":[-480,-55,"top + deck_t + 147 mm"]}
+  ]
+ },
+ "parts/output.json": {
+  "part": "output",
+  "material": "4140",
+  "shapes": [
+   {"make":"rod","name":"shaft","diameter":15,"from":[-520,8,230],"to":[-520,78,230]},
+   {"make":"gear","name":"sprocket","teeth":"pinion","module":2.02,"width":3,"bore":15,"at":[-520,68.5,230],"axis":[0,1,0]},
+   {"make":"tube","name":"bell","diameter":78,"bore":15,"length":18,"at":[-520,44,230],"axis":[0,1,0]}
+  ]
+ },
+ "parts/chain.json": {
+  "part": "chain",
+  "material": "steel",
+  "shapes": [
+   {
+    "make": "belt",
+    "name": "loop",
+    "wheels": [[-520,230,"pinion * 2.02 mm + 4.5 mm"],["-base / 2","wheel_d / 2","sprocket * 2.02 mm + 4.5 mm"]],
+    "thick": 5,
+    "length": 3,
+    "at": [0,71.5,0],
+    "axis": [0,-1,0]
+   }
+  ]
+ },
+ "parts/trigger.json": {
+  "part": "trigger",
+  "material": "abs",
+  "shapes": [
+   {"make":"rod","name":"grip","diameter":34,"from":[-120,300,960],"to":[0,300,960]},
+   {"make":"pipe","name":"cable","diameter":8,"bore":0,"path": [[-120,300,960],[-160,300,960],[-330,170,500],[-540,-50,"top + deck_t + 150 mm"]],"bend":25}
+  ]
+ }
+}

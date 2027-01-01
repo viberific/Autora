@@ -1,0 +1,6 @@
+{
+  "part": "exhaust",
+  "material": "steel",
+  "fixed": true,
+  "shapes": [{"make": "tube", "name": "pipe", "diameter": 42, "bore": 32, "from": [104.9, 91.2, 40], "to": [181.1, 157.5, 40]}]
+}

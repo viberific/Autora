@@ -1,0 +1,52 @@
+[
+  {
+    "id": "agent_autora",
+    "name": "Autora",
+    "role": "Lead",
+    "builtin": true,
+    "enabled": true,
+    "reportsTo": null,
+    "instructions": "",
+    "when": "Everything, unless another agent is a better fit for the part of the job.",
+    "created": 1798770699944,
+    "updated": 1798770699944,
+    "traits": {
+      "warmth": 72.1,
+      "humor": 55.2,
+      "curiosity": 54.4,
+      "candor": 47.4,
+      "initiative": 49.7
+    },
+    "character": 2,
+    "social": 1
+  },
+  {
+    "id": "agent_808156e154",
+    "name": "Gardener",
+    "role": "",
+    "instructions": "You know about sheds.",
+    "when": "",
+    "reportsTo": "agent_autora",
+    "enabled": true,
+    "created": 1798770702637,
+    "updated": 1798770702637,
+    "look": {
+      "sides": 4,
+      "hue": 0
+    },
+    "social": 0.79,
+    "bonds": {},
+    "tasks": {
+      "done": 0,
+      "failed": 0
+    },
+    "traits": {
+      "warmth": 72.4,
+      "humor": 55.8,
+      "curiosity": 58.4,
+      "candor": 52,
+      "initiative": 49.4
+    },
+    "character": 2
+  }
+]

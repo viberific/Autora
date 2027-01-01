@@ -379,14 +379,17 @@ async function main() {
       for (let i = 0; i < 4 && (await menu.count()); i++) { await phone.keyboard.press("Escape"); await sleep(150); }
       assert.equal(await menu.count(), 0);
       const clip = () => frame.evaluate(() => { const r = document.querySelector("[data-element-id]")!.getBoundingClientRect(); return { width: r.width, y: r.top + r.height / 2 }; });
-      const before = await clip();
-      const at = (await (await frame.frameElement()).boundingBox())!;
+      // The chat comes back up as the menu goes, and the editor gives it the room: fingers put down before that has come to rest miss the timeline.
+      const where = async () => ({ clip: await clip(), at: (await (await frame.frameElement()).boundingBox())! });
+      let seen = await where();
+      for (let same = 0, i = 0; same < 3 && i < 50; i++) { await sleep(100); const now = await where(); same = JSON.stringify(now) === JSON.stringify(seen) ? same + 1 : 0; seen = now; }
+      const { clip: before, at } = seen;
       const own = await ctx.newCDPSession(frame).catch(() => null), hand = own ?? await ctx.newCDPSession(phone);
       const two = (gap: number) => [-1, 1].map((side, id) => ({ x: (own ? 0 : at.x) + 200 + side * gap, y: (own ? 0 : at.y) + before.y, radiusX: 4, radiusY: 4, force: 1, id }));
       await hand.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: two(30) });
       for (let gap = 34; gap <= 60; gap += 2) await hand.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: two(gap) });
       await hand.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-      await sleep(400);
+      for (let i = 0; i < 30 && (await clip()).width <= before.width * 1.7; i++) await sleep(100);
       const after = (await clip()).width;
       assert.ok(after > before.width * 1.7, `the clip went from ${before.width} to ${after}`);
       await ctx.close();

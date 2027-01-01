@@ -1,0 +1,17 @@
+{
+  "material": "aluminium",
+  "fixed": true,
+  "shapes": [
+    {"kind": "box", "name": "base", "x": 40, "y": 0, "width": 260, "depth": 120, "height": 8, "elevation": 0},
+    {
+      "make": "outline",
+      "name": "post",
+      "points": [[-20, -112], [20, -112], [20, 20], [-20, 20]],
+      "holes": [{"at": [0, 0], "diameter": 6.4}],
+      "length": 10,
+      "at": [0, 40, 120],
+      "axis": [0, -1, 0]
+    },
+    {"make": "rod", "name": "motor_body", "diameter": 36, "from": [0, 40, 120], "to": [0, 58, 120]}
+  ]
+}

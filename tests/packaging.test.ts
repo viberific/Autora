@@ -28,7 +28,7 @@ const compose = read("blofstedt-autora", "docker-compose.yml");
 assert.match(compose, /^\s+APP_HOST: blofstedt-autora_app_1$/m);
 assert.match(compose, /^\s+AUTORA_TRUSTED_PEERS: "blofstedt-autora_app_proxy_1,cloudflared_connector_1,host-gateway"$/m);
 assert.match(compose, /^\s+AUTORA_ALLOWED_HOSTS: "\.049993\.xyz"$/m, "the owner's domain, whole: a wildcard in front of Caddy");
-assert.match(compose, /^\s+AUTORA_DEV_HOSTS: "autora-dev\.049993\.xyz"$/m, "dev mode's own hostname, on the same tunnel");
+assert.doesNotMatch(compose, /AUTORA_DEV_/, "dev mode is gone");
 assert.match(compose, /^\s+image: ghcr\.io\/viberific\/autora:/m);
 assert.match(compose, /^\s+- "8818:8818"$/m, "keep the HTTPS origin port stable for configured tunnels");
 assert.match(compose, /^\s+AUTORA_TLS: "0"$/m);

@@ -106,6 +106,22 @@ async function main() {
     assert.match(m.planRefusal("plan", undefined, "pdf_redact", { file: "a.pdf" })!, /Plan mode/);
   });
 
+  test("reading a 3D design is looking, so planning may; writing one, or keeping a picture or a file of it, is not", () => {
+    for (const name of ["cad_design_get", "cad_design_calculate", "cad_design_run", "cad_scene_get", "cad_scene_view", "cad_shape_measure", "cad_physics_get", "cad_physics_try", "cad_circuit_get", "cad_rig_get", "cad_history_log"]) {
+      assert.ok(findTool(name), `${name} is a tool`);
+      assert.equal(m.looksOnly(name, {}), true, name);
+      assert.equal(m.planRefusal("plan", undefined, name, {}), null, name);
+      assert.equal(m.planRefusal("agent", "plan", name, {}), null, name);
+      assert.equal(m.askAbout("ask", "", name, {}), "skip", `${name} needs no yes`);
+    }
+    for (const name of ["cad_design_set", "cad_shape_add", "cad_batch", "cad_doc_set", "cad_history_undo", "cad_design_versions", "cad_design_comments", "cad_export", "cad_render", "cad_joint_set"]) {
+      assert.ok(findTool(name), `${name} is a tool`);
+      assert.equal(m.looksOnly(name, {}), false, name);
+      assert.ok(m.planRefusal("agent", "plan", name, {}), name);
+    }
+    for (const [name, what, reads] of [["cad_design_versions", "list", true], ["cad_design_versions", "restore", false], ["cad_design_comments", "list", true], ["cad_design_comments", "add", false]] as const) assert.equal(m.looksOnly(name, { do: what }), reads, `${name} ${what}`);
+  });
+
   test("reading notebooks is looking; filing into one, or keeping a screenshot, is not", () => {
     assert.ok(findTool("notebook"));
     for (const action of ["list", "read", " READ "]) assert.equal(m.looksOnly("notebook", { action }), true, action);

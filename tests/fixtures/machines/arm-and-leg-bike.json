@@ -1,0 +1,245 @@
+{
+ "plan.json": {
+  "what": "A bike driven by both the legs and the arms: pedals turned by the feet, and a handlebar pushed and pulled that turns the same crank",
+  "kinds": ["roll_along","worked_by_a_person","pass_on_turning"],
+  "targets": {"rider":"80 kg","speed":"25 km/h","legs":"120 W","arms":"40 W"},
+  "jobs": {
+   "hold_together": {"how":"a tube frame, welded","parts":["frame"]},
+   "fasten": {"how":"welds, axles and pins","parts":["frame"]},
+   "control": {"how":"brake lever on the bar","parts":["lever"]},
+   "carry": {"how":"saddle, pedals and bar hold the rider","parts":["saddle","crank","lever"]},
+   "wheels": {"how":"680 mm wheels","parts":["front_wheel","rear_wheel"]},
+   "bearings": {"how":"ball bearings in both hubs and the bottom bracket, a bush in the bar pivot","parts":["front_wheel","rear_wheel","crank","lever"]},
+   "drive": {"how":"chain from the crank","parts":["crank","chain","rear_wheel"]},
+   "steer": "not drawn yet: this is a try of the drive on a stand",
+   "stop": {"how":"disc on the rear wheel","parts":["rear_wheel","lever"]},
+   "soften": "none: the tyres do it",
+   "controls": {"how":"bar in both hands, feet on the pedals","parts":["lever","crank"]},
+   "take_in": {"how":"the feet on two pedals half a turn apart, the hands on a bar that rocks","parts":["crank","lever"]},
+   "push_on": {"how":"two pedals and a wide bar","parts":["crank","lever"]},
+   "body": {"how":"saddle","parts":["saddle"]},
+   "pass_on": {"how":"a rod from the foot of the bar to a small throw on the crank","parts":["rod","lever","crank"]},
+   "dead_points": {"how":"the arms push hardest a quarter turn from the legs","parts":["rod","crank"]},
+   "let_run": {"how":"freewheel in the hub","parts":["rear_wheel"]},
+   "fit_people": {"how":"the post slides","parts":["saddle"]},
+   "guard": "not drawn yet: a chain case comes with the finish",
+   "change": {"how":"chain, 44 teeth to 16","parts":["crank","chain","rear_wheel"]},
+   "give_out": {"how":"cog on the rear hub","parts":["rear_wheel"]},
+   "keep_mesh": {"how":"the wheel slides back in its slots","parts":["frame"]},
+   "let_go": {"how":"freewheel in the rear hub","parts":["rear_wheel"]},
+   "hold_along": {"how":"shoulders on both axles","parts":["crank","rear_wheel"]},
+   "oil": {"how":"grease in the bearings, oil on the chain","parts":["chain"]}
+  },
+  "sums": [
+   {
+    "name": "ride",
+    "laws": ["driving"],
+    "given": {"slope":"0 deg","mass":"rider + mass_all","drag_area":"0.45 m^2","roll":0.006,"good":0.95},
+    "find": ["power","force"],
+    "check": ["power < legs + arms"]
+   },
+   {
+    "name": "gear",
+    "about": "pass_on_turning",
+    "equations": ["spin = speed / (wheel_d / 2) * cog / ring","leg_turn = legs / spin","arm_turn = arms / spin"],
+    "find": ["spin in rpm","leg_turn in N·m","arm_turn in N·m"],
+    "check": ["spin > 60 rpm","spin < 100 rpm"]
+   },
+   {
+    "name": "bar",
+    "about": "worked_by_a_person",
+    "equations": ["hand = gear_arm_turn * 3.14159 / 2 * bar_throw / abs(arm_crank) / bar_up * 1"],
+    "find": ["hand in N"],
+    "check": ["hand < 150 N"]
+   },
+   {
+    "name": "tube_bends",
+    "laws": ["section_round","bending"],
+    "given": {"diameter":"34 mm","bore":"29 mm","moment":"rider * 9.81 m/s^2 * 2 * 0.1 m"},
+    "find": ["stress"],
+    "check": ["stress < 205 MPa / 1.3"]
+   }
+  ]
+ },
+ "design.json": {
+  "format": "autora-3d/1",
+  "title": "Arm and leg bike",
+  "assembly": "main.asm.json",
+  "params": {"wheel_d":"680 mm","ring":44,"cog":16,"crank_l":"170 mm","arm_crank":"-45 mm","bar_throw":"110 mm","bar_up":"380 mm"}
+ },
+ "main.asm.json": {
+  "assembly": "Arm and leg bike",
+  "use": [
+   {"name":"frame","part":"parts/frame.json"},
+   {"name":"front_wheel","part":"parts/front_wheel.json"},
+   {"name":"rear_wheel","part":"parts/rear_wheel.json"},
+   {"name":"crank","part":"parts/crank.json"},
+   {"name":"chain","part":"parts/chain.json"},
+   {"name":"lever","part":"parts/lever.json"},
+   {"name":"rod","part":"parts/rod.json"},
+   {"name":"saddle","part":"parts/saddle.json"}
+  ],
+  "joints": [
+   {"name":"crank","kind":"revolute","a":"frame","b":"crank","point":[0,0,290],"axis":[0,1,0],"bearing":{"kind":"ball","across":25}},
+   {
+    "name": "rear",
+    "kind": "revolute",
+    "a": "frame",
+    "b": "rear_wheel",
+    "point": [-430,0,"wheel_d / 2"],
+    "axis": [0,1,0],
+    "follows": "crank",
+    "ratio": "ring / cog",
+    "bearing": {"kind":"ball","across":12}
+   },
+   {"name":"front","kind":"revolute","a":"frame","b":"front_wheel","point":[640,0,"wheel_d / 2"],"axis":[0,1,0],"bearing":{"kind":"ball","across":12}},
+   {"name":"lever","kind":"revolute","a":"frame","b":"lever","point":[330,0,640],"axis":[0,1,0],"bearing":{"kind":"greased","across":16,"wide":30}},
+   {"name":"big_end","kind":"revolute","a":"crank","b":"rod","point":["arm_crank",-65,290],"axis":[0,1,0]},
+   {"name":"small_end","kind":"revolute","a":"lever","b":"rod","point":[330,-65,"640 mm - bar_throw"],"axis":[0,1,0],"close":true},
+   {"name":"saddle_on","kind":"fixed","a":"frame","b":"saddle"},
+   {"name":"chain_on","kind":"fixed","a":"frame","b":"chain"}
+  ]
+ },
+ "run.tab.json": {
+  "format": "autora-3d/1",
+  "title": "Ride on a stand",
+  "scenes": [
+   {
+    "title": "Legs and arms",
+    "duration": 20,
+    "forces": [
+     {"joint":"crank","effort":"gear_leg_turn * 1.5708 * abs(sin(crank.angle))","is":"the legs"},
+     {"joint":"lever","effort":"bar_hand * bar_up * sign(lever.speed * crank.speed)","is":"the arms"},
+     {
+      "joint": "rear",
+      "effort": "-(0.5 * 1.2 kg/m^3 * 0.45 m^2 * (rear.speed * wheel_d / 2)^2 + 0.006 * 95 kg * 9.81 m/s^2) * wheel_d / 2",
+      "is": "the road and the air"
+     }
+    ],
+    "expect": ["speed of rear over 150 rpm","turns of crank over 2","no overlaps"]
+   }
+  ]
+ },
+ "parts/frame.json": {
+  "material": "4130",
+  "fixed": true,
+  "shapes": [
+   {"make":"tube","name":"down","diameter":34,"bore":29,"from":[16,0,308],"to":[322,0,621]},
+   {"make":"tube","name":"seat_tube","diameter":34,"bore":29,"from":[-4,0,316],"to":[-117,0,760]},
+   {"make":"tube","name":"top","diameter":28,"bore":23,"from":[-92,0,720],"to":[310,0,645]},
+   {"make":"tube","name":"bottom_bracket","diameter":50,"bore":25.4,"length":68,"at":[0,0,290],"axis":[0,1,0],"middle":true},
+   {"make":"tube","name":"bar_boss","diameter":44,"bore":16.4,"length":110,"at":[330,0,640],"axis":[0,1,0],"middle":true},
+   {"make":"tube","name":"stay_0","diameter":14,"bore":9,"from":[-26,27,293],"to":[-413,66,"wheel_d / 2 - 3 mm"]},
+   {"make":"tube","name":"dropout_0","diameter":36,"bore":12.4,"length":8,"at":[-430,66,"wheel_d / 2"],"axis":[0,1,0],"middle":true},
+   {"make":"tube","name":"seat_stay_0","diameter":14,"bore":9,"from":[-113,18,735],"to":[-420,64,"wheel_d / 2 + 14 mm"]},
+   {"make":"tube","name":"fork_0","diameter":22,"bore":17,"from":[340,44,628],"to":[628,56,"wheel_d / 2 + 12 mm"]},
+   {"make":"tube","name":"tip_0","diameter":36,"bore":12.4,"length":8,"at":[640,58,"wheel_d / 2"],"axis":[0,1,0],"middle":true},
+   {"make":"tube","name":"stay_1","diameter":14,"bore":9,"from":[-26,-27,293],"to":[-413,-66,"wheel_d / 2 - 3 mm"]},
+   {"make":"tube","name":"dropout_1","diameter":36,"bore":12.4,"length":8,"at":[-430,-66,"wheel_d / 2"],"axis":[0,1,0],"middle":true},
+   {"make":"tube","name":"seat_stay_1","diameter":14,"bore":9,"from":[-113,-18,735],"to":[-420,-64,"wheel_d / 2 + 14 mm"]},
+   {"make":"tube","name":"fork_1","diameter":22,"bore":17,"from":[340,-44,628],"to":[628,-56,"wheel_d / 2 + 12 mm"]},
+   {"make":"tube","name":"tip_1","diameter":36,"bore":12.4,"length":8,"at":[640,-58,"wheel_d / 2"],"axis":[0,1,0],"middle":true}
+  ]
+ },
+ "parts/rear_wheel.json": {
+  "material": "aluminium",
+  "shapes": [
+   {"make":"tube","name":"rim","diameter":604,"bore":570,"length":24,"at":[-430,0,"wheel_d / 2"],"axis":[0,1,0],"middle":true},
+   {"make":"tube","name":"hub","diameter":40,"bore":12.2,"length":100,"at":[-430,0,"wheel_d / 2"],"axis":[0,1,0],"middle":true},
+   {
+    "make": "rod",
+    "name": "spoke",
+    "diameter": 2.4,
+    "from": [-430,0,"wheel_d / 2 + 18 mm"],
+    "to": [-430,0,"wheel_d / 2 + 287 mm"],
+    "around": {"count":16,"centre":[-430,0,"wheel_d / 2"],"axis":[0,1,0]}
+   },
+   {"make":"pipe","name":"tyre","diameter":38,"bore":0,"loop":320,"at":[-430,0,"wheel_d / 2"],"axis":[0,1,0],"color":"#1d1f22"},
+   {"make":"gear","name":"cog","teeth":"cog","module":4.04,"width":2.2,"bore":40,"at":[-430,44,"wheel_d / 2"],"axis":[0,1,0]},
+   {"make":"tube","name":"disc","diameter":160,"bore":40,"length":2,"at":[-430,-44,"wheel_d / 2"],"axis":[0,1,0]}
+  ]
+ },
+ "parts/front_wheel.json": {
+  "material": "aluminium",
+  "shapes": [
+   {"make":"tube","name":"rim","diameter":604,"bore":570,"length":24,"at":[640,0,"wheel_d / 2"],"axis":[0,1,0],"middle":true},
+   {"make":"tube","name":"hub","diameter":40,"bore":12.2,"length":90,"at":[640,0,"wheel_d / 2"],"axis":[0,1,0],"middle":true},
+   {
+    "make": "rod",
+    "name": "spoke",
+    "diameter": 2.4,
+    "from": [640,0,"wheel_d / 2 + 18 mm"],
+    "to": [640,0,"wheel_d / 2 + 287 mm"],
+    "around": {"count":16,"centre":[640,0,"wheel_d / 2"],"axis":[0,1,0]}
+   },
+   {"make":"pipe","name":"tyre","diameter":38,"bore":0,"loop":320,"at":[640,0,"wheel_d / 2"],"axis":[0,1,0],"color":"#1d1f22"}
+  ]
+ },
+ "parts/crank.json": {
+  "material": "7075",
+  "shapes": [
+   {"make":"rod","name":"axle","diameter":25,"from":[0,-50,290],"to":[0,74,290]},
+   {"make":"gear","name":"ring","teeth":"ring","module":4.04,"width":2.2,"bore":25,"at":[0,44,290],"axis":[0,1,0]},
+   {"make":"bar","name":"right_arm","width":26,"height":12,"from":[0,74,290],"to":[0,74,"290 mm - crank_l - 10 mm"]},
+   {"make":"bar","name":"left_arm","width":26,"height":12,"from":[0,-88,290],"to":[0,-88,"290 mm + crank_l + 10 mm"]},
+   {"make":"rod","name":"right_pedal","diameter":28,"from":[0,80,"290 mm - crank_l"],"to":[0,171,"290 mm - crank_l"]},
+   {"make":"rod","name":"left_pedal","diameter":28,"from":[0,-94,"290 mm + crank_l"],"to":[0,-185,"290 mm + crank_l"]},
+   {"make":"bar","name":"arm_web_0","width":10,"height":28,"from":[14,-52,290],"to":["arm_crank - 12 mm",-52,290]},
+   {"make":"bar","name":"arm_web_1","width":10,"height":28,"from":[14,-78,290],"to":["arm_crank - 12 mm",-78,290]},
+   {"make":"rod","name":"arm_pin","diameter":14,"from":["arm_crank",-74,290],"to":["arm_crank",-56,290]}
+  ]
+ },
+ "parts/chain.json": {
+  "material": "steel",
+  "shapes": [
+   {
+    "make": "belt",
+    "name": "loop",
+    "wheels": [[0,290,"ring * 4.04 mm + 11 mm"],[-430,"wheel_d / 2","cog * 4.04 mm + 11 mm"]],
+    "thick": 4,
+    "length": 6,
+    "at": [0,47,0],
+    "axis": [0,-1,0]
+   }
+  ]
+ },
+ "parts/lever.json": {
+  "material": "6061",
+  "shapes": [
+   {"make":"rod","name":"pivot","diameter":16,"from":[330,-84,640],"to":[330,60,640]},
+   {"make":"tube","name":"boss","diameter":36,"bore":15.9,"length":14,"at":[330,-79,640],"axis":[0,1,0],"middle":true},
+   {"make":"bar","name":"lower","width":26,"height":10,"from":[330,-79,626],"to":[330,-79,"640 mm - bar_throw - 12 mm"]},
+   {"make":"rod","name":"throw_pin","diameter":14,"from":[330,-74,"640 mm - bar_throw"],"to":[330,-58,"640 mm - bar_throw"]},
+   {"make":"pipe","name":"upper","diameter":28,"bore":24,"path":[[330,-79,652],[330,-79,760],[330,0,840],[330,0,"640 mm + bar_up - 13 mm"]],"bend":40},
+   {"make":"rod","name":"grips","diameter":28,"from":[330,-250,"640 mm + bar_up"],"to":[330,250,"640 mm + bar_up"]},
+   {"make":"bar","name":"clamp","width":12,"height":30,"from":[342,-190,"640 mm + bar_up"],"to":[375,-190,"640 mm + bar_up"]},
+   {"make":"rod","name":"brake_lever","diameter":9,"from":[375,-240,"640 mm + bar_up"],"to":[375,-130,"640 mm + bar_up"]}
+  ]
+ },
+ "parts/rod.json": {
+  "material": "6061",
+  "shapes": [
+   {
+    "make": "link",
+    "name": "rod",
+    "big": 30,
+    "small": 30,
+    "big_bore": 14.4,
+    "small_bore": 14.4,
+    "waist": 16,
+    "width": 8,
+    "middle": true,
+    "at": ["arm_crank",-65,290],
+    "axis": [0,1,0],
+    "towards": [330,-65,"640 mm - bar_throw"]
+   }
+  ]
+ },
+ "parts/saddle.json": {
+  "material": "abs",
+  "shapes": [
+   {"make":"rod","name":"post","diameter":26,"from":[-117,0,750],"to":[-165,0,905],"material":"aluminium"},
+   {"make":"bar","name":"seat","width":150,"height":45,"from":[-280,0,925],"to":[-60,0,925]}
+  ]
+ }
+}

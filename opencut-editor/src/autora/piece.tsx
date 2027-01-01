@@ -151,7 +151,6 @@ export function VideoPiece({ phone, sheet, setSheet }: { phone: boolean; sheet: 
         /* The press is over as far as the editor is concerned: its own long-press menus (the preview's, a clip's) wait on it
            a little longer than this, and would open over the piece's menu and take the focus from it. */
         target?.dispatchEvent(new PointerEvent("pointercancel", { bubbles: true, pointerId, pointerType: "touch", isPrimary: true }));
-        navigator.vibrate?.(10);
         pick(target);
         open(x, y);
       }, HOLD_MS) };
