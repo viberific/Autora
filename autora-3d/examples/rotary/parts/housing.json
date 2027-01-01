@@ -34,5 +34,5 @@
     {"make": "rod", "name": "cut_out", "diameter": 30, "from": [60.4, 52.5, 40], "to": [113.2, 98.4, 40]},
     {"make": "rod", "name": "cut_plug", "diameter": 12, "from": [0, -80, 40], "to": [0, -135, 40]}
   ],
-  "features": [{"tool": "shapes_subtract", "args": {"from": "@wall", "cutters": ["@cut_in", "@cut_out", "@cut_plug"]}}]
+  "features": [{"tool": "shapes_subtract", "args": {"from": ["@wall"], "cutters": ["@cut_in", "@cut_out", "@cut_plug"]}}]
 }

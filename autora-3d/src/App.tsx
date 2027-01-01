@@ -1398,6 +1398,7 @@ export default function App() {
       runs,
       seated: !tryPlan ? null : seatOf(tryPlan, selectedBodyId) !== null ? 'seat' : deckOf(tryPlan, selectedBodyId) !== null ? 'deck' : 'ground',
       fit: () => (viewerApi.current?.tried() as { person?: { says: string } } | null)?.person?.says ?? null,
+      slower: () => (viewerApi.current?.tried() as { slower?: number } | null)?.slower ?? 1,
       onCloser: () => viewerApi.current?.closer(selectedBodyIds),
       balances,
       parting,

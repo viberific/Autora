@@ -184,6 +184,8 @@ export interface Motion {
   seated: 'seat' | 'deck' | 'ground' | null;
   /** How the person in it fits, in a sentence. */
   fit: () => string | null;
+  /** How many times slower than life it is shown, when it turns too fast to be seen. */
+  slower: () => number;
   /** Goes in close on what is picked. */
   onCloser: () => void;
 trying: boolean;
@@ -662,6 +664,8 @@ export function describePiece(p: PieceState): PieceModel {
     }
     c.push({ kind: 'toggle', id: 'slow', label: 'Slow motion', value: t.options.slow });
     on('slow', (v) => t.onOptions({ slow: !!v }));
+    const slower = t.slower();
+    if (slower > 1) c.push({ kind: 'note', text: `It turns too fast to be seen, so it is shown about ${slower} times slower than life.` });
     c.push({ kind: 'toggle', id: 'air', label: 'Air', value: t.options.air, hint: 'Still air: lift and drag on each part, so a wing glides' });
     on('air', (v) => t.onOptions({ air: !!v }));
     c.push({ kind: 'number', id: 'ambientC', label: 'Temperature', value: t.options.ambientC, min: -50, max: 1500, unit: '°C' });

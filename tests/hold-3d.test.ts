@@ -146,6 +146,22 @@ await test("a motor lets go of the part a hand takes, which is led by hand, and 
   w.close();
 });
 
+await test("an engine on its stand is slowed until it can be seen, and says so; what turns slowly goes at its own pace", async () => {
+  const spun = async (speed: number) => {
+    const w = open({ ...emptyDoc(), bodies: [box("post", [0, 60, -400], [60, 40, 500], { fixed: true }), box("arm", [0, 0, -15], [200, 20, 30])], joints: [joint("pin", "arm", "post", [0, 0, 0], [0, 1, 0], { motor: { speed, strength: 50 } })] });
+    await ready(w);
+    w.run(1500);
+    const { time, slower } = w.view.state()!;
+    w.run(1000);
+    const gone = w.view.state()!.time - time;
+    w.close();
+    return { gone, slower };
+  };
+  const [quick, calm] = [await spun(6000), await spun(60)];
+  assert.ok(quick.slower > 12 && quick.slower < 28 && quick.gone < 0.1, `100 turns a second, shown ${quick.slower} times slower: ${quick.gone} s in one`);
+  assert.ok(calm.slower === 1 && calm.gone > 0.9, `one turn a second: ${calm.gone} s in one`);
+});
+
 await test("the fingers close round what is there: on its skin and not through it, round a bar, a ball and flat on a wall", () => {
   const bar = (() => { const g = new THREE.CylinderGeometry(16, 16, 600, 32).toNonIndexed(); return Float32Array.from(g.getAttribute("position").array); })();
   const ball = Float32Array.from(new THREE.SphereGeometry(35, 32, 24).toNonIndexed().getAttribute("position").array);

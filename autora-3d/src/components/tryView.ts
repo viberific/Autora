@@ -91,6 +91,8 @@ const TAP_MS = 350;
 /** How much of a frame may go into working things out, ms: past that the world runs slower rather than the screen. */
 const BUDGET_MS = 10;
 const BACK_MS = 300;
+/** What turns faster than this, rad/s, is a blur on a screen: a machine that stays where it is is then shown slower than life. */
+const SEEN = 5 * 2 * Math.PI;
 
 const toScene = (p: V3) => new THREE.Vector3(p[0], p[2], -p[1]);
 const toModel = (p: THREE.Vector3): V3 => [p.x, -p.z, p.y];
@@ -131,6 +133,8 @@ export function createTryView(host: TryHost, options: TryOptions) {
   /** The part the hand is on, while it opens as well. */
   let on = -1;
   let shone = '';
+  /** How fast time goes in it, of real time. */
+  let pace = 1;
   let gone = false;
   let last = 0;
   let grab: Grab | null = null;
@@ -588,7 +592,11 @@ export function createTryView(host: TryHost, options: TryOptions) {
       if (!world || gone || over) return false;
       // A big model takes long to draw as well: what it does may then have more of the time too, or it would hardly move.
       const took = now - last;
-      const seconds = Math.min(0.05, took / 1000) * (opts.slow ? SLOW : 1);
+      // An engine on its stand turns so fast that the screen shows nothing of it: it is slowed until each turn can be followed. What
+      // drives off keeps its own pace.
+      const fastest = followed.lengthSq() || inside ? 0 : plan().joints.reduce((most, { joint: j }) => (j.kind === 'hinge' ? Math.max(most, Math.abs(world!.rate(j.id) ?? 0)) : most), 0);
+      pace += (Math.min(1, SEEN / Math.max(SEEN, fastest)) - pace) * (fastest > SEEN ? 0.3 : 0.08);
+      const seconds = Math.min(0.05, took / 1000) * pace * (opts.slow ? SLOW : 1);
       last = now;
       if (grab?.holds && !grab.pulling && now - grab.since > TAP_MS) take(grab, true);
       // A hand that has let go still opens, whether or not anything else moves.
@@ -719,9 +727,10 @@ export function createTryView(host: TryHost, options: TryOptions) {
       dom.style.cursor = !hit ? 'default' : world.pulls(part) ? 'grab' : 'pointer';
       const button = hit && circuit?.parts.find((s) => s.part.kind === 'switch' && s.part.shape === hit.shape);
       if (button) { dom.style.cursor = 'pointer'; return `Click to turn it ${circuit!.isOn(button.part.id) ? 'off' : 'on'}`; }
-      if (!hit) return 'Drag to turn the view · Esc stops';
-      if (plan().parts[part].fixed) return 'Bolted in place · click for what it does';
-      return world.pulls(part) ? 'Drag to work it along its joint · click for what it does' : 'Press and hold to pick it up · click for what it does · drag to turn the view';
+      const slowed = pace < 0.67 ? ` · shown ${Math.round(1 / pace)} times slower than life` : '';
+      if (!hit) return `Drag to turn the view · Esc stops${slowed}`;
+      if (plan().parts[part].fixed) return `Bolted in place · click for what it does${slowed}`;
+      return world.pulls(part) ? `Press and hold to take hold of it · click for what it does${slowed}` : 'Press and hold to pick it up · click for what it does · drag to turn the view';
     },
 
     /** Over: everything goes back to where it is drawn, quickly but in sight (at once when motion is not wanted, or `now`). */
@@ -768,7 +777,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
     /** For tests and the agent's eyes: where a shape's part is now (mm) and how far each joint has gone. */
     state() {
       if (!world) return null;
-      return { ...(person ? { person: { posture: person.who.posture, on: person.who.seat.name, says: fitText(person.who, person.short), eyes: !!inside } } : {}), ...(circuit ? { circuit: Object.fromEntries(circuit.parts.map((s) => [s.part.id, partSays(s, plan().joints.some((j) => j.joint.id === s.part.joint && j.joint.kind === 'slider'))])), wrong: circuit.notes } : {}), time: world.time, still: world.still, parts: plan().parts.map((p, i) => ({ name: p.name, at: world!.pose(i).at, shapes: p.bodies.map((b) => b.id) })), joints: plan().joints.map((j) => ({ id: j.joint.id, value: world!.joint(j.joint.id) })), ...(world.flying.length ? { flying: world.flying.map((f) => ({ name: plan().parts[f.part].name, wing: f.aero.wing, area: Number((f.aero.area / 100).toPrecision(3)), span: Number(f.aero.span.toPrecision(3)), from: f.aero.from, distance: Math.round(f.distance), drop: Math.round(f.drop), sinkRate: Number(f.sink.toPrecision(3)) || 0, peakSpeed: Number(f.peakSpeed.toPrecision(3)) || 0, lifted: f.lifted, liftShare: Number(f.liftShare.toPrecision(2)) || 0, glided: f.aero.wing && f.liftShare >= 0.5 && f.distance > Math.max(f.drop, 1) })) } : {}) };
+      return { ...(person ? { person: { posture: person.who.posture, on: person.who.seat.name, says: fitText(person.who, person.short), eyes: !!inside } } : {}), ...(circuit ? { circuit: Object.fromEntries(circuit.parts.map((s) => [s.part.id, partSays(s, plan().joints.some((j) => j.joint.id === s.part.joint && j.joint.kind === 'slider'))])), wrong: circuit.notes } : {}), time: world.time, slower: pace < 0.67 ? Math.round(1 / pace) : 1, still: world.still, parts: plan().parts.map((p, i) => ({ name: p.name, at: world!.pose(i).at, shapes: p.bodies.map((b) => b.id) })), joints: plan().joints.map((j) => ({ id: j.joint.id, value: world!.joint(j.joint.id) })), ...(world.flying.length ? { flying: world.flying.map((f) => ({ name: plan().parts[f.part].name, wing: f.aero.wing, area: Number((f.aero.area / 100).toPrecision(3)), span: Number(f.aero.span.toPrecision(3)), from: f.aero.from, distance: Math.round(f.distance), drop: Math.round(f.drop), sinkRate: Number(f.sink.toPrecision(3)) || 0, peakSpeed: Number(f.peakSpeed.toPrecision(3)) || 0, lifted: f.lifted, liftShare: Number(f.liftShare.toPrecision(2)) || 0, glided: f.aero.wing && f.liftShare >= 0.5 && f.distance > Math.max(f.drop, 1) })) } : {}) };
     },
   };
 }
