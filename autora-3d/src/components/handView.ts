@@ -4,7 +4,8 @@
  */
 
 import * as THREE from 'three';
-import { HAND_GREY, HAND_LONG, handShape, openHand, takeHold, type Curl, type Held } from '../physics/hand';
+import { HAND_LONG, handShape, openHand, takeHold, type Curl, type Held } from '../physics/hand';
+import { greyBody } from './greyBody';
 
 /** How long the fingers take to close, and to open again, ms. */
 const CLOSE_MS = 170;
@@ -13,8 +14,8 @@ const OPEN_MS = 130;
 const LEAST_PX = 110;
 
 /**
- * The grey hand that holds what the person holds: it closes round the part where it was taken, goes with it, and opens when it is
- * let go of.
+ * The hand that holds what the person holds, as grey and as clear as somebody who uses the model (greyBody.ts): it closes round the
+ * part where it was taken, goes with it, and opens when it is let go of.
  */
 export function createHandView(scene: THREE.Scene) {
   const shape = handShape(openHand());
@@ -23,14 +24,9 @@ export function createHandView(scene: THREE.Scene) {
   g.setAttribute('position', spots);
   g.setAttribute('normal', ways);
   g.setIndex(new THREE.BufferAttribute(shape.order, 1));
-  const grey = new THREE.MeshStandardMaterial({ color: HAND_GREY, roughness: 0.78, metalness: 0, envMapIntensity: 0.6 });
-  const mesh = new THREE.Mesh(g, grey);
+  const { group: mesh, fade, dispose } = greyBody(g);
   mesh.matrixAutoUpdate = false;
   mesh.visible = false;
-  mesh.frustumCulled = false;
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  mesh.raycast = () => {};
   mesh.name = 'hand';
   scene.add(mesh);
 
@@ -62,15 +58,13 @@ export function createHandView(scene: THREE.Scene) {
       since = performance.now();
       last = null;
       mesh.visible = true;
-      grey.transparent = false;
-      grey.opacity = 1;
+      fade(1);
     },
     /** Opens, and goes. */
     drop() {
       if (!held || !closing) return;
       closing = false;
       since = performance.now();
-      grey.transparent = true;
     },
     /** Where its part is now. True while it still has to be drawn on. */
     follow(part: THREE.Matrix4 | null): boolean {
@@ -81,7 +75,7 @@ export function createHandView(scene: THREE.Scene) {
       if (part) mesh.matrix.multiplyMatrices(part, held.place);
       mesh.matrixWorldNeedsUpdate = true;
       if (closing) return t < 1;
-      grey.opacity = 1 - t;
+      fade(1 - t);
       if (t < 1) return true;
       held = null;
       mesh.visible = false;
@@ -92,8 +86,7 @@ export function createHandView(scene: THREE.Scene) {
     at: () => (held ? new THREE.Vector3().setFromMatrixPosition(mesh.matrix) : null),
     dispose() {
       scene.remove(mesh);
-      g.dispose();
-      grey.dispose();
+      dispose();
     },
   };
 }

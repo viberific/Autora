@@ -6,11 +6,9 @@
 import * as THREE from 'three';
 import { bent, bodySkin } from '../physics/body';
 import type { Pose } from '../physics/person';
+import { greyBody } from './greyBody';
 
-/**
- * Somebody using the model: a plain grey body, lit as the model is and a little clear, so that what they sit on and hold shows
- * through them. Drawn first for how near it is alone, so that no limb shows through another.
- */
+/** Somebody using the model, sitting, standing or at work (greyBody.ts has how they look). */
 export function createFigure(scene: THREE.Scene) {
   const skin = bodySkin();
   const [at, facing] = [new Float32Array(skin.at.length), new Float32Array(skin.at.length)];
@@ -19,24 +17,7 @@ export function createFigure(scene: THREE.Scene) {
   g.setAttribute('position', spots);
   g.setAttribute('normal', ways);
   g.setIndex(new THREE.BufferAttribute(skin.order, 1));
-  const first = new THREE.MeshBasicMaterial({ colorWrite: false });
-  const grey = new THREE.MeshStandardMaterial({ color: '#8a919c', roughness: 0.82, metalness: 0, envMapIntensity: 0.55, transparent: true, opacity: 0.6, depthWrite: false });
-  // Denser where the body turns away from the eye, which draws its outline.
-  grey.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `float edge = 1.0 - abs(dot(normal, normalize(vViewPosition)));
-      diffuseColor.a = mix(opacity * 0.84, 0.92, smoothstep(0.35, 1.0, edge));
-      outgoingLight *= 1.0 - 0.4 * smoothstep(0.6, 1.0, edge);
-      #include <opaque_fragment>`);
-  };
-  const group = new THREE.Group();
-  [first, grey].forEach((m, i) => {
-    const mesh = new THREE.Mesh(g, m);
-    mesh.renderOrder = 40 + i;
-    mesh.frustumCulled = false;
-    mesh.castShadow = i === 0;
-    mesh.raycast = () => {};
-    group.add(mesh);
-  });
+  const { group, dispose } = greyBody(g);
   scene.add(group);
 
   return {
@@ -50,7 +31,7 @@ export function createFigure(scene: THREE.Scene) {
     box: () => new THREE.Box3().setFromArray(at),
     dispose() {
       scene.remove(group);
-      [g, first, grey].forEach((o) => o.dispose());
+      dispose();
     },
   };
 }

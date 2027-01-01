@@ -220,6 +220,8 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.555: In Autora 3D, the hand that takes hold of a part is now as see-through as the gray figure, so you can see what it holds. Chats on your Claude subscription: when Claude Code no longer has a chat's earlier conversation, the chat now always goes on in a new one. Now and then the digits 429 in that conversation's number were taken for a rate limit, and the turn failed.
+
   0.9.554: Autora 3D can now engineer any kind of machine, and whole ones. It no longer carries a list of machines: it carries the physics, the materials and the maths they all share, 189 laws with their units and limits, and works a whole design out in one go, whichever figure is the unknown. A gas or a liquid can work in a space of any shape, so rotary, steam and air engines, pumps, presses and rams run on their own pressure and fire. It works from the size of a watch to that of a rocket stage.
 
   Ask for an engine and you get all of it. Autora first writes down every job the thing has to do and which part does it, and is told what is missing, what does not add up and what nothing shuts in before it may call it finished: a rotary engine now comes with its case, covers, ports, spark plug, seals, bearings, bolts and flywheel, and runs on its own burning petrol. A real thing you name, a Cessna say, is looked up first and built one system at a time. For a thing nobody has made, it starts from what it must do, picks a mechanism for each job, sizes them with the maths, runs it and puts right what fails.

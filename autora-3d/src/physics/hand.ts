@@ -21,7 +21,6 @@ const FINGERS: { bones: string[]; most: number[]; thick: number[]; open: number[
   })),
 ];
 const STEP = 4 * MAX;
-export const HAND_GREY = '#a3a8b0';
 /** From wrist to fingertip, mm. */
 export const HAND_LONG = 185;
 

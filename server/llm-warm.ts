@@ -286,7 +286,7 @@ function turn(w: Warm, opts: WarmOptions, fresh: boolean): Promise<WarmTurn> {
       const why = stderr.trim();
       finish({
         ...base, text, usage, session, streamed,
-        reason: why && /rate.?limit|quota|429/i.test(why) ? "rate_limit" : why && /sign|login|auth|credential|expired/i.test(why) ? "auth" : "other",
+        reason: why && /rate.?limit|quota|\b429\b/i.test(why) ? "rate_limit" : why && /sign|login|auth|credential|expired/i.test(why) ? "auth" : "other",
         message: redact(why || "the agy process stopped without an answer"),
       });
     };
@@ -342,7 +342,7 @@ function turn(w: Warm, opts: WarmOptions, fresh: boolean): Promise<WarmTurn> {
         }
         if (r.status && r.status !== "SUCCESS") {
           const why = `${r.status}${r.error ? `: ${r.error}` : ""}`;
-          failure = { reason: /rate.?limit|quota|429/i.test(why) ? "rate_limit" : /auth|sign|login|credential|expired/i.test(why) ? "auth" : "other", message: redact(why) };
+          failure = { reason: /rate.?limit|quota|\b429\b/i.test(why) ? "rate_limit" : /auth|sign|login|credential|expired/i.test(why) ? "auth" : "other", message: redact(why) };
         }
         /* The turn is over: the process stays up for the next one. */
         const ok = !failure;

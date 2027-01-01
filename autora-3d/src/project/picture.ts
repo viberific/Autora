@@ -6,8 +6,8 @@
 import * as THREE from 'three';
 import type { Doc } from '../core/doc';
 import { aboutOf } from '../physics/about';
-import { bent, bodySkin } from '../physics/body';
-import { HAND_GREY, handShape, takeHold } from '../physics/hand';
+import { GREY, bent, bodySkin } from '../physics/body';
+import { handShape, takeHold } from '../physics/hand';
 import { fitText, personFor, poseOf, type PersonSize } from '../physics/person';
 import { planOf } from '../physics/plan';
 import { solidOf } from '../physics/solid';
@@ -147,8 +147,8 @@ interface Skin {
   of?: Doc['bodies'][number];
   /** Its temperatures, when those are drawn. */
   field?: WarmField;
-  /** How much it hides of what is behind it, whatever it is made of (somebody using the model). */
-  veil?: number;
+  /** Somebody using the model, or a hand on it: clear, whatever it is made of (GREY). */
+  person?: true;
   pattern?: { size: number; colour: Float32Array; repeat: number };
 }
 interface Mesh {
@@ -392,17 +392,13 @@ export function* renderSteps(doc: Doc, opts: PictureOptions = {}): Generator<num
   const height = Math.max(16, Math.min(opts.fine ? 4096 : 2048, Math.round(opts.height ?? 540)));
   const pixels = new Uint8Array(width * height * 4);
   const { meshes, skins } = yield* meshesOf(doc);
+  // Somebody who uses it, and a hand on it, as the window shows them: both the same grey, and as clear.
   const sitting = opts.person && personIn(doc, opts.person);
-  if (sitting) {
-    const s: ResolvedSurface = resolveSurface({ color: '#8a919c', materialType: 'matte' } as Doc['bodies'][number]);
-    skins.push({ s, colour: linear(s.color), veil: 0.6 });
-    meshes.push({ at: sitting.at, facing: sitting.facing, skin: skins.length - 1 });
-  }
   const holding = opts.hand && handOn(doc, opts.hand, opts.from ?? PICTURE_VIEWS.corner);
-  if (holding) {
-    const s: ResolvedSurface = resolveSurface({ color: HAND_GREY, materialType: 'matte' } as Doc['bodies'][number]);
-    skins.push({ s, colour: linear(s.color) });
-    meshes.push({ ...holding, skin: skins.length - 1 });
+  if (sitting || holding) {
+    const s: ResolvedSurface = resolveSurface({ color: GREY.color, materialType: 'matte' } as Doc['bodies'][number]);
+    skins.push({ s, colour: linear(s.color), person: true });
+    for (const body of [sitting, holding]) if (body) meshes.push({ at: body.at, facing: body.facing, skin: skins.length - 1 });
   }
   const side = opts.fine ? 3 : 2;
   const [W, H] = [width * side, height * side];
@@ -455,7 +451,7 @@ export function* renderSteps(doc: Doc, opts: PictureOptions = {}): Generator<num
   // First who is seen at each spot: the triangle, and how near. Glass is kept apart, its nearest face alone.
   const near = new Float32Array(W * H).fill(-Infinity);
   const who = new Int32Array(W * H).fill(-1);
-  const clear = skins.map((s) => s.veil ?? s.s.opacity * (1 - s.s.transmission * 0.75));
+  const clear = skins.map((s) => s.person ? GREY.hides : s.s.opacity * (1 - s.s.transmission * 0.75));
   const glass = clear.some((c) => c < 1) ? { near: new Float32Array(W * H).fill(-Infinity), who: new Int32Array(W * H).fill(-1) } : null;
   const starts: number[] = [];
   let count = 0;
@@ -651,6 +647,12 @@ export function* renderSteps(doc: Doc, opts: PictureOptions = {}): Generator<num
         + base[k] * s.scatter * 0.32
         + coat[k];
     }
+    // Somebody using it, or the hand: as the window draws them.
+    if (skins[m.skin].person) {
+      const turned = (from: number) => { const e = Math.min(1, Math.max(0, (1 - facing - from) / (1 - from))); return e * e * (3 - 2 * e); };
+      dense = GREY.hides + (GREY.edge - GREY.hides) * turned(0.35);
+      for (let k = 0; k < 3; k++) out[k] *= 1 - GREY.darker * turned(0.6);
+    }
   };
 
   // The floor: pale, a pool of light under the model, and its shadow. Only when it is looked at from above. The shadow is
@@ -692,7 +694,7 @@ export function* renderSteps(doc: Doc, opts: PictureOptions = {}): Generator<num
       shine(tri, sx, sy, turn, every);
       let n = starts.length - 1;
       while (starts[n] > tri) n--;
-      const much = skins[meshes[n].skin].veil ?? (skins[meshes[n].skin].s.transmission > 0 ? Math.max(0.1, clear[meshes[n].skin] * 0.35) : dense);
+      const much = skins[meshes[n].skin].s.transmission > 0 ? Math.max(0.1, clear[meshes[n].skin] * 0.35) : dense;
       out[0] = r * (1 - much) + out[0] * EXPOSURE * much; out[1] = g * (1 - much) + out[1] * EXPOSURE * much; out[2] = b * (1 - much) + out[2] * EXPOSURE * much;
     }
     if (plain && who[at] < 0 && !through) for (let c = 0; c < 3; c++) shown[c] = curve(out[c]);

@@ -713,7 +713,8 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   **Taking hold** (`physics/hand.ts`, `handMesh.ts`, `components/handView.ts`): a press held still (`TAP_MS`) on anything not bolted down takes hold of it, by mouse or
   finger (`TryView.takes`, so the phone's hold opens no menu there; a tap still does), and a grey hand closes round it: `takeHold` finds a bar or a flat in the triangles near the
   press, lets the palm down on it and closes each finger until it meets something. The hand is the WebXR Input Profiles' generic hand (Amazon, MIT: `autora-3d/scripts/hand-mesh-license.txt`),
-  turned into `handMesh.ts` by `autora-3d/scripts/hand-mesh.mjs`. `render {hand: "crank"}` draws it. A quick drag still works a joint at once, and on a loose thing turns the view.
+  turned into `handMesh.ts` by `autora-3d/scripts/hand-mesh.mjs`. The hand and the figure look alike, grey and a little clear: both are drawn by `components/greyBody.ts`, and in a picture by
+  `GREY` (`physics/body.ts`). `render {hand: "crank"}` draws it. A quick drag still works a joint at once, and on a loose thing turns the view.
   **Its own scene** (`project/live.ts`): what is tried in the window runs by the design's first scene (fire, forces, program, drives), on the `Player` that checks it, for as long as it is tried;
   with no scene, by its motors. After a hand has held it the scene begins again from where it stands. `ridden` puts somebody in from the start where the scene has them. Tests: `tests/hold-3d.test.ts`,
   which drives `createTryView` itself with no browser. On a mechanism of over 2,000 pieces the window's `World` is `light`:

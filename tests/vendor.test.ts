@@ -168,6 +168,12 @@ test("a rate limit is named as one", () => {
   assert.equal(failureOf(1, "API quota exceeded for this project", "", false).reason, "rate_limit");
 });
 
+test("the digits 429 inside an id are no rate limit: a conversation Claude Code no longer has is asked for again", () => {
+  const gone = failureOf(1, "No conversation found with session ID: ab186c8d-3685-466b-bd1f-9cad8f5429bf", "", false);
+  assert.equal(gone.reason, "other");
+  assert.match(gone.message, /^No conversation found/);
+});
+
 test("being signed out is named as one, because the person has to act", () => {
   assert.equal(failureOf(1, "You are not signed in. Run the login command.", "", false).reason, "auth");
   assert.equal(failureOf(1, "401 Unauthorized", "", false).reason, "auth");

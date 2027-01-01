@@ -69,7 +69,7 @@ function open(doc: Doc, options: Partial<TryOptions> = {}, toward: [number, numb
   const at = (p: [number, number, number]) => { const v = new THREE.Vector3(p[0], p[2], -p[1]).project(camera); return { clientX: (v.x + 1) * 200, clientY: (1 - v.y) * 200 }; };
   const event = (p: [number, number, number], type: string) => ({ ...at(p), pointerId: 1, pointerType: type, isPrimary: true, button: 0, buttons: 1, shiftKey: false }) as unknown as PointerEvent;
   return {
-    view, hand, seen, told, controls,
+    view, scene, hand, seen, told, controls,
     /** Goes on by so long, in the window's own frames. */
     run(ms: number, each?: () => void) { for (let t = 0; t < ms; t += 16) { now += 16; each?.(); view.frame(now); } },
     down: (p: [number, number, number], type = "mouse") => view.down(event(p, type)),
@@ -107,6 +107,32 @@ for (const how of ["mouse", "touch"]) await test(`${how}: a loose part pressed a
   assert.equal(w.controls.enabled, true);
   assert.ok(w.at("brick")[2] < 60, `and it fell: ${w.at("brick")[2]}`);
   assert.equal(w.seen.taps, 0);
+  w.close();
+});
+
+await test("the hand is as grey and as clear as somebody who uses the model, and fades as it lets go", async () => {
+  const w = open(loose(), { person: { shape: null, size: "adult" } });
+  await ready(w);
+  w.run(100);
+  const looks = (o: THREE.Object3D) => o.children.map((c) => {
+    const m = (c as THREE.Mesh).material as THREE.MeshStandardMaterial;
+    const shader = { uniforms: {} as Record<string, { value: number }>, fragmentShader: "#include <opaque_fragment>", vertexShader: "" };
+    m.onBeforeCompile(shader as never, null as never);
+    return { shader, look: [c.renderOrder, c.castShadow, c.receiveShadow, m.type, m.color.getHexString(), m.roughness, m.metalness, m.envMapIntensity, m.transparent, m.opacity, m.depthWrite, m.colorWrite, shader.fragmentShader] };
+  });
+  const somebody = w.scene.children.find((o) => o.type === "Group" && o !== w.hand && o.children.length === 2 && o.children.every((c) => (c as THREE.Mesh).isMesh));
+  assert.ok(somebody, "somebody is there");
+  const [hand, body] = [looks(w.hand), looks(somebody)];
+  assert.deepEqual(hand.map((h) => h.look), body.map((b) => b.look));
+  assert.ok(hand[1].look.includes(true) && /diffuseColor\.a/.test(hand[1].shader.fragmentShader), "and what is held shows through it");
+  const much = () => hand[1].shader.uniforms.shown.value;
+  w.down([0, -30, 20]);
+  w.run(700);
+  assert.equal(much(), 1);
+  w.up([0, -30, 20]);
+  w.run(60);
+  assert.ok(much() < 1 && much() > 0, `half gone: ${much()}`);
+  assert.equal(body[1].shader.uniforms.shown.value, 1, "and nobody else fades with it");
   w.close();
 });
 

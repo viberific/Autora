@@ -469,7 +469,7 @@ export function failureOf(exitCode: number | null, stderr: string, text: string,
   const said = redact(`${stderr}\n${text}`).trim();
   const low = said.toLowerCase();
   if (timedOut) return { reason: "timeout", message: sentenceFor("timeout", said) };
-  if (/rate.?limit|429|quota|overloaded|too many requests|limit reached/.test(low)) {
+  if (/rate.?limit|\b429\b|quota|overloaded|too many requests|limit reached/.test(low)) {
     return { reason: "rate_limit", message: sentenceFor("rate_limit", said) };
   }
   /* Only what a refused sign-in actually says. This reads the answer as well as stderr, and the looser words it used to

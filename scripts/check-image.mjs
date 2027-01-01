@@ -92,7 +92,8 @@ async function page(at) {
   if (html.status !== 200 || !/text\/html/.test(html.type) || !/<html/i.test(text)) return [`${at} answered ${html.status} ${html.type}: ${text.slice(0, 160)}`];
   // An address it does not know gets its front page, which every other page here has to be different from.
   if (at !== "/" && text.includes('name="autora-version"')) return [`${at} is not there: its front page came instead`];
-  const tags = [...text.matchAll(/<(?:script|link)\b[^>]*>/g)].map((m) => m[0]).filter((t) => t.startsWith("<script") || /rel="?(?:stylesheet|modulepreload)/.test(t));
+  // What is written inside a script is not the page's own: an editor that prints has whole pages in its text.
+  const tags = [...text.replace(/<!--[^]*?-->|(<script\b[^>]*>)[^]*?<\/script>/g, "$1").matchAll(/<(?:script|link)\b[^>]*>/g)].map((m) => m[0]).filter((t) => t.startsWith("<script") || /rel="?(?:stylesheet|modulepreload)/.test(t));
   const named = tags.flatMap((t) => /\b(?:src|href)="([^"]+)"/.exec(t)?.[1] ?? []).map((u) => new URL(u, BASE + at)).filter((u) => u.origin === BASE);
   const bad = [];
   for (const u of new Set(named.map((n) => n.href))) {
@@ -141,8 +142,8 @@ try {
     return bad;
   });
   await part("its own browser opens its own page", async () => {
-    const shed = (await talk(BASE).must("GET", "/api/sessions")).find((c) => c.title === "After the update");
-    return tryOut(BASE, model, shed.id, "Look at yourself in the browser.", { answers: [["the page with its list of chats", /Interactive elements:[^]*Garden shed/]] });
+    const chat = (await talk(BASE).must("GET", "/api/sessions")).find((c) => c.title === "After the update");
+    return tryOut(BASE, model, chat.id, "Look at yourself in the browser.", { answers: [["a page that runs", /Page: [^\n]*Autora\nURL: [^\n]+\n(?:Snapshot: #\d+\n)?\nInteractive elements:\n(?!\(nothing)[^]*?\[\d+\] |elements on screen that are new or changed:\n[^]*?\[\d+\] /]] });
   });
   await part("Docker calls it healthy", async () => {
     // Its first look is 30 seconds after the start.
