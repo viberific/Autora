@@ -1,0 +1,25 @@
+{
+  "part": "bolts",
+  "material": "steel",
+  "fixed": true,
+  "shapes": [
+    {
+      "make": "bolt",
+      "name": "bolt",
+      "size": "M8",
+      "length": 12,
+      "at": [75, 55, 0],
+      "axis": [0, 0, -1],
+      "around": {"count": 2, "centre": [0, 0, 0], "axis": [0, 0, 1]}
+    },
+    {
+      "make": "bolt",
+      "name": "bolt_b",
+      "size": "M8",
+      "length": 12,
+      "at": [-75, 55, 0],
+      "axis": [0, 0, -1],
+      "around": {"count": 2, "centre": [0, 0, 0], "axis": [0, 0, 1]}
+    }
+  ]
+}

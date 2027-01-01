@@ -1,0 +1,13 @@
+{
+  "format": "autora-3d/1",
+  "title": "Try it",
+  "scenes": [
+    {
+      "title": "Four turns of the handle",
+      "duration": 4,
+      "loads": [{"joint": "drum", "steady": "22 N·m"}],
+      "steps": [{"t": 0, "for": 4, "drive": "crank", "to": 1440, "most": "12 N·m"}],
+      "expect": ["turns of drum over 0.9", "no stalls", "no overlaps"]
+    }
+  ]
+}

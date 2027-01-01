@@ -6,6 +6,7 @@
 import { C0, Cylinder, OUTSIDE, PETROL, type Books } from '../physics/gas';
 import type { World } from '../physics/world';
 import type { Joint } from '../types';
+import { said } from './fault';
 import { amount, figure, type Quantity, type Scope } from './quantity';
 
 /** Something burning in cylinders, in a scene: the pistons, valves and crank are the model's own joints, and the gas pushes them. */
@@ -58,7 +59,7 @@ export class Machine {
     this.until = duration;
     const joint = (name: unknown, what: string, kind?: Joint['kind']) => {
       const j = typeof name === 'string' ? named(name) : null;
-      if (!j) throw new MachineError(`${what}: no joint "${String(name)}".`);
+      if (!j) throw new MachineError(`${what}: no joint ${said(name)}.`);
       if (kind && j.kind !== kind) throw new MachineError(`${what}: ${String(name)} must be a ${kind === 'hinge' ? 'revolute joint' : 'slider'}.`);
       if (world.joint(j.id) === null || j.kind === 'ball') throw new MachineError(`${what}: ${String(name)} closes a loop, so nothing can push it. Put close: true on the pin joints (wrist pins) instead, and leave it off this one.`);
       return j;

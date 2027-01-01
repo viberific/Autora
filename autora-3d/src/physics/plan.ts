@@ -42,6 +42,8 @@ export interface Plan {
   parts: Part[];
   /** Which part each visible shape is in. */
   partOf: Map<string, number>;
+  /** The name a shape's own part has in the design it was written in, where there is one. */
+  named: Map<string, string>;
   joints: PlannedJoint[];
   /** Parts that pass through each other rather than touch. -1 is the floor. */
   passing: [number, number][];
@@ -53,10 +55,11 @@ export interface Plan {
 /** Two shapes this much inside each other (of the smaller one) are one piece, not two that touch. */
 const STUCK = 0.01;
 
-interface Doc { bodies: Body3D[]; groups: ShapeGroup[]; joints?: Joint[] }
+interface Doc { bodies: Body3D[]; groups: ShapeGroup[]; joints?: Joint[]; design?: { parts: { name: string; shapes: string[] }[] } }
 
 export function planOf(doc: Doc): Plan {
   const notes: string[] = [];
+  const named = new Map((doc.design?.parts ?? []).flatMap((p) => p.shapes.map((id) => [id, p.name] as const)));
   const solids = new Map<string, Solid>();
   const open: string[] = [];
   const liquids: Body3D[] = [];
@@ -170,7 +173,7 @@ export function planOf(doc: Doc): Plan {
     const pin = b && b.holes?.length ? axleOf(b) : null;
     if (b && pin && turnsOn(j, pin) && !holds(b, pin)) discs.set(b.id, { kind: 'cylinder', ...pin });
   }
-  const parts = members.map((m, n) => partFrom(m, solids, held.has(n), doc.groups, discs));
+  const parts = members.map((m, n) => partFrom(m, solids, held.has(n), doc.groups, discs, named));
 
   // 3. The joints, between parts.
   const planned: PlannedJoint[] = [];
@@ -187,7 +190,7 @@ export function planOf(doc: Doc): Plan {
     if (b.id !== id && disc.kind === 'cylinder' && disc.at.every((v, k) => v >= min[k] && v <= max[k])) through.push([id, b.id]);
   }
   const passing = passingPairs(planned, parts, solids, through.map(([x, y]) => [partOf.get(x)!, partOf.get(y)!]));
-  return { parts, partOf, joints: planned, passing, stuck, notes };
+  return { parts, partOf, named, joints: planned, passing, stuck, notes };
 }
 
 /** Whether a hinge turns about a round shape's own middle. */
@@ -233,7 +236,7 @@ function distance(a: Body3D[], b: Body3D[], solids: Map<string, Solid>): number 
   return best;
 }
 
-function partFrom(bodies: Body3D[], solids: Map<string, Solid>, fixed: boolean, groups: ShapeGroup[], discs: Map<string, Piece>): Part {
+function partFrom(bodies: Body3D[], solids: Map<string, Solid>, fixed: boolean, groups: ShapeGroup[], discs: Map<string, Piece>, named: Map<string, string>): Part {
   let mass = 0;
   const centre: V3 = [0, 0, 0];
   const box = { min: [Infinity, Infinity, Infinity] as V3, max: [-Infinity, -Infinity, -Infinity] as V3 };
@@ -256,12 +259,12 @@ function partFrom(bodies: Body3D[], solids: Map<string, Solid>, fixed: boolean, 
     const own = s.inertia.map((v) => v * matter.density * 1e-9);
     [y * y + z * z, x * x + z * z, x * x + y * y, -x * y, -x * z, -y * z].forEach((v, i) => (inertia[i] += own[i] + kg * v));
   }
-  // Named after the group it is, or its biggest shape.
+  // Named after the group it is, or its biggest shape: what that is called in the design, where there is one.
   const same = groups.find((g) => g.bodyIds.length === bodies.length && bodies.every((b) => g.bodyIds.includes(b.id)));
   const biggest = bodies.filter((b) => matterOf(b).family !== 'liquid').reduce((a, b) => (solids.get(b.id)!.volume > solids.get(a.id)!.volume ? b : a));
   // In pieces only when something has to touch it.
   let pieces: Part['pieces'] | null = null;
-  return { bodies, name: same?.name ?? biggest.name, fixed, mass, centre, inertia, box, get pieces() { return (pieces ??= each.flatMap(({ touch, matter, pressure }) => touch().map((piece) => ({ piece, matter, ...(pressure !== undefined ? { pressure } : {}) })))); } };
+  return { bodies, name: same?.name ?? named.get(biggest.id) ?? biggest.name, fixed, mass, centre, inertia, box, get pieces() { return (pieces ??= each.flatMap(({ touch, matter, pressure }) => touch().map((piece) => ({ piece, matter, ...(pressure !== undefined ? { pressure } : {}) })))); } };
 }
 
 /**

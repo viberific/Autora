@@ -1,8 +1,27 @@
 {
   "assembly": "Rotary",
-  "use": [{"name": "housing", "part": "parts/housing.json"}, {"name": "shaft", "part": "parts/shaft.json"}, {"name": "rotor", "part": "parts/rotor.json"}],
+  "use": [
+    {"name": "housing", "part": "parts/housing.json"},
+    {"name": "cover", "part": "parts/cover.json"},
+    {"name": "plug", "part": "parts/plug.json"},
+    {"name": "inlet", "part": "parts/inlet.json"},
+    {"name": "exhaust", "part": "parts/exhaust.json"},
+    {"name": "bolts", "part": "parts/bolts.json"},
+    {"name": "shaft", "part": "parts/shaft.json"},
+    {"name": "flywheel", "part": "parts/flywheel.json"},
+    {"name": "rotor", "part": "parts/rotor.json"},
+    {"name": "seals", "part": "parts/seals.json"}
+  ],
   "joints": [
-    {"name": "shaft", "kind": "revolute", "a": "housing", "b": "shaft", "axis": [0, 0, 1], "point": [0, 0, 0]},
+    {
+      "name": "shaft",
+      "kind": "revolute",
+      "a": "housing",
+      "b": "shaft",
+      "axis": [0, 0, 1],
+      "point": [0, 0, 0],
+      "bearing": {"kind": "oiled", "across": 43}
+    },
     {
       "name": "rotor",
       "kind": "revolute",
@@ -12,6 +31,8 @@
       "point": ["throw_", 0, 0],
       "follows": "shaft",
       "ratio": "-30 / 45"
-    }
+    },
+    {"name": "wheel", "kind": "fixed", "a": "shaft", "b": "flywheel"},
+    {"name": "tips", "kind": "fixed", "a": "rotor", "b": "seals"}
   ]
 }

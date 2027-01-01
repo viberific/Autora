@@ -1,0 +1,10 @@
+{
+  "part": "plug",
+  "material": "steel",
+  "fixed": true,
+  "shapes": [
+    {"make": "rod", "name": "thread", "diameter": 12, "from": [0, -91.5, 40], "to": [0, -142, 40]},
+    {"make": "nut", "name": "hex", "size": "M12", "at": [0, -131, 40], "axis": [0, -1, 0]},
+    {"make": "rod", "name": "insulator", "diameter": 9, "from": [0, -142, 40], "to": [0, -165, 40]}
+  ]
+}

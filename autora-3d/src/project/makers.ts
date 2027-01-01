@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { camCurve } from '../calc/cam';
 import type { Point2D } from '../types';
 import { along, drawn, fitted, isCurve, rangeOf, skin, strip } from './curves';
-import { DesignError } from './fault';
+import { DesignError, said } from './fault';
 import { FormulaError, amount, type Scope } from './quantity';
 
 /**
@@ -48,6 +48,16 @@ const bore = (g: In, within: number, key = 'bore'): P2[][] => {
   if (d >= within) g.fail(`${key} ${d} mm does not fit in ${r3(within)} mm.`);
   return d > 0 ? [round(d / 2)] : [];
 };
+
+/** What a string pulled tight round all of these points goes along, anticlockwise. */
+function hull(points: P2[]): P2[] {
+  const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const side = (all: P2[]) => all.reduce<P2[]>((out, p) => {
+    while (out.length > 1 && (out[out.length - 1][0] - out[out.length - 2][0]) * (p[1] - out[out.length - 2][1]) - (out[out.length - 1][1] - out[out.length - 2][1]) * (p[0] - out[out.length - 2][0]) <= 1e-9) out.pop();
+    return [...out, p];
+  }, []).slice(0, -1);
+  return [...side(sorted), ...side(sorted.reverse())];
+}
 
 /** The outline of an involute gear, a tooth pointing along +x. `more` widens each tooth; `tip` and `root` are how far they go past the pitch circle. */
 export function gearOutline(teeth: number, module: number, more: number, tip = module, root = 1.25 * module): P2[] {
@@ -299,7 +309,7 @@ export const MAKERS: Record<string, Maker> = {
   tube: { takes: 'diameter, bore, length', work: (g) => [flat(round(g.n('diameter') / 2), g.n('length'), bore(g, g.n('diameter')))] },
   bar: { takes: 'width (across), height (up, or away when upright), length', work: (g) => { const [w, h] = [g.n('width') / 2, g.n('height') / 2]; return [flat([[-w, -h], [w, -h], [w, h], [-w, h]], g.n('length'))]; } },
   link: {
-    takes: 'apart (between its eyes), big, small (eyes, across), big_bore, small_bore, waist (width between; left out: straight sides), width (thickness along the axis); it points along turn from its big eye',
+    takes: 'apart (between its eyes), big, small (eyes, across), big_bore, small_bore, waist (width between; left out: straight sides), width (thickness along the axis); it points along turn from its big eye, or give towards, the middle of its small one, and leave apart out',
     work: (g) => {
       const [L, a, b, w] = [g.n('apart'), g.n('big') / 2, g.n('small') / 2, g.n('waist', 0) / 2];
       if (L <= Math.abs(a - b)) g.fail('apart is too short: one eye would be inside the other.');
@@ -361,6 +371,16 @@ export const MAKERS: Record<string, Maker> = {
     takes: 'points: [[across, up], ...] or a line by formula { x, y, t: [from, to] }, holes: [{ at: [across, up], diameter } or points or a line by formula, ...], length',
     work: (g) => [flat(points(g.raw('points'), g, 'points'), g.n('length'), cutouts(g))],
   },
+  belt: {
+    takes: 'wheels: [[across, up, diameter], ...] (each wheel it runs round, where it meets it: a chain, its pitch circle), thick, length (its width, along the axis): a belt, chain or track drawn tight round the outside of them all',
+    work: (g) => {
+      const raw = g.raw('wheels');
+      if (!Array.isArray(raw) || raw.length < 2) return g.fail('wheels must be two or more [across, up, diameter].');
+      const wheels = raw.map((w: unknown, i) => (Array.isArray(w) && w.length === 3 ? w.map((v, k) => { try { return amount(v, 'mm', `wheels[${i}][${k}]`, g.scope); } catch (e) { return g.fail(e instanceof Error ? e.message : String(e)); } }) : g.fail('wheels must be two or more [across, up, diameter].')));
+      const round_ = (more: number) => hull(wheels.flatMap(([x, y, d]) => round(d / 2 + more, x, y, 96)));
+      return [flat(round_(g.n('thick')), g.n('length'), [round_(0)])];
+    },
+  },
   strip: {
     takes: 'line: { x: "(5 mm + 0.4 mm * t / 1 rev) * cos(t)", y: "... * sin(t)", t: ["0 rev", "8 rev"] } or points, thick, length (its width, along the axis): a ribbon along an open line, such as a spiral or a leaf spring',
     work: (g) => [flat(strip(points(g.raw('line'), g, 'line', 2), g.n('thick')), g.n('length'))],
@@ -399,8 +419,8 @@ export const MAKERS: Record<string, Maker> = {
 };
 
 const isRing = (v: unknown) => v === true || v === 'yes';
-const COMMON = ['make', 'name', 'color', 'material', 'at', 'axis', 'from', 'to', 'middle', 'turn', 'around', 'along'];
-export const PLACING = 'Every one: at [x, y, z] (the middle of its start face; middle: true, of itself) with axis [x, y, z] (default up), or from and to; turn (degrees, anticlockwise with the axis pointing at you; 0 is +x upright, and level to the right when it lies); around { count, centre, axis, step } copies it in a circle, along { count, step } in a row down its axis';
+const COMMON = ['make', 'name', 'color', 'material', 'at', 'axis', 'from', 'to', 'middle', 'turn', 'towards', 'around', 'along'];
+export const PLACING = 'Every one: at [x, y, z] (the middle of its start face; middle: true, of itself) with axis [x, y, z] (default up), or from and to; turn (degrees, anticlockwise with the axis pointing at you; 0 is +x upright, and level to the right when it lies), or towards [x, y, z], a point it is to point at; around { count, centre, axis, step } copies it in a circle, along { count, step } in a row down its axis';
 
 const basisOf = (n: THREE.Vector3): [THREE.Vector3, THREE.Vector3] => {
   const u = Math.hypot(n.x, n.y) < 1e-9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(-n.y, n.x, 0).normalize();
@@ -411,7 +431,7 @@ const basisOf = (n: THREE.Vector3): [THREE.Vector3, THREE.Vector3] => {
 export function makeShapes(spec: Record<string, unknown>, name: string, what: string, scope: Scope): Made[] {
   const fail = (text: string, hint?: string): never => { throw new DesignError(`${what}: ${text}`, hint); };
   const kind = String(spec.make);
-  const maker = Object.hasOwn(MAKERS, kind) ? MAKERS[kind] : fail(`nothing makes a "${kind}".`, `make is one of ${Object.keys(MAKERS).join(', ')}.`);
+  const maker = Object.hasOwn(MAKERS, kind) ? MAKERS[kind] : fail(`nothing makes a ${said(spec.make)}.`, `make is one of ${Object.keys(MAKERS).join(', ')}.`);
   const hint = `${kind} takes ${maker.takes}. ${PLACING}.`;
   const strange = Object.keys(spec).filter((k) => !COMMON.includes(k) && !new RegExp(`\\b${k}\\b`).test(maker.takes));
   if (strange.length) fail(`${kind} does not take ${strange.join(', ')}.`, hint);
@@ -433,24 +453,27 @@ export function makeShapes(spec: Record<string, unknown>, name: string, what: st
   } else if (spec.axis !== undefined) n = new THREE.Vector3(...vec('axis', spec.axis));
   if (n.length() < 1e-9) fail('axis must point somewhere.');
   n.normalize();
+  const aim = spec.towards === undefined ? null : new THREE.Vector3(...vec('towards', spec.towards)).sub(new THREE.Vector3(...at));
+  const [u, side] = basisOf(n);
+  if (aim && (spec.turn !== undefined || spec.meshes !== undefined)) fail('give turn or towards, not both.');
+  if (aim && Math.hypot(aim.dot(u), aim.dot(side)) < 1e-6) fail('towards is straight down its axis: give a point to the side of it.');
   const g: In = {
     has: (key) => spec[key] !== undefined,
     raw: (key) => spec[key],
     scope,
     fail: (text, more) => fail(text, more ?? hint),
     n: (key, or, unit = 'mm') => {
-      const v = key === 'length' && length !== null ? length : spec[key] === undefined ? or ?? fail(`${kind} needs ${key}.`, hint) : work(spec[key], unit, key);
+      const v = key === 'length' && length !== null ? length : key === 'apart' && aim && spec.apart === undefined ? Math.hypot(aim.dot(u), aim.dot(side)) : spec[key] === undefined ? or ?? fail(`${kind} needs ${key}.`, hint) : work(spec[key], unit, key);
       if (v <= 0 && !(or !== undefined && v === or) && !['backlash', 'roller', 'bore', 'inner'].includes(key)) fail(`${key} must be more than nothing.`);
       return v;
     },
   };
-  const [u, v] = basisOf(n);
   let solids: Solid[];
   let turn: number;
   try {
     solids = maker.work(g);
     if (spec.turn !== undefined && spec.meshes !== undefined) fail('meshes works its turn out: leave turn away.');
-    turn = maker.hold ? maker.hold(g, { at, n, u, v }) || (spec.turn === undefined ? 0 : work(spec.turn, 'deg', 'turn')) : spec.turn === undefined ? 0 : work(spec.turn, 'deg', 'turn');
+    turn = aim ? Math.atan2(aim.dot(side), aim.dot(u)) / RAD : maker.hold ? maker.hold(g, { at, n, u, v: side }) || (spec.turn === undefined ? 0 : work(spec.turn, 'deg', 'turn')) : spec.turn === undefined ? 0 : work(spec.turn, 'deg', 'turn');
   } catch (e) {
     if (e instanceof DesignError) throw e;
     return fail(e instanceof Error ? e.message : String(e), (e as { hint?: string }).hint ?? hint);

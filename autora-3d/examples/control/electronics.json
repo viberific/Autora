@@ -1,0 +1,29 @@
+{
+  "does": "holds the wheel at the speed the dial asks for, whatever hangs on it",
+  "power": {"cells": "3s1p 18650", "bms": "10 A", "charger": "12.6 V lithium charger", "at": "battery_box"},
+  "board_at": "board_box",
+  "controls": [{"name": "dial", "kind": "dial", "range": [0, 1]}],
+  "sensors": [{"name": "speed", "is": "hall_switch", "reads": "axle.speed", "per_turn": 8}],
+  "outputs": [
+    {
+      "name": "motor",
+      "turns": "axle",
+      "volts": "12 V",
+      "speed": "350 rpm",
+      "torque": "1.2 N·m",
+      "driver": "bts7960",
+      "at": "stand",
+      "from": "any 12 V geared motor of about 350 rpm: put in the figures of the one you buy"
+    }
+  ],
+  "program": {
+    "every": "10 ms",
+    "keeps": {"push": 0},
+    "does": [
+      "want = dial * top_speed",
+      "off = want - speed",
+      "push = clamp(push + 2 * off / top_speed * dt / 1 s, 0, 1)",
+      "motor = clamp(push + 1.5 * off / top_speed, 0, 1)"
+    ]
+  }
+}

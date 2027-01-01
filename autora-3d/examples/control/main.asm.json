@@ -1,0 +1,22 @@
+{
+  "assembly": "A wheel that holds its speed",
+  "use": [
+    {"name": "stand", "part": "parts/stand.json"},
+    {"name": "wheel", "part": "parts/wheel.json"},
+    {"name": "battery_box", "part": "parts/battery_box.json"},
+    {"name": "board_box", "part": "parts/board_box.json"}
+  ],
+  "joints": [
+    {
+      "name": "axle",
+      "kind": "revolute",
+      "a": "stand",
+      "b": "wheel",
+      "point": [0, 0, 120],
+      "axis": [0, 1, 0],
+      "bearing": {"kind": "ball", "across": 6}
+    },
+    {"name": "battery_on", "kind": "fixed", "a": "stand", "b": "battery_box"},
+    {"name": "board_on", "kind": "fixed", "a": "stand", "b": "board_box"}
+  ]
+}

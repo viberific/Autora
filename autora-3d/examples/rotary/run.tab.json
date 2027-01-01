@@ -1,7 +1,7 @@
 {
   "format": "autora-3d/1",
   "title": "Run",
-  "let": {"swept": "3 * sqrt(3) * throw_ * R * W", "least": "swept / (ratio - 1)", "port": "900 mm^2"},
+  "let": {"swept": "3 * sqrt(3) * throw_ * R * W", "least": "swept / (ratio - 1)", "port": "700 mm^2"},
   "scenes": [
     {
       "title": "Started, then running on its own",
@@ -10,16 +10,17 @@
         {
           "name": "chamber",
           "times": 3,
-          "volume": "least + swept / 2 * (1 - cos(2 * (shaft + 540 deg + 360 deg * i) / 3))",
+          "volume": "least + swept / 2 * (1 - cos(2 * (shaft + 810 deg + 360 deg * i) / 3))",
+          "inside": ["throw_ + 88 mm * cos(180 deg + 120 deg * i)", "88 mm * sin(180 deg + 120 deg * i)", "W / 2"],
           "at": "60 °C",
           "openings": [
             {
-              "area": "port * open_between(shaft + 540 deg + 360 deg * i, 520 deg, 850 deg, 60 deg, 1080 deg)",
+              "area": "port * open_between(shaft + 810 deg + 360 deg * i, 520 deg, 850 deg, 60 deg, 1080 deg)",
               "to": {"pressure": "0.95 bar", "at": "30 °C"}
             },
-            {"area": "port * open_between(shaft + 540 deg + 360 deg * i, 195 deg, 588 deg, 40 deg, 1080 deg)"}
+            {"area": "port * open_between(shaft + 810 deg + 360 deg * i, 195 deg, 588 deg, 40 deg, 1080 deg)"}
           ],
-          "burn": {"fuel": "petrol", "lights": "mod(shaft + 565 deg + 360 deg * i, 1080 deg) < 90 deg", "by": "shaft", "lasts": "90 deg"}
+          "burn": {"fuel": "petrol", "lights": "mod(shaft + 835 deg + 360 deg * i, 1080 deg) < 90 deg", "by": "shaft", "lasts": "90 deg"}
         }
       ],
       "loads": [{"joint": "shaft", "square": "0.00022 N·m·s^2"}],

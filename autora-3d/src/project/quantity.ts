@@ -22,7 +22,8 @@ export { FormulaError, type Scope } from './formula';
  */
 export function evaluate(src: string | number, scope: Scope = () => undefined, plainIs?: Quantity): Quantity {
   if (typeof src === 'number') return plainIs ? { value: src * plainIs.value, dims: plainIs.dims } : { value: src, dims: NONE };
-  const { value, dims, bare } = workOut(parse(String(src), (n) => scope(n) !== undefined), scope, src);
+  if (typeof src !== 'string') throw new FormulaError(`must be a number, or text such as "12 mm" or "wall * 2", not ${JSON.stringify(src)?.slice(0, 80) ?? 'nothing'}`);
+  const { value, dims, bare } = workOut(parse(src, (n) => scope(n) !== undefined), scope, src);
   return plainIs && bare && sameDims(dims, NONE) ? { value: value * plainIs.value, dims: plainIs.dims } : { value, dims };
 }
 

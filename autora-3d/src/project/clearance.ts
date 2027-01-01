@@ -28,7 +28,7 @@ export const whose = (part: string, shape: string) => (part === shape ? part : `
  * pass through one another, so nothing there ever stops them; this looks at the real solids, at moments all through the scene.
  */
 export class Clearance {
-  private pairs: { a: number; b: number; loop: string | null; shapes: { a: Solid; b: Solid; names: string; boxA: THREE.Box3; boxB: THREE.Box3; least: { volume: number; thick: number } }[] }[];
+  private pairs: { a: number; b: number; loop: string | null; last?: THREE.Matrix4; shapes: { a: Solid; b: Solid; names: string; boxA: THREE.Box3; boxB: THREE.Box3; least: { volume: number; thick: number } }[] }[];
   private worst = new Map<string, { volume: number; t: number }>();
   private looked = 0;
   private spent = 0;
@@ -44,7 +44,7 @@ export class Clearance {
       seen.add(`${a},${b}`);
       const shapes = plan.parts[a].bodies.flatMap((p) => plan.parts[b].bodies.flatMap((q) => {
         const [s, t] = [solidOf(p), solidOf(q)];
-        return s && t && !s.open && !t.open ? [{ a: s, b: t, names: `${whose(plan.parts[a].name, p.name)} and ${whose(plan.parts[b].name, q.name)}`, boxA: box(s), boxB: box(t), least: leastFor(s, t) }] : [];
+        return s && t && !s.open && !t.open ? [{ a: s, b: t, names: `${whose(plan.named.get(p.id) ?? plan.parts[a].name, p.name)} and ${whose(plan.named.get(q.id) ?? plan.parts[b].name, q.name)}`, boxA: box(s), boxB: box(t), least: leastFor(s, t) }] : [];
       }));
       // A pin that closes a loop is held by a stiff spring, which gives a little: that much is the simulation's, not the metal's.
       const loop = plan.joints.find((j) => j.joint.close && Math.min(j.a, j.b) === a && Math.max(j.a, j.b) === b)?.joint.id ?? null;
@@ -66,9 +66,13 @@ export class Clearance {
     this.next = world.time + this.every * (0.8 + 0.4 * ((this.looked * 0.618) % 1));
     this.looked++;
     const began = Date.now();
-    for (const { a, b, loop, shapes } of this.pairs) {
+    for (const pair of this.pairs) {
+      const { a, b, loop, shapes } = pair;
       const slack = loop ? world.apart(loop) : 0;
       const m = this.moved(world, b).invert().multiply(this.moved(world, a));
+      // Two parts that stand to each other as they did at the last look have nothing new to show.
+      if (pair.last?.elements.every((v, i) => Math.abs(v - m.elements[i]) < 1e-4)) continue;
+      pair.last = m;
       for (const s of shapes) {
         if (!s.boxA.clone().applyMatrix4(m).intersectsBox(s.boxB)) continue;
         const hit = meeting(s.a.soup, s.b.soup, m);

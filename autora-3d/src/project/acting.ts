@@ -8,6 +8,7 @@ import { GasChamber, LiquidChamber, supply, type Chamber, type Opening } from '.
 import { BUNDLES, FUELS, GAS_NAMES, NatureError } from '../physics/nature';
 import type { World } from '../physics/world';
 import type { Joint } from '../types';
+import { said } from './fault';
 import { compiled, namesIn, parse, parseCondition, workOut, type Node } from './formula';
 import { MachineError } from './machine';
 import { FormulaError, amount, figure, readable, sameDims, type Quantity, type Scope } from './quantity';
@@ -28,6 +29,8 @@ export interface ChamberSpec {
   /** So many alike, each with `i` (0, 1, 2...) in its formulas: the chambers of a rotor, the cells of a pump, the lifters of a drone. */
   times?: number;
   volume: string;
+  /** A point in it, as drawn: the plan's check looks round from there to see whether its walls close (project/closed.ts). */
+  inside?: Text[];
   gas?: string;
   liquid?: string;
   pressure?: Text;
@@ -41,15 +44,25 @@ export interface ChamberSpec {
 }
 export interface ForceSpec { on: string; times?: number; at?: Text[]; push?: Text[]; turn?: Text[]; joint?: string; effort?: Text; along?: 'part' | 'world' }
 
-interface Ways { joint: (name: string) => Joint | null; part: (name: string) => number | null; place: (name: string) => [number, number, number] | null; scope: Scope; world: World; outside: number }
+interface Ways { /** What a circuit's parts read: "battery.volts", "motor.amps". */ electric?: (name: string) => { dims: Dims; read: () => number } | null; joint: (name: string) => Joint | null; part: (name: string) => number | null; place: (name: string) => [number, number, number] | null; scope: Scope; world: World; outside: number }
 
 const FIELDS: Record<string, Dims> = { pressure: [-1, 1, -2], temperature: [0, 0, 0, 1], volume: [3, 0, 0] };
-const PLACES: Record<string, Dims> = { x: [1, 0, 0], y: [1, 0, 0], z: [1, 0, 0], speed: [1, 0, -1], rise: [1, 0, -1], vx: [1, 0, -1], vy: [1, 0, -1], vz: [1, 0, -1], mass: [0, 1, 0] };
+/** What can be read of a part, and what kind of thing each is. */
+export const PLACES: Record<string, Dims> = { x: [1, 0, 0], y: [1, 0, 0], z: [1, 0, 0], speed: [1, 0, -1], rise: [1, 0, -1], roll: [0, 0, 0], pitch: [0, 0, 0], yaw: [0, 0, 0], tilt: [0, 0, 0], wx: [0, 0, -1], wy: [0, 0, -1], wz: [0, 0, -1], vx: [1, 0, -1], vy: [1, 0, -1], vz: [1, 0, -1], mass: [0, 1, 0] };
 const RAD = Math.PI / 180;
 const SETTLED = 0.6;
 const W: Dims = [2, 1, -3];
 type Fn = (x: ArrayLike<number>) => number;
 interface Space { spec: ChamberSpec; c: Chamber; volume: Fn; moves: { id: string; slot: number; slider: boolean }[]; areas: { o: Opening; f: Fn; to: string }[]; heat: Fn | null; lights: Fn | null; lit: boolean; lasts: number; by: number | null; faces: { part: number; at: [number, number, number]; area: Fn[] }[]; short: number }
+/** What went wrong with a formula, and for a name nobody knows, which names there are. */
+const told = (e: unknown, what: string) => (e instanceof FormulaError || e instanceof NatureError ? new MachineError(`${what}: ${e.message}${/nothing is called/.test(e.message) ? ' A joint by its name is its angle or travel, and name.speed its speed; a part has .x .y .z .vx .vy .vz .speed .rise .mass, .roll .pitch .yaw .tilt (how it leans) and .wx .wy .wz (how fast it turns); a chamber .pressure .temperature .volume; then there are time, the params, the sliders and the plan\'s figures (sum_answer).' : ''}`) : e);
+/** How a part leans, rad: over to its side (about x), nose down (about y), round (about z), or any way from upright. */
+function leaning([w, x, y, z]: [number, number, number, number], way: string): number {
+  if (way === 'tilt') return Math.acos(Math.max(-1, Math.min(1, 1 - 2 * (x * x + y * y))));
+  if (way === 'roll') return Math.atan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y));
+  if (way === 'pitch') return Math.asin(Math.max(-1, Math.min(1, 2 * (w * y - z * x))));
+  return Math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z));
+}
 interface Push { label: string; part: number; at: [number, number, number]; force: Fn[]; turn: Fn[]; along: 'part' | 'world'; joint: Joint | null; effort: Fn | null; speed: number | null; most: number; sum: number; work: number }
 
 /** One written so many times over, written out: `i` is which, in every formula of it. */
@@ -94,8 +107,11 @@ export class Acting {
     const add = (dims: Dims, read: () => number) => { const slot = this.names.size; this.names.set(name, slot); this.dims.set(name, dims); this.reads.push({ slot, read }); this.x[slot] = read(); return true; };
     if (name === 'time') return add([0, 0, 1], () => world.now);
     const dot = name.lastIndexOf('.');
-    const [head, field] = dot > 0 ? [name.slice(0, dot), name.slice(dot + 1)] : [name, ''];
-    const j = joint(field === 'speed' ? head : name);
+    const head = dot > 0 ? name.slice(0, dot) : name;
+    const said = dot > 0 ? name.slice(dot + 1) : '';
+    const field = /^(velocity|rate|omega|rpm)$/.test(said) ? 'speed' : said;
+    // A joint's own name is how far it has gone; some write that out.
+    const j = joint(field === 'speed' || /^(angle|turn|turned|position|pos|travel|value|rotation)$/.test(said) ? head : name);
     if (j && j.kind !== 'ball' && j.kind !== 'fixed') {
       if (world.joint(j.id) === null) throw new MachineError(`${name} closes a loop, so nothing can push it. Put close: true on another joint of the ring instead.`);
       const k = j.kind === 'slider' ? 1e-3 : RAD;
@@ -105,7 +121,9 @@ export class Acting {
     const space = this.spaces.find((s) => s.spec.name === head);
     if (space && field in FIELDS) return add(FIELDS[field], () => (field === 'pressure' ? space.c.p : field === 'temperature' ? space.c.T : space.c.V));
     const p = field in PLACES ? part(head) : null;
-    if (p !== null) return add(PLACES[field], () => (field === 'speed' ? Math.hypot(...world.going(p)) : field === 'mass' ? world.plan.parts[p].mass : field === 'rise' ? world.going(p)[2] : field[0] === 'v' ? world.going(p)['xyz'.indexOf(field[1])] : world.pose(p).at['xyz'.indexOf(field)] * 1e-3));
+    if (p !== null) return add(PLACES[field], () => (field === 'speed' ? Math.hypot(...world.going(p)) : field === 'mass' ? world.plan.parts[p].mass : field === 'rise' ? world.going(p)[2] : field === 'roll' || field === 'pitch' || field === 'yaw' || field === 'tilt' ? leaning(world.pose(p).turn, field) : field[0] === 'w' ? world.spinning(p)['xyz'.indexOf(field[1])] : field[0] === 'v' ? world.going(p)['xyz'.indexOf(field[1])] : world.pose(p).at['xyz'.indexOf(field)] * 1e-3));
+    const e = this.ways.electric?.(name);
+    if (e) return add(e.dims, e.read);
     const v = scope(name);
     if (v === undefined) return false;
     const q: Quantity = typeof v === 'number' ? { value: v, dims: [0, 0, 0] } : v;
@@ -117,6 +135,19 @@ export class Acting {
   }
   private slot = (n: string) => this.names.get(n)!;
 
+  /** Any formula of how things stand, for whoever reads it from outside: what kind of thing it is, and how to ask for it. */
+  reader(text: Text, what: string): { dims: Dims; get: () => number } {
+    if (typeof text === 'number') return { dims: [0, 0, 0], get: () => text };
+    try {
+      const node = parseCondition(text, (n) => this.known(n));
+      const { dims } = workOut(node, (n) => ({ value: this.x[this.slot(n)], dims: this.dims.get(n)! }), text);
+      const f = compiled(node, this.slot);
+      return { dims, get: () => f(this.x) };
+    } catch (e) { throw told(e, what); }
+  }
+  /** Reads the machine again, for a world no scene of its own is played in. */
+  look() { for (const r of this.reads) this.x[r.slot] = r.read(); }
+
   /** A formula as a function of how things stand, checked to give this kind of thing. A plain number is in `unit`. */
   private formula(text: Text, unit: string, what: string): Fn {
     if (typeof text === 'number') { const v = text * unitOf(unit)!.value; return () => v; }
@@ -127,7 +158,7 @@ export class Acting {
       const want = unitOf(unit)!;
       if (got.bare && !namesIn(node).size) return () => got.value * want.value;
       if (!sameDims(got.dims, want.dims) && got.value !== 0) throw new FormulaError(`that is ${describe(got.dims)}, not ${describe(want.dims)} (${unit})`);
-    } catch (e) { throw e instanceof FormulaError || e instanceof NatureError ? new MachineError(`${what}: ${e.message}`) : e; }
+    } catch (e) { throw told(e, what); }
     return compiled(node, this.slot);
   }
   private condition(text: string, what: string): Fn {
@@ -135,7 +166,7 @@ export class Acting {
       const node = parseCondition(text, (n) => this.known(n));
       workOut(node, (n) => ({ value: this.x[this.slot(n)], dims: this.dims.get(n)! }), text);
       return compiled(node, this.slot);
-    } catch (e) { throw e instanceof FormulaError ? new MachineError(`${what}: ${e.message}`) : e; }
+    } catch (e) { throw told(e, what); }
   }
   private num = (v: Text | undefined, unit: string, what: string, or: number): number => {
     if (v === undefined) return or;
@@ -147,7 +178,7 @@ export class Acting {
 
   private addChamber(spec: ChamberSpec, _all: Set<string>) {
     const what = `chamber ${spec.name}`;
-    const strange = Object.keys(spec).filter((k) => !['name', 'volume', 'gas', 'liquid', 'pressure', 'at', 'openings', 'burn', 'walls', 'heat', 'faces'].includes(k));
+    const strange = Object.keys(spec).filter((k) => !['name', 'volume', 'gas', 'liquid', 'pressure', 'at', 'openings', 'burn', 'walls', 'heat', 'faces', 'inside'].includes(k));
     if (strange.length) throw new MachineError(`${what} does not take ${strange.join(', ')}: name, volume, gas or liquid, pressure, at, openings, burn, walls, heat, faces.`);
     if (typeof spec.volume !== 'string') throw new MachineError(`${what}: volume is a formula of the joints that change it, such as "20 cc + pi / 4 * bore^2 * (piston + 1 mm)".`);
     const volume = this.formula(spec.volume, 'cc', `${what} volume`);
@@ -165,7 +196,7 @@ export class Acting {
     } else {
       const b = spec.burn;
       const fuel = b?.fuel ?? 'petrol';
-      if (b && !Object.hasOwn(FUELS, fuel)) throw new MachineError(`${what} burn: no fuel "${fuel}" (${Object.keys(FUELS).join(', ')}).`);
+      if (b && !Object.hasOwn(FUELS, fuel)) throw new MachineError(`${what} burn: no fuel ${said(fuel)} (${Object.keys(FUELS).join(', ')}).`);
       const least = spec.walls === false || (!spec.walls && !b) ? null : spec.walls ?? {};
       const wide = least?.area !== undefined ? this.formula(least.area, 'cm^2', `${what} walls area`) : null;
       s.c = new GasChamber(spec.name, V, { gas: spec.gas, pressure, temperature }, outside, b ? { fuel, ...(b.each !== undefined ? { each: this.num(b.each, 'kg', `${what} burn each`, 0) } : { mixture: this.num(b.mixture, 'rad', `${what} burn mixture`, 1) }), share: this.num(b.share, 'rad', `${what} burn share`, 0.82) } : null,
@@ -196,11 +227,11 @@ export class Acting {
       if (typeof b.lights !== 'string' || b.lasts === undefined) throw new MachineError(`${what} burn: say when it lights (a condition such as "mod(shaft, 1080 deg) > 1060 deg") and how long it lasts ("60 deg" by a joint, or "3 ms").`);
       s.lights = this.condition(b.lights, `${what} burn lights`);
       s.lit = true;
-      if (b.by) { if (!this.known(b.by)) throw new MachineError(`${what} burn: no joint "${b.by}".`); s.by = this.slot(b.by); s.lasts = this.num(b.lasts, 'deg', `${what} burn lasts`, 1); } else s.lasts = this.num(b.lasts, 's', `${what} burn lasts`, 1);
+      if (b.by) { if (!this.known(b.by)) throw new MachineError(`${what} burn: no joint ${said(b.by)}.`); s.by = this.slot(b.by); s.lasts = this.num(b.lasts, 'deg', `${what} burn lasts`, 1); } else s.lasts = this.num(b.lasts, 's', `${what} burn lasts`, 1);
     }
     for (const [i, f] of (spec.faces ?? []).entries()) {
       const part = this.ways.part(f.on);
-      if (part === null) throw new MachineError(`${what} face ${i + 1}: no part "${f.on}".`);
+      if (part === null) throw new MachineError(`${what} face ${i + 1}: no part ${said(f.on)}.`);
       s.faces.push({ part, at: this.point(f.at, `${what} face ${i + 1} at`), area: this.three(f.area, 'mm^2', `${what} face ${i + 1} area`) });
     }
   }
@@ -213,9 +244,9 @@ export class Acting {
 
   private addForce(f: ForceSpec, label: string) {
     const joint = f.joint !== undefined ? this.ways.joint(f.joint) : null;
-    if (f.joint !== undefined && (!joint || joint.kind === 'ball' || this.ways.world.joint(joint.id) === null)) throw new MachineError(`${label}: no joint "${f.joint}" that can be pushed.`);
+    if (f.joint !== undefined && (!joint || joint.kind === 'ball' || this.ways.world.joint(joint.id) === null)) throw new MachineError(`${label}: no joint ${said(f.joint)} that can be pushed.`);
     const part = f.joint !== undefined ? 0 : this.ways.part(String(f.on));
-    if (part === null) throw new MachineError(`${label}: no part "${String(f.on)}". Say on (a part), at and push; or joint and effort.`);
+    if (part === null) throw new MachineError(`${label}: no part ${said(f.on)}. Say on (a part), at and push; or joint and effort.`);
     this.pushes.push({
       label: f.joint ?? f.on, part, joint, along: f.along ?? 'world', most: 0, sum: 0, work: 0,
       at: f.joint !== undefined ? [0, 0, 0] : f.at ? this.point(f.at, `${label} at`) : [...this.ways.world.plan.parts[part].centre] as [number, number, number],

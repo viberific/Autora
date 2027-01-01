@@ -3,32 +3,45 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { answer, asDesign, bringDrawing, comment, commentsOf, differences, filesOf, goBackTo, runDesign, saveAs, scenesIn, testsIn, titleOf, versionsOf, writeDesign, type RunKind } from '../project/desk';
+import { DesignKept, type Aside, answer, asDesign, bringDrawing, comment, commentsOf, differences, filesOf, goBackTo, programsOf, runDesign, saveAs, scenesIn, testsIn, titleOf, versionsOf, writeDesign, type RunKind } from '../project/desk';
 import { calculate } from '../calc';
 import { EXAMPLES, exampleFiles } from '../project/examples';
 import type { Doc } from './doc';
 import { AgentError } from './errors';
 
-const KINDS: RunKind[] = ['review', 'checks', 'tests', 'scenes', 'build'];
+const KINDS: RunKind[] = ['plan', 'electronics', 'review', 'checks', 'tests', 'scenes', 'build'];
 const said = (v: unknown, what: string): string => {
   if (typeof v !== 'string' || !v.trim()) throw new AgentError(`Say ${what}.`);
   return v.trim();
 };
 
+/** What each window's last design_set sent and could not use, until it is put right (or the window goes). */
+const ASIDE = new WeakMap<object, Aside>();
+
+/** Forgets what is waiting: the model is another one now. */
+export const dropWaiting = (owner: object) => void ASIDE.delete(owner);
+
 /** One `design_*` tool against `doc`. Gives the model back when it changed. */
-export async function runDesignTool(doc: Doc, name: string, a: Record<string, any>): Promise<{ doc: Doc; result: unknown }> {
+export async function runDesignTool(doc: Doc, name: string, a: Record<string, any>, owner: object = {}): Promise<{ doc: Doc; result: unknown }> {
   const same = (result: unknown) => ({ doc, result });
   switch (name) {
     case 'design_get': {
       if (a.example !== undefined) return same({ example: a.example, about: EXAMPLES[String(a.example)]?.about, files: exampleFiles(String(a.example)) });
+      const waits = ASIDE.get(owner)?.given;
       const d = asDesign(doc).design!;
       if (a.file !== undefined) {
-        const text = d.files[String(a.file)];
-        if (text === undefined) throw new AgentError(`No file "${String(a.file)}".`, `Files: ${Object.keys(d.files).join(', ')}`);
+        const made = d.files['electronics.json'] !== undefined && /\.(ino|py)$/.test(String(a.file)) ? programsOf(doc) : {};
+        const text = d.files[String(a.file)] ?? made[String(a.file)];
+        const sent = waits?.[String(a.file)];
+        if (sent != null) return same({ file: a.file, ...(text === undefined ? {} : { text }), sent: typeof sent === 'string' ? sent : JSON.stringify(sent, null, 1), note: '"sent" is what you wrote last. It is not in the model yet: that design_set had something wrong in it.' });
+        if (text === undefined) throw new AgentError(`No file "${String(a.file)}".`, `Files: ${[...Object.keys(d.files), ...Object.keys(made)].join(', ')}`);
+        if (made[String(a.file)]) return same({ file: a.file, text, note: 'Written from electronics.json for the real board. Save it as a file for the person; change electronics.json to change it.' });
         return same({ file: a.file, text });
       }
       return same({
+        ...(waits ? { waiting: Object.keys(waits), note: 'What is waiting was sent and had something wrong in it, so it is not in the model yet.' } : {}),
         files: Object.keys(d.files).filter((f) => !f.startsWith('versions/')),
+        ...(d.files['electronics.json'] !== undefined ? { programs: Object.keys(programsOf(doc)) } : {}),
         parts: d.parts.map((p) => ({ name: p.name, file: p.file, shapes: p.shapes, ...(p.material ? { material: p.material } : {}), ...(p.checks?.length ? { checks: p.checks } : {}) })),
         joints: Object.keys(d.joints),
         params: d.params,
@@ -40,11 +53,17 @@ export async function runDesignTool(doc: Doc, name: string, a: Record<string, an
     }
     case 'design_set': {
       if (!a.files || typeof a.files !== 'object' || Array.isArray(a.files) || !Object.keys(a.files).length) throw new AgentError('files must be an object of file names and what each holds.');
-      const { doc: made, report } = writeDesign(doc, a.files as Record<string, unknown>, a.replace === true);
-      return { doc: made, result: report };
+      try {
+        const { doc: made, report } = writeDesign(doc, a.files as Record<string, unknown>, a.replace === true, ASIDE.get(owner));
+        ASIDE.delete(owner);
+        return { doc: made, result: report };
+      } catch (e) {
+        if (e instanceof DesignKept) ASIDE.set(owner, e.aside);
+        throw e;
+      }
     }
     case 'design_run': {
-      const what = a.what === undefined ? (['review', 'checks', 'tests', 'scenes'] as RunKind[]) : (Array.isArray(a.what) ? a.what : [a.what]);
+      const what = a.what === undefined ? (['plan', 'electronics', 'review', 'checks', 'tests', 'scenes'] as RunKind[]) : (Array.isArray(a.what) ? a.what : [a.what]);
       const bad = what.find((w: unknown) => !KINDS.includes(w as RunKind));
       if (bad !== undefined || !what.length) throw new AgentError(`what must be some of ${KINDS.join(', ')}.`);
       if (a.bed !== undefined && !(Array.isArray(a.bed) && a.bed.length === 3 && a.bed.every((v: unknown) => typeof v === 'number' && v > 0))) throw new AgentError('bed must be three sizes in mm.');
@@ -62,6 +81,7 @@ export async function runDesignTool(doc: Doc, name: string, a: Record<string, an
       }
       if (a.do === 'compare') return same({ differences: differences(doc, said(a.name, 'which version (name)'), typeof a.with === 'string' ? a.with : undefined) });
       if (a.do === 'restore') {
+        ASIDE.delete(owner);
         const next = goBackTo(doc, said(a.name, 'which version (name)'));
         return { doc: next, result: { restored: a.name, shapes: next.bodies.length } };
       }

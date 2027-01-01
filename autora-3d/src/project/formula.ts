@@ -136,7 +136,7 @@ class Parser {
       if (t.t === 'id') text += t.v;
       else if (t.t === 'num' && t.v === 1 && j === this.i) text += '1';
       else if (t.t === 'op' && (t.v === '*' || t.v === '/' || t.v === '^') && j > this.i) text += t.v === '*' ? '·' : t.v;
-      else if (t.t === 'num' && prev(j, '^')) text += String(t.v);
+      else if (t.t === 'num' && (prev(j, '^') || (prev(j, '-') && prev(j - 1, '^')))) text += String(t.v);
       else if (t.t === 'op' && t.v === '-' && prev(j, '^')) text += '-';
       else break;
       const q = (t.t === 'id' || t.t === 'num') && text !== '1' ? unitOf(text) : null;

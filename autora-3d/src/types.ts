@@ -260,7 +260,7 @@ export interface Joint {
 export interface CircuitPart {
   id: string;
   name: string;
-  kind: 'battery' | 'supply' | 'pulses' | 'switch' | 'lamp' | 'led' | 'resistor' | 'heater' | 'motor' | 'wire' | 'fuse' | 'capacitor' | 'coil' | 'diode' | 'dial' | 'transistor' | 'relay';
+  kind: 'battery' | 'supply' | 'pulses' | 'switch' | 'lamp' | 'led' | 'resistor' | 'heater' | 'motor' | 'wire' | 'fuse' | 'capacitor' | 'coil' | 'diode' | 'dial' | 'transistor' | 'relay' | 'driver' | 'regulator' | 'load';
   /** The net each of its ends is on, in the order of its kind (physics/circuit.ts): ends on the same net are joined. */
   nets: string[];
   values?: Record<string, number>;

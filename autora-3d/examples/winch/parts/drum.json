@@ -1,0 +1,19 @@
+{
+  "part": "drum",
+  "material": "steel",
+  "shapes": [
+    {"make": "rod", "name": "shaft", "diameter": 20, "from": [0, -62, 100], "to": [0, -50, 100]},
+    {"make": "rod", "name": "drum", "diameter": 90, "from": [0, -50, 100], "to": [0, 28, 100]},
+    {
+      "make": "gear",
+      "name": "wheel",
+      "teeth": 60,
+      "module": 2,
+      "width": 20,
+      "at": [0, 48, 100],
+      "axis": [0, -1, 0],
+      "meshes": {"teeth": 15, "at": [0, 48, "100 mm + apart"], "turn": 0}
+    },
+    {"make": "rod", "name": "far_end", "diameter": 20, "from": [0, 48, 100], "to": [0, 62, 100]}
+  ]
+}

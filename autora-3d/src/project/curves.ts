@@ -57,7 +57,8 @@ export function rangeOf(v: unknown, scope: Scope, what: string): { from: Quantit
   if (!Array.isArray(v) || v.length !== 2) throw new FormulaError(`${what} must be [from, to], such as ["0 deg", "360 deg"].`);
   const one = (t: unknown): Quantity => {
     if (typeof t === 'number') return { value: t, dims: NONE };
-    const { value, dims } = workOut(parse(String(t), (n) => scope(n) !== undefined), scope, String(t));
+    if (typeof t !== 'string') throw new FormulaError(`${what} must be [from, to], such as ["0 deg", "360 deg"], not ${JSON.stringify(t)?.slice(0, 80) ?? 'nothing'}`);
+    const { value, dims } = workOut(parse(t, (n) => scope(n) !== undefined), scope, t);
     return { value, dims };
   };
   const [from, to] = [one(v[0]), one(v[1])];

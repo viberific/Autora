@@ -4,6 +4,7 @@
  */
 
 import { lawNamed } from './laws';
+import { NEEDS } from './needs';
 import { isObject } from './sheet';
 
 /**
@@ -137,6 +138,12 @@ export const GUIDES: Record<string, Guide> = {
     do: ['driving gives power for the top speed and torque for the steepest slope: size for whichever is worse. Drag area: 0.6 car, 0.35 cyclist, 6 truck.', 'braking and disc_brake: the stop, and how hot it leaves the disc. round_a_bend: slides before it tips.', 'Springs: spring_and_weight at 1 to 1.5 Hz for comfort, 2 to 3 for sport, damped 0.3. Tyres: tyre.', 'In a scene, drive the wheel joints and let it run on the ground or against loads.'],
     laws: 'driving braking disc_brake round_a_bend tipping spring_and_weight belt_grip', watch: ['Wheels only push as hard as grip times the weight on them.', 'Low speed is where torque and heat in the motor decide, not power.'],
   },
+  worked_by_a_person: {
+    for: 'bicycles, hand cranks, pumps, rowing, treadles, wheelchairs, tools and controls: anything legs, arms or hands push, hold or reach',
+    words: 'bicycle bike pedal legs arms hand crank human person rider muscle treadle rowing rower wheelchair scooter skateboard manual lever handle foot exercise tricycle handcar wheelbarrow tool controls cockpit seat',
+    do: ['person_power: what one body gives for how long. Legs give most; arms about half as much; both together tire the same heart, so add arms for short pushes, and where the legs are at a dead point.', 'hand_or_foot: the push for a power, its throw and its pace: legs 60 to 90 a minute, arms on a bar 30 to 60. Gear it so the pace stays there.', 'body_sizes: where hips, hands, knees and feet are for a small (1.55 m) and a big (1.90 m) user; what does not fit both is made to move.', 'In a scene: a push on the joint the hand or foot works, as a formula of its angle (legs: peak * abs(sin(crank.angle))), and an actor whose reach is checked.'],
+    laws: 'person_power hand_or_foot body_sizes lever gears', watch: ['Two cranks have two dead points: set the second pair of pushes a quarter turn from the first.', 'Anything that runs back or runs on by itself (a fixed cog, a crank under load) hits whoever holds it: a freewheel or a ratchet.', 'Nothing may close on a finger: 25 mm clear or under 6 mm, and a guard on chains.'],
+  },
   keep_time_or_measure: {
     for: 'watches, clocks, metronomes, scales, gauges, music, anything small and exact',
     words: 'watch clock pendulum balance hairspring escapement mainspring instrument scale gauge metronome music box precise small tiny violin guitar piano instrument telescope lens optics',
@@ -162,10 +169,10 @@ export const GUIDES: Record<string, Guide> = {
     watch: ['Hot parts grow: growth against the gap round them (running_fit).', 'Over 300 °C glowing beats still air.'],
   },
   run_on_electricity: {
-    for: 'motors, generators, magnets, coils, batteries, heaters, sensors',
-    words: 'electric motor generator battery solenoid magnet coil servo robot loudspeaker sensor wire transformer solar relay maglev wind windmill printer elevator grinder mixer fan washing vacuum cleaner drone',
-    do: ['motor_size from the steady torque, dc_motor for its speed, current and heat. Gear it so that it runs fast: a motor is sized by torque, not power.', 'battery from the energy with a third spare; wire_ohms for each wire. The circuit itself: circuit in the assembly, with switches, cells and motors that turn joints.', 'A pull from a magnet in a scene: a force whose effort is a formula of the gap, such as "-2 N * (3 mm / (slide + 1 mm))^2" (electromagnet).'],
-    laws: 'dc_motor motor_size battery wire_ohms electromagnet coil magnet_gap wire_in_field mains_motor transformer capacitor rings_electric strain_gauge sun_panel geared_load chip', watch: ['Held still, a motor takes stall_torque\'s current and burns in seconds.', 'Magnets fade for good past their works_to.'],
+    for: 'motors, generators, magnets, batteries, heaters; and sensors, boards and programs: anything that must react, hold a value, follow a remote or run by itself',
+    words: 'electric electronic remote controlled controller automatic arduino esp32 raspberry board program thermostat lamp alarm robot motor generator battery solenoid magnet coil servo robot loudspeaker sensor wire transformer solar relay maglev wind windmill printer elevator grinder mixer fan washing vacuum cleaner drone',
+    do: ['motor_size from the steady torque, dc_motor for its speed, current and heat. Gear it so that it runs fast: a motor is sized by torque, not power.', 'battery from the energy with a third spare; wire_ohms for each wire.', 'When it must sense, decide or be steered: electronics.json (design_get example "control") says what feeds it, its controls, sensors and outputs, and its program in lines of formula. The board, pins, volts, fuse, wires and a list of parts to buy are worked out from that (design_run electronics), and a scene with "hands" runs the program with the machine. Every motor and sensor is a real one that can be bought: look up its figures and say where they are from.', 'Only switches, cells and motors: circuit in the assembly.', 'A pull from a magnet in a scene: a force whose effort is a formula of the gap, such as "-2 N * (3 mm / (slide + 1 mm))^2" (electromagnet).'],
+    laws: 'dc_motor motor_size battery wire_ohms electromagnet coil magnet_gap wire_in_field mains_motor transformer capacitor rings_electric strain_gauge sun_panel geared_load chip', watch: ['Held still, a motor takes stall_torque\'s current and burns in seconds.', 'Magnets fade for good past their works_to.', 'A program does something safe when the radio, a sensor or the battery fails: say what, and try it in a scene (radio: "time < 5 s").', 'A big lithium battery can burn a house down: a finished pack with its protection board and charger, and say that a simulation does not prove it safe.'],
   },
   go_fast_or_shake: {
     for: 'what spins fast, is flung, shakes, rings or makes noise: flywheels, turbines, fans, washing machines, mounts, bells',
@@ -191,14 +198,21 @@ export const GUIDES: Record<string, Guide> = {
 const PLAIN = new Set('and the for that any its with machine machines device thing make made build design something works working'.split(' '));
 const WORDS = Object.entries(GUIDES).map(([id, g]) => ({ id, words: new Set(`${id} ${g.words} ${g.for}`.toLowerCase().split(/[^a-z0-9]+/)) }));
 
+/** The kinds that something said in words is, the likeliest first. */
+export function kindsFor(words: string): string[] {
+  const text = words.toLowerCase();
+  const own = text.split(/[,;]| and /).map((t) => t.trim().replace(/\s+/g, '_')).filter((t) => Object.hasOwn(GUIDES, t));
+  if (own.length) return own;
+  const asked = text.split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !PLAIN.has(w));
+  const same = (x: string, a: string) => x === a || (a.length > 3 && (x === `${a}s` || `${x}s` === a || (x.length > 4 && a.length > 4 && (x.startsWith(a) || a.startsWith(x))) || (x.length > 3 && a.length > x.length + 2 && a.endsWith(x) && !(x === 'raft' && a.endsWith('craft')))));
+  return WORDS.map((w) => ({ id: w.id, s: asked.reduce((s, a) => s + ([...w.words].some((x) => same(x, a)) ? 1 : 0), 0) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 3).map((x) => x.id);
+}
+
 export function guide(given: unknown): unknown {
   const text = (isObject(given) ? String(given.for ?? given.words ?? '') : typeof given === 'string' ? given : '').toLowerCase();
   const list = Object.fromEntries(Object.entries(GUIDES).map(([id, g]) => [id, g.for]));
   if (!text.trim()) return { any_machine: METHOD, kinds: list, use: 'guide { for: "a steam winch" } gives those that fit.' };
-  const own = text.split(/[,;]| and /).map((t) => t.trim().replace(/\s+/g, '_')).filter((t) => Object.hasOwn(GUIDES, t));
-  const asked = text.split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !PLAIN.has(w));
-  const scored = WORDS.map((w) => ({ id: w.id, s: asked.reduce((s, a) => s + ([...w.words].some((x) => x === a || (a.length > 3 && (x === `${a}s` || `${x}s` === a || (x.length > 4 && a.length > 4 && (x.startsWith(a) || a.startsWith(x))) || (x.length > 3 && a.length > x.length + 2 && a.endsWith(x))))) ? 1 : 0), 0) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s);
-  const ids = own.length ? own : scored.slice(0, 3).map((x) => x.id);
-  if (!ids.length) return { any_machine: METHOD, kinds: list, note: `No kind here names "${text}": pick those that say what it does.` };
-  return { any_machine: METHOD, ...Object.fromEntries(ids.map((id) => { const { do: steps, laws, watch } = GUIDES[id]; return [id, { do: steps, laws: Object.fromEntries(laws.split(' ').map((l) => [l, lawNamed(l)?.about ?? 'a ready sum'])), watch }]; })) };
+  const ids = kindsFor(text);
+  if (!ids.length) return { any_machine: METHOD, kinds: list, note: `No kind here names "${text}". If it is the name of a real thing, look it up first (web search) and see what it does; then ask for those kinds.` };
+  return { any_machine: METHOD, ...Object.fromEntries(ids.map((id) => { const { do: steps, laws, watch } = GUIDES[id]; return [id, { do: steps, ...(NEEDS[id] ? { must_have: NEEDS[id].jobs } : {}), laws: Object.fromEntries(laws.split(' ').map((l) => [l, lawNamed(l)?.about ?? 'a ready sum'])), watch }]; })) };
 }

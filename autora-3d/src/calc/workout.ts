@@ -5,7 +5,7 @@
 
 import { namesIn } from '../project/formula';
 import { readable } from '../project/quantity';
-import { NONE, unitOf } from '../project/units';
+import { NONE, unitOf, type Quantity } from '../project/units';
 import { asks, conditions, judged, shower, sideOf, told, type Ask } from './answers';
 import { bestOf } from './best';
 import { CalcError } from './calc';
@@ -28,7 +28,19 @@ export function workOut(asked: unknown): unknown {
   return sayWhy(() => run(asked as Wanted));
 }
 
-function run(asked: Wanted): unknown {
+/** The same, for whoever goes on working with it: the answers as quantities, and each check with how much it has to spare (a share of it; below 0 it fails). */
+export interface RawSum { found: Record<string, string>; values: Map<string, Quantity>; checks: { src: string; line: string; spare: number }[]; outside: string[] }
+export function workOutRaw(asked: unknown): RawSum {
+  if (isObject(asked)) for (const k of ['table', 'over_time', 'best']) if (asked[k] !== undefined) throw new CalcError(`A plan's sum gives figures to hold against its checks, so it takes no ${k}.`, 'Use design_calculate for that, and put the size it gives into the design.');
+  const out: RawSum = { found: {}, values: new Map(), checks: [], outside: [] };
+  const seen = sayWhy(() => { const strange = isObject(asked) ? Object.keys(asked).filter((k) => !TAKES.includes(k)) : ['that']; if (strange.length) throw new CalcError(`A sum does not take ${strange.join(', ')}.`, USE); return run(asked as Wanted, out); }) as { found: Record<string, string>; checks?: { line: string }[]; OUTSIDE?: string[]; DISAGREES?: string[] };
+  out.found = seen.found;
+  out.checks.forEach((c, i) => { c.line = seen.checks![i].line; });
+  out.outside = [...(seen.OUTSIDE ?? []), ...(seen.DISAGREES ?? [])];
+  return out;
+}
+
+function run(asked: Wanted, raw?: RawSum): unknown {
   const sum = new SumSheet(asked);
   const wanted = asks(sum, list(asked.find));
   const checks = conditions(sum, list(asked.check));
@@ -55,6 +67,10 @@ function run(asked: Wanted): unknown {
     const off = spread?.get(a.name);
     return [a.label, `${show(a.name, v, a.unit)}${off ? ` (± ${off.map((o) => readable(o, sum.dims.get(a.name) ?? NONE, a.unit ?? plainUnit(sum.names.get(a.name)?.unit))).join(' likely, ± ')} at worst)` : ''}`];
   }));
+  if (raw) {
+    for (const a of answers) raw.values.set(a.label, { value: x[sheet.place.get(a.name) ?? 0], dims: sum.dims.get(a.name) ?? NONE });
+    for (const c of checks) raw.checks.push({ src: c.src, line: c.src, spare: margin(c.node, (n) => sheet.place.get(n) ?? x.length - 1)!.spare(x) });
+  }
   const others = Object.fromEntries([...sheet.others].filter(([n, v]) => v.length && answers.some((a) => a.name === n)).map(([n, v]) => [n, v.map((y) => show(n, y))]));
   const open = names.length ? [] : full.open;
   return {

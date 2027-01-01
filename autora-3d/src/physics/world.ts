@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import type { Joint } from '../types';
 import type { Matter } from './matter';
 import { list, type Plan, type PlannedJoint } from './plan';
-import type { Piece } from './solid';
+import { overlapOf, solidOf, type Piece } from './solid';
 import { rubbing } from './bearing';
 import { tyreStiffness, tyreUnder } from './tyre';
 import { AIR, aeroOf, airOn, type Aero, type AeroOverride, type Flying } from './aero';
@@ -215,16 +215,26 @@ export class World {
     if (!plan.parts.length) throw new PhysicsError('There is nothing visible to try.');
     this.plan = plan;
     this.step = stepOf(plan, options.fine);
-    const built = write(plan, options);
+    const raise = (o: WorldOptions) => {
+      const xml = write(plan, o);
+      try {
+        this.m = mj!.MjModel.from_xml_string(xml.xml);
+      } catch (e) {
+        throw new PhysicsError(`This model cannot be tried: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      this.d = new mj!.MjData(this.m);
+      return xml;
+    };
+    let built = raise(options);
+    const bitten = this.bitten(plan, built.root, built.size);
+    if (bitten.length) {
+      this.d.delete();
+      this.m.delete();
+      built = raise({ ...options, untouched: [...(options.untouched ?? []), ...bitten] });
+    }
     this.notes = [...plan.notes, ...built.notes, ...stiffly(plan)];
     this.root = built.root;
     this.size = built.size;
-    try {
-      this.m = mj.MjModel.from_xml_string(built.xml);
-    } catch (e) {
-      throw new PhysicsError(`This model cannot be tried: ${e instanceof Error ? e.message : String(e)}`);
-    }
-    this.d = new mj.MjData(this.m);
     const id = (kind: 'mjOBJ_BODY' | 'mjOBJ_JOINT', name: string) => mj!.mj_name2id(this.m, mj!.mjtObj[kind].value, name);
     this.body = plan.parts.map((_, i) => id('mjOBJ_BODY', `p${i}`));
     built.tree.forEach((p, i) => {
@@ -316,6 +326,28 @@ export class World {
     let deep = 0;
     this.touching((c) => (deep = Math.min(deep, c.dist)));
     return deep;
+  }
+
+  /**
+   * Parts held to each other by joints that start inside each other only because of what they touch with: a round hole is made of
+   * flats, and a tyre rolls as a full drum though its wheel is in its hole. Drawn clear of each other, they would jam from the
+   * first moment, so they are left to pass.
+   */
+  private bitten(plan: Plan, root: number[], size: number): [number, number][] {
+    mj!.mj_forward(this.m, this.d);
+    const at = new Map(plan.parts.map((_, i) => [mj!.mj_name2id(this.m, mj!.mjtObj.mjOBJ_BODY.value, `p${i}`), i]));
+    const deep = new Map<string, [number, number]>();
+    const from = (i: number) => (plan.parts[i].fixed ? -1 : root[i]);
+    const slight = 0.05 * MM * Math.min(1, size / (100 * MM));
+    this.touching((c) => {
+      const [a, b] = c.bodies.map((x) => at.get(x) ?? -1).sort((x, y) => x - y);
+      if (a < 0 || a === b || c.dist > -slight || from(a) !== from(b)) return;
+      deep.set(`${a},${b}`, [a, b]);
+    });
+    return [...deep.values()].filter(([a, b]) => plan.parts[a].bodies.every((x) => plan.parts[b].bodies.every((y) => {
+      const [s, t] = [solidOf(x), solidOf(y)];
+      return !s || !t || overlapOf(s, t) <= 0.0005;
+    })));
   }
 
   private touching(look: (c: { dist: number; bodies: [number, number] }) => void) {
@@ -510,6 +542,12 @@ export class World {
     // cvel is measured at the centre of the whole assembly, turning first.
     const out = new THREE.Vector3(w[b * 6], w[b * 6 + 1], w[b * 6 + 2]).cross(new THREE.Vector3(p[b * 3] - this.d.subtree_com[r], p[b * 3 + 1] - this.d.subtree_com[r + 1], p[b * 3 + 2] - this.d.subtree_com[r + 2]));
     return [out.x + w[b * 6 + 3], out.y + w[b * 6 + 4], out.z + w[b * 6 + 5]];
+  }
+
+  /** How fast a part turns, rad/s about x, y and z. */
+  spinning(part: number): V3 {
+    const b = this.body[part] * 6;
+    return [this.d.cvel[b], this.d.cvel[b + 1], this.d.cvel[b + 2]];
   }
 
   /**

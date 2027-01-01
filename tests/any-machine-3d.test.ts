@@ -62,9 +62,11 @@ const example = async (name: string) => structuredClone((await new core.Engine(c
 
 // ------------------------------------------------------------------------------- an engine that is not a piston engine --
 
-await test("rotary engine: five short files, no point worked out by hand; it starts, runs on its own fire and nothing touches", async () => {
+await test("rotary engine: the whole of it in short files, no point worked out by hand; it starts, runs on its own fire and nothing touches", async () => {
   const files = await example("rotary");
-  assert.ok(JSON.stringify(files).length < 3500, "short enough to write in one go");
+  assert.ok(JSON.stringify(files).length < 10_000, "short enough to write in a few goes");
+  const drawn = Object.keys(files).filter((f) => f.startsWith("parts/"));
+  for (const part of ["cover", "plug", "seal", "shaft", "rotor"]) assert.ok(drawn.some((f) => f.includes(part)), `a rotary engine has its ${part}: ${drawn}`);
   const run = await make(files);
   const [review] = await run("review");
   assert.ok(review.pass, review.lines.join("\n"));

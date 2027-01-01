@@ -1,0 +1,31 @@
+{
+  "assembly": "Winch",
+  "use": [
+    {"name": "frame", "part": "parts/frame.json"},
+    {"name": "bolts", "part": "parts/bolts.json"},
+    {"name": "crank", "part": "parts/crank.json"},
+    {"name": "drum", "part": "parts/drum.json"}
+  ],
+  "joints": [
+    {
+      "name": "crank",
+      "kind": "revolute",
+      "a": "frame",
+      "b": "crank",
+      "point": [0, 0, "100 mm + apart"],
+      "axis": [0, 1, 0],
+      "bearing": {"kind": "greased", "across": "shaft_d"}
+    },
+    {
+      "name": "drum",
+      "kind": "revolute",
+      "a": "frame",
+      "b": "drum",
+      "point": [0, 0, 100],
+      "axis": [0, 1, 0],
+      "follows": "crank",
+      "ratio": "-15 / 60",
+      "bearing": {"kind": "greased", "across": 20}
+    }
+  ]
+}

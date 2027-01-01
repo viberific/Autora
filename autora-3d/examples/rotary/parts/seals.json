@@ -1,0 +1,15 @@
+{
+  "part": "seals",
+  "material": "iron-ductile",
+  "shapes": [
+    {
+      "make": "bar",
+      "name": "tip",
+      "width": 3,
+      "height": 6,
+      "length": "W - 1 mm",
+      "at": ["throw_ + 101.6 mm", 0, 0.5],
+      "around": {"count": 3, "centre": ["throw_", 0, 0], "axis": [0, 0, 1]}
+    }
+  ]
+}

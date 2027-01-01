@@ -1,0 +1,15 @@
+{
+  "part": "bolts",
+  "material": "steel",
+  "fixed": true,
+  "shapes": [
+    {"make": "bolt", "name": "bolt_1", "size": "M8", "length": 12, "at": [-125, 38, "W + 12 mm"], "axis": [0, 0, -1]},
+    {"make": "bolt", "name": "bolt_2", "size": "M8", "length": 12, "at": [-70, 102, "W + 12 mm"], "axis": [0, 0, -1]},
+    {"make": "bolt", "name": "bolt_3", "size": "M8", "length": 12, "at": [24, 112, "W + 12 mm"], "axis": [0, 0, -1]},
+    {"make": "bolt", "name": "bolt_4", "size": "M8", "length": 12, "at": [108, 72, "W + 12 mm"], "axis": [0, 0, -1]},
+    {"make": "bolt", "name": "bolt_5", "size": "M8", "length": 12, "at": [-125, -38, "W + 12 mm"], "axis": [0, 0, -1]},
+    {"make": "bolt", "name": "bolt_6", "size": "M8", "length": 12, "at": [-70, -102, "W + 12 mm"], "axis": [0, 0, -1]},
+    {"make": "bolt", "name": "bolt_7", "size": "M8", "length": 12, "at": [24, -112, "W + 12 mm"], "axis": [0, 0, -1]},
+    {"make": "bolt", "name": "bolt_8", "size": "M8", "length": 12, "at": [108, -72, "W + 12 mm"], "axis": [0, 0, -1]}
+  ]
+}

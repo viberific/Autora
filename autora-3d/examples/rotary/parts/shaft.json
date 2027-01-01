@@ -2,7 +2,8 @@
   "part": "shaft",
   "material": "4140",
   "shapes": [
-    {"make": "rod", "name": "main", "diameter": 43, "length": 32, "at": [0, 0, -15.5]},
-    {"make": "rod", "name": "eccentric", "diameter": 74, "length": "W - 17 mm", "at": ["throw_", 0, 16.5]}
+    {"make": "rod", "name": "main", "diameter": 43, "length": 52, "at": [0, 0, -35.5]},
+    {"make": "rod", "name": "eccentric", "diameter": 74, "length": "W - 17 mm", "at": ["throw_", 0, 16.5]},
+    {"make": "rod", "name": "nose", "diameter": 43, "length": 40.5, "at": [0, 0, "W - 0.5 mm"]}
   ]
 }

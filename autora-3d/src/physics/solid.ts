@@ -329,5 +329,17 @@ export const near = (a: Solid['box'], b: Solid['box'], reach = 0) => [0, 1, 2].e
 /** How much of two solids is in the same place, as a part of the smaller one (0 to 1); `moved` moves the first one before asking. */
 export function overlapOf(a: Solid, b: Solid, moved?: THREE.Matrix4): number {
   if (!moved && !near(a.box, b.box, -0.01)) return 0;
-  return overlapVolume(a.soup, b.soup, moved) / Math.min(a.volume, b.volume);
+  // Every joint that is added asks the same of all parts again: what was worked out for two forms stays true.
+  const of = known.get(a.soup) ?? new WeakMap<Float64Array, Map<string, number>>();
+  known.set(a.soup, of);
+  const pair = of.get(b.soup) ?? new Map<string, number>();
+  of.set(b.soup, pair);
+  const way = moved ? moved.elements.map((v) => Math.round(v * 1e6)).join() : '';
+  let share = pair.get(way);
+  if (share === undefined) {
+    share = overlapVolume(a.soup, b.soup, moved) / Math.min(a.volume, b.volume);
+    if (shuts(a.soup) !== null) pair.set(way, share);
+  }
+  return share;
 }
+const known = new WeakMap<Float64Array, WeakMap<Float64Array, Map<string, number>>>();
