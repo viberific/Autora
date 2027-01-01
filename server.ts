@@ -5512,7 +5512,7 @@ async function startServer() {
      byte from it; the socket waits, paused, while a name is looked up.
      Said on the console too (so in `docker logs`, and the app's log through
      captureConsole): a refused tunnel cannot open the app to read why. */
-  const peerLog = (line: string) => console.warn(`[http] ${line}`);
+  const peerLog = (line: string, again = false) => (again ? log("debug", "http", line) : console.warn(`[http] ${line}`));
   const gate = peerGate(process.env.AUTORA_TRUSTED_PEERS, peerLog);
   gateConnections(server, gate, peerLog).listen(PORT, HOST, listening);
 

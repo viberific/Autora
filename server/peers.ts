@@ -16,9 +16,13 @@
  * a recreated proxy comes back on a new address. Unresolved names never
  * admit unknown peers: a misspelt name fails closed and is logged.
  *
- * A refused peer is logged once a minute per address, with the container name
+ * A refused peer is logged the first time it knocks, with the container name
  * Docker's DNS gives its address, so `docker logs` says exactly what to add
  * when a tunnel or proxy is turned away (the app itself cannot be opened then).
+ * It is still refused every time after that, but a container that knocks every
+ * two minutes for ever is one fact, not 700 warnings a day that hide the next
+ * one: the repeats are said as `again`, which the server keeps under debug. A
+ * container not seen before, or another one on the same address, is said anew.
  *
  * `host-gateway` in the list means this container's default route -- on Docker,
  * the host it runs on. umbrelOS 1.5 has no app_proxy container: it takes a LAN
@@ -103,7 +107,8 @@ const reverseAll: Lookup = (address) => {
 /** A gate for the names in `spec`, or null when none are configured. */
 export function peerGate(
   spec: string | undefined,
-  log: (line: string) => void = () => undefined,
+  /** `again`: this same peer has been said before. */
+  log: (line: string, again?: boolean) => void = () => undefined,
   lookup: Lookup = lookupAll,
   now: () => number = Date.now,
   reverse: Lookup = reverseAll,
@@ -116,6 +121,8 @@ export function peerGate(
   let lastTry = 0;
   let running: Promise<void> | null = null;
   const lastRefusal = new Map<string, number>();
+  /** The refused peers already said: their names, and the addresses they came from. */
+  const refusedBefore = new Set<string>();
   /* One line per name per state, not per minute: on umbrelOS 1.5 the app_proxy
      name that older manifests list never resolves, and repeating its failure
      every minute drowns the line that matters -- the refused peer. */
@@ -133,8 +140,12 @@ export function peerGate(
     if (lastRefusal.size > 256) lastRefusal.delete(lastRefusal.keys().next().value!);
     void reverse(address).catch(() => []).then((found) => {
       const name = found.map((n) => n.split(".")[0]).find(Boolean);
+      // By name first: a container that was made again comes back on another address, and one whose name was not found this time is known by its address.
+      const again = refusedBefore.has(name ?? address);
+      for (const known of [name, address]) if (known) refusedBefore.add(known);
+      while (refusedBefore.size > 512) refusedBefore.delete(refusedBefore.values().next().value!);
       log(`connection from ${address}${name ? ` (${name})` : ""} refused: not one of AUTORA_TRUSTED_PEERS` +
-        ` (${names.join(", ")})${name ? `; add ${name} to it if that is your proxy or tunnel` : ""}`);
+        ` (${names.join(", ")})${name ? `; add ${name} to it if that is your proxy or tunnel` : ""}`, again);
     });
   };
 

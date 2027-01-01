@@ -98,6 +98,33 @@ assert.equal(
 );
 console.log("  ok  an unresolvable name is logged once, not every refresh");
 
+{
+  // A container that is not let in and knocks every two minutes (a health check behind a proxy): one warning, the rest kept as repeats.
+  const said: { line: string; again: boolean }[] = [];
+  let at = 5_000_000;
+  let names: Record<string, string[]> = { "10.21.0.2": ["caddy-home.umbrel_main_network"] };
+  const door = peerGate(HOST_GATEWAY, (line, again = false) => said.push({ line, again }), lookupOf({}), () => at, async (a) => names[a] ?? [], () => "10.21.0.1")!;
+  const knock = async (address: string) => { at += 120_000; assert.equal(await door.allows(address), false, `${address} is still refused`); await new Promise((r) => setImmediate(r)); };
+  for (let i = 0; i < 80; i += 1) await knock("10.21.0.2");
+  assert.equal(said.filter((l) => !l.again).length, 1, "said once");
+  assert.match(said[0]!.line, /10\.21\.0\.2 \(caddy-home\) refused/);
+  assert.equal(said.filter((l) => l.again).length, 79, "and every repeat is still there, as a repeat");
+  // Made again on another address, or its name not found this once: the same peer.
+  names = { "10.21.0.7": ["caddy-home.umbrel_main_network"] };
+  await knock("10.21.0.7");
+  await knock("10.21.0.2");
+  assert.equal(said.filter((l) => !l.again).length, 1, "still the same container");
+  // Someone else is news: another address, and another container on an address known already.
+  await knock("10.21.0.44");
+  names = { "10.21.0.2": ["stranger.umbrel_main_network"] };
+  await knock("10.21.0.2");
+  const news = said.filter((l) => !l.again).map((l) => l.line);
+  assert.equal(news.length, 3, news.join("\n"));
+  assert.match(news[1]!, /10\.21\.0\.44 refused/);
+  assert.match(news[2]!, /\(stranger\) refused/);
+  console.log("  ok  a refused peer is warned of once, however often it knocks; a new one is warned of too");
+}
+
 assert.equal(peerGate("", () => undefined), null, "no names at all means no gate");
 assert.equal(peerGate(undefined, () => undefined), null);
 console.log("  ok  an unset AUTORA_TRUSTED_PEERS leaves the gate open, as before");
