@@ -30,13 +30,17 @@ function mapMesh(mesh: MeshData, f: (p: Point2D) => Point2D): MeshData {
   return { ...mesh, positions };
 }
 
+/** Roundings are known by where their edges are, so they go along with the surface. */
+const mapRounded = (body: Body3D, f: (p: Point2D) => Point2D, k = 1): Partial<Body3D> =>
+  body.rounded ? { rounded: body.rounded.map((r) => { const p = f({ x: r.at[0], y: r.at[1] }); return { ...r, at: [p.x, p.y, r.at[2] * k] }; }) } : {};
+
 /** A mesh shape's height changed to `height`, every height in the mesh scaled with it. */
 export function scaleMeshHeight(body: Body3D, height: number): Partial<Body3D> {
   if (!body.mesh) return { extrusionHeight: height };
   const k = height / Math.max(1e-6, body.extrusionHeight);
   const positions = body.mesh.positions.slice();
   for (let i = 2; i < positions.length; i += 3) positions[i] = Math.round(positions[i] * k * 1000) / 1000;
-  return { mesh: { ...body.mesh, positions }, extrusionHeight: height };
+  return { mesh: { ...body.mesh, positions }, ...mapRounded(body, (p) => p, k), extrusionHeight: height };
 }
 
 /** Rigid move/rotate of a body. Edge bevels and corner radii are index-based, so they carry over unchanged. */
@@ -54,7 +58,7 @@ export function transformBody(body: Body3D, t: BodyTransform): Partial<Body3D> {
     };
   };
   return {
-    ...(body.mesh ? { mesh: mapMesh(body.mesh, move) } : {}),
+    ...(body.mesh ? { mesh: mapMesh(body.mesh, move), ...mapRounded(body, move) } : {}),
     points: body.points.map(move),
     basePoints: body.basePoints?.map(move),
     holes: body.holes?.map((h) => h.map(move)),
@@ -101,10 +105,11 @@ export function scaleBodyAbout(body: Body3D, ax: number, ay: number, sx: number,
     x: fine(ax + (p.x - ax) * sx),
     y: fine(ay + (p.y - ay) * sy),
   });
-  if (body.mesh) return { mesh: mapMesh(body.mesh, scale), points: body.points.map(scale), basePoints: body.basePoints?.map(scale) };
+  if (body.mesh) return { mesh: mapMesh(body.mesh, scale), ...mapRounded(body, scale), points: body.points.map(scale), basePoints: body.basePoints?.map(scale) };
   const base = (body.basePoints ?? body.points).map(scale);
   return {
     ...withOutline(body, { basePoints: base }),
+    ...mapRounded(body, scale),
     ...(body.holeBases ? withHoles(body, { holeBases: holeLoops(body).map((l) => l.base.map(scale)) }) : { holes: body.holes?.map((h) => h.map(scale)) }),
   };
 }

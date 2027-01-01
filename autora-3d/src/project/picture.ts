@@ -211,7 +211,7 @@ export function personIn(doc: Doc, size: PersonSize): { at: Float32Array; facing
     return top;
   };
   const about = aboutOf(plan, doc.groups);
-  const who = personFor(plan, null, size, under, { count: about.wheels.length, heading: about.heading, balances: about.balances });
+  const who = personFor(plan, null, size, under, about);
   const pose = poseOf(who, () => new THREE.Matrix4());
   const skin = bodySkin();
   const [spots, ways] = [new Float32Array(skin.at.length), new Float32Array(skin.at.length)];
@@ -700,6 +700,13 @@ export function* renderSteps(doc: Doc, opts: PictureOptions = {}): Generator<num
     if (plain && who[at] < 0 && !through) for (let c = 0; c < 3; c++) shown[c] = curve(out[c]);
     else tone(out, shown, 0);
   };
+  /** Which shape a triangle is of, -1 for the background. */
+  const shapeAt = (tri: number): number => {
+    if (tri < 0) return -1;
+    let [a, b] = [0, starts.length - 1];
+    while (a < b) { const n = (a + b + 1) >> 1; if (starts[n] <= tri) a = n; else b = n - 1; }
+    return a;
+  };
   for (let y = 0; y < height; y++) {
     if (y % 16 === 0) yield 0.25 + 0.75 * (y / height);
     for (let x = 0; x < width; x++) {
@@ -714,10 +721,14 @@ export function* renderSteps(doc: Doc, opts: PictureOptions = {}): Generator<num
         spot(first, x * side + side / 2, y * side + side / 2, 0, 1);
         r = shown[0]; g = shown[1]; b = shown[2];
       } else {
-        // Each spot asks its share of the lights. Averaged as it is seen, so that a bright edge has no steps.
+        // Each spot asks its share of the lights, averaged as it is seen, so that a bright edge has no steps. Within one shape
+        // each asks them all, or a fine mesh shows a dark line along every triangle that is in half shade.
+        const own = shapeAt(who[first]);
+        let within = own >= 0 && !glass;
+        for (let k = 1; k < spots && within; k++) within = shapeAt(who[first + (k % side) + Math.floor(k / side) * W]) === own;
         for (let k = 0; k < spots; k++) {
           const [i, j] = [k % side, Math.floor(k / side)];
-          spot(first + i + j * W, x * side + i + 0.5, y * side + j + 0.5, k & 3, 4);
+          spot(first + i + j * W, x * side + i + 0.5, y * side + j + 0.5, within ? 0 : k & 3, within ? 1 : 4);
           r += shown[0]; g += shown[1]; b += shown[2];
         }
         r = r / spots + 0.5; g = g / spots + 0.5; b = b / spots + 0.5;

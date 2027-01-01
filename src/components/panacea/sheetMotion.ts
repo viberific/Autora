@@ -161,8 +161,9 @@ export function sheetMotion(root: HTMLElement, host: SheetHost): SheetMotion {
     // A maximised piece ends where the sheet starts, all the way. React sets it again when the sheet rests (useFilled.ts).
     const card = root.parentElement?.querySelector<HTMLElement>(".pw-engine.is-max, .pa-surface.is-max");
     if (!card) return;
-    // Or where a menu docked over the conversation starts (menuDock.ts): folding the sheet under it leaves the piece alone.
-    const docked = px(document.querySelector<HTMLElement>(".pa-board-menu.is-docked")?.style.top ?? "") - at.parentTop;
+    // Or with the menu along its foot (menuDock.ts): folding the sheet under it leaves the piece alone.
+    const menu = document.querySelector<HTMLElement>(".pa-board-menu.is-in-card")?.style;
+    const docked = menu ? px(menu.top) + px(menu.height) + 8 - at.parentTop : 0;
     const own = menuFoot();
     const end = own !== null ? own - at.parentTop : at.parentH - at.foot - ("pressed" in root.dataset ? at.half : Math.min(h, at.half));
     card.style.height = `${Math.max(120, Math.round((docked > 0 ? Math.min(end, docked) : end) - 16))}px`;

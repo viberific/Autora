@@ -172,7 +172,7 @@ export const cadSPECS: ToolSpec[] = [
   {
     "name": "cad_shape_edges",
     "group": "files",
-    "description": "The bevel-able edges of a shape (top/bottom rims by index, vertical corners), with their length and any bevel.",
+    "description": "The edges of a shape that can be rounded or chamfered with cad_edge_bevel (top and bottom rims, vertical corners; on a joined, cut, imported or wall shape its sharp edges, found on the surface), with their length and any bevel.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -698,6 +698,14 @@ export const cadSPECS: ToolSpec[] = [
                 "required": ["x", "y"],
                 "description": "An ellipsoid's or box's half-sizes along x, y and z."
               },
+              "wide": {
+                "type": "number",
+                "description": "How wide a capsule is from side to side (along x) for its height, at `at`: 0.6 is a deep narrow chest or a flat limb, 1.5 a broad back. Default 1, round."
+              },
+              "wide2": {
+                "type": "number",
+                "description": "The same at `to` (default: as at `at`)."
+              },
               "round": {
                 "type": "number",
                 "description": "A box's corner rounding, mm (default 0, sharp)."
@@ -741,7 +749,7 @@ export const cadSPECS: ToolSpec[] = [
         },
         "detail": {
           "type": "number",
-          "description": "Fineness: grid cells along the longest side (8 to 256, default 96). Higher is smoother and slower; with many parts it is lowered to keep the call quick, and the reply says so."
+          "description": "Fineness: grid cells along the longest side (8 to 256, default 144). Higher is smoother and slower; with many parts it is lowered to keep the call quick, and the reply says so."
         },
         "mirror": {
           "type": "object",
@@ -1017,6 +1025,80 @@ export const cadSPECS: ToolSpec[] = [
         }
       },
       "required": ["id"]
+    }
+  },
+  {
+    "name": "cad_sculpt_style",
+    "group": "files",
+    "description": "Draw a finished mesh form another way, keeping its silhouette, colours and eyes: lowpoly (flat faces; amount 0 is about 6000 triangles, 1 about 260), voxel (blocks), clay (soft, with thumb marks), carved (flat tool cuts, as in wood), smooth (evened out, more with amount), realistic (one smooth skin). Get the form right first, as a smooth blend, then style it. It works on the surface as it is now, so undo before trying another style.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "style": {
+          "type": "string",
+          "enum": ["realistic", "smooth", "lowpoly", "voxel", "clay", "carved"]
+        },
+        "amount": {
+          "type": "number",
+          "description": "0 to 1, how far it goes (default 0.5)."
+        }
+      },
+      "required": ["id", "style"]
+    }
+  },
+  {
+    "name": "cad_sculpt_detail",
+    "group": "files",
+    "description": "Work the skin of a mesh form as real relief: scales, feathers, fur (combed clumps; cad_hair_set grows strands), wrinkles, bark, bumps, pores, cracks, or muscles (deepens the swells and grooves the form already has). All over, or only round a place (at, radius): wrinkles at the knuckles, scales down the back. The last step but style, after the form is right. Eyes and teeth that are separate pieces stay smooth.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "kind": {
+          "type": "string",
+          "enum": ["scales", "feathers", "fur", "wrinkles", "bark", "bumps", "pores", "cracks", "muscles"]
+        },
+        "amount": {
+          "type": "number",
+          "description": "How deep, up to 2 (default 1, natural)."
+        },
+        "scale": {
+          "type": "number",
+          "description": "How big one scale, wrinkle or bump is, mm. Default: 3% of the form's length."
+        },
+        "at": {
+          "type": "object",
+          "properties": {
+            "x": { "type": "number" },
+            "y": { "type": "number" },
+            "z": {
+              "type": "number",
+              "description": "Height above the ground (default 0)."
+            }
+          },
+          "required": ["x", "y"],
+          "description": "Only round here, mm in the model."
+        },
+        "radius": {
+          "type": "number",
+          "description": "How far round `at`, fading out, mm."
+        },
+        "along": {
+          "type": "object",
+          "properties": {
+            "x": { "type": "number" },
+            "y": { "type": "number" },
+            "z": {
+              "type": "number",
+              "description": "Height above the ground (default 0)."
+            }
+          },
+          "required": ["x", "y"],
+          "description": "The way scales, feathers, fur, bark or wrinkles lie, from head to tail. Default: down, or backwards on a long form."
+        }
+      },
+      "required": ["id", "kind"]
     }
   },
   {

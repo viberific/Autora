@@ -24,7 +24,7 @@ interface Limb { id: string; kind: 'hinge' | 'slider'; on: THREE.Vector3; axis: 
 const scene = (v: [number, number, number]) => new THREE.Vector3(v[0], v[2], -v[1]);
 
 /** The joint a part is worked by: its own to what stands still, or that of what it turns on (a pedal on its crank). */
-function workedBy(plan: Plan, part: number, base: number): { joint: Plan['joints'][number]; part: number } | null {
+export function workedBy(plan: Plan, part: number, base: number): { joint: Plan['joints'][number]; part: number } | null {
   const still = (i: number) => i < 0 || i === base || plan.parts[i].fixed;
   const own = (i: number) => plan.joints.find((j) => !j.joint.close && (j.joint.kind === 'hinge' || j.joint.kind === 'slider') && ((j.a === i && still(j.b)) || (j.b === i && still(j.a))));
   const direct = own(part);
@@ -38,7 +38,7 @@ function workedBy(plan: Plan, part: number, base: number): { joint: Plan['joints
 }
 
 /** What they work, or null when there is nothing for them to. Called at every step, it pushes. */
-export function worker(plan: Plan, who: Person): ((world: World, dt: number) => void) | null {
+export function worker(plan: Plan, who: Person): (((world: World, dt: number) => void) & { legs: boolean }) | null {
   const base = who.seat.part;
   const limb = (anchors: (Person['feet'][number] | null)[]): Limb | null => {
     const held = anchors.filter((a) => a && a.part >= 0 && a.part !== base) as Person['feet'][number][];
@@ -62,7 +62,7 @@ export function worker(plan: Plan, who: Person): ((world: World, dt: number) => 
   const ahead = turns ? Math.sign(turns.axis.dot(up.clone().cross(who.facing))) || 1 : 1;
   /** A joint counts its `a` turning in its `b`. */
   const sense = turns && plan.joints.find((p) => p.joint.id === turns.id)!.a !== turns.part ? -1 : 1;
-  return (world, dt) => {
+  return Object.assign((world: World, dt: number) => {
     if (turns) {
       const moved = world.moved(base).invert().multiply(world.moved(turns.part));
       const rate = (world.rate(turns.id) ?? 0) * ahead * sense;
@@ -86,5 +86,5 @@ export function worker(plan: Plan, who: Person): ((world: World, dt: number) => 
       const ease = Math.max(0, Math.min(1, (1 - Math.abs(rate) / (rocks.kind === 'slider' ? 1.5 : ARMS_PACE)) * 1.6));
       world.effortOn(rocks.id, (begun ? way : 0) * HAND * k * rocks.at.length * arm * ease);
     }
-  };
+  }, { legs: !!turns });
 }

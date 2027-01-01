@@ -6,12 +6,13 @@
 import * as THREE from 'three';
 import type { Joint } from '../types';
 import type { Doc } from '../core/doc';
+import { useOf } from './use';
 import { fail } from '../core/errors';
-import { aboutOf } from './about';
+import { aboutOf, type About } from './about';
 import { wireUp } from './circuit';
 import { circuitReport } from './circuitRun';
 import { planOf, type Plan } from './plan';
-import { personFor, weightOn, type PersonSize } from './person';
+import { fitText, personFor, riderOf, type PersonSize } from './person';
 import type { V3 } from './solid';
 import { EARTH, PhysicsError, World, initPhysics, type WorldOptions } from './world';
 import { AIR, glideOf } from './aero';
@@ -67,8 +68,17 @@ const carriesOf = (world: World, id: string) => {
 export function sitterOf(plan: Plan, size: PersonSize) {
   if (size !== 'adult' && size !== 'child') return fail('person must be "adult" or "child".');
   const about = aboutOf(plan);
-  const who = personFor(plan, null, size, () => null, { count: about.wheels.length, heading: about.heading, balances: about.balances });
-  return who.posture === 'sits' ? weightOn(who) : fail('It has no seat to put somebody on.', 'Name the shape they sit on seat, saddle, chair or cockpit.');
+  const who = personFor(plan, null, size, () => null, about);
+  return riderOf(who) ?? fail('It has no seat to put somebody on.', NO_PLACE);
+}
+const NO_PLACE = 'Name the shape they sit on seat, saddle, chair or cockpit, the one they stand on deck, or the one they work it by handle, crank or lever.';
+
+/** Somebody who uses it, for a try: where they are, what they weigh on it, and what they do with it. */
+function userOf(plan: Plan, about: About, size: PersonSize) {
+  if (size !== 'adult' && size !== 'child') return fail('person must be "adult" or "child".');
+  const who = personFor(plan, null, size, () => null, about);
+  const uses = useOf(plan, about, who);
+  return who.seat.part >= 0 || uses ? { who, uses, rider: riderOf(who) } : fail('It has nothing for somebody to sit on, stand on, push or work.', NO_PLACE);
 }
 
 const unitOf = (j: Joint) => (j.kind === 'slider' ? 'mm' : 'degrees');
@@ -131,18 +141,24 @@ export async function tryOut(doc: Doc, a: TryArgs) {
     return { ...e, joint: undefined, part: partOf(e.shape, 'expect'), value: number(e.value, 'value', 0, 1e6) ?? (e.what === 'moves' ? 1 : 2) };
   });
 
-  const riders = a.person === undefined ? undefined : [sitterOf(plan, a.person)];
+  const user = a.person === undefined ? null : userOf(plan, about, a.person);
+  const riders = user?.rider ? [user.rider] : undefined;
   await initPhysics();
   let world: World;
   try {
-    world = new World(plan, { gravity, tilt, drop, motors: a.motors, air, airDensity, aero, launch, riders });
+    world = new World(plan, { gravity, tilt, drop, motors: a.motors, air, airDensity, aero, launch, riders, ...(about.floats ? { water: about.floats } : {}) });
   } catch (e) {
     if (e instanceof PhysicsError) return fail(e.message);
     throw e;
   }
   try {
     const circuit = a.motors === false ? null : wireUp(world, doc.circuit, doc.joints);
-    if (a.upright) world.setUpright(about.body);
+    if (user?.uses) {
+      const before = world.before;
+      const w = world;
+      w.before = (dt) => { before?.(dt); user.uses!.step(w, dt); };
+    }
+    if (a.upright ?? user?.uses?.level) world.setUpright(about.body);
     for (const l of loads) world.push(l.part, l.at, [0, 0, -l.kg * EARTH]);
     for (const p of pushes) world.push(p.part, p.at, p.force, p.from, p.until);
     const m = new THREE.Matrix4();
@@ -229,6 +245,8 @@ export async function tryOut(doc: Doc, a: TryArgs) {
       settled: settled === null ? 'still moving at the end' : `at rest after ${r1(settled)} s`,
       ...(air ? { air: `Still air at ${airDensity ?? 1.225} kg/m³. Lift and drag from handbook figures: an estimate to watch and compare, not a wind tunnel.` } : {}),
       ...(ambientC !== ROOM_C ? { ambientC, warmth: `Tried at ${ambientC} °C. Warmth is a threshold against each material's softening point, not a thermal simulation: nothing here works out how a part heats up.` } : {}),
+      ...(user ? { person: { fits: fitText(user.who, { hands: 0, feet: 0 }), does: user.uses?.says ?? 'They only sit or stand on it: there is nothing on it for them to work.', ...(about.body >= 0 ? { carriedIt: `${Math.round(plan.parts[about.body].fixed ? 0 : gone(world, plan, about.body, m))} mm` } : {}) } } : {}),
+      ...(about.floats ? { water: about.floats.level >= about.floats.hull.rim ? 'It is heavier than the water it can push away, so it goes down.' : `It floats, with the water ${Math.round(about.floats.level - Math.min(...about.floats.hull.columns.map((c) => c.low)))} mm up its hull${user ? ' before anybody gets in' : ''}.` } : {}),
       ...(checks.length ? { passed: `${checks.filter((c) => c.pass).length} of ${checks.length}`, checks } : {}),
       parts,
       ...(plan.joints.length

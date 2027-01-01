@@ -92,6 +92,8 @@ export interface ModelBody {
   visible: boolean;
   edgeBevels?: Array<{ side: string; edge: number; size: number; style: string }>;
   cornerBevels?: Array<{ vertex: number; size: number; style: string }>;
+  /** Edges rounded on a mesh or wall shape (autora-3d/src/types.ts, RoundedEdge). */
+  rounded?: Array<{ size: number; style: string }>;
   repeatOf?: string;
 }
 export interface ModelDoc {
@@ -151,8 +153,8 @@ export function readModel(doc: ModelDoc, bind: string, picked?: unknown): Value 
     case "model.color": return b.color;
     case "model.material": return b.materialType;
     case "model.visible": return b.visible;
-    case "model.bevel": return round2(Math.max(0, ...(b.edgeBevels ?? []).map((e) => e.size), ...(b.cornerBevels ?? []).map((c) => c.size)));
-    case "model.bevelstyle": return b.edgeBevels?.[0]?.style ?? b.cornerBevels?.[0]?.style ?? "round";
+    case "model.bevel": return round2(Math.max(0, ...(b.edgeBevels ?? []).map((e) => e.size), ...(b.cornerBevels ?? []).map((c) => c.size), ...(b.rounded ?? []).map((r) => r.size)));
+    case "model.bevelstyle": return b.edgeBevels?.[0]?.style ?? b.cornerBevels?.[0]?.style ?? b.rounded?.[0]?.style ?? "round";
     case "model.count": return repeatOf(doc, b)?.count ?? 1;
     case "model.gap": { const r = repeatOf(doc, b); return r ? round2(pathGap(r)) : 50; }
     case "model.dir": { const r = repeatOf(doc, b); return r ? pathDir(r) : 0; }

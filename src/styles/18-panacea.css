@@ -326,13 +326,16 @@ a.history-act { padding: 0; }
 /* Over a run of entries (New's Write, Media, Build): level with their icons, with room before the next run. */
 .pa-board-menu-sub:not(.pa-board-menu-controls) > .pa-board-menu-h { padding: 10px 8px 3px; margin: 0; }
 .pa-board-menu-sub:not(.pa-board-menu-controls) > .pa-board-menu-h:first-child { padding-top: 5px; }
-/* Docked on a phone (S-F2a, menuDock.ts): one card over the conversation, placed and sized there. One level shows at a time, under the head. Not in
+/* Docked on a phone (S-F2a, menuDock.ts): along the foot of the app's card, or over the conversation on the canvas, placed and sized there. One level shows at a time, under the head. Not in
    the browser's top layer: what the app opens over everything (a dialog, the drawer) is over this too. */
 .pa-board-menu.is-docked {
   position: fixed; display: flex; flex-direction: column; overflow: hidden; outline: none;
   border: 1px solid var(--border-strong); border-radius: var(--r-lg); background: var(--solid-2); box-shadow: var(--glass-shadow);
   animation: paArrive var(--dur-2) var(--ease) both;
 }
+/* In the card of the app being used, along its foot: one thing with the card, whose work ends where the menu starts. */
+.pa-board-menu.is-docked.is-in-card { border-color: var(--glass-line); border-top-color: var(--border-strong); border-radius: 0 0 var(--r-xl) var(--r-xl); box-shadow: none; animation: fade var(--dur-1) var(--ease) both; }
+@media (--phone) { :is(.pw-engine, .pa-surface).is-max { padding-bottom: max(0px, calc(var(--menu-in-card, 0px) - 1px)); } }
 /* An editor's own menu is at the foot of its frame, which has the room down to the message box while it is up. */
 @media (--phone) { body:has(iframe[data-menu-up]) .conversation-flow.is-collapsed .conversation-flow__preview { display: none; } }
 .pa-board-menu-head { flex: none; display: flex; align-items: center; height: 44px; padding-left: 6px; touch-action: none; }

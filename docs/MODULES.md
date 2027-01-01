@@ -579,6 +579,16 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   tail following and no-result status for interrupted calls remain. `src/lib/workspaceThread.ts` separates conversation
   commands from Activity, including commands nested inside browser work. Tests: `tests/workspace.test.ts`,
   `tests/ui-terminal.test.ts`.
+- **Does it work, and somebody who finds out how** (`autora-3d/patches/works.patch`). `physics/workings.ts`: `faultsOf(doc)` reads what cannot work
+  (wheels, doors, propellers welded on, loose or off their axle; a vehicle bolted down; a missing axle; parts in the air) from names and geometry, each with
+  the call that puts it right and, where there is one answer, a `repair`. It is cheap, so `core/agent.ts` adds it (`cannotWorkYet`) to a batch, a picture and
+  what reads the model; `checkWorks` (the tool `physics_check`, async like `physics_try`, so not in a batch) also turns every joint and puts somebody on.
+  `physics/use.ts` `useOf(plan, about, who)` is what a person does with a thing, worked out from its parts and never from what it is called as a whole:
+  add a way of moving there, not a rule for one vehicle. `physics/water.ts` floats a hull by the water it pushes away. A world somebody uses must be kept
+  awake (`wake` each step) or it falls asleep as it slows. In the window a quick drag pulls a loose thing along (`World.grabAlong`), held first it is picked up.
+- **Organic forms, with nothing kept ready.** No figures are in the repo, on purpose (the person, 2026-12-31): the agent works each one out.
+  `form/style.ts` has the styles and skins (`sculpt_style`, `sculpt_detail`), `form/mesh.ts` what they stand on (decimate, refine, a solid grid).
+  `utils/creases.ts` finds the sharp edges of any surface, so the corner tool is there on joined, cut and wall shapes too (`Body3D.rounded`).
 - `autora-3d/` and `server/caddesk.ts`: **Autora 3D**, the 3D modelling window (a sketch-and-extrude CAD modeller) and the agent's
   `cad_*` tools. `autora-3d/` is a **copy** of the standalone 3D-Modeling app: never
   edit it here (the tool rail and the agent's hand are the exceptions so far: `autora-3d/patches/tool-rail.patch`,
@@ -634,7 +644,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   drawn that pick, posts `menu`; while it is open each change posts `menu-update`. `CadWindow` draws it with `BoardMenu`
   (`pins="cad"`; an icon with `opens` opens a panel), its panels with `MenuControls` (which posts `set`, a file as its bytes),
   and adds File's own entries (Save, Rename, Link to…, Open a file…, Maximise, Close). The handle's name is kept by
-  `server/piecefile.ts` (the model has none). On a phone the menu, like every `BoardMenu`, is docked just over the chat, which makes way for it (S-F2a; placed by `panacea/menuDock.ts`; `leaveSheet` in `chatLayout.ts` tells the sheet how much), and its first level is a bar (S-F2b): seven tools (`barOf` in `src/frames/bar.ts`, shared with the editors' menu) out of the piece's `icons`, in their order, so what is picked must come first in that list (`PICKED_BAR` in `CadWindow.tsx`), then More. A number in it slides (S-F2c, `src/frames/scrub.ts`, `lib/useScrub.ts`): not in the top layer, so what the app opens over everything is over it too, and the piece ends at its top (`phoneRoom`, and `sheetMotion.ts` while the sheet glides). It stays through touches in the frame (`live`) and in the message box; any other press outside puts it away. Test: `tests/ui-phone-3d-menu.test.ts`. A long hold buzzes once, by the browser (`autora-3d/patches/one-buzz.patch`, applied last; `tests/one-buzz.test.ts`).
+  `server/piecefile.ts` (the model has none). On a phone the menu, like every `BoardMenu`, is docked in the app's card, along its bottom (on the canvas, just over the chat); the chat makes way for it (S-F2a; placed by `panacea/menuDock.ts`; `leaveSheet` in `chatLayout.ts` tells the sheet how much), and its first level is a bar (S-F2b): seven tools (`barOf` in `src/frames/bar.ts`, shared with the editors' menu) out of the piece's `icons`, in their order, so what is picked must come first in that list (`PICKED_BAR` in `CadWindow.tsx`), then More. A number in it slides (S-F2c, `src/frames/scrub.ts`, `lib/useScrub.ts`): not in the top layer, so what the app opens over everything is over it too, and the piece ends at its top (`phoneRoom`, and `sheetMotion.ts` while the sheet glides). It stays through touches in the frame (`live`) and in the message box; any other press outside puts it away. Test: `tests/ui-phone-3d-menu.test.ts`. A long hold buzzes once, by the browser (`autora-3d/patches/one-buzz.patch`, applied last; `tests/one-buzz.test.ts`).
   Modes that outlast the menu (Sculpting, a Groom brush, Show the bones) are switches in their panels. Tests:
   `tests/ui-cad-piece.test.ts`, `tests/ui-cad-parts.test.ts`. The patch is to be applied to the 3D-Modeling repository, or the
   next sync loses it.

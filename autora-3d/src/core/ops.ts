@@ -11,15 +11,18 @@ import { BodyTransform, resizeBody, scaleMeshHeight, selectionBounds, transformB
 import { MeshError, meshFormatOf, placeMesh, readMesh, type MeshFormat, type RawMesh } from '../utils/meshImport';
 import { boundsOf } from '../utils/sculpt';
 import { FigureError, figure, type FigureArgs, type FigurePart } from '../utils/figures';
+import { bounds } from '../form/mesh';
+import { DETAILS as DETAIL_KINDS, STYLES as STYLE_KINDS, detailed, styled, type DetailKind, type StyleKind } from '../form/style';
 import { BlendPart, MAX_DETAIL, OrganicError, Section, Vec, blendMesh, facingOut, loftMesh, mirrored, smoothMesh, subdivide } from '../utils/organic';
 import { cutShape, getPolygonSignedArea } from '../utils/geometry';
 import { joinBodies } from '../utils/join';
 import { buildBodyGeometry } from '../utils/bodyGeometry';
+import { byCreases, withRoundings } from '../utils/creases';
 import { CombineError, combineSolids } from '../utils/manifoldBoolean';
 import { SHAPE_LABELS, ShapeKind, primitiveOutline } from '../utils/primitives';
 import { getBase, outwardNormal, wallEnds, withOutline } from '../utils/outline';
 import { MAX_HEIGHT, MIN_GIVEN_HEIGHT, extrudeFace, faceMeasure, setFaceMeasure } from '../utils/faces';
-import { EdgeGroup, applyEdgeChange, edgesAroundFace, edgesOfKind, edgeSize, edgeStyle, maxBevelSize } from '../utils/edges';
+import { EdgeGroup, applyEdgeChange, edgesAroundFace, edgesOfKind, edgeSize, edgeStyle, listEdges, maxBevelSize } from '../utils/edges';
 import { DRAWN_HEIGHT, DrawnOutline, MIN_GIVEN_SIZE, circleOutline, drawnBody, rectangleOutline, shapeOutline } from '../utils/draw';
 import { frameMatrix, wallFrame } from '../utils/frame';
 import { descendantGroups, groupChain } from '../utils/groups';
@@ -562,16 +565,17 @@ export interface BevelArgs {
 }
 
 export function bevelEdges(doc: Doc, a: BevelArgs): OpResult<{ id: string; size: number; style: string | null; edges: number }> {
-  const b = solid(doc, a.id);
-  if (b.frame) return fail('Bevels on shapes drawn on a wall are not supported yet.');
+  const b = editable(doc, a.id);
   let sels: EdgeSel[] = [];
   if (a.edges) sels = a.edges.map((e) => ({ bodyId: b.id, kind: e.kind, index: num(e.index, 'edges[].index') }));
   else if (a.group) {
     if (!['top', 'bottom', 'corner', 'all'].includes(a.group)) return fail('group must be "top", "bottom", "corner" or "all".');
     sels = edgesOfKind(b, a.group);
-  } else if (a.aroundFace !== undefined) sels = edgesAroundFace(b, parseFace(b.id, a.aroundFace));
+  } else if (a.aroundFace !== undefined && byCreases(b)) return fail('This shape has no flat outline, so its faces have no list of edges.', 'Give "edges" from shape_edges, or a "group".');
+  else if (a.aroundFace !== undefined) sels = edgesAroundFace(b, parseFace(b.id, a.aroundFace));
   else return fail('Say which edges: "edges", "group" or "aroundFace".', 'shape_edges lists the edges of a shape.');
-  if (!sels.length) return fail('No edges matched.');
+  if (byCreases(b)) { const there = new Set(listEdges(b).map((e) => e.index)); sels = sels.filter((s) => there.has(s.index)); }
+  if (!sels.length) return fail('No edges matched.', byCreases(b) ? 'shape_edges lists its sharp edges. A surface that is smooth all over, or is not closed, has none.' : undefined);
   const size = num(a.size, 'size');
   if (size < 0) return fail('size cannot be negative.');
   if (a.style !== undefined && a.style !== 'round' && a.style !== 'chamfer') return fail('style must be "round" (curved) or "chamfer" (flat).');
@@ -1301,7 +1305,7 @@ export function addSurface(doc: Doc, ids: IdGen, raw: RawMesh, a: { name?: strin
 }
 
 export interface BlendArgs {
-  parts: { kind: 'sphere' | 'capsule' | 'ellipsoid' | 'box'; at: Vec; to?: Vec; radius?: number; radius2?: number; radii?: Vec; round?: number; turn?: Partial<Vec>; carve?: boolean; color?: string; smooth?: number }[];
+  parts: { kind: 'sphere' | 'capsule' | 'ellipsoid' | 'box'; at: Vec; to?: Vec; radius?: number; radius2?: number; radii?: Vec; round?: number; turn?: Partial<Vec>; carve?: boolean; color?: string; smooth?: number; wide?: number; wide2?: number }[];
   /** How wide the soft joins between parts are, mm. */
   smooth?: number;
   /** Grid cells along the longest side. */
@@ -1328,6 +1332,9 @@ export function blendParts(given: BlendArgs['parts']): BlendPart[] {
     if (p.kind === 'sphere') return { kind: 'sphere', a: vec(p.at, `${w}.at`), radius: positive(p.radius, `${w}.radius`), ...extra };
     if (p.kind === 'capsule') {
       const radius = positive(p.radius, `${w}.radius`);
+      if (p.wide !== undefined) extra.wide = positive(p.wide, `${w}.wide`);
+      if (p.wide2 !== undefined) { extra.wide2 = positive(p.wide2, `${w}.wide2`); extra.wide ??= 1; }
+      if (Math.max(extra.wide ?? 1, extra.wide2 ?? 1) > 4 || Math.min(extra.wide ?? 1, extra.wide2 ?? 1) < 0.2) return fail(`${w}.wide must be 0.2 to 4.`);
       return { kind: 'capsule', a: vec(p.at, `${w}.at`), b: vec(p.to, `${w}.to`), radius, radius2: p.radius2 === undefined ? radius : positive(p.radius2, `${w}.radius2`), ...extra };
     }
     if (p.kind === 'ellipsoid' || p.kind === 'box') {
@@ -1364,7 +1371,7 @@ export function sculptBlend(doc: Doc, ids: IdGen, a: BlendArgs) {
   const smooth = a.smooth === undefined ? smallest * 0.6 : num(a.smooth, 'smooth');
   if (smooth < 0) return fail('smooth cannot be negative.');
   try {
-    const asked = a.detail === undefined ? 96 : num(a.detail, 'detail');
+    const asked = a.detail === undefined ? 144 : num(a.detail, 'detail');
     const form = blendMesh(all, { smooth, detail: asked });
     const made = a.replace !== undefined ? remadeSurface(doc, ids, form, a, a.replace) : addSurface(doc, ids, form, a, 'Form');
     // A grid too big to work out in good time is made coarser: say so, so a finer part is made as its own shape instead.
@@ -1390,6 +1397,7 @@ function remadeSurface(doc: Doc, ids: IdGen, raw: RawMesh, a: { name?: string; c
     points: fresh.points,
     basePoints: fresh.basePoints,
     mesh: fresh.mesh,
+    rounded: undefined,
     extrusionHeight: fresh.extrusionHeight,
     elevation: fresh.elevation,
     ...(a.name ? { name: fresh.name } : {}),
@@ -1566,7 +1574,8 @@ export function smoothShape(doc: Doc, a: SmoothArgs) {
   if (passes < 0 || passes > 20) return fail('passes must be 0 to 20.');
   if (strength < 0 || strength > 1) return fail('strength must be 0 to 1.');
   if (split < 0 || split > 2) return fail('subdivide must be 0, 1 or 2.');
-  let mesh: RawMesh = { positions: b.mesh.positions, indices: b.mesh.indices, ...(b.mesh.colors ? { colors: b.mesh.colors } : {}) };
+  const own = withRoundings(b).mesh!;
+  let mesh: RawMesh = { positions: own.positions, indices: own.indices, ...(own.colors ? { colors: own.colors } : {}) };
   for (let i = 0; i < split; i++) {
     if (mesh.indices.length / 3 * 4 > 200000) return fail('That would make more than 200000 triangles.', 'Use a lower subdivide.');
     mesh = subdivide(mesh);
@@ -1588,8 +1597,53 @@ export function smoothShape(doc: Doc, a: SmoothArgs) {
   const positions = p.map((n) => Math.round(n * 1000) / 1000);
   return {
     // Smoothing alone keeps every vertex, so a picture's layout still fits; splitting triangles makes new ones, and it goes.
-    doc: replace(doc, b.id, { mesh: { positions, indices: mesh.indices, ...(split === 0 && b.mesh.uvs ? { uvs: b.mesh.uvs } : {}), ...(mesh.colors ? { colors: mesh.colors } : {}) }, points, basePoints: points, extrusionHeight: Math.max(1, fine(top)) }),
+    doc: replace(doc, b.id, { rounded: undefined, mesh: { positions, indices: mesh.indices, ...(split === 0 && own.uvs ? { uvs: own.uvs } : {}), ...(mesh.colors ? { colors: mesh.colors } : {}) }, points, basePoints: points, extrusionHeight: Math.max(1, fine(top)) }),
     result: { id: b.id, triangles: mesh.indices.length / 3 },
+  };
+}
+
+export interface StyleArgs { id: string; style: StyleKind; amount?: number }
+/** A whole form drawn another way: flat low-poly faces, blocks, clay, carved wood, or evened out smooth. */
+export function styleShape(doc: Doc, a: StyleArgs) {
+  const b = editable(doc, a.id);
+  if (!b.mesh) return fail(`"${b.id}" has no mesh surface to style.`, 'Shapes from sculpt_blend, sculpt_loft, mesh_build and mesh_import do.');
+  if (!STYLE_KINDS.includes(a.style)) return fail(`style must be ${STYLE_KINDS.join(', ')}.`);
+  const amount = num(a.amount, 'amount', 0.5);
+  if (amount < 0 || amount > 1) return fail('amount must be 0 to 1.');
+  const made = styled(withRoundings(b).mesh!, a.style, amount);
+  return resurfaced(doc, b, made, made.shade);
+}
+
+export interface DetailArgs { id: string; kind: DetailKind; amount?: number; scale?: number; at?: Vec; radius?: number; along?: Vec }
+/** Skin, hide, bark: real relief on a form, all over or in one place. */
+export function detailShape(doc: Doc, a: DetailArgs) {
+  const b = editable(doc, a.id);
+  if (!b.mesh) return fail(`"${b.id}" has no mesh surface to work.`, 'Shapes from sculpt_blend, sculpt_loft, mesh_build and mesh_import do.');
+  if (!DETAIL_KINDS.includes(a.kind)) return fail(`kind must be ${DETAIL_KINDS.join(', ')}.`);
+  const amount = num(a.amount, 'amount', 1);
+  if (amount <= 0 || amount > 2) return fail('amount must be above 0, up to 2.');
+  const size = Math.max(...bounds(b.mesh.positions).size);
+  const scale = a.scale === undefined ? size * (a.at ? 0.02 : 0.03) : positive(a.scale, 'scale');
+  if (scale < size / 200) return fail(`scale ${scale} is too fine for a form ${Math.round(size)} mm long.`, `Use ${fine(size / 200)} or more, or work on a smaller part.`);
+  const radius = a.at ? positive(a.radius ?? size * 0.15, 'radius') : 0;
+  const l = a.along ? vec(a.along, 'along') : undefined;
+  const long = l ? Math.hypot(l.x, l.y, l.z) : 0;
+  if (l && !long) return fail('along must point somewhere.');
+  // The surface's heights are from its own foot, and the place is given in the model.
+  const at = a.at ? vec(a.at, 'at') : undefined;
+  const made = detailed(withRoundings(b).mesh!, { kind: a.kind, amount, scale, ...(at ? { at: { x: at.x, y: at.y, z: at.z - (b.elevation ?? 0), radius } } : {}), ...(l ? { along: [l.x / long, l.y / long, l.z / long] as [number, number, number] } : {}) });
+  return resurfaced(doc, b, made, b.mesh.shade ?? 'smooth');
+}
+
+/** A shape with another surface in the same place. */
+function resurfaced(doc: Doc, b: Body3D, mesh: { positions: number[]; indices: number[]; colors?: number[] }, shade: 'smooth' | 'flat') {
+  const { lo, size } = bounds(mesh.positions);
+  const round = (n: number) => Math.round(n * 1000) / 1000;
+  const positions = mesh.positions.map((n, i) => round(i % 3 === 2 ? n - lo[2] : n));
+  const points = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([i, j]) => ({ x: fine(lo[0] + i * size[0]), y: fine(lo[1] + j * size[1]) }));
+  return {
+    doc: replace(doc, b.id, { rounded: undefined, mesh: { positions, indices: mesh.indices, ...(mesh.colors ? { colors: mesh.colors } : {}), shade }, points, basePoints: points, extrusionHeight: Math.max(1, fine(size[2])), elevation: fine(Math.max(0, (b.elevation ?? 0) + lo[2])) }),
+    result: { id: b.id, triangles: mesh.indices.length / 3, size: { width: fine(size[0]), depth: fine(size[1]), height: fine(size[2]) } },
   };
 }
 

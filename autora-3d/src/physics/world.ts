@@ -11,6 +11,7 @@ import { list, type Plan, type PlannedJoint } from './plan';
 import { overlapOf, solidOf, type Piece } from './solid';
 import { rubbing } from './bearing';
 import { tyreStiffness, tyreUnder } from './tyre';
+import { WATER, onHull, type Hull } from './water';
 import { AIR, aeroOf, airOn, type Aero, type AeroOverride, type Flying } from './aero';
 import type { V3 } from './solid';
 
@@ -70,6 +71,8 @@ export interface WorldOptions {
   riders?: { part: number; at: V3; kg: number }[];
   /** The temperature it is tried at, °C (default 20: room temperature). A threshold against each material's softening point, not a thermal simulation. */
   ambientC?: number;
+  /** It lies in water up to this height (mm, as drawn), held up by this hull, and not on the ground. */
+  water?: { level: number; hull: Hull };
   /** Let go with a throw: m/s along a direction (degrees round from x, and how far up). */
   launch?: { speed?: number; towards?: number; climb?: number };
 }
@@ -119,6 +122,8 @@ interface Hold {
   /** Carried level, facing the way it did (a scene's step), rather than tugged at by one spot (a hand). */
   level: boolean;
   stand: THREE.Quaternion;
+  /** Pulled along the ground, rolling or sliding, and not lifted off it. */
+  along?: boolean;
 }
 
 /** A joint in the model's own numbers: degrees, or mm. */
@@ -211,6 +216,9 @@ export class World {
   private carried = new Map<string, Carried>();
   /** All that is loose, people included, kg. */
   private all: number;
+  private water: { level: number; hull: Hull; kg: number } | null = null;
+  /** What dips into the water to push by it: an oar's blade, by part. `flat`: turned so that it slips through. */
+  private blades = new Map<number, { on: V3; area: number; flat: boolean }>();
   private airForce = { force: new THREE.Vector3(), torque: new THREE.Vector3() };
 
   constructor(plan: Plan, options: WorldOptions = {}) {
@@ -268,6 +276,7 @@ export class World {
     const [ref, owner] = [this.m.geom_solref, this.m.geom_bodyid];
     for (let i = 0; i < this.m.ngeom; i++) if (ref[i * 2] > 0 && ref[i * 2 + 1] < 0.999) this.springy.push({ geom: i, body: owner[i], ref: [ref[i * 2], ref[i * 2 + 1]], on: true });
     this.heft = plan.parts.map((_, i) => plan.parts.reduce((sum, p, k) => sum + (this.root[k] === this.root[i] && !p.fixed ? p.mass + (options.riders ?? []).reduce((all, r) => all + (r.part === k ? r.kg : 0), 0) : 0), 0));
+    if (options.water) this.water = { ...options.water, kg: this.heft[options.water.hull.part] };
     this.airDensity = options.airDensity ?? AIR;
     if (options.air) plan.parts.forEach((p, i) => {
       const aero = p.fixed ? null : aeroOf(p, options.aero);
@@ -633,6 +642,7 @@ export class World {
       if (this.balanced >= 0) this.balance(this.balanced);
       if (this.springy.length) this.deaden();
       if (this.flying.length) this.blow();
+      if (this.water) this.float();
       this.before?.(this.step);
       for (const v of this.pushed.keys()) this.d.qfrc_applied[v] = 0;
       for (const v of this.spun.keys()) this.d.qfrc_applied[v] = 0;
@@ -799,6 +809,42 @@ export class World {
     this.apply(b, new THREE.Vector3(), torque);
   }
 
+  /** How fast a spot goes (m, m/s), of the body it is on. */
+  private speedAt(b: number, spot: THREE.Vector3): THREE.Vector3 {
+    const w = this.d.cvel;
+    const r = this.m.body_rootid[b] * 3;
+    const from = spot.clone().sub(new THREE.Vector3(this.d.subtree_com[r], this.d.subtree_com[r + 1], this.d.subtree_com[r + 2]));
+    return new THREE.Vector3(w[b * 6], w[b * 6 + 1], w[b * 6 + 2]).cross(from).add(new THREE.Vector3(w[b * 6 + 3], w[b * 6 + 4], w[b * 6 + 5]));
+  }
+
+  /** A blade on a part: where it is (mm, as drawn), how big (m²), and whether it is turned flat, to slip back without pushing. */
+  blade(part: number, on: V3, area: number, flat: boolean) {
+    this.blades.set(part, { on, area, flat });
+  }
+
+  /** The water, this step: on the hull, and on whatever dips into it. */
+  private float() {
+    const { level, hull, kg } = this.water!;
+    const turnOf = (b: number) => new THREE.Quaternion(this.d.xquat[b * 4 + 1], this.d.xquat[b * 4 + 2], this.d.xquat[b * 4 + 3], this.d.xquat[b * 4]);
+    const atOf = (b: number) => new THREE.Vector3(this.d.xpos[b * 3], this.d.xpos[b * 3 + 1], this.d.xpos[b * 3 + 2]);
+    const b = this.body[hull.part];
+    const at = atOf(b);
+    const w = this.d.cvel;
+    onHull(hull, this.plan.parts[hull.part].centre, level, at, turnOf(b), this.speedAt(b, at), new THREE.Vector3(w[b * 6], w[b * 6 + 1], w[b * 6 + 2]), kg, this.airForce);
+    this.apply(b, this.airForce.force, this.airForce.torque);
+    for (const [part, { on, area, flat }] of this.blades) {
+      const o = this.body[part];
+      const c = this.plan.parts[part].centre;
+      const arm = new THREE.Vector3(...on.map((v, k) => (v - c[k]) * MM) as V3).applyQuaternion(turnOf(o));
+      const spot = atOf(o).add(arm);
+      // A rower dips the blade in and lifts it out: the oar is drawn on one pin, so it is taken as in the water near its surface.
+      if (flat || spot.z > level * MM + 1) continue;
+      const v = this.speedAt(o, spot).setZ(0);
+      const push = v.multiplyScalar(-0.5 * WATER * 1.2 * area * v.length()).clampLength(0, 400);
+      this.apply(o, push, arm.cross(push));
+    }
+  }
+
   /** Something resting on, or pushing, a part: a force in newtons at a point of it (mm, where it was drawn), for a while. */
   push(part: number, on: V3, force: V3, from = 0, until = Infinity) {
     const c = this.plan.parts[part].centre;
@@ -864,6 +910,18 @@ export class World {
     return true;
   }
 
+  /** Takes hold of something to pull it along the ground: it rolls or slides to where it is led, and turns as it is pulled from one end, and never tips. */
+  grabAlong(part: number, at: V3): boolean {
+    if (!this.grab(part, at)) return false;
+    Object.assign(this.held!, { level: false, along: true });
+    return true;
+  }
+
+  /** Whether a part stands on the ground, or on something, just now. */
+  rests(part: number): boolean {
+    return this.contacts().some((c) => c.a === part || c.b === part);
+  }
+
   /** Pulls what is held towards a point (mm). */
   drag(to: V3) {
     this.held?.to.set(to[0] * MM, to[1] * MM, to[2] * MM);
@@ -920,7 +978,7 @@ export class World {
     let turns = this.m.body_invweight0[b * 2 + 1];
     let gives = light + (h.level ? 0 : turns * arm.lengthSq());
     const root = this.root[h.part];
-    const base = !h.level && root >= 0 && root !== h.part && !this.plan.parts[root].fixed ? this.body[root] : -1;
+    const base = !h.level && !h.along && root >= 0 && root !== h.part && !this.plan.parts[root].fixed ? this.body[root] : -1;
     const back = new THREE.Vector3();
     if (base >= 0) {
       spin.sub(new THREE.Vector3(w[base * 6], w[base * 6 + 1], w[base * 6 + 2]));
@@ -931,9 +989,16 @@ export class World {
     }
     speed.add(spin.clone().cross(from));
     // As stiff as its size asks for: a small thing falls quicker, so it has to be held quicker too.
-    const rate = Math.sqrt((20 * EARTH) / this.size);
+    // Along the ground it rubs, which a hand makes up for.
+    const rate = Math.sqrt((20 * EARTH) / this.size) * (h.along ? 2 : 1);
     const mass = 1 / Math.max(1e-9, gives);
     const force = h.to.clone().sub(centre).sub(arm).multiplyScalar(rate * rate).sub(speed.multiplyScalar(2 * rate)).multiplyScalar(mass);
+    if (h.along) {
+      // At its middle, so that it does not fall over, and round its upright as far as the spot it is pulled by asks.
+      force.setZ(0).clampLength(0, this.heft[h.part] * EARTH * 4);
+      const about = new THREE.Vector3(0, 0, arm.clone().cross(force).z * 0.5 - (spin.z * rate) / Math.max(1e-9, turns));
+      return this.apply(b, force, about);
+    }
     force.clampLength(0, this.heft[h.part] * EARTH * 25);
     const torque = new THREE.Vector3();
     if (h.level) {
@@ -1085,7 +1150,7 @@ function write(plan: Plan, options: WorldOptions): Written {
   const { parts } = plan;
   const span = [0, 1, 2].map((k) => Math.max(...parts.map((p) => p.box.max[k])) - Math.min(...parts.map((p) => p.box.min[k])));
   const size = Math.max(0.005, Math.max(...span) * MM);
-  const floor = Math.min(0, ...parts.map((p) => p.box.min[2]));
+  const floor = Math.min(0, ...parts.map((p) => p.box.min[2])) - (options.water ? 20000 : 0);
 
   // The tree: everything bolted down is one node with the ground.
   const WORLD = parts.length;

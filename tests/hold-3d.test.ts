@@ -136,21 +136,51 @@ await test("the hand is as grey and as clear as somebody who uses the model, and
   w.close();
 });
 
-await test("a tap is still a tap, a drag on a loose part turns the view, and what is bolted down is not taken", async () => {
+await test("a tap is still a tap, a drag pulls a loose part along the ground, and what is bolted down is not taken", async () => {
   const w = open(loose());
   await ready(w);
   w.down([0, -30, 20]); w.run(50); w.up([0, -30, 20]); w.run(600);
   assert.equal(w.hand.visible, false);
-  w.down([0, -30, 20]); w.move([60, -30, 20]); w.run(600);
-  assert.equal(w.hand.visible, false, "dragged off at once: the view's");
+  const [x0, , z0] = w.at("brick");
+  w.down([0, -30, 20]);
+  for (let i = 1; i <= 30; i++) { w.move([5 * i, -30, 20]); w.run(16); }
+  w.run(500);
+  assert.equal(w.hand.visible, true, "dragged off at once: the hand has it");
+  assert.equal(w.controls.enabled, false, "and the view stays");
+  const [x1, , z1] = w.at("brick");
+  assert.ok(x1! - x0! > 110 && x1! - x0! < 190 && Math.abs(z1! - z0!) < 6, `it slid along with it, upright: ${x0},${z0} to ${x1},${z1}`);
+  w.up([150, -30, 20]);
+  w.run(600);
   assert.equal(w.controls.enabled, true);
-  w.up([60, -30, 20]);
   w.down([300, -200, -50]);
   assert.equal(w.view.takes, false, "bolted down: a finger held there opens the menu");
+  w.move([360, -200, -50]);
   w.run(600);
-  assert.equal(w.hand.visible, false);
-  w.up([300, -200, -50]);
+  assert.equal(w.hand.visible, false, "and a drag on it is the view's");
+  assert.equal(w.controls.enabled, true);
+  w.up([360, -200, -50]);
   w.close();
+});
+
+await test("something on wheels rolls where it is pulled, by its deck or by a wheel, and a wheel in the air only spins", async () => {
+  const round = (id: string, x: number, y: number) => ({ ...box(id, [0, 0, 0], [10, 10, 20]), points: Array.from({ length: 32 }, (_, i) => ({ x: Math.cos((i / 16) * Math.PI) * 30, y: Math.sin((i / 16) * Math.PI) * 30 })), frame: { x, y: y + 10, h: 30, angle: -Math.PI / 2 } });
+  const at: [number, number][] = [[-100, -60], [-100, 60], [100, -60], [100, 60]];
+  const doc = (): Doc => ({ ...emptyDoc(), bodies: [box("deck", [0, 0, 62], [300, 90, 12]), ...at.map(([x, y], i) => round(`w${i}`, x, y))], joints: at.map(([x, y], i) => joint(`j${i}`, `w${i}`, "deck", [x, y, 30], [0, 1, 0])) }) as unknown as Doc;
+  for (const [by, from] of [["deck", [0, -45, 68]], ["wheel", [100, -70, 30]]] as [string, [number, number, number]][]) {
+    const w = open(doc());
+    await ready(w);
+    w.run(100);
+    const [x0, , z0] = w.at("deck");
+    w.down(from, "touch");
+    for (let i = 1; i <= 30; i++) { w.move([from[0] + 5 * i, from[1], from[2]], "touch"); w.run(16); }
+    w.run(500);
+    const [x1, , z1] = w.at("deck");
+    assert.ok(x1! - x0! > 100 && x1! - x0! < 200, `by the ${by} it went ${x1! - x0!}`);
+    assert.ok(Math.abs(z1! - z0!) < 8, `on the ground: ${z0} to ${z1}`);
+    assert.ok(Math.abs(w.view.state()!.joints[0]!.value as number) > 90, "and its wheels turned");
+    w.up([from[0] + 150, from[1], from[2]], "touch");
+    w.close();
+  }
 });
 
 await test("a motor lets go of the part a hand takes, which is led by hand, and takes it up again after", async () => {
@@ -266,4 +296,17 @@ await test("a design tried in the window runs as its own first scene says, with 
 await test("what has no scene is tried by its motors, and a scene that cannot be played does not stop it", () => {
   assert.equal(liveOf(loose()), null);
   assert.equal(liveOf({ ...loose(), design: { files: { "run.tab.json": "{ nonsense" } } } as unknown as Doc), null);
+});
+
+await test("somebody in a boat goes on paddling after it has lain still, and does not stop as it slows", async () => {
+  const raft = { ...emptyDoc(), bodies: [box("raft", [0, 0, 0], [2000, 1000, 250])] } as unknown as Doc;
+  const w = open(raft, {}, [0, 0, 100], 6000);
+  await ready(w);
+  w.run(3000);
+  w.view.set({ ...w.view.state(), gravity: "earth", motors: true, slow: false, run: {}, place: "auto", ambientC: 20, person: { shape: null, size: "adult" }, eyes: false } as never);
+  w.run(6000);
+  const far = (ms: number) => { const a = w.at("raft"); w.run(ms); const b = w.at("raft"); return Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!); };
+  const [first, later] = [far(4000), far(4000)];
+  assert.ok(first > 150 && later > 150, `it keeps going: ${Math.round(first)}, then ${Math.round(later)} mm`);
+  w.close();
 });

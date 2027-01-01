@@ -1,6 +1,6 @@
 /**
- * 3D's menu on a phone (docs/PANACEA-SPEC.md, S-F2a), in a real browser with the real modeller: it stands just over the
- * conversation, which moves down for it, and never over the model; one level at a time; the model can be turned and another part tapped with it open; a tap in the message box
+ * 3D's menu on a phone (docs/PANACEA-SPEC.md, S-F2a), in a real browser with the real modeller: it stands in the
+ * app's card along its foot, the conversation moves down for it, and it is never over the model; one level at a time; the model can be turned and another part tapped with it open; a tap in the message box
  * moves it up with the box, over nothing being typed; one of its own fields has the keyboard's edge as its foot.
  *
  * Needs the app and the modeller built (npm run build). `CAD_SHOTS=<dir>` also writes screenshots there.
@@ -84,17 +84,18 @@ async function main() {
       return { m, work, entry };
     };
 
-    await test("it opens just over the conversation, which moves down for it; the model keeps its room", async () => {
+    await test("it opens in the app's card, along its foot; the conversation moves down for it and the model keeps its room", async () => {
       const before = await rect(`${PIECE} iframe`), chat = await rect(SHEET);
       await shot("1-rest");
       await hold(0.3);
       await shot("2-menu");
       const { work, m } = await clear("open");
       assert.ok(Math.abs(work.height - before.height) < 2, `the model keeps its size (${before.height}, ${work.height})`);
-      assert.ok(m.width > 340, "as wide as the conversation");
+      const card = await rect(PIECE);
+      assert.ok(Math.abs(m.x - card.x) < 1 && Math.abs(m.right - card.right) < 1 && Math.abs(m.bottom - card.bottom) < 1, `in the card, from side to side (${m.x}, ${m.right}, ${m.bottom}; ${card.x}, ${card.right}, ${card.bottom})`);
       const now = await rect(SHEET);
       assert.ok(now.y > chat.y + 40 && Math.abs(now.bottom - chat.bottom) < 2, `the conversation moved down (${chat.y} to ${now.y})`);
-      assert.ok(now.y >= m.bottom && now.y - m.bottom < 16, `the menu stands just over it (${m.bottom}, ${now.y})`);
+      assert.ok(now.y >= card.bottom && now.y - card.bottom < 16, `and is just under the card (${m.bottom}, ${now.y})`);
       const icons = menu.locator(".pa-board-menu-icons > button"), all = menu.locator(".pa-board-menu-bar button");
       assert.ok(m.height < 60, `one row (${m.height})`);
       assert.ok(await icons.count() <= 7, "seven tools at most");
@@ -258,14 +259,16 @@ async function main() {
       assert.ok(Math.abs((await rect(`${PIECE} iframe`)).height - folded.height) < 2, "pulled down, it gives the room back");
     });
 
-    await test("on its side it stands at the left, inside the screen, over neither the message box nor the header", async () => {
+    await test("on its side it is along the foot of the app's card too, over neither the message box nor the header", async () => {
       await page.setViewportSize({ width: 844, height: 390 });
       await sleep(1200);
       await hold(0.6);
       const m = await rect(".pa-board-menu"), entry = await rect(".conversation-flow__entry"), head = await rect(".top");
       await shot("7-side");
-      assert.ok(m.x >= 0 && m.right < 844 * 0.5, `at the left (${m.x} to ${m.right})`);
-      assert.ok(m.y >= head.bottom - 1 && m.bottom <= entry.y + 1, `between the header and the message box (${m.y} to ${m.bottom}, box ${entry.y})`);
+      const card = await rect(PIECE), model = await rect(`${PIECE} iframe`);
+      assert.ok(Math.abs(m.x - card.x) < 1 && Math.abs(m.right - card.right) < 1 && Math.abs(m.bottom - card.bottom) < 1, `in the card (${m.x}, ${m.right}, ${m.bottom}; ${card.x}, ${card.right}, ${card.bottom})`);
+      assert.ok(model.bottom <= m.y + 1 && model.height >= 100, `the model is over it (${model.bottom}, ${m.y})`);
+      assert.ok(m.y >= head.bottom - 1 && (m.bottom <= entry.y + 1 || entry.right <= m.x || entry.x >= m.right), `between the header and the message box (${m.y} to ${m.bottom}, box ${entry.y})`);
       assert.ok(m.height >= 50, `tall enough to use (${m.height})`);
       await close();
     });

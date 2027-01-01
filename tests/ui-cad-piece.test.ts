@@ -256,7 +256,7 @@ async function main() {
       await shut();
     });
 
-    await test("Try it: a quick drag on a loose part turns the view, held still it is picked up, the menu is its own, and Stop puts everything back exactly (the CSP holds)", async () => {
+    await test("Try it: a quick drag pulls a loose part along the ground, held still it is picked up, the menu is its own, and Stop puts everything back exactly (the CSP holds)", async () => {
       const refused: string[] = [];
       page.on("console", (m) => { if (/Content Security Policy|EvalError/.test(m.text())) refused.push(m.text()); });
       const kept = JSON.stringify((await doc()).bodies);
@@ -278,7 +278,7 @@ async function main() {
       await shot(page, "6-try");
       await page.mouse.up();
       const on = (await at()).parts![0].at;
-      assert.ok(Math.hypot(...on.map((v, k) => v - from[k]!)) < 1, `it stays where it stood: ${from} to ${on}`);
+      assert.ok(Math.hypot(on[0]! - from[0]!, on[1]! - from[1]!) > 5 && Math.abs(on[2]! - from[2]!) < 3, `it went along the ground with the pointer: ${from} to ${on}`);
       // Held still first, a hand takes it, and it goes where the hand does.
       const now = await canvasCentre(f);
       await page.mouse.move(now.x, now.y);

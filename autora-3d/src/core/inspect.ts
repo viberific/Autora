@@ -9,7 +9,8 @@ import { Body3D, EdgeBevel, Frame, Physical, Point2D, SceneLook } from '../types
 import { buildBodyGeometry } from '../utils/bodyGeometry';
 import { describeSurface, hasOwnUVs } from '../utils/surface';
 import { describeHair } from '../utils/hair';
-import { listEdges } from '../utils/edges';
+import { byCreases } from '../utils/creases';
+import { edgeSize, edgeStyle, listEdges } from '../utils/edges';
 import { faceMeasure } from '../utils/faces';
 import { frameMatrix } from '../utils/frame';
 import { spacing } from '../utils/repeat';
@@ -184,7 +185,8 @@ export function describeEdgesOf(body: Body3D): EdgeInfo[] {
     for (let i = 0; i + 1 < e.points.length; i++) {
       length += Math.hypot(e.points[i + 1].x - e.points[i].x, e.points[i + 1].y - e.points[i].y, e.points[i + 1].z - e.points[i].z);
     }
-    const bevel = e.kind === 'corner' ? body.cornerBevels?.find((c) => c.vertex === e.index) : body.edgeBevels?.find((b) => b.side === e.kind && b.edge === e.index);
+    const [size, style] = [edgeSize(body, { bodyId: body.id, ...e }), edgeStyle(body, { bodyId: body.id, ...e })];
+    const bevel = byCreases(body) ? (size > 0 && style ? { size, style } : undefined) : e.kind === 'corner' ? body.cornerBevels?.find((c) => c.vertex === e.index) : body.edgeBevels?.find((b) => b.side === e.kind && b.edge === e.index);
     return { kind: e.kind, index: e.index, length: round1(length), ...(bevel && bevel.size > 0 ? { bevel: { size: bevel.size, style: bevel.style } } : {}) };
   });
 }

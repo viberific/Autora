@@ -384,12 +384,14 @@ grid or panels must be in one of these groups (S-P7). Lists marked *(draft)* sti
   all kept inside the part of the screen the keyboard leaves, and the page behind it is not dimmed. The person, 2026-12-10, "On a press
   and hold on mobile, the menu slides up from the bottom and is covered by the keyboard. The menu should show the same way it does on
   desktop." Where it stands was changed by them on 2026-12-31 (S-F2a); that the keyboard never covers it was not.
-- **S-F2a. A menu on a phone stands just over the conversation.** In every app and on the canvas: a card directly above the chat, not
-  at the finger, and never over the work, which ends where the menu starts. An open conversation moves down for it, no more than it
+- **S-F2a. A menu on a phone is in the card of the app being used, along its bottom.** In every app: not at the finger, not a card of its
+  own between the app and the chat, and never over the work, which ends where the menu starts. On the canvas, which has no card, it stands
+  just over the conversation. An open conversation moves down for it, no more than it
   needs, and comes back up when the menu goes; it is not folded and nothing lies over it. A long hold is felt once, not twice.
   Where the menu follows the pick (3D, Images, Games, Music), the work can be used with it open. The message box stays in sight under
   it; a tap there moves the menu up with the box, above the keyboard. While one of the menu's own fields is typed in, the menu ends at
-  the keyboard. On a phone on its side it stands at the left. The person, 2026-12-31: "the 3d menu should show over the chat area as a
+  the keyboard. On a phone on its side it is in the app's card too. The person, 2027-01-01: "when I said a
+  toolbar on a press and hold, I meant IN the card for the app currently being used, at the bottom of the card." Before that, the person, 2026-12-31: "the 3d menu should show over the chat area as a
   hovering modal. If the user taps the Autora chat area, then it moves up so the user can type." Later that day: "the other apps in
   mobile need the same treatment with the menu." And then, of the modal: "it should smush the chat card down a bit, appearing just
   over it, instead of as a modal. Also, please replace the double vibrate with a single vibrate for the long hold".
@@ -577,6 +579,8 @@ Each step updates `server/handbook.ts` and its test (S-G4) and keeps the spec's 
 - 2026-12-23: on a phone the piece being worked on has all the room between the header and the message box (S-F1a, S-W4,
   S-C1a). From the person's words that day (quoted there): that no grid shows behind a tool is theirs; the handle in the
   header, the canvas by Show all work, and the tap on a piece there are Autora's choice, for the person to change.
+- 2027-01-01: on a phone an app's menu is in its card, along the bottom, and no longer a card of its own over the chat (S-F2a), from the
+  person's words that day.
 - 2026-12-31: on a phone every menu stands over the conversation and moves up for typing (S-F2a), from the person's words that day
   (quoted there). That the menu stays open while the model is turned, one level at a time with Back, and the model keeping a share of
   the room above the keyboard are Autora's choice, for the person to change. It began with 3D, and the other apps followed the same day; that the

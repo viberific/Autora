@@ -22,6 +22,8 @@ export interface PlaceOptions {
   height: number;
   at: THREE.Vector3;
   heading: number;
+  /** The boat on the water: where its hull is as drawn, and how it has moved since. No water is drawn inside it. */
+  hull?: { columns: { x: number; y: number }[]; cell: [number, number]; moved: () => THREE.Matrix4 | null };
 }
 
 const M = 1000;
@@ -339,6 +341,27 @@ export function createPlace(scene: THREE.Scene, camera: THREE.Camera, o: PlaceOp
     }
   });
 
+  /** No water is drawn inside a hull, wherever it has got to. */
+  const inside = (water: THREE.Material, hull: NonNullable<PlaceOptions['hull']>) => {
+    const { columns, cell, moved } = hull;
+    const [x0, y0] = [Math.min(...columns.map((c) => c.x)) - cell[0] / 2, Math.min(...columns.map((c) => c.y)) - cell[1] / 2];
+    const [nx, ny] = [Math.round((Math.max(...columns.map((c) => c.x)) + cell[0] / 2 - x0) / cell[0]), Math.round((Math.max(...columns.map((c) => c.y)) + cell[1] / 2 - y0) / cell[1])];
+    const data = new Uint8Array(nx * ny * 4);
+    for (const c of columns) { const k = (Math.floor((c.y - y0) / cell[1]) * nx + Math.floor((c.x - x0) / cell[0])) * 4; data.fill(255, k, k + 4); }
+    const mask = keep(new THREE.DataTexture(data, nx, ny));
+    mask.magFilter = mask.minFilter = THREE.LinearFilter;
+    mask.needsUpdate = true;
+    const back = { value: new THREE.Matrix4() };
+    /** From the scene to the hull as drawn, each frame. */
+    hullMoves = () => { const m = moved(); if (m) back.value.copy(m).invert(); else back.value.identity(); };
+    water.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, { hullMask: { value: mask }, hullBack: back, hullBox: { value: new THREE.Vector4(x0, y0, nx * cell[0], ny * cell[1]) } });
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform mat4 hullBack;\nvarying vec3 vHull;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHull = (hullBack * modelMatrix * vec4(position, 1.0)).xyz;');
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D hullMask;\nuniform vec4 hullBox;\nvarying vec3 vHull;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nvec2 hullAt = (vec2(vHull.x, -vHull.z) - hullBox.xy) / hullBox.zw;\nif (all(greaterThan(hullAt, vec2(0.0))) && all(lessThan(hullAt, vec2(1.0))) && texture2D(hullMask, hullAt).r > 0.5) discard;');
+    };
+  };
+  let hullMoves: (() => void) | null = null;
+
   /** How far the ground goes before it looks the same again: it moves on by whole ones, so it seems to stay. */
   let step = 0;
   let look: SceneLook = { environment: hour === 'day' ? 'daylight' : 'studio', exposure: hour === 'day' ? 1 : hour === 'dusk' ? 0.8 : 0.55 };
@@ -387,6 +410,37 @@ export function createPlace(scene: THREE.Scene, camera: THREE.Camera, o: PlaceOp
     for (let n = -3; n <= 3; n++) for (const [x, off, tall] of [[1.5, 1.6, 4.4], [9.5, 3.6, 5.6], [17, 2.3, 4.9]]) for (const s of [-1, 1]) row.push({ x: (n * 24 + x + (s > 0 ? 4 : 0)) * M, z: s * (wide / 2 + (off + (s > 0 ? 0.8 : 0)) * M), tall: tall * M * (s > 0 ? 0.92 : 1.05) });
     trees(row, along);
     ground.add(along);
+  } else if (kind === 'water') {
+    sky(outside(hour));
+    step = 3 * M;
+    const tone = hour === 'day' ? '#4f8fa8' : hour === 'dusk' ? '#2c4a5c' : '#0f2230';
+    haze = hour === 'day' ? '#b9d3da' : haze;
+    // Waves that run through each other, as how the surface leans: whole waves to a tile, so it meets itself.
+    const waves = picture(256, 256, (g, w, h) => {
+      const roll = dice(40);
+      const all = Array.from({ length: 14 }, (_, i) => ({ u: Math.round((roll() - 0.5) * (5 + i)), v: 2 + Math.round(roll() * (3 + i)), a: 1 / (3 + i), p: roll() * 6.3 }));
+      const data = g.createImageData(w, h);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        let [dx, dy] = [0, 0];
+        for (const { u, v, a, p } of all) { const c = Math.cos(((x * u + y * v) / w) * 2 * Math.PI + p) * a; dx += c * u * 0.16; dy += c * v * 0.16; }
+        const l = Math.hypot(dx, dy, 1);
+        data.data.set([(dx / l + 1) * 127.5, (dy / l + 1) * 127.5, (1 / l + 1) * 127.5, 255], (y * w + x) * 4);
+      }
+      g.putImageData(data, 0, 0);
+    });
+    waves.colorSpace = THREE.NoColorSpace;
+    keep(waves);
+    const wide = until * 2.2;
+    waves.repeat.set(wide / step, wide / step);
+    const water = paint(tone, { normalMap: waves, normalScale: new THREE.Vector2(0.55, 0.55), roughness: 0.16, metalness: 0.1, transparent: true, opacity: 0.86, depthWrite: false });
+    if (o.hull) inside(water, o.hull);
+    const top = mesh(new THREE.PlaneGeometry(wide, wide).rotateX(-Math.PI / 2), water, ground);
+    top.receiveShadow = true;
+    top.renderOrder = -7;
+    // What lies under it: dark, so that the keel fades into it.
+    const bed = mesh(new THREE.PlaneGeometry(wide, wide).rotateX(-Math.PI / 2), keep(new THREE.MeshBasicMaterial({ color: new THREE.Color(tone).multiplyScalar(0.45) })), ground);
+    bed.position.y = -Math.max(size * 0.6, 400);
+    bed.renderOrder = -9;
   } else if (kind === 'park') {
     sky(outside(hour));
     flat(lawn(), 2 * M);
@@ -608,6 +662,7 @@ export function createPlace(scene: THREE.Scene, camera: THREE.Camera, o: PlaceOp
 
     /** One frame. True while it is coming or going. */
     frame(now: number): boolean {
+      hullMoves?.();
       dome.position.copy(camera.position).sub(group.position);
       const passed = now - last;
       last = now;

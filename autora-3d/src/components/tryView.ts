@@ -7,14 +7,14 @@ import * as THREE from 'three';
 import type { Body3D, CircuitPart, Joint, ShapeGroup } from '../types';
 import type { DrawApi } from './drawTool';
 import { EARTH, PhysicsError, World, initPhysics } from '../physics/world';
-import { aboutOf, type PlaceKind } from '../physics/about';
+import { aboutOf, type About, type PlaceKind } from '../physics/about';
 import { hook, wireUp, type Circuit } from '../physics/circuit';
 import { partSays } from '../physics/circuitSays';
 import { planOf, type Plan } from '../physics/plan';
 import { solidOf, type V3 } from '../physics/solid';
-import { deckOf, fitText, personFor, poseOf, seatOf, weightOn, type Person, type PersonSize, type Pose } from '../physics/person';
+import { useOf, type Using } from '../physics/use';
+import { deckOf, fitText, personFor, poseOf, riderOf, seatOf, type weightOn, type Person, type PersonSize, type Pose } from '../physics/person';
 import { TURN_OVER, whatRuns } from '../physics/runs';
-import { worker } from '../physics/worked';
 import type { Doc } from '../core/doc';
 import { liveOf, play, type Live } from '../project/live';
 import type { Player } from '../project/scene';
@@ -26,7 +26,8 @@ import { frameMatrix } from '../utils/frame';
  * Try it: the shapes on the canvas come alive, and are played with where they stand, run by what the design's own first scene says
  * (its fire, its loads, its program), or by their motors. Press and hold any part that is not bolted down and a hand takes hold of
  * it: what hangs on a joint is worked along it, with all that moves with it, and what is loose is picked up. A machine stops for the
- * hand and goes on when it is let go. A quick drag works a joint at once; on a loose thing it turns the view. Stop puts every part
+ * hand and goes on when it is let go. A quick drag works a joint at once; what stands loose, or is on wheels, it pulls along the ground
+ * (by a wheel too: that rolls). The view turns by what is round it. Stop puts every part
  * back exactly where it was drawn: the model is never touched.
  */
 export interface TryOptions {
@@ -115,6 +116,8 @@ interface Grab {
   holds: boolean;
   /** Which way its skin faces where it was pressed, as it was drawn. */
   out: THREE.Vector3;
+  /** Pulled along the ground, rather than worked or picked up. */
+  along?: boolean;
   /** What it is pulled in: the plane facing the camera through where it was taken. */
   plane: THREE.Plane;
 }
@@ -148,13 +151,15 @@ export function createTryView(host: TryHost, options: TryOptions) {
   /** The heaviest loose thing: when it goes off, the view goes with it, and has gone this far. */
   let lead = -1;
   let balances = false;
+  let floats: About['floats'] = null;
+  let wheels: number[] = [];
   let following = false;
   const followed = new THREE.Vector3();
 
   // ---- Somebody using it -------------------------------------------------------------------------------------------------
   /** The weight on it now, as the world was made. */
   let rider: ReturnType<typeof weightOn> | null = null;
-  let person: { who: Person; figure: ReturnType<typeof createFigure>; short: Pose['short'] } | null = null;
+  let person: { who: Person; uses: Using | null; figure: ReturnType<typeof createFigure>; short: Pose['short'] } | null = null;
   /** Looking through their eyes: where the eye was last, and the view to go back to. */
   let inside: { eye: THREE.Vector3; look: THREE.Vector3; was: { at: THREE.Vector3; target: THREE.Vector3; near: number; fov: number; closest: number } } | null = null;
   const raycaster = new THREE.Raycaster();
@@ -256,10 +261,11 @@ export function createTryView(host: TryHost, options: TryOptions) {
   /** Somebody in it works what they hold and tread, unless the design says already who pushes what. */
   const work = () => {
     const w = world!;
-    const does = person && !live?.prepared.scene.forces && worker(plan(), person.who);
-    if (!does) return;
+    const uses = live?.prepared.scene.forces ? null : person?.uses;
+    if (!uses) return;
     const before = w.before;
-    w.before = (dt) => { before?.(dt); does(w, dt); };
+    w.wake();
+    w.before = (dt) => { before?.(dt); if (!grab?.pulling) { uses.step(w, dt); w.wake(); } };
   };
   /** Nothing drives it: the motors are off. */
   const rest = () => {
@@ -278,19 +284,20 @@ export function createTryView(host: TryHost, options: TryOptions) {
     host.onLit(lit);
     return true;
   };
-  const make = () => new World(live?.prepared.plan ?? planOf(host.model()), { ...live?.world, gravity: live && opts.gravity === 'earth' ? live.prepared.gravity : GRAVITY[opts.gravity], motors: opts.motors, light: true, air: opts.air, ambientC: opts.ambientC, riders: rider ? [rider] : [] });
+  const make = () => new World(live?.prepared.plan ?? planOf(host.model()), { ...live?.world, gravity: live && opts.gravity === 'earth' ? live.prepared.gravity : GRAVITY[opts.gravity], motors: opts.motors, light: true, air: opts.air, ambientC: opts.ambientC, riders: rider ? [rider] : [], ...(floats ? { water: floats } : {}) });
   /** Somebody got on or off: the same world, going on as it was, with their weight in it or out. */
-  const weigh = (next: typeof rider) => {
-    if (!world || (!rider && !next)) return;
+  const weigh = (next: typeof rider): boolean => {
+    if (!world || (!rider && !next)) return false;
     rider = next;
     const other = make();
-    if (!other.adopt(world)) return other.dispose();
+    if (!other.adopt(world)) { other.dispose(); return false; }
     drop();
     world.dispose();
     world = other;
     wire();
     hold();
     runs();
+    return true;
   };
   /** Puts somebody in, or takes them out. Worked out where things are drawn, then they go along. */
   const seat = () => {
@@ -308,10 +315,11 @@ export function createTryView(host: TryHost, options: TryOptions) {
       return () => { root.matrix.copy(now); root.updateMatrixWorld(true); };
     });
     const about = aboutOf(plan());
-    const who = personFor(plan(), opts.person.shape, opts.person.size, heightAt, { count: about.wheels.length, heading: about.heading, balances: about.balances });
+    const who = personFor(plan(), opts.person.shape, opts.person.size, heightAt, about);
     back.forEach((put) => put());
-    person = { who, figure: createFigure(scene), short: { hands: 0, feet: 0 } };
-    weigh(who.seat.part >= 0 ? weightOn(who) : null);
+    person = { who, uses: useOf(plan(), about, who), figure: createFigure(scene), short: { hands: 0, feet: 0 } };
+    // With or without their weight on it, what they do with it begins.
+    if (!weigh(riderOf(who))) { wire(); hold(); }
     stand();
     if (!inside) host.onRoom(person.figure.box());
     lookIn();
@@ -377,9 +385,9 @@ export function createTryView(host: TryHost, options: TryOptions) {
       await new Promise((go) => requestAnimationFrame(go));
       if (gone) return;
       live = liveOf(host.doc());
+      ({ balances, body: lead, floats, wheels } = aboutOf(live?.prepared.plan ?? planOf(host.model())));
       world = make();
       wire();
-      ({ balances, body: lead } = aboutOf(plan()));
       hold();
       runs();
       seat();
@@ -421,6 +429,14 @@ export function createTryView(host: TryHost, options: TryOptions) {
     return { on: hit.at.clone().applyMatrix4(back), out: hit.out.clone().transformDirection(back) };
   };
 
+  /** What goes along the ground when this part is pulled: itself when it stands loose, what it carries when it is a wheel on the ground. -1: it is worked by its joint. */
+  const towed = (part: number): number => {
+    if (!world || plan().parts[part].fixed) return -1;
+    const on = lead >= 0 && !plan().parts[lead].fixed && wheels.length ? lead : -1;
+    if (on >= 0 && (part === on || (wheels.includes(part) && world.rests(part)))) return on;
+    return world.pulls(part) ? -1 : part;
+  };
+
   /** Takes hold of what is pressed: once the press has turned out to be more than a tap. */
   const take = (g: Grab, still = false) => {
     const w = world!;
@@ -430,18 +446,32 @@ export function createTryView(host: TryHost, options: TryOptions) {
     const now = w.moved(g.part, new THREE.Matrix4());
     const at = g.on.clone().applyMatrix4(now);
     g.holds = false;
+    // The wheel it was taken by stays a wheel: what it carries is what goes.
+    const [touched, tow] = [g.part, towed(g.part)];
     w.yieldTo(g.part);
-    if (!w.grab(g.part, toModel(at))) return void w.yieldTo(null);
+    if (tow >= 0 && tow !== g.part) {
+      const back = w.moved(tow, new THREE.Matrix4()).invert();
+      g.part = tow;
+      g.on = at.clone().applyMatrix4(back);
+      g.out = g.out.clone().transformDirection(now).transformDirection(back);
+    }
+    g.along = !still && tow >= 0;
+    if (!(g.along ? w.grabAlong(g.part, toModel(at)) : w.grab(g.part, toModel(at)))) return void w.yieldTo(null);
     g.pulling = true;
     controls.enabled = false;
     if (!dom.hasPointerCapture(g.pointerId)) try { dom.setPointerCapture(g.pointerId); } catch { /* The finger has just gone. */ }
-    g.plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()), at);
+    // Along the ground it goes where the pointer is on it, unless the ground is seen from the side: then to and fro across the view.
+    const look = camera.getWorldDirection(new THREE.Vector3());
+    g.plane = new THREE.Plane().setFromNormalAndCoplanarPoint(!g.along ? look : Math.abs(look.y) > 0.25 ? new THREE.Vector3(0, 1, 0) : look.clone().setY(0).normalize(), at);
     dom.style.cursor = 'grabbing';
     host.onHover([]);
     // The hand is put on the part as it is drawn, and goes with it from there.
-    const back = now.clone().invert();
+    const held = w.moved(g.part, new THREE.Matrix4());
+    const back = held.clone().invert();
     const [right, up] = [0, 1].map((k) => new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, k).transformDirection(back));
-    const soups = plan().parts[g.part].bodies.flatMap((b) => { const s = solidOf(b)?.soup; return s ? [Float32Array.from(s, (v, i) => (i % 3 === 0 ? v : i % 3 === 1 ? s[i + 1] : -s[i - 1]))] : []; });
+    const skin = (part: number) => plan().parts[part].bodies.flatMap((b) => { const s = solidOf(b)?.soup; return s ? [Float32Array.from(s, (v, i) => (i % 3 === 0 ? v : i % 3 === 1 ? s[i + 1] : -s[i - 1]))] : []; });
+    const soups = skin(g.part);
+    if (touched !== g.part) for (const s of skin(touched)) soups.push(new Float32Array(new THREE.BufferAttribute(s, 3).applyMatrix4(back.clone().multiply(now)).array));
     const r = dom.getBoundingClientRect();
     hand.take(soups, g.on, g.out, { up, right }, (2 * Math.tan((camera.fov * Math.PI) / 360) * camera.position.distanceTo(at)) / r.height, Math.min(r.width, r.height));
     on = g.part;
@@ -452,6 +482,8 @@ export function createTryView(host: TryHost, options: TryOptions) {
     const grip = toScene(w.grip!);
     const to = ray(g.x, g.y).intersectPlane(g.plane, new THREE.Vector3());
     if (!to) return;
+    // Near the skyline the ground is very far off: no further than one look at a time.
+    if (g.along) to.sub(grip).setY(0).clampLength(0, camera.position.distanceTo(grip)).add(grip);
     w.drag(toModel(to));
     const px = camera.position.distanceTo(grip) * 0.0022;
     pull.visible = to.distanceTo(grip) > px * 6;
@@ -486,7 +518,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
   };
 
   /** Held from falling over, or let go. */
-  const hold = () => world?.setUpright(opts.upright ?? balances ? lead : -1);
+  const hold = () => world?.setUpright(opts.upright ?? (balances || !!floats || !!person?.uses?.level) ? lead : -1);
 
   const finish = () => {
     lookOut();
@@ -645,8 +677,8 @@ export function createTryView(host: TryHost, options: TryOptions) {
         return false;
       }
       grab = { part: hit.part, pointerId: e.pointerId, x: e.clientX, y: e.clientY, downX: e.clientX, downY: e.clientY, since: performance.now(), shape: hit.shape, pulling: false, ...drawn(hit), holds: !plan().parts[hit.part].fixed, plane: new THREE.Plane() };
-      // What is bolted down, or loose, a quick drag does not take along: it turns the view. Held still, a loose thing is picked up.
-      if (!world.pulls(hit.part)) return true;
+      // What is bolted down stays where it is: a drag on it turns the view.
+      if (plan().parts[hit.part].fixed) return true;
       controls.enabled = false;
       dom.setPointerCapture(e.pointerId);
       return true;
@@ -658,7 +690,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
       grab.x = e.clientX;
       grab.y = e.clientY;
       if (!grab.pulling && Math.hypot(e.clientX - grab.downX, e.clientY - grab.downY) > TAP_PX) {
-        if (world.pulls(grab.part)) take(grab);
+        if (!plan().parts[grab.part].fixed) take(grab);
         else grab.holds = false;
       }
       return true;
@@ -725,13 +757,13 @@ export function createTryView(host: TryHost, options: TryOptions) {
       const hit = under(x, y);
       const part = hit?.part ?? -1;
       host.onHover(part < 0 ? [] : shapesOf(part));
-      dom.style.cursor = !hit ? 'default' : world.pulls(part) ? 'grab' : 'pointer';
+      dom.style.cursor = !hit ? 'default' : plan().parts[part].fixed ? 'pointer' : 'grab';
       const button = hit && circuit?.parts.find((s) => s.part.kind === 'switch' && s.part.shape === hit.shape);
       if (button) { dom.style.cursor = 'pointer'; return `Click to turn it ${circuit!.isOn(button.part.id) ? 'off' : 'on'}`; }
       const slowed = pace < 0.67 ? ` · shown ${Math.round(1 / pace)} times slower than life` : '';
       if (!hit) return `Drag to turn the view · Esc stops${slowed}`;
       if (plan().parts[part].fixed) return `Bolted in place · click for what it does${slowed}`;
-      return world.pulls(part) ? `Press and hold to take hold of it · click for what it does${slowed}` : 'Press and hold to pick it up · click for what it does · drag to turn the view';
+      return towed(part) < 0 ? `Drag to work it · click for what it does${slowed}` : `Drag to pull it along · hold, then drag, to pick it up · click for what it does${slowed}`;
     },
 
     /** Over: everything goes back to where it is drawn, quickly but in sight (at once when motion is not wanted, or `now`). */
@@ -775,10 +807,12 @@ export function createTryView(host: TryHost, options: TryOptions) {
       return placed;
     },
 
+    /** How far the part that carries the rest has moved from where it was drawn, in the scene. */
+    lead: () => (world && lead >= 0 ? world.moved(lead) : null),
     /** For tests and the agent's eyes: where a shape's part is now (mm) and how far each joint has gone. */
     state() {
       if (!world) return null;
-      return { ...(person ? { person: { posture: person.who.posture, on: person.who.seat.name, says: fitText(person.who, person.short), eyes: !!inside } } : {}), ...(circuit ? { circuit: Object.fromEntries(circuit.parts.map((s) => [s.part.id, partSays(s, plan().joints.some((j) => j.joint.id === s.part.joint && j.joint.kind === 'slider'))])), wrong: circuit.notes } : {}), ...(grab ? { held: plan().parts[grab.part].name, by: grab.pulling ? 'the hand' : 'a press' } : {}), time: world.time, slower: pace < 0.67 ? Math.round(1 / pace) : 1, still: world.still, parts: plan().parts.map((p, i) => ({ name: p.name, at: world!.pose(i).at, shapes: p.bodies.map((b) => b.id) })), joints: plan().joints.map((j) => ({ id: j.joint.id, value: world!.joint(j.joint.id) })), ...(world.flying.length ? { flying: world.flying.map((f) => ({ name: plan().parts[f.part].name, wing: f.aero.wing, area: Number((f.aero.area / 100).toPrecision(3)), span: Number(f.aero.span.toPrecision(3)), from: f.aero.from, distance: Math.round(f.distance), drop: Math.round(f.drop), sinkRate: Number(f.sink.toPrecision(3)) || 0, peakSpeed: Number(f.peakSpeed.toPrecision(3)) || 0, lifted: f.lifted, liftShare: Number(f.liftShare.toPrecision(2)) || 0, glided: f.aero.wing && f.liftShare >= 0.5 && f.distance > Math.max(f.drop, 1) })) } : {}) };
+      return { ...(person ? { person: { posture: person.who.posture, on: person.who.seat.name, says: [fitText(person.who, person.short), person.uses?.says].filter(Boolean).join(' '), eyes: !!inside } } : {}), ...(circuit ? { circuit: Object.fromEntries(circuit.parts.map((s) => [s.part.id, partSays(s, plan().joints.some((j) => j.joint.id === s.part.joint && j.joint.kind === 'slider'))])), wrong: circuit.notes } : {}), ...(grab ? { held: plan().parts[grab.part].name, by: grab.pulling ? 'the hand' : 'a press' } : {}), time: world.time, slower: pace < 0.67 ? Math.round(1 / pace) : 1, still: world.still, parts: plan().parts.map((p, i) => ({ name: p.name, at: world!.pose(i).at, shapes: p.bodies.map((b) => b.id) })), joints: plan().joints.map((j) => ({ id: j.joint.id, value: world!.joint(j.joint.id) })), ...(world.flying.length ? { flying: world.flying.map((f) => ({ name: plan().parts[f.part].name, wing: f.aero.wing, area: Number((f.aero.area / 100).toPrecision(3)), span: Number(f.aero.span.toPrecision(3)), from: f.aero.from, distance: Math.round(f.distance), drop: Math.round(f.drop), sinkRate: Number(f.sink.toPrecision(3)) || 0, peakSpeed: Number(f.peakSpeed.toPrecision(3)) || 0, lifted: f.lifted, liftShare: Number(f.liftShare.toPrecision(2)) || 0, glided: f.aero.wing && f.liftShare >= 0.5 && f.distance > Math.max(f.drop, 1) })) } : {}) };
     },
   };
 }

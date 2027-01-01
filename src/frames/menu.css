@@ -92,9 +92,9 @@
   #autora-pmenu .pm-ctl { gap: 8px; padding-left: 12px; }
   #autora-pmenu .pm-ctl :is(.pm-swatch, .pm-more) { width: 30px; height: 30px; }
 }
-/* Docked on a phone (S-F2a, S-F2b): one card along the foot, one level of it at a time, no taller than what is in it: a bar of
+/* Docked on a phone (S-F2a, S-F2b): along the foot of the frame, one thing with its card, one level of it at a time, no taller than what is in it: a bar of
    icons first, then entries three to a row, a value beside its neighbour. */
-#autora-pmenu.is-docked .pm-panel { display: flex; flex-flow: row wrap; align-content: flex-start; gap: 4px; max-width: none; padding: 0 6px 6px; animation: none; }
+#autora-pmenu.is-docked .pm-panel { display: flex; flex-flow: row wrap; align-content: flex-start; gap: 4px; max-width: none; padding: 0 6px 6px; animation: none; border-width: 1px 0 0; border-radius: 0; box-shadow: none; }
 #autora-pmenu.is-docked .pm-panel[data-depth="0"] { flex-flow: column nowrap; }
 #autora-pmenu.is-docked .pm-panel:not(:last-child) { visibility: hidden; }
 #autora-pmenu.is-docked .pm-panel::before { display: none; }

@@ -4,6 +4,8 @@
  */
 
 import * as THREE from 'three';
+import { Nearest } from '../form/mesh';
+import { roundedGeometry } from './creases';
 import { addBoxUVs } from './surface';
 import { Brush, Evaluator, SUBTRACTION } from 'three-bvh-csg';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -333,6 +335,21 @@ function resolveBevels(body: Body3D): ResolvedBevel[] {
   return joinBevelRuns(out);
 }
 
+/** A surface lit as one smooth skin, or as flat faces of one colour each (the colour most of a triangle's corners have). */
+function shadedAs(raw: THREE.BufferGeometry, shade: 'smooth' | 'flat'): THREE.BufferGeometry {
+  if (shade === 'smooth') raw.computeVertexNormals();
+  const g = raw.toNonIndexed();
+  if (shade === 'smooth') return g;
+  g.computeVertexNormals();
+  const c = g.getAttribute('color') as THREE.BufferAttribute | undefined;
+  if (c) for (let i = 0; i < c.count; i += 3) {
+    const same = (a: number, b: number) => Math.abs(c.getX(a) - c.getX(b)) + Math.abs(c.getY(a) - c.getY(b)) + Math.abs(c.getZ(a) - c.getZ(b)) < 0.01;
+    const pick = same(i, i + 1) || same(i, i + 2) || !same(i + 1, i + 2) ? i : i + 1;
+    for (const k of [i, i + 1, i + 2]) c.setXYZ(k, c.getX(pick), c.getY(pick), c.getZ(pick));
+  }
+  return g;
+}
+
 /**
  * Solid geometry for a body, Y-up, underside at `elevation`, top at elevation + height.
  * Only edges listed in `edgeBevels` are beveled. `fast` skips the bevel cuts, for live previews while dragging;
@@ -343,18 +360,25 @@ export function buildBodyGeometry(body: Body3D, options: { fast?: boolean; soft?
     // An imported mesh is the solid itself: no outline to push up, no bevels. Organic forms read best smooth, so only sharp folds crease.
     const raw = meshGeometry(body);
     if (!raw) return null;
-    if (raw.getAttribute('uv')) {
+    if (raw.getAttribute('uv') && !body.rounded?.length) {
       // It brought its own layout for an image: keep it, smooth-shaded across the vertices the file shared.
       raw.computeVertexNormals();
       const laid = raw.toNonIndexed();
       raw.dispose();
       return laid;
     }
-    const shaded = toCreasedNormals(raw, THREE.MathUtils.degToRad(55));
+    if (body.rounded?.length) {
+      const painted = raw.getAttribute('color') ? raw : null;
+      const shaped = roundedShape(body, painted);
+      raw.dispose();
+      return shaped;
+    }
+    const shaded = body.mesh.shade ? shadedAs(raw, body.mesh.shade) : toCreasedNormals(raw, THREE.MathUtils.degToRad(55));
     raw.dispose();
     addBoxUVs(shaded);
     return shaded;
   }
+  if (body.frame && body.rounded?.length && !options.fast) return roundedShape(body, null);
   const shape = buildBodyShape(body);
   if (!shape) return null;
 
@@ -434,6 +458,29 @@ export function buildBodyGeometry(body: Body3D, options: { fast?: boolean; soft?
   addBoxUVs(smooth);
   return smooth;
 }
+/** A shape whose sharp edges were rounded, shaded; `painted` has the colours its surface had before. */
+function roundedShape(body: Body3D, painted: THREE.BufferGeometry | null): THREE.BufferGeometry | null {
+  const cut = roundedGeometry(body);
+  if (!cut) return null;
+  const smooth = cleanMesh(cut, THREE.MathUtils.degToRad(40), true);
+  if (smooth !== cut) cut.dispose();
+  const flat = smooth.getIndex() ? smooth.toNonIndexed() : smooth;
+  if (flat !== smooth) smooth.dispose();
+  if (painted) {
+    const [was, now, colour] = [painted.getAttribute('position'), flat.getAttribute('position'), painted.getAttribute('color')];
+    painted.computeBoundingSphere();
+    const near = new Nearest(Array.from(was.array), painted.boundingSphere!.radius / 24);
+    const colours = new Float32Array(now.count * 3);
+    for (let i = 0; i < now.count; i++) {
+      const v = Math.max(0, near.find(now.getX(i), now.getY(i), now.getZ(i)));
+      colours.set([colour.getX(v), colour.getY(v), colour.getZ(v)], i * 3);
+    }
+    flat.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+  }
+  addBoxUVs(flat);
+  return flat;
+}
+
 /**
  * Tidies a boolean result for shading: welds coincident vertices, drops zero-area triangles (their normals come out
  * blank and render black), and splits triangles where another triangle's vertex sits on their edge, so the surface
