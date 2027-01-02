@@ -69,8 +69,19 @@ export function useHistory<T>(value: T, apply: (value: T) => void, delay = 600) 
     current.current = v;
   }, []);
 
+  /** What `value` was made from is not a step to go back to: the model as it was opened is where the history begins. */
+  const begin = useCallback((v: T) => {
+    window.clearTimeout(timer.current);
+    past.current = [];
+    future.current = [];
+    committed.current = v;
+    current.current = v;
+    setVersion((n) => n + 1);
+  }, []);
+
   return {
     track,
+    begin,
     /** Close the current history entry now (instead of waiting for changes to settle). */
     commit: flush,
     hold,

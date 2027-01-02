@@ -50,7 +50,7 @@ Phase 1 was tested in Chromium in a container, with a scripted model. Everything
 | P2-A7 | **UNKNOWN** | **Speed.** No figures were taken for time to open, typing in a long document, a canvas with many pieces open, a chat with thousands of messages, or memory after an hour | Measure on a computer and a mid-range phone; write the figures here; then decide what to fix |
 | P2-A8 | **CHECK** | `tests/ui-offline.test.ts`, "Games: what is made without a connection is kept", failed once in a full run: the scene was not drawn within 60 seconds. Not reproduced since: 94 openings, up to seven at a time, each drew within 6.3 seconds and none had its frame replaced. Later, with eight browsers at once, `ui-two-pages` met what is probably the same (once in about 50): the game was drawn on the screen, its frame was not replaced, and the frame never answered the test's question. So for a person nothing was wrong that time; why the frame does not answer is **unknown** | If it is seen again: log whether the frame held was detached, what the frame says and a screenshot, before the test gives up. A blank Games window for a person would be the same fault |
 | P2-A9 | **UNKNOWN** | **Screen readers.** Work without a mouse was done; what a screen reader says was not looked at in any tool | One pass with VoiceOver or NVDA over the conversation, a menu, the canvas and a document |
-| P2-A10 | **CHECK** | **What GitHub's tests leave out.** Only one of the four groups builds Images, so the Images parts of `ui-offline`, `ui-two-pages`, `ui-kept`, `ui-caret`, `ui-piece-new` and `piece-new` are skipped there without a word. They passed here | Build it in the groups that need it, or give those parts a file of their own that `tests/affected.ts` sends to the group with Images |
+| P2-A10 | **DONE** (0.9.559: a file that tries Images too goes to the group that builds it) | **What GitHub's tests leave out.** Only one of the four groups builds Images, so the Images parts of `ui-offline`, `ui-two-pages`, `ui-kept`, `ui-caret`, `ui-piece-new` and `piece-new` are skipped there without a word. They passed here | Build it in the groups that need it, or give those parts a file of their own that `tests/affected.ts` sends to the group with Images |
 
 ## Part B. Known work, Panacea first
 
@@ -98,13 +98,13 @@ Phase 1 was tested in Chromium in a container, with a scripted model. Everything
 | P2-C4 | **DONE** (earlier, seen again 2027-01-02: a column widens for a number or date typed or formatted in it; one narrowed by hand shows it, as in Excel) | Sheets: a column narrower than its date shows `########` |
 | P2-C5 | **DONE** (looked at 2027-01-02, kept: making the rule by itself would put one on the cell before the person chose what it says) | Sheets: the rules pane opens with nothing but "Add a rule" on a cell without one |
 | P2-C6 | **DONE** (0.9.559: the dialog has a line per field; on a phone a pane is the whole width; no tip on a named equation) | The Pivot table dialog is dense; on a phone the Rules pane leaves a strip of grid beside it; the equation gallery's tip repeats its caption |
-| P2-C7 | **CHECK** | Sheets: deleting a chart's rows keeps the old bars, and the foot said "Count: 9" |
+| P2-C7 | **DONE** (0.9.559: a chart follows deleted and added rows and columns; "Count: 9" was right, it counts the cells picked that hold something) | Sheets: deleting a chart's rows keeps the old bars, and the foot said "Count: 9" |
 | P2-C45 | **FIX** | Documents: a section break still clears what Undo had, two seconds later (the editor learns of a section from the file only; `hasNewSection` in `office/patches/0026`), and so does a change Autora makes to the document while it is open |
 | P2-C46 | **CHECK** | Documents: a style or theme changed by hand, then saved. Since patch 0026 its look is read back from the file without the rest; looked at in the code, not on the screen |
 | P2-C47 | **UNKNOWN** | Undo after a save in Music, Video, Images, Games, 3D and PDF. It was broken in Documents and Slides and nobody had noticed (`tests/ui-undo-saved.test.ts` covers the three Office editors). The PDF editor is known to forget its steps at Save |
-| P2-C48 | **FIX** | Video at a plain http address, on a machine so busy that moving the clip takes longer than an eighth of a second: a clip at double speed is moved on again and again and its pictures stay up to a second behind while it plays (paused and exported it is exact). `opencut-editor/src/autora/plain/frames.ts` could aim at where the editor will be, by how long the last move took |
-| P2-C8 | **CHECK** | Documents: Equation, Compare, Page number and Date, run by typing their names, showed nothing in one sweep |
-| P2-C9 | **CHECK** | Documents: "Split the page" in a table worked 0 times in 4; in Outline view a double click picked the whole window |
+| P2-C48 | **DONE** (0.9.559: it aims at where the editor will be once the move is done) | Video at a plain http address, on a machine so busy that moving the clip takes longer than an eighth of a second: a clip at double speed is moved on again and again and its pictures stay up to a second behind while it plays (paused and exported it is exact). `opencut-editor/src/autora/plain/frames.ts` could aim at where the editor will be, by how long the last move took |
+| P2-C8 | **DONE** (0.9.559: looked at again: Equation and Split the page open what they say, Page number and Date open their lists, Compare asks for a file) | Documents: Equation, Compare, Page number and Date, run by typing their names, showed nothing in one sweep |
+| P2-C9 | **DONE** (0.9.559: looked at again: Split the page works from inside a table) | Documents: "Split the page" in a table worked 0 times in 4; in Outline view a double click picked the whole window |
 | P2-C10 | **CHECK** | Sheets: whether pivot and filter show as pressed; the formula bar on a phone |
 | P2-C11 | **UNKNOWN** | Dark theme: Compare and the versions view in Documents; white-filled text boxes and shapes on a dark sheet |
 | P2-C12 | **UNKNOWN** | Slides: video, 3D model, fonts, background picture, picture fill, lists as sub-menus, Merge cells, the slide sorter |
@@ -116,30 +116,30 @@ Phase 1 was tested in Chromium in a container, with a scripted model. Everything
 | Id | Mark | What |
 |---|---|---|
 | P2-C20 | **DONE** (0.9.559) | A new blank PDF closed with nothing in it leaves its file (Documents, Sheets and Slides no longer do) |
-| P2-C21 | **CHECK** | Add text, then one click on the page, places nothing. Seen in a test script; try it by hand |
+| P2-C21 | **DONE** (0.9.559: a click puts a box of an ordinary size there; a shape and a callout too) | Add text, then one click on the page, places nothing. Seen in a test script; try it by hand |
 | P2-C22 | **DONE** (0.9.559: Spelling, a repair, portfolios and the folder lists reach them; all are answered, and the background health sweep is refused) | Commands the editor can send that Autora's server does not answer: `create_batch_scratch`, `delete_batch_scratch`, `restore_snapshot`, `portfolio_member_dir`, `stage_send_copy`, `web_origins_for`, `request_quit`, `prune_batch_logs`, `discard_web_capture`, and the shape of `list_pdfs_recursive`. Can a person reach any of them? Answer it or take its entry out |
-| P2-C23 | **FIX** | The Accessibility pane's summary line is dense |
+| P2-C23 | **DONE** (0.9.559: the three counts to act on, in words; what does not apply is not listed) | The Accessibility pane's summary line is dense |
 | P2-C24 | **UNKNOWN** | Presenting a PDF full screen |
 
 ### Images
 
 | Id | Mark | What |
 |---|---|---|
-| P2-C30 | **FIX** | Shapes and patterns are listed by name only; show them |
-| P2-C31 | **FIX** | The menu can cover the very words being styled |
-| P2-C32 | **CHECK** | Layers shows names, show and hide, opacity, New layer and Delete. Has anything the old panel could do been lost (S-P7)? |
-| P2-C33 | **CHECK** | The editor draws its own sheets and their titles and Close: do they look like the rest (CH-7, S-W9)? |
-| P2-C34 | **FIX** | Dead code for a bar that no longer shows, in `photo/overlay/` |
+| P2-C30 | **DONE** (0.9.559: each has a small picture beside its name) | Shapes and patterns are listed by name only; show them |
+| P2-C31 | **DECIDE** (the menu opens at the pointer by S-M1 and S-M2, so on the words it covers them; moving it aside would change the spec) | The menu can cover the very words being styled |
+| P2-C32 | **DONE** (0.9.559: blend, name, lock, order and what is in a group had been lost; all are in Layers, All layers) | Layers shows names, show and hide, opacity, New layer and Delete. Has anything the old panel could do been lost (S-P7)? |
+| P2-C33 | **DONE** (0.9.559: the editor draws no sheets; the layers are in the menu) | The editor draws its own sheets and their titles and Close: do they look like the rest (CH-7, S-W9)? |
+| P2-C34 | **DONE** (0.9.559: removed, with the agent's hand that Visible work left behind) | Dead code for a bar that no longer shows, in `photo/overlay/` |
 
 ### Video, Games, Music and 3D
 
 | Id | Mark | What |
 |---|---|---|
-| P2-C40 | **CHECK** | Video: whether the scene one is in is marked in the menu's Scenes |
-| P2-C41 | **FIX** | Video: the focus ring on "Presets" in the ease panel is too strong |
+| P2-C40 | **DONE** (0.9.559: it was not; the scene one is in is ticked) | Video: whether the scene one is in is marked in the menu's Scenes |
+| P2-C41 | **DONE** (0.9.559: a tab has the quiet ring of everything else, inside it) | Video: the focus ring on "Presets" in the ease panel is too strong |
 | P2-C42 | **UNKNOWN** | Games: "Run a preview" in the variables dialog, and the drawer's "Gameplay tests": do they work here at all? If not, take them out |
 | P2-C43 | **DONE** (0.9.559) | Music: Cut in the Clip menu has no icon |
-| P2-C44 | **FIX** | 3D: on a new model Undo is offered and takes the starter block away; headings are doubled in some panels |
+| P2-C44 | **DONE** (0.9.559: the model as it was opened is where Undo begins; a heading among a section's controls is quieter than the section's name) | 3D: on a new model Undo is offered and takes the starter block away; headings are doubled in some panels |
 
 ## Part D. The rest of the app
 
@@ -147,7 +147,7 @@ Phase 1 was tested in Chromium in a container, with a scripted model. Everything
 |---|---|---|
 | P2-D1 | **DONE** (0.9.559) | Small changes still fail without a word when the server refuses: browser bookmarks, the list of an app's versions, a reply's thumbs up or down |
 | P2-D2 | **DONE** (0.9.559: the wording) | Settings: secrets from the environment are called "Container Env" (`src/components/SecretStore.tsx`); Settings › Keys is long |
-| P2-D3 | **FIX** | Usage and System: dense wording in places (the billing note, "Tool output sent to the model", "How each model is doing", "in the directory Umbrel keeps") |
+| P2-D3 | **DONE** (0.9.559: said shorter) | Usage and System: dense wording in places (the billing note, "Tool output sent to the model", "How each model is doing", "in the directory Umbrel keeps") |
 | P2-D4 | **UNKNOWN** | Pages looked at only as they stand, not used end to end: Automations, Notebooks, Organization, Threads, Skills (making, running and editing one of each), Code with a real repository |
 | P2-D5 | **UNKNOWN** | Talk mode and dictation: no microphone in the container |
 | P2-D6 | **UNKNOWN** | Notifications to a phone, and Autora installed as an app from the browser |

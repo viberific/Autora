@@ -25,7 +25,9 @@ export interface PhotoTools {
   /** Clone and Heal have a place to copy from. */
   source: boolean;
   words: PhotoWords | null;
-  presets: { kind: string; now: string | null; groups: { name: string; items: { name: string; colours?: string[] }[] }[] } | null;
+  /** The picture's layers, the top one first; `now` is the one worked on. */
+  layers?: { items: { id: number; name: string; depth: number; shown: boolean; on: boolean }[]; now: { id: number; name: string; opacity: number; blend: string; locked: boolean } | null; blends: string[] } | null;
+  presets: { kind: string; now: string | null; groups: { name: string; items: { name: string; colours?: string[]; thumb?: string | null }[] }[] } | null;
 }
 interface ToolPanel { id: "words" | "tool"; label: string; controls: MenuControl[] }
 
@@ -149,10 +151,36 @@ export function toolPanels(t: PhotoTools): ToolPanel[] {
   const p = t.presets;
   if (p && p.groups.some((g) => g.items.length) && !(is("PaintBucket") && o.bucket_fill_pattern !== true)) {
     const label = { gradient: "Colours", shape: "Which shape", pattern: "Pattern", brush: "Brushes" }[p.kind] ?? "Presets";
-    c.push({ kind: "list", id: "preset", label, items: p.groups.flatMap((g) => g.items.map((it) => ({ value: it.name, label: said("", it.name), detail: g.name ? said("", g.name) : undefined, colours: it.colours, on: it.name === p.now }))).slice(0, 200) });
+    c.push({ kind: "list", id: "preset", label, items: p.groups.flatMap((g) => g.items.map((it) => ({ value: it.name, label: said("", it.name), detail: g.name ? said("", g.name) : undefined, colours: it.colours, thumb: it.thumb ?? undefined, on: it.name === p.now }))).slice(0, 200) });
   }
   if (c.length) out.push({ id: "tool", label: `${toolName(t.tool)} settings`, controls: c });
   return out;
+}
+
+/** The layers, in the menu: which there are, which one is worked on and how it mixes. Null with no picture. */
+export function layerControls(t: PhotoTools): MenuControl[] | null {
+  const l = t.layers;
+  if (!l?.items.length) return null;
+  const c: MenuControl[] = [{ kind: "list", id: "l:list", label: "Layers, the top one first", items: l.items.map((it) => ({ value: String(it.id), label: it.name, depth: it.depth, on: it.on,
+    actions: [{ id: it.shown ? "hide" : "show", label: it.shown ? "Hide" : "Show", on: !it.shown }] })) },
+    { kind: "button", id: "l:new", label: "New layer" }];
+  if (l.now) c.push({ kind: "heading", text: l.now.name },
+    { kind: "text", id: "l:name", label: "Name", value: l.now.name },
+    { kind: "slider", id: "l:opacity", label: "Opacity", value: l.now.opacity, min: 0, max: 1, step: 0.01, percent: true },
+    { kind: "toggle", id: "l:locked", label: "Locked", value: l.now.locked },
+    { kind: "button", id: "l:up", label: "Move up" }, { kind: "button", id: "l:down", label: "Move down" }, { kind: "button", id: "l:delete", label: "Delete", danger: true },
+    { kind: "choice", id: "l:blend", label: "Blend", value: l.now.blend, options: l.blends.map((b) => ({ value: b, label: b.charAt(0) + b.slice(1).toLowerCase() })) });
+  return c;
+}
+
+/** What to tell the editor when something of the layers' changed. */
+export function layerChange(id: string, value: unknown): Record<string, unknown> {
+  const what = id.slice(2);
+  if (what === "list") {
+    const v = value as { value: string; action?: string; extend?: boolean };
+    return { layer: v.action ? { layer: Number(v.value), visible: v.action === "show" } : { do: "pick", id: Number(v.value), more: !!v.extend } };
+  }
+  return { layer: ["new", "delete", "up", "down"].includes(what) ? { do: what } : { [what]: value } };
 }
 
 /** What to tell the editor when `id` became `value`; `at` is where the menu was opened, for "Copy from here". */

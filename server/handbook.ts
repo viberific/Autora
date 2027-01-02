@@ -944,11 +944,11 @@ const PHOTO = [
     "spacing, Underline, All capitals, and Done writing while the caret is in the words. Then the groups, with lists of their own: Move and select (the move, crop and " +
     "selection tools; The selection, Turn and reshape, Cut, copy and paste), Paint (the paint tools, Fill, Stroke), Retouch, Text and " +
     "shapes (Text, the pen, the shapes), Image (size, crop, auto tone; Adjust, Turn and flip, Colour mode), Filter (by kind: Blur, Sharpen, Noise...), " +
-    "Layers (Show the layers, Duplicate, Delete; New, New adjustment layer, Style, Mask, Order, Line up, Smart object), " +
+    "Layers (All layers: the list with the top one first, each with Hide or Show, then the picked one's Name, Opacity, Locked, Move up, Move down, Delete and Blend; Duplicate, Delete; New, New adjustment layer, Style, Mask, Order, Line up, Smart object), " +
     "View (Fit the picture, Actual size, the eyedropper, ruler and hand; Rulers and guides, Show, Snap to), and File (Save, Open a file…, Close, Undo, Redo, History, Rename, Duplicate (a copy with its layers kept in Artifacts), Maximise, Download as a PNG " +
     "or Export as...), then Autora (Ask Autora, You write). Only commands that can run now are listed, so an entry missing from the menu has nothing to act " +
-    "on yet. The layers open as a small card over the picture, by its right edge on a desktop and along the " +
-    "bottom on a phone, with its own Close (Escape too). A finger held still opens the menu, and two fingers move and zoom the picture whatever the tool in hand. Painting on words, a shape or a fill layer asks first (\"Turn into pixels\": OK, and they can no longer be edited as what they were); to keep them, paint on a new layer (All commands, Layers, New). A right-click while a transform box, the Pen's path or a polygon lasso is in " +
+    "on yet. The Layers icon opens All layers in the menu, and a change there is seen on the picture at once: nothing else stands over the picture. " +
+    "A finger held still opens the menu, and two fingers move and zoom the picture whatever the tool in hand. Painting on words, a shape or a fill layer asks first (\"Turn into pixels\": OK, and they can no longer be edited as what they were); to keep them, paint on a new layer (All commands, Layers, New). A right-click while a transform box, the Pen's path or a polygon lasso is in " +
     "progress is the editor's own (the box's modes, the path's actions, taking back the last point). Name a tool or command by its group " +
     "and entry (\"right-click the picture, All commands, Filter, Blur, Gaussian blur\"). The editor's keyboard shortcuts work on a desktop as ever. " +
     "You have every tool and command through the photo_* tools whatever is shown. A person runs a command by picking it in the menu and, " +

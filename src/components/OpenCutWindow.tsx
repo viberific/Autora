@@ -412,7 +412,7 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
   const buildMenu = ({ entries, title }: { entries: FrameEntry[]; title: MenuControl[] }): { icons: BoardMenuIcon[]; items: BoardMenuItem[] } => {
     const close = () => setMenu(null);
     const tool = (id: string) => () => { post({ type: "autora:opencut:tool", id }); };
-    const entry = (e: FrameEntry) => ({ label: e.label, ...(SWITCHES.has(e.id) ? { on: !!e.on } : {}), keys: e.keys, act: () => { tool(e.id)(); if (e.id !== "play") close(); } });
+    const entry = (e: FrameEntry) => ({ label: e.label, ...(SWITCHES.has(e.id) || e.id.startsWith("scene:") ? { on: !!e.on } : {}), keys: e.keys, act: () => { tool(e.id)(); if (e.id !== "play") close(); } });
     const byId = new Map(entries.map((e) => [e.id, e]));
     const onFile = byId.has("media:add");
     const icons: BoardMenuIcon[] = QUICK.flatMap(([id, why]): BoardMenuIcon[] => {

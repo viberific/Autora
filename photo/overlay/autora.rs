@@ -5,15 +5,13 @@
 //!
 //! Page -> editor:
 //!   { autoraPhoto: "load", name, bytes }   the working picture, as a .pcraft: it replaces what is open
-//!   { autoraPhoto: "hand", json }          the agent's edit, done here by hand with Visible work on (see `hand_*` below):
-//!                                          json is { id, commands: [{ id, params }], who: { name, color } }
 //!   { autoraPhoto: "menu", x?, y? }        the piece's menu is opening (from its handle or the menu key, or at a place of the
 //!                                          picture while one is open already): say what is in it
-//!   { autoraPhoto: "look", light, ground, panel, line, text, soft, on } Autora's own light or dark and its colours ("#rrggbb"), now and
-//!                                          whenever they change: the ground round the picture, the sheets and the editor's dialogs take them
+//!   { autoraPhoto: "look", light, ground }  Autora's own light or dark and its ground ("#rrggbb"), now and whenever they change: the
+//!                                          ground round the picture and the editor's dialogs take them
 //!   { autoraPhoto: "set", json }           a setting of the tool in hand changed in the menu (tools.rs `set`)
-//!   { autoraPhoto: "run", id }             an entry of the piece's menu was picked: a tool ("t:Brush"), a panel ("s:layers")
-//!                                          or one of the editor's commands ("c:image.adjustments.levels")
+//!   { autoraPhoto: "run", id }             an entry of the piece's menu was picked: a tool ("t:Brush") or one of
+//!                                          the editor's commands ("c:image.adjustments.levels")
 //!   { autoraPhoto: "flush" }               send a change still waiting out its pause now; answered with "flushed"
 //!
 //! Editor -> page:
@@ -21,10 +19,8 @@
 //!   { autoraPhoto: "changed", name, bytes } the person changed the picture (a .pcraft, after a pause in their edits)
 //!   { autoraPhoto: "file", name, bytes }   the person saved or exported a file (File > Save, Export): the page offers it
 //!                                          as a download, since a frame cannot start one the way a page can
-//!   { autoraPhoto: "handed", json, bytes } the agent's edit is done: json is { id, results }, bytes the picture after it
-//!   { autoraPhoto: "cursor", x, y }        where the agent's cursor is, in the frame's CSS pixels (for its few words)
 //!   { autoraPhoto: "tools", json }         the settings of the tool in hand again, once one of them is another (tools.rs `look`)
-//!   { autoraPhoto: "menu", json }          what the piece's menu has now: json is { at, tool, sheet, picture, canUndo,
+//!   { autoraPhoto: "menu", json }          what the piece's menu has now: json is { at, tool, picture, canUndo,
 //!                                          canRedo, selection, items: [{ id, label, section, enabled }], tools }; `at` is where
 //!                                          a right-click or a held finger was (CSS pixels of the frame), null when the page asked
 //!
@@ -68,16 +64,11 @@ thread_local! {
     static SYNC: RefCell<Bridge> = RefCell::new(Bridge::default());
 }
 
-/// Autora's colours, for what is drawn here: the ground round the picture and the sheets over it.
+/// Autora's colours, for what the editor draws: the ground round the picture and its dialogs.
 #[derive(Clone, Copy)]
 struct Look {
     light: bool,
     ground: egui::Color32,
-    panel: egui::Color32,
-    line: egui::Color32,
-    text: egui::Color32,
-    soft: egui::Color32,
-    on: egui::Color32,
 }
 
 thread_local! {
@@ -86,32 +77,17 @@ thread_local! {
         Look {
             light: false,
             ground: egui::Color32::BLACK,
-            panel: egui::Color32::from_rgb(14, 16, 22),
-            line: egui::Color32::from_rgb(42, 44, 50),
-            text: egui::Color32::from_rgb(237, 239, 245),
-            soft: egui::Color32::from_rgb(21, 24, 36),
-            on: egui::Color32::from_rgb(42, 40, 84),
         },
         false,
     )) };
 }
 
-fn look() -> Look {
-    LOOK.get().0
-}
-
 /// What the page says Autora looks like; a colour it does not say, or says some other way, stays as it was.
 fn look_take(data: &JsValue) {
-    let mut l = look();
+    let mut l = LOOK.get().0;
     let get = |name: &str| Reflect::get(data, &name.into()).ok();
-    let colour = |name: &str, was: egui::Color32| get(name).and_then(|v| v.as_string()).and_then(|v| egui::Color32::from_hex(&v).ok()).unwrap_or(was);
     l.light = get("light").and_then(|v| v.as_bool()).unwrap_or(l.light);
-    l.ground = colour("ground", l.ground);
-    l.panel = colour("panel", l.panel);
-    l.line = colour("line", l.line);
-    l.text = colour("text", l.text);
-    l.soft = colour("soft", l.soft);
-    l.on = colour("on", l.on);
+    l.ground = get("ground").and_then(|v| v.as_string()).and_then(|v| egui::Color32::from_hex(&v).ok()).unwrap_or(l.ground);
     LOOK.set((l, true));
 }
 
@@ -167,6 +143,17 @@ pub fn file(path: &str, bytes: &[u8]) -> Result<(), String> {
     send("file", Some(&name), Some(bytes))
 }
 
+/// One with words in it, as JSON.
+fn send_json(kind: &str, json: &str) -> Result<(), String> {
+    let js = |e: JsValue| format!("{e:?}");
+    let up = parent().ok_or("not framed")?;
+    let origin = window().ok_or("no window")?.location().origin().map_err(js)?;
+    let msg = Object::new();
+    Reflect::set(&msg, &NS.into(), &kind.into()).map_err(js)?;
+    Reflect::set(&msg, &"json".into(), &json.into()).map_err(js)?;
+    up.post_message(&msg, &origin).map_err(js)
+}
+
 /// Listen for the page, and say the editor is up. Called once, when the app is made.
 pub fn start(ctx: &egui::Context) {
     let (Some(me), true) = (window(), framed()) else { return };
@@ -189,28 +176,8 @@ pub fn start(ctx: &egui::Context) {
         if !data.is_object() {
             return;
         }
-        // Visible work switched off, or the turn stopped: the rest of the edit is done at once, with no cursor.
-        if Reflect::get(&data, &"type".into()).ok().and_then(|v| v.as_string()).as_deref() == Some("autora:halt") {
-            let stop = Reflect::get(&data, &"stop".into()).ok().and_then(|v| v.as_bool()).unwrap_or(false);
-            HAND.with(|h| {
-                let mut h = h.borrow_mut();
-                h.halted = true;
-                if stop {
-                    h.stopping = true;
-                }
-            });
-            ctx.request_repaint();
-            return;
-        }
         let kind = Reflect::get(&data, &NS.into()).ok().and_then(|v| v.as_string());
-        if kind.as_deref() == Some("hand") {
-            if let Some(json) = Reflect::get(&data, &"json".into()).ok().and_then(|v| v.as_string()) {
-                hand_take(&json);
-                ctx.request_repaint();
-            }
-            return;
-        }
-        // The piece's menu (`?piece=1`): what it has, and an entry of it picked.
+        // The piece's menu: what it has, and an entry of it picked.
         if kind.as_deref() == Some("menu") {
             let n = |key: &str| Reflect::get(&data, &key.into()).ok().and_then(|v| v.as_f64()).map(|v| v as f32);
             RAIL.with(|p| {
@@ -264,9 +231,8 @@ pub fn start(ctx: &egui::Context) {
 /// Every frame, before the app runs: open what the page sent, in place of what is open.
 pub fn pump(app: &mut PhotocraftApp, inbox: &Inbox) {
     look_give(app);
-    if rail_on() {
+    if framed() {
         rail_pump(app);
-        hand_pump(app);
     }
     let loads = SYNC.with(|s| std::mem::take(&mut s.borrow_mut().loads));
     // Only the newest matters: a quick run of agent edits is one picture.
@@ -287,14 +253,7 @@ pub fn tick(app: &PhotocraftApp, ctx: &egui::Context) {
     if !framed() {
         return;
     }
-    if rail_on() {
-        if piece_on() {
-            piece_frame(app, ctx);
-        } else {
-            rail_bar(app, ctx);
-        }
-    }
-    hand_draw(ctx);
+    piece_frame(app, ctx);
     report_pick(app);
     let flush = SYNC.with(|s| std::mem::take(&mut s.borrow_mut().flush));
     hand_over(app, ctx, flush);
@@ -305,11 +264,6 @@ pub fn tick(app: &PhotocraftApp, ctx: &egui::Context) {
 
 /// The person's picture, sent once it has changed and held still, or at once when the page asked.
 fn hand_over(app: &PhotocraftApp, ctx: &egui::Context, at_once: bool) {
-    // The agent's hand is at work: what it changes goes back with its answer, not as the person's change.
-    if hand_busy() {
-        SYNC.with(|s| s.borrow_mut().seen = None);
-        return;
-    }
     let now = js_sys::Date::now();
     let Some(st) = app.session.active() else { return };
     let key = (st.doc.id, st.revision);
@@ -375,69 +329,31 @@ fn report_pick(app: &PhotocraftApp) {
         if *p == said { false } else { *p = said.clone(); true }
     });
     if changed {
-        let _ = send_json("pick", &serde_json::json!({ "text": said }).to_string(), None);
+        let _ = send_json("pick", &serde_json::json!({ "text": said }).to_string());
     }
 }
 
-// ---- the tool bar ------------------------------------------------------------------------------------------------
+// ---- the piece ---------------------------------------------------------------------------------------------------
 //
 // PhotoCraft is a Photoshop-sized editor: fifty-two tools, a hundred and fifty commands in nine menus, a dozen panels. In
-// Autora's window (components/PhotoWindow.tsx) it wears the one tool bar every Autora app wears (docs/TOOL-RAIL.md): round,
-// coloured tools down the right side of a desktop and along the bottom of a phone (`?phone=1`), as many as fit, and a last
-// button that opens All tools: every tool, the panels the bar opens as sheets, and every live command of the menus, which
-// are searched by name and each of which can be pinned to the bar on a desktop. The editor's own menu bar, toolbox,
-// options bar, status bar and panel dock are away (the picture alone, `screen_mode = "fullScreen"`, forced each frame):
-// nothing in them is a second copy of what is on the bar. Keyboard shortcuts are the editor's own and still work.
+// Autora's window (components/PhotoWindow.tsx) it is the picture alone (`screen_mode = "fullScreen"`, forced each frame): its menu
+// bar, toolbox, options bar, status bar and panel dock are away, and every tool, panel and live command is in the page's right-click
+// menu (docs/PANACEA-SPEC.md). Keyboard shortcuts are the editor's own and still work.
 //
-// The bar is drawn after the app each frame (`tick`, which can only look at the app) and what it asks for is queued; the
-// next frame's `pump` (which has the app) does it, through the editor's own commands.
+// What the menu asks for is done by the next frame's `pump` (which has the app), through the editor's own commands; `tick`, after the
+// app ran, can only look at it, and says what the menu has now.
 
-use photocraft_ui_egui::{icons, menus, type_tool::autora as tools, Tool};
+use photocraft_ui_egui::{menus, type_tool::autora as tools, Tool};
 
 /// How long after the menu opened, or was last used, the tool's settings are told again as they change.
 const TOOLS_MS: f64 = 60_000.0;
 
-/// What a tap on the bar asks for.
-enum Ask {
-    Tool(Tool),
-    Sheet(Option<Sheet>),
-    /// One of the editor's own commands, with its parameters.
-    Command(String, serde_json::Value),
-    Brush { size: Option<f32>, opacity: Option<f32> },
-    Colour([f32; 4]),
-    Pin(String),
-    ResetPins,
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum Sheet {
-    Brush,
-    Layers,
-    Colour,
-}
-
 #[derive(Default)]
 struct Rail {
-    phone: Option<bool>,
-    asks: Vec<Ask>,
-    sheet: Option<Sheet>,
     ctx: Option<egui::Context>,
-    grid: bool,
-    search: String,
-    /// What a desktop's bar shows, in order (ids as `bar_id` writes them); None until the person pins or unpins.
-    pins: Option<Vec<String>>,
-    toast: Option<String>,
     /// Every tool, panel and command, made once and kept (`catalogue`): asking the editor for its menus checks each of
-    /// its ~800 commands, far too much to do every frame. Made again when All tools opens and after a command ran.
+    /// its ~800 commands, far too much to do every frame. Made again when the menu opens and after a command ran.
     catalogue: Option<std::rc::Rc<Catalogue>>,
-    /// Where the bar drew what the agent's hand may press, last frame (`hand_*`).
-    spots: Spots,
-    /// The bar's items the person has reached for in this window: they stay on the bar (`needed`).
-    used: std::collections::HashSet<String>,
-    /// The bar's items as last told to the page (a comma list of ids), so it is told again only when they change.
-    told: String,
-    /// Whether the page asked for the piece (`?piece=1`): no bar, every tool in the page's menu. Read once.
-    piece: Option<bool>,
     /// The page's menu is opening: say what is in it, at the next frame (which has the app).
     menu_wanted: bool,
     /// Where the right-click that opened it was, in CSS pixels of the frame.
@@ -458,53 +374,11 @@ struct Rail {
     gesture: bool,
 }
 
-/// Where things the agent's hand presses were drawn, in the editor's points.
-#[derive(Default)]
-struct Spots {
-    grid_button: Option<egui::Rect>,
-    search: Option<(egui::Rect, egui::Id)>,
-    tiles: Vec<(String, egui::Rect)>,
-    /// The visible part of All tools' list: a tile outside it is scrolled to first.
-    list: Option<egui::Rect>,
-}
-
 thread_local! {
     static RAIL: RefCell<Rail> = RefCell::new(Rail::default());
 }
 
-/// The bar is the editor's whole interface when the window frames it.
-fn rail_on() -> bool {
-    framed()
-}
-
-/// Whether the page asked for the phone's arrangement (`?phone=1`): read once.
-fn phone_on() -> bool {
-    RAIL.with(|p| {
-        let mut p = p.borrow_mut();
-        *p.phone.get_or_insert_with(|| window().and_then(|w| w.location().search().ok()).is_some_and(|q| q.split(['?', '&']).any(|kv| kv == "phone=1")))
-    })
-}
-
-/// Whether the page asked for the piece (`?piece=1`): read once.
-fn piece_on() -> bool {
-    RAIL.with(|p| {
-        let mut p = p.borrow_mut();
-        *p.piece.get_or_insert_with(|| window().and_then(|w| w.location().search().ok()).is_some_and(|q| q.split(['?', '&']).any(|kv| kv == "piece=1")))
-    })
-}
-
-const BLUE: egui::Color32 = egui::Color32::from_rgb(37, 99, 235);
-const EMERALD: egui::Color32 = egui::Color32::from_rgb(5, 150, 105);
-const AMBER: egui::Color32 = egui::Color32::from_rgb(245, 158, 11);
-const PURPLE: egui::Color32 = egui::Color32::from_rgb(147, 51, 234);
-const INDIGO: egui::Color32 = egui::Color32::from_rgb(79, 70, 229);
-const SKY: egui::Color32 = egui::Color32::from_rgb(2, 132, 199);
-const GOLD: egui::Color32 = egui::Color32::from_rgb(217, 119, 6);
-const ROSE: egui::Color32 = egui::Color32::from_rgb(225, 29, 72);
-const CYAN: egui::Color32 = egui::Color32::from_rgb(8, 145, 178);
-const SLATE: egui::Color32 = egui::Color32::from_rgb(148, 163, 184);
-
-/// The tools of the editor in groups, in the order a person reaches for them (the grid's sections).
+/// The tools of the editor in groups, in the order a person reaches for them (the menu's sections).
 const TOOL_GROUPS: [(&str, &[Tool]); 6] = [
     ("Move and crop", &[Tool::Move, Tool::Crop, Tool::Slice, Tool::SliceSelect]),
     ("Selection tools", &[Tool::RectMarquee, Tool::EllipseMarquee, Tool::Lasso, Tool::PolygonLasso, Tool::MagneticLasso, Tool::MagicWand, Tool::QuickSelection, Tool::ObjectSelection]),
@@ -514,97 +388,33 @@ const TOOL_GROUPS: [(&str, &[Tool]); 6] = [
     ("Look and measure", &[Tool::Eyedropper, Tool::Ruler, Tool::Note, Tool::Count, Tool::Hand, Tool::RotateView, Tool::Zoom]),
 ];
 
-/// One colour per verb, the same ones every Autora app uses.
-fn tool_colour(t: Tool) -> egui::Color32 {
-    match t {
-        Tool::Move | Tool::RectMarquee | Tool::EllipseMarquee | Tool::Lasso | Tool::PolygonLasso | Tool::MagneticLasso | Tool::MagicWand | Tool::QuickSelection | Tool::ObjectSelection => BLUE,
-        Tool::Crop | Tool::Slice | Tool::SliceSelect | Tool::Rectangle | Tool::EllipseShape | Tool::Triangle | Tool::Polygon | Tool::Line | Tool::CustomShape => INDIGO,
-        Tool::Brush | Tool::Pencil | Tool::MixerBrush | Tool::Pen | Tool::PathSelection | Tool::DirectSelection => PURPLE,
-        Tool::Eraser | Tool::BackgroundEraser | Tool::MagicEraser => ROSE,
-        Tool::Gradient | Tool::PaintBucket | Tool::Dodge | Tool::Burn | Tool::Sponge => AMBER,
-        Tool::Type | Tool::VerticalType => EMERALD,
-        Tool::Eyedropper | Tool::Ruler | Tool::Note | Tool::Count | Tool::Hand | Tool::RotateView | Tool::Zoom => CYAN,
-        _ => SKY,
-    }
-}
-
-fn menu_colour(top: &str) -> egui::Color32 {
-    match top {
-        "File" => GOLD,
-        "Image" => AMBER,
-        "Layer" => SKY,
-        "Select" => BLUE,
-        "Filter" => PURPLE,
-        "View" => CYAN,
-        "Type" => EMERALD,
-        _ => SLATE,
-    }
-}
-
-/// A bar item, whatever it is: how it looks and what it does.
+/// An entry of the menu, whatever it is: what it is called and what it does.
 #[derive(Clone)]
 struct Item {
     id: String,
     label: String,
-    icon: &'static str,
-    color: egui::Color32,
     act: Act,
 }
 
 #[derive(Clone)]
 enum Act {
     Tool(Tool),
-    Sheet(Sheet),
     Command(String),
 }
 
 fn tool_item(t: Tool) -> Item {
-    Item { id: format!("t:{t:?}"), label: t.label().trim_end_matches(" Tool").to_string(), icon: icons::tool_icon(t), color: tool_colour(t), act: Act::Tool(t) }
+    Item { id: format!("t:{t:?}"), label: t.label().trim_end_matches(" Tool").to_string(), act: Act::Tool(t) }
 }
 
-fn sheet_item(s: Sheet) -> Item {
-    let (id, label, icon, color) = match s {
-        Sheet::Layers => ("s:layers", "Layers", "layers", SKY),
-        Sheet::Brush => ("s:brush", "Brush settings", "sliders-horizontal", PURPLE),
-        Sheet::Colour => ("s:colour", "Colour", "palette", CYAN),
-    };
-    Item { id: id.into(), label: label.into(), icon, color, act: Act::Sheet(s) }
+fn command_item(id: &str, label: &str) -> Item {
+    Item { id: format!("c:{id}"), label: label.trim_end_matches('…').to_string(), act: Act::Command(id.to_string()) }
 }
 
-fn command_item(id: &str, label: &str, top: &str) -> Item {
-    let icon = match id {
-        "edit.undo" => "undo-2",
-        "edit.redo" => "redo-2",
-        "view.fitOnScreen" => "maximize-2",
-        "file.save" | "file.saveAs" => "file",
-        "file.new" => "file-plus",
-        "file.open" => "folder-open",
-        _ => "sparkles",
-    };
-    let color = if id.starts_with("edit.undo") || id.starts_with("edit.redo") { SLATE } else { menu_colour(top) };
-    Item { id: format!("c:{id}"), label: label.trim_end_matches('…').to_string(), icon, color, act: Act::Command(id.to_string()) }
-}
-
-/// What the bar starts with: a phone's seven, a desktop's fourteen (a desktop pins from there).
-fn default_ids(phone: bool) -> Vec<String> {
-    let tools = if phone { vec![Tool::Move, Tool::RectMarquee, Tool::Crop, Tool::Brush, Tool::Eraser] } else { vec![Tool::Move, Tool::RectMarquee, Tool::Lasso, Tool::MagicWand, Tool::Crop, Tool::Brush, Tool::Eraser, Tool::PaintBucket, Tool::Type, Tool::Eyedropper] };
-    let mut ids: Vec<String> = tools.into_iter().map(|t| tool_item(t).id).collect();
-    ids.push(sheet_item(Sheet::Layers).id);
-    if !phone {
-        ids.push(sheet_item(Sheet::Colour).id);
-    }
-    ids.push("c:edit.undo".into());
-    if !phone {
-        ids.push("c:edit.redo".into());
-    }
-    ids
-}
-
-/// Before the app runs: do what the bar asked for, and keep the chrome the bar's.
+/// Before the app runs: do what the menu asked for, and keep the editor's own chrome away.
 fn rail_pump(app: &mut PhotocraftApp) {
-    let (mut asks, ctx, runs, quiet) = RAIL.with(|p| {
+    let (ctx, runs, quiet) = RAIL.with(|p| {
         let mut p = p.borrow_mut();
-        (std::mem::take(&mut p.asks), p.ctx.clone(), std::mem::take(&mut p.runs), std::mem::take(&mut p.quiet_native))
+        (p.ctx.clone(), std::mem::take(&mut p.runs), std::mem::take(&mut p.quiet_native))
     });
     // The piece's menu opened on a right-click: the editor's own menu under the pointer (a tool's actions, the brush picker,
     // the layers there) is not a second menu beside it.
@@ -613,21 +423,16 @@ fn rail_pump(app: &mut PhotocraftApp) {
         app.ui.brush_picker = None;
         app.ui.layer_menu = None;
     }
-    // What the piece's menu picked, as the bar would have asked for it.
-    if !runs.is_empty() {
-        let all = catalogue(app);
-        let sheet = RAIL.with(|p| p.borrow().sheet);
-        for id in runs {
-            match all.find(&id).map(|i| i.act) {
-                Some(Act::Tool(t)) => asks.push(Ask::Tool(t)),
-                Some(Act::Sheet(s)) => asks.push(Ask::Sheet(if sheet == Some(s) { None } else { Some(s) })),
-                Some(Act::Command(c)) => asks.push(Ask::Command(c, serde_json::json!({}))),
-                None => {
-                    if let Some(c) = id.strip_prefix("c:") {
-                        asks.push(Ask::Command(c.to_string(), serde_json::json!({})));
-                    }
-                }
+    // What the piece's menu picked.
+    for id in runs {
+        let act = catalogue(app).find(&id).map(|i| i.act).or_else(|| id.strip_prefix("c:").map(|c| Act::Command(c.to_string())));
+        match (act, ctx.as_ref()) {
+            (Some(Act::Tool(t)), _) => app.ui.tool = t,
+            (Some(Act::Command(c)), Some(ctx)) => {
+                RAIL.with(|p| p.borrow_mut().catalogue = None);
+                drop(menus::invoke(app, ctx, &c, serde_json::json!({})));
             }
+            _ => {}
         }
     }
     let sets = RAIL.with(|p| std::mem::take(&mut p.borrow_mut().sets));
@@ -651,124 +456,28 @@ fn rail_pump(app: &mut PhotocraftApp) {
     tools::settle(app);
     let gesture = app.ui.transform.is_some() || app.ui.pen.is_some() || !app.ui.polygon.is_empty();
     RAIL.with(|p| p.borrow_mut().gesture = gesture);
-    for ask in asks {
-        let Some(ctx) = ctx.as_ref() else { break };
-        match ask {
-            Ask::Command(id, params) => {
-                RAIL.with(|p| {
-                    let mut p = p.borrow_mut();
-                    p.grid = false;
-                    p.catalogue = None;
-                });
-                // The agent's hand pressed the tile of the command it is doing: it opens the command's dialog to set the
-                // agent's values in it, as a person does; with nothing to set, the tile does what it does for anyone.
-                match hand_pressed(&id) {
-                    Some((label, true)) => {
-                        photocraft_ui_egui::dialogs::open_command_dialog(app, &id, &label);
-                    }
-                    Some((_, false)) => hand_result(menus::invoke(app, ctx, &id, params)),
-                    None => drop(menus::invoke(app, ctx, &id, params)),
-                }
-            }
-            Ask::Tool(t) => {
-                app.ui.tool = t;
-                RAIL.with(|p| {
-                    let mut p = p.borrow_mut();
-                    p.sheet = None;
-                    p.grid = false;
-                });
-            }
-            Ask::Sheet(s) => RAIL.with(|p| {
-                let mut p = p.borrow_mut();
-                p.sheet = s;
-                p.grid = false;
-            }),
-            Ask::Brush { size, opacity } => {
-                if let Some(s) = size {
-                    app.session.tools.brush.size = s;
-                }
-                if let Some(o) = opacity {
-                    app.session.tools.brush.opacity = o;
-                }
-            }
-            Ask::Colour(c) => app.session.tools.foreground = c,
-            Ask::Pin(id) => RAIL.with(|p| {
-                let mut p = p.borrow_mut();
-                let mut pins = p.pins.take().unwrap_or_else(|| default_ids(false));
-                if let Some(at) = pins.iter().position(|x| *x == id) {
-                    pins.remove(at);
-                } else {
-                    pins.push(id);
-                }
-                p.pins = Some(pins);
-            }),
-            Ask::ResetPins => RAIL.with(|p| p.borrow_mut().pins = None),
-        }
-    }
-    // The picture alone: everything else is on the bar, in a sheet, or in All tools.
+    // The picture alone: everything else is in the menu.
     app.ui.view.screen_mode = "fullScreen".into();
-}
-
-fn painting(tool: Tool) -> bool {
-    matches!(tool, Tool::Brush | Tool::Pencil | Tool::Eraser | Tool::PaintBucket | Tool::MixerBrush)
 }
 
 /// How many of the editor's points are one CSS pixel of the frame. Usually 1 (or the device's ratio); inside some
 /// phone browsers the canvas is drawn at half the page's resolution and a point is two CSS pixels: sizes are asked for in CSS
-/// pixels, so the bar is the same size to a thumb either way.
+/// pixels, so a finger's reach is the same either way.
 fn per_css_px(ctx: &egui::Context) -> f32 {
     let inner = window().and_then(|w| w.inner_width().ok()).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
     if inner > 1.0 { ctx.content_rect().width() / inner } else { 1.0 }
 }
 
-fn with_alpha(c: egui::Color32, a: u8) -> egui::Color32 {
-    egui::Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), a)
-}
-
-/// A round, coloured button: tinted when off, solid with a white glyph when on.
-fn round(ui: &mut egui::Ui, icon: &str, color: egui::Color32, on: bool, enabled: bool, size: f32, tip: &str) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(size, size), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
-    let resp = resp.on_hover_text(tip);
-    let (fill, ink) = if on {
-        (color, egui::Color32::WHITE)
-    } else {
-        (with_alpha(color, if resp.hovered() && enabled { 72 } else { 41 }), color)
-    };
-    let (fill, ink) = if enabled { (fill, ink) } else { (with_alpha(color, 22), with_alpha(ink, 90)) };
-    ui.painter().circle_filled(rect.center(), size / 2.0, fill);
-    icons::paint(ui, rect, icon, size * 0.5, ink);
-    resp
-}
-
-fn pill_frame(k: f32) -> egui::Frame {
-    egui::Frame::NONE
-        .fill(egui::Color32::from_rgba_unmultiplied(21, 24, 36, 235))
-        .stroke(egui::Stroke::new(1.0, egui::Color32::from_white_alpha(32)))
-        .corner_radius(32.0 * k)
-        .inner_margin(egui::Margin::same((5.0 * k) as i8))
-}
-
-/// A flat text button for sheets and the grid.
-fn soft(ui: &mut egui::Ui, text: &str, on: bool, w: f32, k: f32) -> egui::Response {
-    let (fill, ink) = (if on { look().on } else { look().soft }, look().text);
-    // egui's own minimum for a button (40 points wide) is bigger than a sixth of this bar: it is asked for smaller.
-    ui.spacing_mut().interact_size = egui::vec2(4.0 * k, 4.0 * k);
-    ui.spacing_mut().button_padding = egui::vec2(2.0 * k, 2.0 * k);
-    ui.add_sized([w, 36.0 * k], egui::Button::new(egui::RichText::new(text).size(13.0 * k).color(ink)).min_size(egui::vec2(w, 36.0 * k)).fill(fill).corner_radius(12.0 * k))
-}
-
-/// One entry of All tools.
+/// One entry of the menu, and where it is listed.
 struct Entry {
     item: Item,
     /// Which of `Catalogue::sections` it is listed under.
     section: usize,
     /// Whether a command could run when the list was made (tools and panels are asked each frame: that is cheap).
     enabled: bool,
-    /// Its name and its section, lower case, for the search.
-    find: String,
 }
 
-/// Every tool, panel and live command the editor has, by section, in the order the grid shows them.
+/// Every tool, panel and live command the editor has, by section, in the order the menu shows them.
 struct Catalogue {
     entries: Vec<Entry>,
     sections: Vec<String>,
@@ -787,17 +496,13 @@ fn build_catalogue(app: &PhotocraftApp) -> Catalogue {
             all.push((tool_item(*t), group.to_string(), true));
         }
     }
-    for s in [Sheet::Layers, Sheet::Brush, Sheet::Colour] {
-        all.push((sheet_item(s), "Panels".to_string(), true));
-    }
     for m in menus::menu_items(app) {
-        // The panels of the Window menu are the dock's, which is away; the sheets above are what the bar has instead.
+        // The panels of the Window menu are the dock's, which is away: the tool's settings and the layers are in the page's menu.
         if m.label == "---" || m.id == "---" || m.path.first().is_some_and(|p| p == "Window") || !menus::is_live(&m.id) || m.id.starts_with("ui.") {
             continue;
         }
-        let top = m.path.first().cloned().unwrap_or_default();
         let section = if m.path.is_empty() { "Other".to_string() } else { m.path.join(" › ") };
-        all.push((command_item(&m.id, &m.label, &top), section, m.enabled));
+        all.push((command_item(&m.id, &m.label), section, m.enabled));
     }
     let mut sections: Vec<String> = Vec::new();
     let entries = all
@@ -807,8 +512,7 @@ fn build_catalogue(app: &PhotocraftApp) -> Catalogue {
                 sections.push(section.clone());
                 sections.len() - 1
             });
-            let find = format!("{}\n{}", item.label.to_lowercase(), section.to_lowercase());
-            Entry { item, section: at, enabled, find }
+            Entry { item, section: at, enabled }
         })
         .collect();
     Catalogue { entries, sections }
@@ -824,97 +528,9 @@ fn catalogue(app: &PhotocraftApp) -> std::rc::Rc<Catalogue> {
     c
 }
 
-/// A sheet: Layers, Brush settings or Colour, over the picture. `close`: it has its own Close (the piece has no bar to
-/// press again).
-#[allow(clippy::too_many_arguments)]
-fn draw_sheet(app: &PhotocraftApp, ctx: &egui::Context, open: Sheet, anchor: egui::Align2, offset: egui::Vec2, full: f32, close: bool, asks: &mut Vec<Ask>) {
-    let k = per_css_px(ctx);
-    let edge = egui::Stroke::new(1.0, look().line);
-    egui::Area::new(egui::Id::new("autora-sheet")).order(egui::Order::Foreground).anchor(anchor, offset).show(ctx, |ui| {
-        egui::Frame::NONE.fill(look().panel).stroke(edge).corner_radius(16.0 * k).inner_margin(12.0 * k).show(ui, |ui| {
-            ui.visuals_mut().override_text_color = Some(look().text);
-            ui.set_width(full);
-            if close {
-                ui.horizontal(|ui| {
-                    let title = match open {
-                        Sheet::Layers => "Layers",
-                        Sheet::Brush => "Brush settings",
-                        Sheet::Colour => "Colour",
-                    };
-                    ui.label(egui::RichText::new(title).size(13.0 * k).strong());
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.small_button("Close").clicked() {
-                            asks.push(Ask::Sheet(None));
-                        }
-                    });
-                });
-            }
-            match open {
-                Sheet::Layers => {
-                    let Some(st) = app.session.active() else {
-                        ui.label("No picture open.");
-                        return;
-                    };
-                    let active = st.active_layer;
-                    ui.spacing_mut().item_spacing = egui::vec2(6.0 * k, 6.0 * k);
-                    egui::ScrollArea::vertical().max_height(220.0 * k).show(ui, |ui| {
-                        // Top layer first, as every editor lists them.
-                        for l in st.doc.layers.iter().rev() {
-                            ui.horizontal(|ui| {
-                                let eye = if l.visible { "Shown" } else { "Hidden" };
-                                if soft(ui, eye, l.visible, 64.0 * k, k).clicked() {
-                                    asks.push(Ask::Command("layer.setProps".into(), serde_json::json!({"layer": l.id.0, "visible": !l.visible})));
-                                }
-                                if soft(ui, &l.name, active == Some(l.id), full - 64.0 * k - 6.0 * k, k).clicked() {
-                                    asks.push(Ask::Command("layer.select".into(), serde_json::json!({"layer": l.id.0})));
-                                }
-                            });
-                        }
-                    });
-                    if let Some(l) = active.and_then(|id| st.doc.layer(id)) {
-                        let mut pct = l.opacity * 100.0;
-                        ui.spacing_mut().slider_width = full - 110.0 * k;
-                        if ui.add(egui::Slider::new(&mut pct, 0.0..=100.0).text("Opacity")).changed() {
-                            asks.push(Ask::Command("layer.setProps".into(), serde_json::json!({"layer": l.id.0, "opacity": pct / 100.0})));
-                        }
-                    }
-                    ui.horizontal(|ui| {
-                        let half = (full - 6.0 * k) / 2.0;
-                        if soft(ui, "New layer", false, half, k).clicked() {
-                            asks.push(Ask::Command("layer.new.layer".into(), serde_json::json!({})));
-                        }
-                        if soft(ui, "Delete", false, half, k).clicked() {
-                            asks.push(Ask::Command("layer.delete".into(), serde_json::json!({})));
-                        }
-                    });
-                }
-                Sheet::Brush => {
-                    let b = &app.session.tools.brush;
-                    let (mut size, mut opacity) = (b.size, b.opacity * 100.0);
-                    ui.spacing_mut().slider_width = full - 110.0 * k;
-                    let a = ui.add(egui::Slider::new(&mut size, 1.0..=300.0).logarithmic(true).text("Size"));
-                    let c = ui.add(egui::Slider::new(&mut opacity, 1.0..=100.0).text("Strength"));
-                    if a.changed() || c.changed() {
-                        asks.push(Ask::Brush { size: a.changed().then_some(size), opacity: c.changed().then_some(opacity / 100.0) });
-                    }
-                }
-                Sheet::Colour => {
-                    let mut colour = app.session.tools.foreground;
-                    ui.horizontal(|ui| {
-                        ui.label("Colour");
-                        if ui.color_edit_button_rgba_unmultiplied(&mut colour).changed() {
-                            asks.push(Ask::Colour(colour));
-                        }
-                    });
-                }
-            }
-        });
-    });
-}
-
-/// After the app ran, as a piece (`?piece=1`): no bar and no All tools, since every tool is in the page's menu (the shared
-/// right-click menu every piece of Panacea has, docs/PANACEA-SPEC.md). Here only what the page cannot draw: a sheet the menu
-/// opened, and the right-click on the picture that opens the menu, told to the page with what the menu has now.
+/// After the app ran: every tool is in the page's menu (the shared
+/// right-click menu every piece of Panacea has, docs/PANACEA-SPEC.md). Here only the right-click on
+/// the picture that opens the menu, told to the page with what the menu has now.
 fn piece_frame(app: &PhotocraftApp, ctx: &egui::Context) {
     RAIL.with(|p| {
         p.borrow_mut().ctx.get_or_insert_with(|| ctx.clone());
@@ -928,20 +544,13 @@ fn piece_frame(app: &PhotocraftApp, ctx: &egui::Context) {
             ctx.request_repaint_after(Duration::from_millis(left.max(0.0) as u64 + 10));
         }
     }
-    let phone = phone_on();
     let k = per_css_px(ctx);
-    let screen = ctx.content_rect();
-    let mut asks: Vec<Ask> = Vec::new();
-    let (sheet, gesture) = RAIL.with(|p| {
-        let p = p.borrow();
-        (p.sheet, p.gesture)
-    });
+    let gesture = RAIL.with(|p| p.borrow().gesture);
 
-    // A right-click on the picture opens the piece's menu there; one on a sheet, or one that is part of a gesture (a transform
+    // A right-click on the picture opens the piece's menu there; one that is part of a gesture (a transform
     // box's modes, the Pen's path, a polygon's last point), stays the editor's.
     let (right, at) = ctx.input(|i| (i.pointer.secondary_clicked(), i.pointer.interact_pos()));
-    let on_sheet = at.is_some_and(|pos| ctx.memory(|m| m.area_rect(egui::Id::new("autora-sheet"))).is_some_and(|r| sheet.is_some() && r.contains(pos)));
-    if right && !gesture && !on_sheet {
+    if right && !gesture {
         if let Some(pos) = at {
             RAIL.with(|p| {
                 let mut p = p.borrow_mut();
@@ -952,11 +561,6 @@ fn piece_frame(app: &PhotocraftApp, ctx: &egui::Context) {
             ctx.request_repaint();
         }
     }
-    // Escape puts a sheet away.
-    if sheet.is_some() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-        asks.push(Ask::Sheet(None));
-    }
-
     // What the menu has now, when it is opening.
     let (wanted, menu_at) = RAIL.with(|p| {
         let mut p = p.borrow_mut();
@@ -976,17 +580,14 @@ fn piece_frame(app: &PhotocraftApp, ctx: &egui::Context) {
                     Act::Command(id) if id == "edit.undo" => can_undo,
                     Act::Command(id) if id == "edit.redo" => can_redo,
                     Act::Command(_) => e.enabled,
-                    Act::Sheet(Sheet::Brush) => painting(tool),
                     _ => true,
                 };
                 serde_json::json!({ "id": e.item.id, "label": e.item.label, "section": all.sections.get(e.section).cloned().unwrap_or_default(), "enabled": enabled })
             })
             .collect();
-        let sheet_id = sheet.map(|s| sheet_item(s).id);
         let json = serde_json::json!({
             "at": menu_at.map(|(x, y)| serde_json::json!({ "x": x, "y": y })),
             "tool": tool_item(tool).id,
-            "sheet": sheet_id,
             "picture": app.session.active().is_some(),
             "canUndo": can_undo,
             "canRedo": can_redo,
@@ -994,7 +595,7 @@ fn piece_frame(app: &PhotocraftApp, ctx: &egui::Context) {
             "items": items,
             "tools": tools::look(app),
         });
-        drop(send_json("menu", &json.to_string(), None));
+        drop(send_json("menu", &json.to_string()));
         RAIL.with(|p| {
             let mut p = p.borrow_mut();
             p.tools_told = json["tools"].to_string();
@@ -1004,526 +605,14 @@ fn piece_frame(app: &PhotocraftApp, ctx: &egui::Context) {
         // A typeface arriving, a slider's change, the words picked: the open menu shows it.
         let now = tools::look(app).to_string();
         if RAIL.with(|p| p.borrow().tools_told != now) {
-            drop(send_json("tools", &now, None));
+            drop(send_json("tools", &now));
             RAIL.with(|p| p.borrow_mut().tools_told = now);
         }
     }
-
-    // A sheet the menu opened: by the right edge on a desktop, along the bottom on a phone.
-    if let Some(open) = sheet {
-        let (anchor, offset) = if phone { (egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -12.0 * k)) } else { (egui::Align2::RIGHT_CENTER, egui::vec2(-16.0 * k, 0.0)) };
-        let full = if phone { (screen.width() - 24.0 * k).min(360.0 * k) } else { 300.0 * k };
-        draw_sheet(app, ctx, open, anchor, offset, full, true, &mut asks);
-    }
-
-    if !asks.is_empty() {
-        RAIL.with(|p| p.borrow_mut().asks.extend(asks));
-        ctx.request_repaint();
-    }
 }
 
-/// After the app ran: the bar, the sheet and All tools over it. Drawn over the picture, never part of it.
-fn rail_bar(app: &PhotocraftApp, ctx: &egui::Context) {
-    RAIL.with(|p| {
-        p.borrow_mut().ctx.get_or_insert_with(|| ctx.clone());
-    });
-    let phone = phone_on();
-    let (sheet, grid, pins, toast) = RAIL.with(|p| {
-        let p = p.borrow();
-        (p.sheet, p.grid, p.pins.clone(), p.toast.clone())
-    });
-    let tool = app.ui.tool;
-    let (can_undo, can_redo) = app.session.active().map_or((false, false), |s| (s.history.can_undo(), s.history.can_redo()));
-    let mut asks: Vec<Ask> = Vec::new();
-    let screen = ctx.content_rect();
-    let panel = egui::Color32::from_rgb(14, 16, 22);
-    let edge = egui::Stroke::new(1.0, egui::Color32::from_white_alpha(28));
-    let k = per_css_px(ctx);
-    // The sizes every Autora app's bar uses (docs/TOOL-RAIL.md, "Sizes"): 34px buttons on a desktop, 5px of padding.
-    let size = if phone { 40.0 * k } else { 34.0 * k };
-    let gap = if phone { 2.0 * k } else { 3.0 * k };
-    let pad = if phone { 8.0 * k } else { 5.0 * k };
-
-    // What the bar shows: a phone's defaults, a desktop's pins; as many as the window has room for.
-    let all = catalogue(app);
-    let ids = if phone { default_ids(true) } else { pins.clone().unwrap_or_else(|| default_ids(false)) };
-    let room = if phone { screen.width() } else { screen.height() - 16.0 * k };
-    let slots = (((room - 2.0 * pad - 12.0 * k + gap) / (size + gap)).floor() as usize).saturating_sub(1).max(1);
-    // How many are pinned and fit: what All tools counts against when a tool is pinned, however many the picture needs just now.
-    let on_bar = ids.iter().filter_map(|id| all.find(id)).take(slots).count();
-    let candidates: Vec<Item> = ids.iter().filter_map(|id| all.find(id)).collect();
-    let has_picture = app.session.active().is_some();
-    // The tools the person has reached for in this window stay on the bar; the one in use counts from the moment it is.
-    let used = RAIL.with(|p| {
-        let mut p = p.borrow_mut();
-        p.used.insert(tool_item(tool).id);
-        p.used.clone()
-    });
-
-    let on_of = |item: &Item| match &item.act {
-        Act::Tool(t) => tool == *t,
-        Act::Sheet(s) => sheet == Some(*s),
-        Act::Command(_) => false,
-    };
-    let enabled_of = |item: &Item| match &item.act {
-        Act::Command(id) if id == "edit.undo" => can_undo,
-        Act::Command(id) if id == "edit.redo" => can_redo,
-        Act::Command(id) => menus::is_enabled(app, id),
-        Act::Sheet(Sheet::Brush) => painting(tool),
-        _ => true,
-    };
-    let press = |item: &Item, asks: &mut Vec<Ask>| match &item.act {
-        Act::Tool(t) => asks.push(Ask::Tool(*t)),
-        Act::Sheet(s) => asks.push(Ask::Sheet(if sheet == Some(*s) { None } else { Some(*s) })),
-        Act::Command(id) => asks.push(Ask::Command(id.clone(), serde_json::json!({}))),
-    };
-
-    // The bar follows the work (docs/TOOL-RAIL.md): with no picture open it has no tools; with one, the tools a picture is for, and
-    // Undo and Redo when there is something to take back or put back, Brush settings and Colour while painting; the rest (Lasso, Magic
-    // wand, Fill, Type, Eyedropper...) join once the person has reached for one. All tools still has everything.
-    let needed_of = |item: &Item| -> bool {
-        if !has_picture {
-            return false;
-        }
-        if on_of(item) || used.contains(&item.id) {
-            return true;
-        }
-        match &item.act {
-            Act::Command(id) if id == "edit.undo" => can_undo,
-            Act::Command(id) if id == "edit.redo" => can_redo,
-            Act::Command(_) => true,
-            Act::Sheet(Sheet::Layers) => true,
-            Act::Sheet(Sheet::Brush) => painting(tool),
-            Act::Sheet(Sheet::Colour) => painting(tool) || matches!(tool, Tool::Gradient | Tool::Type | Tool::VerticalType | Tool::Eyedropper),
-            Act::Tool(t) => matches!(t, Tool::Move | Tool::RectMarquee | Tool::Crop | Tool::Brush | Tool::Eraser) || (painting(tool) && *t == Tool::Eyedropper),
-        }
-    };
-    // Each item eases in and out over a quarter of a second, growing and shrinking its slot so the others slide: nothing pops.
-    let shown: Vec<(Item, f32)> = candidates
-        .into_iter()
-        .filter_map(|item| {
-            let a = ctx.animate_bool_with_time(egui::Id::new(("autora-need", item.id.clone())), needed_of(&item), 0.25);
-            (a > 0.0).then_some((item, a))
-        })
-        .take(slots)
-        .collect();
-
-    // What the bar shows, told to the page when it changes (the window ignores it; tests read it, since the bar is drawn on a canvas).
-    let settled = shown.iter().filter(|(_, a)| *a >= 1.0).map(|(i, _)| i.id.as_str()).collect::<Vec<_>>().join(",");
-    RAIL.with(|p| {
-        let mut p = p.borrow_mut();
-        if p.told != settled {
-            p.told = settled.clone();
-            drop(send("rail", Some(&settled), None));
-        }
-    });
-
-    let draw_buttons = |ui: &mut egui::Ui, asks: &mut Vec<Ask>| {
-        for (item, a) in &shown {
-            let tip = match &item.act {
-                Act::Command(id) => photocraft_ui_egui::shortcuts::shortcut_label(app, id).map_or_else(|| item.label.clone(), |s| format!("{}  ({s})", item.label)),
-                _ => item.label.clone(),
-            };
-            let r = ui.scope(|ui| {
-                if *a < 1.0 {
-                    ui.set_opacity(*a);
-                }
-                round(ui, item.icon, item.color, on_of(item), enabled_of(item) && *a > 0.9, size * a.max(0.02), &tip)
-            });
-            if r.inner.clicked() {
-                RAIL.with(|p| p.borrow_mut().used.insert(item.id.clone()));
-                press(item, asks);
-            }
-        }
-        if phone {
-            ui.add_space(4.0 * k);
-            ui.separator();
-        } else {
-            ui.add_space(2.0 * k);
-            ui.separator();
-        }
-        let all_tools = round(ui, "panels-top-left", SLATE, grid, true, size, "All tools");
-        RAIL.with(|p| p.borrow_mut().spots.grid_button = Some(all_tools.rect));
-        if all_tools.clicked() {
-            RAIL.with(|p| {
-                let mut p = p.borrow_mut();
-                p.grid = !grid;
-                // Opened: the commands as they are now (what is enabled, Open Recent, plug-ins).
-                if !grid {
-                    p.catalogue = None;
-                }
-            });
-            ctx.request_repaint();
-        }
-    };
-
-    if phone {
-        let bar_h = size + 2.0 * pad;
-        egui::Area::new(egui::Id::new("autora-rail")).order(egui::Order::Foreground).fixed_pos(egui::pos2(0.0, screen.bottom() - bar_h)).show(ctx, |ui| {
-            egui::Frame::NONE.fill(panel).stroke(edge).inner_margin(egui::Margin::symmetric((6.0 * k) as i8, (8.0 * k) as i8)).show(ui, |ui| {
-                ui.set_width(screen.width() - 12.0 * k);
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = gap;
-                    draw_buttons(ui, &mut asks);
-                });
-            });
-        });
-    } else {
-        egui::Area::new(egui::Id::new("autora-rail")).order(egui::Order::Foreground).anchor(egui::Align2::RIGHT_CENTER, egui::vec2(-10.0 * k, 0.0)).show(ctx, |ui| {
-            pill_frame(k).show(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = gap;
-                ui.vertical_centered(|ui| draw_buttons(ui, &mut asks));
-            });
-        });
-    }
-
-    // A sheet: beside the bar on a desktop, over it on a phone.
-    if let Some(open) = sheet {
-        let bar_w = size + 2.0 * pad;
-        let (anchor, offset) = if phone { (egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -(size + 2.0 * pad + 8.0 * k))) } else { (egui::Align2::RIGHT_CENTER, egui::vec2(-(bar_w + 16.0 * k), 0.0)) };
-        let full = if phone { (screen.width() - 24.0 * k).min(360.0 * k) } else { 300.0 * k };
-        draw_sheet(app, ctx, open, anchor, offset, full, false, &mut asks);
-    }
-
-    // All tools: a modal in the middle of the screen, over a dimmed picture.
-    if grid {
-        egui::Area::new(egui::Id::new("autora-grid-scrim")).order(egui::Order::Foreground).fixed_pos(screen.min).show(ctx, |ui| {
-            let r = ui.allocate_rect(screen, egui::Sense::click());
-            ui.painter().rect_filled(screen, 0.0, egui::Color32::from_black_alpha(150));
-            if r.clicked() {
-                RAIL.with(|p| p.borrow_mut().grid = false);
-            }
-        });
-        let width = if phone { (screen.width() - 24.0 * k).min(340.0 * k) } else { 560.0_f32.min(screen.width() - 32.0 * k) };
-        egui::Area::new(egui::Id::new("autora-grid")).order(egui::Order::Tooltip).anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0)).show(ctx, |ui| {
-            egui::Frame::NONE.fill(panel).stroke(edge).corner_radius(20.0 * k).inner_margin(14.0 * k).show(ui, |ui| {
-                ui.set_width(width);
-                ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new("All tools").size(15.0 * k).strong());
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.small_button("Close").clicked() {
-                            RAIL.with(|p| p.borrow_mut().grid = false);
-                        }
-                        if !phone && ui.small_button("Reset bar").clicked() {
-                            asks.push(Ask::ResetPins);
-                        }
-                    });
-                });
-                let hint = toast.clone().unwrap_or_else(|| if phone { "Tap a tool to use it.".to_string() } else { format!("Pin the tools you use most to your bar. It has room for {slots} at this window size ({} pinned).", on_bar) });
-                ui.label(egui::RichText::new(hint).size(11.5 * k).color(egui::Color32::from_rgb(122, 130, 151)));
-                let mut query = RAIL.with(|p| p.borrow().search.clone());
-                let field = ui.add(egui::TextEdit::singleline(&mut query).hint_text("Search every tool and command").desired_width(width));
-                RAIL.with(|p| p.borrow_mut().spots.search = Some((field.rect, field.id)));
-                if field.changed() {
-                    RAIL.with(|p| p.borrow_mut().search = query.clone());
-                }
-                let needle = query.trim().to_lowercase();
-                let cols: usize = if phone { 3 } else { 5 };
-                let tile_w = (width - 6.0 * k * (cols as f32 - 1.0) - 14.0 * k) / cols as f32;
-                let aim = hand_aim();
-                let mut tiles: Vec<(String, egui::Rect)> = Vec::new();
-                let list = egui::ScrollArea::vertical().max_height(screen.height() * 0.7).max_width(width).auto_shrink([false, true]).show(ui, |ui| {
-                    ui.spacing_mut().item_spacing = egui::vec2(6.0 * k, 6.0 * k);
-                    for (at, section) in all.sections.iter().enumerate() {
-                        let items: Vec<&Entry> = all.entries.iter().filter(|e| e.section == at && (needle.is_empty() || e.find.contains(&needle))).collect();
-                        if items.is_empty() {
-                            continue;
-                        }
-                        let commands = items.first().is_some_and(|e| matches!(e.item.act, Act::Command(_)));
-                        let mut body = |ui: &mut egui::Ui, asks: &mut Vec<Ask>| {
-                            for row in items.chunks(cols) {
-                                ui.horizontal(|ui| {
-                                for entry in row {
-                                    let item = &entry.item;
-                                    let on = on_of(item);
-                                    let enabled = if matches!(item.act, Act::Command(_)) { entry.enabled } else { enabled_of(item) };
-                                    let pinned = ids.contains(&item.id);
-                                    ui.vertical(|ui| {
-                                        ui.set_width(tile_w);
-                                        let (rect, resp) = ui.allocate_exact_size(egui::vec2(tile_w, 54.0 * k), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
-                                        tiles.push((item.id.clone(), rect));
-                                        // The tile the agent's hand is going to: scrolled into view, as a person scrolls to it.
-                                        if aim.as_deref() == Some(item.id.as_str()) {
-                                            ui.scroll_to_rect(rect, Some(egui::Align::Center));
-                                        }
-                                        let resp = resp.on_hover_text(&item.label);
-                                        let fill = with_alpha(item.color, if on { 90 } else if resp.hovered() && enabled { 60 } else { 38 });
-                                        ui.painter().rect_filled(rect, 14.0 * k, if enabled { fill } else { with_alpha(item.color, 18) });
-                                        let ink = if enabled { item.color } else { with_alpha(item.color, 90) };
-                                        icons::paint(ui, egui::Rect::from_center_size(rect.center_top() + egui::vec2(0.0, 18.0 * k), egui::vec2(20.0 * k, 20.0 * k)), item.icon, 18.0 * k, ink);
-                                        let label: String = if item.label.chars().count() > 16 { format!("{}…", item.label.chars().take(15).collect::<String>()) } else { item.label.clone() };
-                                        ui.painter().text(rect.center_bottom() + egui::vec2(0.0, -9.0 * k), egui::Align2::CENTER_CENTER, label, egui::FontId::proportional(10.5 * k), if enabled { egui::Color32::from_rgb(237, 239, 245) } else { egui::Color32::from_rgb(122, 130, 151) });
-                                        if resp.clicked() {
-                                            press(item, asks);
-                                        }
-                                        if !phone {
-                                            let pr = ui.allocate_exact_size(egui::vec2(tile_w, 14.0 * k), egui::Sense::click());
-                                            ui.painter().text(pr.0.center(), egui::Align2::CENTER_CENTER, if pinned { "Pinned" } else { "Pin to bar" }, egui::FontId::proportional(9.5 * k), if pinned { item.color } else { egui::Color32::from_rgb(122, 130, 151) });
-                                            if pr.1.clicked() {
-                                                if !pinned && on_bar >= slots {
-                                                    RAIL.with(|p| p.borrow_mut().toast = Some("The bar is full. Unpin a tool first.".into()));
-                                                } else {
-                                                    RAIL.with(|p| p.borrow_mut().toast = None);
-                                                    asks.push(Ask::Pin(item.id.clone()));
-                                                }
-                                            }
-                                        }
-                                    });
-                                }
-                                });
-                            }
-                        };
-                        if commands && needle.is_empty() {
-                            egui::CollapsingHeader::new(egui::RichText::new(section).size(11.5 * k).color(egui::Color32::from_rgb(152, 161, 182))).id_salt(section).default_open(false).show(ui, |ui| body(ui, &mut asks));
-                        } else {
-                            ui.label(egui::RichText::new(section.to_uppercase()).size(10.5 * k).color(egui::Color32::from_rgb(122, 130, 151)));
-                            body(ui, &mut asks);
-                        }
-                    }
-                });
-                RAIL.with(|p| {
-                    let mut p = p.borrow_mut();
-                    p.spots.tiles = tiles;
-                    p.spots.list = Some(list.inner_rect);
-                });
-            });
-        });
-    } else {
-        RAIL.with(|p| {
-            let mut p = p.borrow_mut();
-            p.spots.tiles.clear();
-            p.spots.search = None;
-            p.spots.list = None;
-        });
-    }
-
-    if !asks.is_empty() {
-        RAIL.with(|p| p.borrow_mut().asks.extend(asks));
-        ctx.request_repaint();
-    }
-}
-
-// ---- the agent's hand --------------------------------------------------------------------------------------------
-//
-// With Visible work on, the agent's photo_edit is not run on the server's copy of the picture: the window hands it here,
-// and the agent does it in this editor as a person does, with the same controls. Its cursor (drawn here, in its colour,
-// with its name) goes to All tools on the bar and clicks it, clicks the search field and types the command's name, goes
-// to the command's tile (scrolling the list to it) and clicks it. The command's own dialog opens; each of the agent's
-// values is set in it in turn, a number moving to its value as a slider does and words typed, while the person watches
-// the preview change; then the cursor clicks OK. A command with nothing to set does what its tile does for anyone.
-//
-// Every move, press and key is an input event of the editor's own (`raw_input`, fed through eframe's raw input hook), so
-// the bar, the search field and the dialog's buttons answer the hand exactly as they answer a mouse. When the edit is
-// done the picture goes back to the page with what each command did (`handed`), and the window keeps it as the agent's.
-//
-// What is not done by hand yet, and says so in its result (`how: "direct"`): a command with no tile in All tools (one
-// that is in no menu, such as layer.setProps) runs as the editor's own command while the cursor rests on the picture.
-
-use std::collections::VecDeque;
-
-/// How long a key takes, between two, in milliseconds: a person typing at an ordinary pace.
-const HAND_TYPE_MS: (f64, f64) = (55.0, 115.0);
-
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum Target {
-    GridButton,
-    Search,
-    Tile,
-    Field(usize),
-    Ok,
-    Picture,
-}
-
-#[derive(Clone)]
-enum Step {
-    Go(Target),
-    Press,
-    Release,
-    Pause(f64),
-    /// Select what is in the focused field (Ctrl/Cmd+A), so what is typed replaces it.
-    SelectAll,
-    Type(String),
-    /// After the tile: wait for its dialog, or for the command it ran.
-    AwaitTile,
-    /// Set the agent's value number `n` in the open dialog, over a moment.
-    SetField(usize),
-    /// After OK: wait for the dialog to close and the command (and any job it started) to finish.
-    AwaitOk,
-    /// No tile for it: the editor's own command, run directly.
-    Direct,
-}
-
-struct Motion {
-    from: egui::Pos2,
-    to: egui::Pos2,
-    bend: egui::Pos2,
-    start: f64,
-    dur: f64,
-}
-
-struct HandJob {
-    id: String,
-    cmds: Vec<(String, serde_json::Map<String, serde_json::Value>)>,
-    n: usize,
-    acts: VecDeque<Step>,
-    since: f64,
-    motion: Option<Motion>,
-    results: Vec<serde_json::Value>,
-    stop: bool,
-    // The command in hand.
-    item: String,
-    label: String,
-    how: &'static str,
-    before: Vec<u64>,
-    dialog: Option<u64>,
-    pressed: bool,
-    outcome: Option<Result<(), String>>,
-    typed: usize,
-    next_key: f64,
-    field_from: Option<f64>,
-    ok_tries: u8,
-}
-
-#[derive(Default)]
-struct Hand {
-    job: Option<HandJob>,
-    /// Input for the next frame.
-    events: Vec<egui::Event>,
-    at: Option<egui::Pos2>,
-    name: String,
-    color: Option<egui::Color32>,
-    /// When the last job ended: the cursor stays a moment, then goes.
-    ended: f64,
-    told: f64,
-    bend_side: f32,
-    /// The page draws the cursor (one for the whole board): this one is not painted, only said where it is.
-    board: bool,
-    /// Halted (the page posted autora:halt): no cursor, and the job's clock runs ahead so it finishes at once.
-    halted: bool,
-    /// How far the job's clock has run ahead of the real one since it was halted.
-    skew: f64,
-    /// The turn was stopped: the job ends after the command in hand, with no more begun.
-    stopping: bool,
-}
-
-thread_local! {
-    static HAND: RefCell<Hand> = RefCell::new(Hand::default());
-}
-
-fn now_ms() -> f64 {
-    js_sys::Date::now()
-}
-
-fn rand(lo: f64, hi: f64) -> f64 {
-    lo + (hi - lo) * js_sys::Math::random()
-}
-
-/// A job from the page. One at a time: a second while one is in hand is answered at once, as refused.
-fn hand_take(json: &str) {
-    let Ok(v) = serde_json::from_str::<serde_json::Value>(json) else { return };
-    let Some(id) = v.get("id").and_then(|x| x.as_str()).map(str::to_string) else { return };
-    let cmds: Vec<(String, serde_json::Map<String, serde_json::Value>)> = v
-        .get("commands")
-        .and_then(|c| c.as_array())
-        .map(|a| {
-            a.iter()
-                .filter_map(|c| {
-                    let cid = c.get("id").and_then(|x| x.as_str())?.to_string();
-                    let params = c.get("params").and_then(|p| p.as_object()).cloned().unwrap_or_default();
-                    Some((cid, params))
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    let busy = HAND.with(|h| h.borrow().job.is_some());
-    if busy {
-        let reply = serde_json::json!({ "id": id, "error": "The editor is already doing an edit." });
-        send_json("handed", &reply.to_string(), None).ok();
-        return;
-    }
-    HAND.with(|h| {
-        let mut h = h.borrow_mut();
-        h.halted = false;
-        h.skew = 0.0;
-        h.stopping = false;
-        h.board = v.get("who").and_then(|w| w.get("board")).and_then(|x| x.as_bool()).unwrap_or(false);
-        if let Some(who) = v.get("who") {
-            h.name = who.get("name").and_then(|x| x.as_str()).unwrap_or("Autora").chars().take(24).collect();
-            h.color = who.get("color").and_then(|x| x.as_str()).and_then(|c| egui::Color32::from_hex(c.trim()).ok());
-        }
-        h.job = Some(HandJob {
-            id,
-            cmds,
-            n: 0,
-            acts: VecDeque::new(),
-            since: now_ms(),
-            motion: None,
-            results: Vec::new(),
-            stop: false,
-            item: String::new(),
-            label: String::new(),
-            how: "ui",
-            before: Vec::new(),
-            dialog: None,
-            pressed: false,
-            outcome: None,
-            typed: 0,
-            next_key: 0.0,
-            field_from: None,
-            ok_tries: 0,
-        });
-    });
-}
-
-fn send_json(kind: &str, json: &str, bytes: Option<&[u8]>) -> Result<(), String> {
-    let js = |e: JsValue| format!("{e:?}");
-    let up = parent().ok_or("not framed")?;
-    let origin = window().ok_or("no window")?.location().origin().map_err(js)?;
-    let msg = Object::new();
-    Reflect::set(&msg, &NS.into(), &kind.into()).map_err(js)?;
-    Reflect::set(&msg, &"json".into(), &json.into()).map_err(js)?;
-    if let Some(bytes) = bytes {
-        Reflect::set(&msg, &"bytes".into(), &Uint8Array::from(bytes).buffer()).map_err(js)?;
-    }
-    up.post_message(&msg, &origin).map_err(js)
-}
-
-fn hand_busy() -> bool {
-    HAND.with(|h| h.borrow().job.is_some())
-}
-
-/// The tile the hand is on its way to, so All tools scrolls it into view.
-fn hand_aim() -> Option<String> {
-    HAND.with(|h| h.borrow().job.as_ref().filter(|j| !j.pressed && !j.item.is_empty()).map(|j| j.item.clone()))
-}
-
-/// The bar was asked for command `id`: if that is the hand pressing the tile of the command it is doing, its label and
-/// whether it has values to set (so its dialog is opened for them).
-fn hand_pressed(id: &str) -> Option<(String, bool)> {
-    HAND.with(|h| {
-        let mut h = h.borrow_mut();
-        let j = h.job.as_mut()?;
-        let (cid, params) = j.cmds.get(j.n)?;
-        if j.pressed || cid != id || j.item.is_empty() {
-            return None;
-        }
-        j.pressed = true;
-        Some((j.label.clone(), !params.is_empty()))
-    })
-}
-
-/// What the command the hand's tile ran said.
-fn hand_result(r: Result<serde_json::Value, String>) {
-    HAND.with(|h| {
-        if let Some(j) = h.borrow_mut().job.as_mut() {
-            j.outcome = Some(r.map(|_| ()));
-        }
-    });
-}
-
-/// The hand's input, into the frame's raw input (eframe's raw input hook, patched in by build-photo.mjs).
+/// The fingers, before the editor reads the frame's raw input (eframe's raw input hook, patched in by build-photo.mjs).
 pub fn raw_input(raw: &mut egui::RawInput) {
-    HAND.with(|h| raw.events.append(&mut h.borrow_mut().events));
     fingers(raw);
 }
 
@@ -1605,7 +694,7 @@ fn fingers(raw: &mut egui::RawInput) {
         if let Some((pos, since)) = f.from {
             // Over the picture, not over a dialog or the layers, whose own controls it may be on.
             let picture = ctx.layer_id_at(pos).is_none_or(|l| l.order == egui::Order::Background);
-            if aside || gesture || !picture || !piece_on() {
+            if aside || gesture || !picture {
             } else if now - since >= HOLD_MS {
                 (aside, let_go, f.from) = (true, true, None);
                 held = Some(pos);
@@ -1637,410 +726,6 @@ fn fingers(raw: &mut egui::RawInput) {
             // The editor is not left thinking the finger still presses; the canvas takes nothing from it (tools.rs, `aside`).
             let pos = FINGERS.with(|f| f.borrow().at);
             raw.events.push(Event::PointerButton { pos, button: PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
-        }
-    }
-}
-
-fn ease(t: f64) -> f64 {
-    let t = t.clamp(0.0, 1.0);
-    if t < 0.5 { 4.0 * t * t * t } else { 1.0 - (-2.0 * t + 2.0).powi(3) / 2.0 }
-}
-
-impl Motion {
-    fn at(&self, now: f64) -> (egui::Pos2, bool) {
-        let t = ((now - self.start) / self.dur).clamp(0.0, 1.0);
-        let e = ease(t) as f32;
-        let a = self.from.lerp(self.bend, e);
-        let b = self.bend.lerp(self.to, e);
-        (a.lerp(b, e), t >= 1.0)
-    }
-}
-
-/// Where a target is on screen now, if it is there.
-fn spot(app: &PhotocraftApp, ctx: &egui::Context, j: &HandJob, t: Target) -> Option<egui::Pos2> {
-    let rail = |f: &dyn Fn(&Spots) -> Option<egui::Rect>| RAIL.with(|p| f(&p.borrow().spots));
-    let inside = |r: egui::Rect| r.center() + egui::vec2(rand(-0.2, 0.2) as f32 * r.width(), rand(-0.2, 0.2) as f32 * r.height());
-    match t {
-        Target::GridButton => rail(&|s| s.grid_button).map(inside),
-        Target::Search => rail(&|s| s.search.map(|(r, _)| r)).map(|r| egui::pos2(r.left() + r.width() * 0.3, r.center().y)),
-        Target::Tile => {
-            let r = rail(&|s| s.tiles.iter().find(|(id, _)| *id == j.item).map(|(_, r)| *r))?;
-            // Only once the list has scrolled to it.
-            let shown = rail(&|s| s.list).is_none_or(|l| l.contains(r.center()));
-            shown.then(|| inside(r))
-        }
-        Target::Ok => {
-            app.ui.dialogs.iter().any(|d| Some(d.id) == j.dialog).then_some(())?;
-            ctx.data(|d| d.get_temp::<egui::Rect>(egui::Id::new("autora-dialog-ok"))).map(inside)
-        }
-        Target::Field(i) => {
-            let did = j.dialog?;
-            let ok = ctx.data(|d| d.get_temp::<egui::Rect>(egui::Id::new("autora-dialog-ok")));
-            let area = ctx.memory(|m| m.area_rect(egui::Id::new(("dialog", did)))).or_else(|| ok.map(|o| egui::Rect::from_min_max(egui::pos2(o.right() - 400.0, o.top() - 220.0), egui::pos2(o.right(), o.top() - 8.0))))?;
-            let y = (area.top() + 64.0 + i as f32 * 30.0).min(area.bottom() - 60.0).max(area.top() + 30.0);
-            Some(egui::pos2(area.left() + area.width() * rand(0.45, 0.65) as f32, y))
-        }
-        Target::Picture => Some(ctx.content_rect().center() + egui::vec2(rand(-60.0, 60.0) as f32, rand(-40.0, 40.0) as f32)),
-    }
-}
-
-/// Every frame, before the app runs: the hand's next movement, press or key.
-fn hand_pump(app: &mut PhotocraftApp) {
-    let Some(ctx) = RAIL.with(|p| p.borrow().ctx.clone()) else { return };
-    if !hand_busy() {
-        return;
-    }
-    ctx.request_repaint();
-    // Halted, each frame moves the job's clock on: motions and pauses end at once, while a dialog still has frames to open.
-    let now = HAND.with(|h| {
-        let mut h = h.borrow_mut();
-        if h.halted {
-            h.skew += 400.0;
-        }
-        now_ms() + h.skew
-    });
-    let k = per_css_px(&ctx);
-    // The hand is taken out while it works, and put back after, so the app can be borrowed freely in between.
-    let mut h = HAND.with(|h| std::mem::take(&mut *h.borrow_mut()));
-    let Some(mut j) = h.job.take() else {
-        HAND.with(|x| *x.borrow_mut() = h);
-        return;
-    };
-    if h.stopping {
-        j.stop = true;
-    }
-    let mut events: Vec<egui::Event> = Vec::new();
-    let at = h.at.unwrap_or_else(|| ctx.content_rect().center());
-    let mut pos = at;
-
-    if j.acts.is_empty() {
-        if j.stop || j.n >= j.cmds.len() {
-            hand_finish(app, &j);
-            h.ended = now;
-            HAND.with(|x| *x.borrow_mut() = h);
-            return;
-        }
-        // The next command: by hand through All tools when it has a tile there, else the editor's own command.
-        let (cid, _) = j.cmds[j.n].clone();
-        let item = format!("c:{cid}");
-        let found = catalogue(app).find(&item);
-        j.before = app.ui.dialogs.iter().map(|d| d.id).collect();
-        j.dialog = None;
-        j.pressed = false;
-        j.outcome = None;
-        j.ok_tries = 0;
-        j.since = now;
-        match found {
-            Some(it) => {
-                j.item = item;
-                j.label = it.label.clone();
-                j.how = "ui";
-                let grid = RAIL.with(|p| p.borrow().grid);
-                if !grid {
-                    j.acts.extend([Step::Go(Target::GridButton), Step::Press, Step::Release, Step::Pause(rand(220.0, 320.0))]);
-                }
-                j.acts.extend([
-                    Step::Go(Target::Search),
-                    Step::Press,
-                    Step::Release,
-                    Step::Pause(rand(120.0, 200.0)),
-                    Step::SelectAll,
-                    Step::Type(it.label.to_lowercase()),
-                    Step::Pause(rand(280.0, 420.0)),
-                    Step::Go(Target::Tile),
-                    Step::Pause(rand(60.0, 140.0)),
-                    Step::Press,
-                    Step::Release,
-                    Step::AwaitTile,
-                ]);
-            }
-            None => {
-                j.item.clear();
-                j.label = cid.clone();
-                j.how = "direct";
-                j.acts.extend([Step::Go(Target::Picture), Step::Pause(160.0), Step::Direct]);
-            }
-        }
-    }
-
-    let fail = |j: &mut HandJob, app: &mut PhotocraftApp, why: String| {
-        let (cid, _) = &j.cmds[j.n];
-        j.results.push(serde_json::json!({ "command": cid, "ok": false, "error": why, "how": j.how }));
-        if let Some(d) = j.dialog.take() {
-            app.ui.close_dialog(d);
-        }
-        RAIL.with(|p| p.borrow_mut().grid = false);
-        j.stop = true;
-        j.acts.clear();
-    };
-    let elapsed = now - j.since;
-    let mut next = false;
-    match j.acts.front().cloned() {
-        Some(Step::Go(t)) => {
-            if j.motion.is_none() {
-                match spot(app, &ctx, &j, t) {
-                    Some(to) => {
-                        let d = (to - at).length() / k.max(0.25);
-                        let dur = 260.0 + 115.0 * (1.0 + d as f64 / 24.0).log2();
-                        h.bend_side = if h.bend_side >= 0.0 { -1.0 } else { 1.0 };
-                        let mid = at.lerp(to, 0.5);
-                        let perp = (to - at).rot90().normalized() * (to - at).length() * 0.14 * h.bend_side;
-                        j.motion = Some(Motion { from: at, to, bend: mid + perp, start: now, dur });
-                    }
-                    None if elapsed > 2500.0 => {
-                        fail(&mut j, app, format!("the hand could not find {t:?} on screen"));
-                    }
-                    None => {}
-                }
-            }
-            if let Some(m) = &j.motion {
-                let (p, arrived) = m.at(now);
-                let tremor = egui::vec2(((now / 37.0).sin() * 0.35) as f32, ((now / 53.0).cos() * 0.35) as f32) * k;
-                pos = if arrived { p } else { p + tremor };
-                events.push(egui::Event::PointerMoved(pos));
-                if arrived {
-                    j.motion = None;
-                    next = true;
-                }
-            }
-        }
-        Some(Step::Press) => {
-            events.push(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
-            next = true;
-        }
-        Some(Step::Release) => {
-            events.push(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
-            next = true;
-        }
-        Some(Step::Pause(ms)) => next = elapsed >= ms,
-        Some(Step::SelectAll) => {
-            // The click gave the search field the keyboard; if it did not, it is given it, so no key reaches the canvas.
-            if let Some((_, id)) = RAIL.with(|p| p.borrow().spots.search) {
-                if !ctx.memory(|m| m.has_focus(id)) {
-                    ctx.memory_mut(|m| m.request_focus(id));
-                }
-            }
-            let m = egui::Modifiers::COMMAND;
-            events.push(egui::Event::Key { key: egui::Key::A, physical_key: None, pressed: true, repeat: false, modifiers: m });
-            events.push(egui::Event::Key { key: egui::Key::A, physical_key: None, pressed: false, repeat: false, modifiers: m });
-            next = true;
-        }
-        Some(Step::Type(text)) => {
-            let chars: Vec<char> = text.chars().collect();
-            let focused = RAIL.with(|p| p.borrow().spots.search).is_some_and(|(_, id)| ctx.memory(|m| m.has_focus(id)));
-            if !focused {
-                if elapsed > 1500.0 {
-                    fail(&mut j, app, "the search field did not take the keyboard".into());
-                }
-            } else if j.typed >= chars.len() {
-                j.typed = 0;
-                next = true;
-            } else if now >= j.next_key {
-                events.push(egui::Event::Text(chars[j.typed].to_string()));
-                j.typed += 1;
-                j.next_key = now + rand(HAND_TYPE_MS.0, HAND_TYPE_MS.1);
-            }
-        }
-        Some(Step::AwaitTile) => {
-            let opened = app.ui.dialogs.iter().map(|d| d.id).find(|id| !j.before.contains(id));
-            if let Some(did) = opened {
-                if app.ui.dialogs.iter().any(|d| d.id == did && d.kind == photocraft_ui_egui::state::DialogKind::Error) {
-                    let why = app.ui.dialogs.iter().find(|d| d.id == did).and_then(|d| d.fields.get("message")).and_then(|m| m.as_str()).unwrap_or("it failed").to_string();
-                    app.ui.close_dialog(did);
-                    fail(&mut j, app, why);
-                } else {
-                    j.dialog = Some(did);
-                    let fields = j.cmds[j.n].1.len();
-                    j.acts.pop_front();
-                    for i in 0..fields {
-                        j.acts.push_back(Step::Go(Target::Field(i)));
-                        j.acts.push_back(Step::SetField(i));
-                        j.acts.push_back(Step::Pause(rand(140.0, 260.0)));
-                    }
-                    j.acts.extend([Step::Pause(rand(200.0, 320.0)), Step::Go(Target::Ok), Step::Pause(rand(60.0, 140.0)), Step::Press, Step::Release, Step::AwaitOk]);
-                    ctx.data_mut(|m| m.remove::<Option<String>>(egui::Id::new("autora-dialog-result")));
-                    j.since = now;
-                }
-            } else {
-                match j.outcome.take() {
-                    Some(Ok(())) if !app.session.has_jobs() => next = true,
-                    Some(Ok(())) => j.outcome = Some(Ok(())),
-                    Some(Err(e)) => fail(&mut j, app, e),
-                    None if elapsed > 3000.0 => fail(&mut j, app, "its tile did not answer the click".into()),
-                    None => {}
-                }
-            }
-        }
-        Some(Step::SetField(i)) => {
-            let (key, want) = j.cmds[j.n].1.iter().nth(i).map(|(k, v)| (k.clone(), v.clone())).unwrap_or_default();
-            let did = j.dialog.unwrap_or(u64::MAX);
-            let current = app.ui.dialogs.iter().find(|d| d.id == did).and_then(|d| d.fields.get(&key)).cloned();
-            match (&want, current.as_ref().and_then(|c| c.as_f64())) {
-                // A number moves to its value, as a slider dragged there; the dialog's preview follows it.
-                (serde_json::Value::Number(n), Some(from)) if n.as_f64().is_some() => {
-                    let to = n.as_f64().unwrap_or(from);
-                    let start = *j.field_from.get_or_insert(from);
-                    let t = (elapsed / 520.0).clamp(0.0, 1.0);
-                    let v = start + (to - start) * ease(t);
-                    let value = if t >= 1.0 { want.clone() } else if n.is_f64() { serde_json::json!(v) } else { serde_json::json!(v.round() as i64) };
-                    if let Some(d) = app.ui.dialog_mut(did) {
-                        d.fields.insert(key, value);
-                    }
-                    pos += egui::vec2(((t - 0.5) * 40.0) as f32 * k * ((to - start).signum() as f32), 0.0);
-                    events.push(egui::Event::PointerMoved(pos));
-                    if t >= 1.0 {
-                        j.field_from = None;
-                        next = true;
-                    }
-                }
-                // Words are typed into it.
-                (serde_json::Value::String(text), _) => {
-                    let chars: Vec<char> = text.chars().collect();
-                    if j.typed >= chars.len() {
-                        if let Some(d) = app.ui.dialog_mut(did) {
-                            d.fields.insert(key, want.clone());
-                        }
-                        j.typed = 0;
-                        next = true;
-                    } else if now >= j.next_key {
-                        j.typed += 1;
-                        let shown: String = chars[..j.typed].iter().collect();
-                        if let Some(d) = app.ui.dialog_mut(did) {
-                            d.fields.insert(key, serde_json::json!(shown));
-                        }
-                        j.next_key = now + rand(HAND_TYPE_MS.0, HAND_TYPE_MS.1);
-                    }
-                }
-                // A switch, a choice or a value the dialog had none of: set as it is.
-                _ => {
-                    if let Some(d) = app.ui.dialog_mut(did) {
-                        d.fields.insert(key, want.clone());
-                    }
-                    next = true;
-                }
-            }
-        }
-        Some(Step::AwaitOk) => {
-            let open = j.dialog.is_some_and(|d| app.ui.dialogs.iter().any(|x| x.id == d));
-            let said = ctx.data(|m| m.get_temp::<Option<String>>(egui::Id::new("autora-dialog-result")));
-            if !open {
-                if app.session.has_jobs() {
-                    // A filter running as a job: wait for it, however long a large picture takes.
-                } else {
-                    match said {
-                        Some(Some(e)) => fail(&mut j, app, e),
-                        _ => {
-                            j.dialog = None;
-                            next = true;
-                        }
-                    }
-                }
-            } else if elapsed > 1800.0 {
-                // The click missed (the dialog moved, or was still being laid out): try OK again, twice.
-                j.ok_tries += 1;
-                if j.ok_tries > 2 {
-                    fail(&mut j, app, "the dialog's OK did not take the click".into());
-                } else {
-                    j.acts.pop_front();
-                    for a in [Step::AwaitOk, Step::Release, Step::Press, Step::Go(Target::Ok)] {
-                        j.acts.push_front(a);
-                    }
-                    j.since = now;
-                }
-            }
-        }
-        Some(Step::Direct) => {
-            if j.outcome.is_none() {
-                let (cid, params) = j.cmds[j.n].clone();
-                let r = menus::invoke(app, &ctx, &cid, serde_json::Value::Object(params));
-                j.outcome = Some(r.map(|_| ()));
-            }
-            match j.outcome.clone() {
-                Some(Err(e)) => fail(&mut j, app, e),
-                _ if app.session.has_jobs() => {}
-                _ => next = true,
-            }
-        }
-        None => {}
-    }
-    if next && !j.stop {
-        j.acts.pop_front();
-        j.since = now;
-        if j.acts.is_empty() {
-            let (cid, _) = &j.cmds[j.n];
-            j.results.push(serde_json::json!({ "command": cid, "ok": true, "how": j.how }));
-            j.n += 1;
-            j.item.clear();
-        }
-    }
-    h.at = Some(pos);
-    h.events.extend(events);
-    h.job = Some(j);
-    HAND.with(|x| *x.borrow_mut() = h);
-}
-
-/// The edit is done (or stopped): the picture and what each command did, to the page.
-fn hand_finish(app: &PhotocraftApp, j: &HandJob) {
-    let mut reply = serde_json::json!({ "id": j.id, "results": j.results });
-    let bytes = app.session.active().and_then(|st| {
-        let key = (st.doc.id, st.revision);
-        match photocraft_io::export(&st.doc, WORK_NAME, &ExportOptions::default()) {
-            Ok(done) => {
-                SYNC.with(|s| s.borrow_mut().sent = Some(key));
-                Some(done.bytes)
-            }
-            Err(e) => {
-                reply["error"] = serde_json::json!(format!("the picture could not be kept: {e}"));
-                None
-            }
-        }
-    });
-    if bytes.is_none() && reply.get("error").is_none() {
-        reply["error"] = serde_json::json!("no picture is open in the editor");
-    }
-    send_json("handed", &reply.to_string(), bytes.as_deref()).ok();
-}
-
-/// After the app ran: the agent's cursor over everything, in its colour and with its name, while it works and a moment after.
-fn hand_draw(ctx: &egui::Context) {
-    let (at, busy, ended, name, color, board, halted) = HAND.with(|h| {
-        let h = h.borrow();
-        (h.at, h.job.is_some(), h.ended, h.name.clone(), h.color, h.board, h.halted)
-    });
-    if halted {
-        return;
-    }
-    let Some(at) = at else { return };
-    let now = now_ms();
-    if !busy && now - ended > 1500.0 {
-        return;
-    }
-    if !busy {
-        ctx.request_repaint_after(Duration::from_millis(100));
-    }
-    let k = per_css_px(ctx);
-    if !board {
-        let color = color.unwrap_or(egui::Color32::from_rgb(110, 91, 255));
-        let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Debug, egui::Id::new("autora-hand")));
-        let arrow: Vec<egui::Pos2> = [(0.0, 0.0), (0.0, 17.0), (4.6, 13.2), (7.6, 20.0), (10.2, 18.9), (7.3, 12.4), (12.6, 12.4)].iter().map(|(x, y)| at + egui::vec2(*x, *y) * k).collect();
-        painter.add(egui::Shape::convex_polygon(arrow, color, egui::Stroke::new(1.4 * k, egui::Color32::WHITE)));
-        let label = if name.is_empty() { "Autora".to_string() } else { name };
-        let galley = painter.layout_no_wrap(label, egui::FontId::proportional(11.0 * k), egui::Color32::WHITE);
-        let tag = egui::Rect::from_min_size(at + egui::vec2(14.0, 18.0) * k, galley.size() + egui::vec2(12.0, 6.0) * k);
-        painter.rect_filled(tag, 6.0 * k, color);
-        painter.galley(tag.min + egui::vec2(6.0, 3.0) * k, galley, egui::Color32::WHITE);
-    }
-    // Where it is: for the page's cursor when the page draws it (often), else for the few words beside it.
-    let told = HAND.with(|h| h.borrow().told);
-    let every = if board { 30.0 } else { 80.0 };
-    if busy && now - told > every {
-        HAND.with(|h| h.borrow_mut().told = now);
-        let msg = Object::new();
-        let _ = Reflect::set(&msg, &NS.into(), &"cursor".into());
-        let _ = Reflect::set(&msg, &"x".into(), &JsValue::from_f64(f64::from(at.x / k.max(0.01))));
-        let _ = Reflect::set(&msg, &"y".into(), &JsValue::from_f64(f64::from(at.y / k.max(0.01))));
-        if let (Some(up), Some(origin)) = (parent(), window().and_then(|w| w.location().origin().ok())) {
-            let _ = up.post_message(&msg, &origin);
         }
     }
 }

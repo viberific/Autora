@@ -173,6 +173,10 @@ const OURS: Record<string, string> = {
   "panel.encrypt.ownerPassPlaceholder": "Empty: the same one",
   "panel.encrypt.allowedReaders": "What others may do without it",
   "panel.encrypt.allowedRecipients": "What they may do",
+  // What was checked, in the three counts a person acts on; what does not apply to this file is not news.
+  "panel.a11y.summaryLine": "{{failed}} to fix · {{review}} to look at yourself · {{warnings}} could be better · {{passed}} fine",
+  "panel.a11y.categoryCount": "{{passed}} of {{applicable}} fine",
+  "panel.preflight.summaryLine": "{{failed}} to fix · {{review}} to look at yourself · {{warnings}} could be better · {{passed}} fine",
   "panel.encrypt.a11yNote": "Screen readers can always read it.",
   "panel.encrypt.encrypt": "Protect",
   "panel.encrypt.encrypting": "Protecting…",

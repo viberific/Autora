@@ -25,7 +25,6 @@ function placeOf(id: string, section: string): Place | null {
     if (top === "Type and shapes") return { group: "Text and shapes", heading: /Type$/.test(id) ? "Text" : /Pen$|Selection$/.test(id) ? "Paths" : "Shapes" };
     return top === "Paint" || top === "Retouch" ? { group: top } : null;
   }
-  if (id === "s:layers") return { group: "Layers" };
   if (!id.startsWith("c:") || LEFT_OUT.test(id)) return null;
   const cmd = id.slice(2);
   switch (top) {
@@ -108,14 +107,14 @@ export function said(id: string, label: string): string {
 }
 
 /** The menu's groups, from everything the editor has now: only what can be used (S-M6). */
-export function photoGroups(items: PhotoEntry[], sheet: string | null): PhotoGroup[] {
+export function photoGroups(items: PhotoEntry[]): PhotoGroup[] {
   const groups = new Map<GroupName, { rows: PhotoRow[]; subs: Map<string, PhotoRow[]> }>(PHOTO_GROUPS.map((g) => [g, { rows: [], subs: new Map<string, PhotoRow[]>() }]));
   for (const it of items) {
     const place = it.enabled ? placeOf(it.id, it.section) : null;
     if (!place) continue;
     const g = groups.get(place.group)!;
     const list = place.sub ? g.subs.get(place.sub) ?? [] : g.rows;
-    const label = it.id === "s:layers" ? (sheet === it.id ? "Hide the layers" : "Show the layers") : said(it.id, it.label);
+    const label = said(it.id, it.label);
     // One entry per name: the editor files a few commands under two menus.
     if (!list.some((r) => r.label === label && r.heading === place.heading)) list.push({ id: it.id, label, ...(place.heading ? { heading: place.heading } : {}) });
     if (place.sub) g.subs.set(place.sub, list);

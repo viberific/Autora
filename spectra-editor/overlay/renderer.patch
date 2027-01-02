@@ -695,11 +695,18 @@ diff --git a/src/renderer/components/canvas/PageCell.tsx b/src/renderer/componen
          // Pen lifts within the merge window EXTEND the previous ink
          // annotation instead of spawning a new one — a signature drawn in
          // four strokes is ONE annotation (one /InkList with four paths),
-@@ -3223,7 +3233,21 @@ function PageCellImpl({
+@@ -3223,7 +3233,28 @@ function PageCellImpl({
        cancelBand.current = null;
        endSnapGesture();
        setBand(null);
 -      if (commit && tool === 'addimage' && (latest.w <= 0.01 || latest.h <= 0.01)) {
++      // Autora: a click with Add text, a callout or a shape puts one of an ordinary size there, as anywhere else. It placed nothing.
++      if (commit && latest.w <= 0.01 && latest.h <= 0.01 && (tool === 'freetext' || tool === 'callout' || tool === 'shape')) {
++        const pr = el.getBoundingClientRect();
++        const w = tool === 'shape' ? 0.2 : 0.35;
++        const h = tool === 'shape' ? (w * pr.width) / pr.height : Math.min(0.2, (freetextFontPx * 2) / pr.height);
++        latest = { x: Math.max(0, Math.min(latest.x, 1 - w)), y: Math.max(0, Math.min(latest.y, 1 - h)), w, h };
++      }
 +      if (commit && tool === 'redact' && latest.w <= 0.01 && latest.h <= 0.01) {
 +        // Autora: a tap on text redacts what is there, a word or the line.
 +        const hit = textRectAt(el, e.clientX, e.clientY, getAutoraDetect());
@@ -718,7 +725,7 @@ diff --git a/src/renderer/components/canvas/PageCell.tsx b/src/renderer/componen
          // A bare CLICK places at natural size — the rect
          // degenerates to the click point (w=h=0) and App routes it to the
          // engine's `at` placement instead of a drawn box.
-@@ -3277,7 +3301,7 @@ function PageCellImpl({
+@@ -3277,7 +3308,7 @@ function PageCellImpl({
              shapeType,
              ...b,
              color: annotationColor ?? SHAPE_COLOR,
@@ -727,7 +734,7 @@ diff --git a/src/renderer/components/canvas/PageCell.tsx b/src/renderer/componen
            });
          } else if (tool === 'callout') {
            // The band is the TEXT BOX; the default leader lands to its left,
-@@ -3408,7 +3432,15 @@ function PageCellImpl({
+@@ -3408,7 +3439,15 @@ function PageCellImpl({
          e.stopPropagation();
          onPageContextMenu(docId, page.id, e);
        }}
@@ -744,7 +751,7 @@ diff --git a/src/renderer/components/canvas/PageCell.tsx b/src/renderer/componen
      >
        <PageView
          pdf={pdf}
-@@ -4074,12 +4106,15 @@ function PageCellImpl({
+@@ -4074,12 +4113,15 @@ function PageCellImpl({
                      : {}),
                    // A sticky note's box is its icon; the editor opens beside it
                    // at a practical typing size.
@@ -763,7 +770,7 @@ diff --git a/src/renderer/components/canvas/PageCell.tsx b/src/renderer/componen
                          height: 90,
                          background: '#fffbe8',
                          border: `1px solid ${a.color}`,
-@@ -4207,7 +4242,8 @@ function PageCellImpl({
+@@ -4207,7 +4249,8 @@ function PageCellImpl({
        {(redactionMarks ?? []).map((m) => {
          // Marks store the rect as drawn; a page rotated in memory since then
          // just changes the projection (user space is unmoved by /Rotate).
@@ -773,7 +780,7 @@ diff --git a/src/renderer/components/canvas/PageCell.tsx b/src/renderer/componen
          return (
            <div
              key={m.id}
-@@ -4220,6 +4256,50 @@ function PageCellImpl({
+@@ -4220,6 +4263,50 @@ function PageCellImpl({
              }}
            >
              <span className="page-redact-label">{tChrome('canvas.mark.redact')}</span>
@@ -824,7 +831,7 @@ diff --git a/src/renderer/components/canvas/PageCell.tsx b/src/renderer/componen
              {(tool === 'select' || tool === 'redact') && (
                <button
                  className="page-annot-x"
-@@ -4970,7 +5050,7 @@ function PageCellImpl({
+@@ -4970,7 +5057,7 @@ function PageCellImpl({
              }
              {...(tool === 'inkhighlight'
                ? {

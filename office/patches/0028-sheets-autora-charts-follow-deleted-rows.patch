@@ -1,0 +1,24 @@
+diff --git a/apps/sheets/src/renderer/App.tsx b/apps/sheets/src/renderer/App.tsx
+--- a/apps/sheets/src/renderer/App.tsx
++++ b/apps/sheets/src/renderer/App.tsx
+@@ -2518,6 +2518,20 @@
+             )
+           })
+           refreshLazyVisuals(state)
++          // Autora: a chart's reference has moved with the rows or columns, and its numbers are read again: it went on
++          // showing what had been deleted.
++          if ('index' in structuralOp) {
++            const from = Math.max(0, structuralOp.index - 1)
++            const to = structuralOp.index + structuralOp.count
++            const byRow = structuralOp.kind.endsWith('rows')
++            const moved = structuralOp.kind === 'move-rows'
++            queueChartDataSync(structuralSheetId, {
++              startRow: byRow && !moved ? from : 0,
++              endRow: byRow && !moved ? to : 1048575,
++              startColumn: byRow ? 0 : from,
++              endColumn: byRow ? 16383 : to,
++            })
++          }
+           // Allow-edit ranges are kept in screen space; the page-break
+           // overlay's boundaries moved with the rows/columns too.
+           const protectedRanges = state.sheetProtectedRanges.get(structuralSheetId)

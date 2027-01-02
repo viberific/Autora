@@ -9,7 +9,7 @@ import { autoraGroup, fileGroup, lastIcons } from "./panacea/pieceMenu";
 import { schemeNow } from "../lib/scheme";
 import { useWrites } from "../lib/useWrites";
 import { photoGroups, type GroupName, type PhotoEntry, type PhotoRow } from "../lib/photoMenu";
-import { toolChange, toolPanels, type PhotoTools } from "../lib/photoTools";
+import { layerChange, layerControls, toolChange, toolPanels, type PhotoTools } from "../lib/photoTools";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
 import { MenuControls } from "./panacea/MenuControls";
 import { IconDownload, IconEye, IconImage, IconMousePointer, IconShapes, IconSliders, IconTitle, IconBrush, IconCrop, IconEraser, IconLayers, IconSelect, IconLooks } from "./Icons";
@@ -27,20 +27,22 @@ import { showHistory } from "../lib/pieceHistory";
 type PhotoMenu = {
   /** Where a right-click on the picture was, in the frame's CSS pixels; null when the page asked. */
   at: { x: number; y: number } | null;
-  /** The tool in use ("t:Brush") and the sheet that is open ("s:layers"), if one is. */
+  /** The tool in use ("t:Brush"). */
   tool: string;
-  sheet: string | null;
   picture: boolean;
   canUndo: boolean;
   canRedo: boolean;
   selection: boolean;
-  /** Every tool, sheet and live command, with the section the editor files it under ("Paint", "Image › Adjustments"). */
+  /** Every tool and live command, with the section the editor files it under ("Paint", "Image › Adjustments"). */
   items: PhotoEntry[];
   /** The settings of the tool in hand (photo/overlay/tools.rs). */
   tools?: PhotoTools;
 };
 
 /** Where a chat's picture keeps the name the person gave it on its handle, when they gave it one. */
+
+/** The layers themselves, in the group of what is done with them. */
+const ALL_LAYERS = "All layers";
 
 /** The piece's groups (src/lib/photoMenu.ts says what is in each). */
 const GROUP_ICON: Record<GroupName, ReactNode> = {
@@ -77,7 +79,7 @@ const DOWNLOADS: Record<string, string> = {
  * on the handle, and every tool, panel and command is in its menu, the shared one (BoardMenu), opened by a right-click on the
  * picture or the menu key inside the frame, or from the handle outside it. The editor says what the menu has now (`menu`);
  * what has nothing to act on is left out (S-M6). The settings of the tool in hand and the look of the words are set in the menu
- * itself (S-M3); the layers are a sheet over the picture, drawn by the editor, with its own Close.
+ * itself (S-M3), and so are the layers.
  */
 export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: boolean }) {
   const photo = usePhotoState();
@@ -98,7 +100,7 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
   const [keeping, setKeeping] = useState(false);
   const [name, rename] = usePieceName("photo", sessionId, photo.name);
   /* The frame's address is fixed for as long as the piece is up: changing it reloads the editor. */
-  const [src] = useState(() => `/autora-photo/index.html?embed=autora&piece=1&session=${encodeURIComponent(sessionId)}${phone ? "&phone=1" : ""}`);
+  const [src] = useState(() => `/autora-photo/index.html?embed=autora&session=${encodeURIComponent(sessionId)}${phone ? "&phone=1" : ""}`);
   /** Where the menu is drawn: on the board, over the pieces; on a phone over the page, since the chat's sheet lies over the
       board there and would cover it. */
   const phoneRef = useRef(phone);
@@ -122,9 +124,9 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
 
   const { flush, flushed } = useFrameFlush(useCallback(() => { if (ready.current) post({ autoraPhoto: "flush" }); return ready.current; }, [post]));
 
-  /** Autora's light or dark and its colours, for what the editor draws: the ground round the picture, its sheets and dialogs. */
+  /** Autora's light or dark and its colours, for what the editor draws: the ground round the picture and its dialogs. */
   const look = useCallback(() => {
-    if (ready.current) post({ autoraPhoto: "look", light: schemeNow() === "light", ...plainColours({ ground: "--bg", panel: "--s1", line: "--border-strong", text: "--text", soft: "--s3", on: "--accent-line" }) });
+    if (ready.current) post({ autoraPhoto: "look", light: schemeNow() === "light", ...plainColours({ ground: "--bg" }) });
   }, [post]);
   useEffect(() => onThemeChange(look), [look]);
 
@@ -313,10 +315,10 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
     }, true);
   }, [ask]);
 
-  /** An entry of the menu, picked: the editor runs it (a tool, a panel or one of its commands). */
+  /** An entry of the menu, picked: the editor runs it (a tool or one of its commands). */
   const run = useCallback((id: string) => {
     post({ autoraPhoto: "run", id });
-    // The bar stays up after a pick: asked again, it shows the tool now in hand, and the sheet that is open.
+    // The bar stays up after a pick: asked again, it shows the tool now in hand.
     if (barUp.current) post({ autoraPhoto: "menu" });
   }, [post]);
   const closeMenu = useCallback(() => {
@@ -376,7 +378,8 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
       tool("t:Brush", "Brush", <IconBrush size={16} />);
       tool("t:Eraser", "Eraser", <IconEraser size={16} />);
       tool("t:Type", "Text", <IconTitle size={16} />);
-      icons.push({ label: d.sheet === "s:layers" ? "Hide layers" : "Layers", icon: <IconLayers size={16} />, on: d.sheet === "s:layers", act: go("s:layers"), why });
+      const layers = d.tools ? layerControls(d.tools) : null;
+      if (layers) icons.push({ label: "Layers", icon: <IconLayers size={16} />, act: () => undefined, opens: ALL_LAYERS, why });
       icons.push(...lastIcons({ why, save: saveNow, undo: { act: go("c:edit.undo"), off: !d.canUndo }, redo: { act: go("c:edit.redo"), off: !d.canRedo } }));
 
       // What the tool in hand is set to, and the words' look, first: set in the menu itself, on the picture as it changes (S-M3).
@@ -390,8 +393,9 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
           }} /> });
       }
       const row = (r: PhotoRow) => ({ label: r.label, act: go(r.id), ...(r.heading ? { heading: r.heading } : {}) });
-      for (const g of photoGroups(d.items, d.sheet)) {
-        items.push({ label: g.label, icon: GROUP_ICON[g.label], folder: [...g.rows.map(row), ...g.subs.map((sub) => ({ label: sub.label, items: sub.rows.map(row) }))] });
+      const list: BoardMenuItem[] = layers ? [{ label: ALL_LAYERS, controls: () => <MenuControls controls={layers} set={(id, value) => post({ autoraPhoto: "set", json: JSON.stringify(layerChange(id, value)) })} /> }] : [];
+      for (const g of photoGroups(d.items)) {
+        items.push({ label: g.label, icon: GROUP_ICON[g.label], folder: [...(g.label === "Layers" ? list : []), ...g.rows.map(row), ...g.subs.map((sub) => ({ label: sub.label, items: sub.rows.map(row) }))] });
       }
     }
     const maxed = pieceStatusOf("photo").maxed;

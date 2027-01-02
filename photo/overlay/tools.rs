@@ -112,8 +112,60 @@ fn words(app: &PhotocraftApp) -> Value {
     })
 }
 
-/// What the tool in hand can be given to choose from, by name: the editor's own presets. A gradient comes with its colours, to be
-/// drawn beside its name.
+/// How many pixels across a preset's small picture is: shown at 28, sharp on a screen with two to one.
+const THUMB: u32 = 56;
+
+thread_local! {
+    /// The small pictures made so far: the menu asks what there is many times a second while it is open.
+    static THUMBS: std::cell::RefCell<std::collections::HashMap<String, Option<String>>> = std::cell::RefCell::default();
+}
+
+fn thumb(key: String, make: impl FnOnce() -> Option<Vec<u8>>) -> Option<String> {
+    use base64::Engine as _;
+    if let Some(had) = THUMBS.with(|t| t.borrow().get(&key).cloned()) {
+        return had;
+    }
+    let made = make().map(|png| format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)));
+    THUMBS.with(|t| t.borrow_mut().insert(key, made.clone()));
+    made
+}
+
+/// A shape, filled with a grey that shows on light and on dark.
+fn shape_thumb(p: &photocraft_engine::presets::shapes::ShapePreset) -> Option<String> {
+    let bounds = p.path.control_bounds();
+    thumb(format!("shape {} {bounds:?} {}", p.name, p.path.subpaths.len()), || {
+        let idx: Vec<u8> = photocraft_engine::presets::shapes::thumbnail(&p.path, THUMB).iter().map(|c| u8::from(*c >= 0.5)).collect();
+        photocraft_codecs::encode_png_indexed(THUMB, THUMB, &idx, &[[0, 0, 0], [128, 132, 144]], Some(0)).ok()
+    })
+}
+
+/// A pattern, repeated as it will be when it is painted.
+fn pattern_thumb(p: &photocraft_doc::Pattern) -> Option<String> {
+    thumb(format!("pattern {}", p.id), || {
+        let (w, h) = (p.width.max(1), p.height.max(1));
+        // A small one at its own size, over and over; a big one made to fit.
+        let step = (w.max(h) as f32 / THUMB as f32).max(1.0);
+        let mut colours: Vec<[u8; 3]> = Vec::new();
+        let mut idx = Vec::with_capacity((THUMB * THUMB) as usize);
+        for y in 0..THUMB {
+            for x in 0..THUMB {
+                let at = ((x as f32 * step) as u32 % w, (y as f32 * step) as u32 % h);
+                let c = photocraft_raster::to_rgba(&p.surface.format(), &p.surface.pixel(at.0 as i32, at.1 as i32));
+                // Over white, six steps of each colour: at most 216 in all.
+                let c = [0, 1, 2].map(|i| ((c[i] * c[3] + 1.0 - c[3]).clamp(0.0, 1.0) * 5.0).round() as u8 * 51);
+                let i = colours.iter().position(|k| *k == c).unwrap_or_else(|| {
+                    colours.push(c);
+                    colours.len() - 1
+                });
+                idx.push(i as u8);
+            }
+        }
+        photocraft_codecs::encode_png_indexed(THUMB, THUMB, &idx, &colours, None).ok()
+    })
+}
+
+/// What the tool in hand can be given to choose from, by name: the editor's own presets. A gradient comes with its colours, a shape and a
+/// pattern with a small picture, to be drawn beside the name.
 fn presets(app: &PhotocraftApp) -> Value {
     let s = &app.session;
     let named = |n: &str| json!({ "name": n });
@@ -128,11 +180,11 @@ fn presets(app: &PhotocraftApp) -> Value {
         }),
         Tool::CustomShape => json!({
             "kind": "shape", "now": app.ui.presets_ui.shape(),
-            "groups": photocraft_engine::presets::shapes::all_groups(s).iter().map(|g| json!({ "name": g.name, "items": g.items.iter().map(|p| named(&p.name)).collect::<Vec<_>>() })).collect::<Vec<_>>(),
+            "groups": photocraft_engine::presets::shapes::all_groups(s).iter().map(|g| json!({ "name": g.name, "items": g.items.iter().map(|p| json!({ "name": p.name, "thumb": shape_thumb(p) })).collect::<Vec<_>>() })).collect::<Vec<_>>(),
         }),
         Tool::PatternStamp | Tool::PaintBucket => json!({
             "kind": "pattern", "now": photocraft_engine::presets::patterns::current(s).or(s.patterns.items.first()).map(|p| p.display_name().to_string()),
-            "groups": [{ "name": "", "items": s.patterns.items.iter().map(|p| named(p.display_name())).collect::<Vec<_>>() }],
+            "groups": [{ "name": "", "items": s.patterns.items.iter().map(|p| json!({ "name": p.display_name(), "thumb": pattern_thumb(p) })).collect::<Vec<_>>() }],
         }),
         t if t.is_brushlike() => json!({
             "kind": "brush", "now": Value::Null,
@@ -140,6 +192,26 @@ fn presets(app: &PhotocraftApp) -> Value {
         }),
         _ => Value::Null,
     }
+}
+
+/// The layers, as they lie: the top one first, what is in a group under it. Each with its number, its name, whether it shows, and whether
+/// it is picked; and how the one that is worked on mixes with what is under it.
+fn layers(app: &PhotocraftApp) -> Value {
+    fn walk(list: &[photocraft_doc::Layer], depth: u32, picked: &dyn Fn(LayerId) -> bool, out: &mut Vec<Value>) {
+        for l in list.iter().rev() {
+            out.push(json!({ "id": l.id.0, "name": l.name, "depth": depth, "shown": l.visible, "on": picked(l.id) }));
+            walk(l.children().unwrap_or_default(), depth + 1, picked, out);
+        }
+    }
+    let Some(st) = app.session.active() else { return Value::Null };
+    let mut items = Vec::new();
+    walk(&st.doc.layers, 0, &|id| st.active_layer == Some(id) || st.selected_layers.contains(&id), &mut items);
+    let now = st.active_layer.and_then(|id| st.doc.layer(id));
+    json!({
+        "items": items,
+        "now": now.map(|l| json!({ "id": l.id.0, "name": l.name, "opacity": l.opacity, "blend": l.blend.label(), "locked": l.locks.all })),
+        "blends": photocraft_color::BlendMode::LAYER_MODES.iter().map(|m| m.label()).collect::<Vec<_>>(),
+    })
 }
 
 /// Everything the menu's settings are drawn from.
@@ -161,6 +233,7 @@ pub fn look(app: &PhotocraftApp) -> Value {
         "source": app.ui.clone_source.is_some(),
         "words": words(app),
         "presets": presets(app),
+        "layers": layers(app),
     })
 }
 
@@ -215,6 +288,21 @@ pub fn set(app: &mut PhotocraftApp, ctx: &egui::Context, change: &Value, step: &
     }
     if let Some(w) = change.get("words").and_then(Value::as_object) {
         set_words(app, ctx, w, step);
+    }
+    if let Some(l) = change.get("layer").and_then(Value::as_object) {
+        // The editor's own commands, each one step to undo; a slider being dragged is one.
+        let _ = match l.get("do").and_then(Value::as_str) {
+            Some("pick") => app.run("layer.select", json!({ "layer": l.get("id"), "mode": if l.get("more") == Some(&Value::Bool(true)) { "toggle" } else { "replace" } })),
+            Some("new") => app.run("layer.new.layer", json!({})),
+            Some("delete") => app.run("layer.delete", json!({})),
+            Some("up") => app.run("layer.arrange.bringForward", json!({})),
+            Some("down") => app.run("layer.arrange.sendBackward", json!({})),
+            _ => {
+                let mut p = l.clone();
+                p.insert("coalesce".into(), json!(step));
+                app.run("layer.setProps", Value::Object(p))
+            }
+        };
     }
     match change.get("do").and_then(Value::as_str) {
         Some("crop") => crate::canvas::commit_crop(app),

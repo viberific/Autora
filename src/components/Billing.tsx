@@ -334,7 +334,7 @@ export function Billing({
 
       {usage.tool_feed && usage.tool_feed.length > 0 && (
         <details className="bill-recent">
-          <summary>Tool output sent to the model</summary>
+          <summary>What each tool adds to the bill</summary>
           {usage.tool_feed.map((row) => (
             <div key={row.tool} className="bill-turn">
               <code>{row.tool}</code>
@@ -485,16 +485,14 @@ export function Billing({
       )}
 
       <p className="bill-caveat">
-        An estimate, not an invoice: tokens as each vendor reports them, at the
-        list prices shown when you pick a model
+        An estimate, not an invoice, at each vendor's list prices
         {usage.vendors?.some((vendor) => vendor.headline)
           ? `. The exception is the all-time total, which is ${usage.vendors.find((vendor) => vendor.headline)!.label}'s own balance (paid in, less what is left)`
           : usage.vendors && usage.vendors.length > 0
             ? `, the all-time total included. A vendor's balance covers only its own account, and this ledger spans several`
             : ""}
-        . Calls that ended before reporting tokens (a stopped answer, a retry
-        after a dropped connection) and usage outside this app are charged but
-        not counted, so today and this month can run under the vendor's figure.
+        . The vendor's own figure can be a little higher: it counts answers
+        that were stopped, and use outside this app.
         {usage.lifetime.estimated > 0 &&
           ` ${turns(usage.lifetime.estimated)} had no token count and ${
             usage.lifetime.estimated === 1 ? "was" : "were"

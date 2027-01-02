@@ -101,10 +101,11 @@ export function wearTheme(vars: unknown): void {
 const SEND_AFTER_MS = 250;
 
 /**
- * Connects the app to Autora when it is a frame. `apply` shows a model the agent changed (as one undo step);
+ * Connects the app to Autora when it is a frame. `apply` shows a model the agent changed (as one undo step), or the `first`, which is the
+ * model as it was opened;
  * the document is sent up whenever the person changes it. A model that came down is never sent back up.
  */
-export function useAutoraEmbed(doc: Doc, apply: (doc: Doc) => void, picked = ''): void {
+export function useAutoraEmbed(doc: Doc, apply: (doc: Doc, first: boolean) => void, picked = ''): void {
   const on = useRef(embedded()).current;
   const known = useRef<Doc | null>(null);
   /** Nothing goes up before the first model came down: the empty one this page starts with is not the person's work. */
@@ -125,8 +126,9 @@ export function useAutoraEmbed(doc: Doc, apply: (doc: Doc) => void, picked = '')
         const next = parseDoc(m.doc);
         if (!next) return;
         known.current = next;
+        const first = !loaded.current;
         loaded.current = true;
-        applyRef.current(next);
+        applyRef.current(next, first);
       } else if (m.autora3d === 'theme') {
         wearTheme(m.vars);
       } else if (m.autora3d === 'flush') {

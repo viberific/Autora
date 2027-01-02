@@ -105,8 +105,8 @@ jobs:
           for p in "${pids[@]}"; do wait "$p" || fail=1; done
           exit $fail
 
-      # What this slice needs built (tests/run.ts): Autora Photo is a Rust program and the slowest thing here, and only the files with
-      # "photo" in their name need it, which all fall in the last slice -- so only that machine compiles it.
+      # What this slice needs built (tests/run.ts): Autora Photo is a Rust program and the slowest thing here, and only the files that try
+      # Images need it, which all fall in the last slice -- so only that machine compiles it.
       - id: plan
         run: echo "photo=$(npm test --silent -- --shard ${{ matrix.shard }} --needs photo | tail -1)" >> "$GITHUB_OUTPUT"
 

@@ -54,6 +54,9 @@ type Storage = {
 
 /** Bytes as something readable. Megabytes are what this page is about, so
     kilobytes only matter on a fresh install. */
+/** How long things of a kind are kept, in a sentence. */
+const kept = (what: string, days: number, newest: number) => (days ? `${what} go after ${days} days, but never the newest ${newest}.` : `${what} are kept for good.`);
+
 function size(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
@@ -252,10 +255,8 @@ export function StatusPage({
         <section className="set-card">
           <h3>How each model is doing</h3>
           <p className="jf-hint">
-            Scored on what actually happened, not thumbs alone: tool calls that worked, replies that finished, thumbs,
-            and the model's own mistakes (a wrong tool, bad arguments, going round in circles, a reply you stopped or
-            asked again). Recent turns count most, and a few turns cannot swing it. Automatic leans on a score once
-            enough stands behind it. Faults in Autora itself are left out.
+            Out of 100, from what happened: steps that worked, replies that finished, and your thumbs. Recent turns
+            count most. Automatic uses a score once it has enough turns behind it.
           </p>
           {snap.scores.length === 0 && <p className="jf-hint">No turns scored yet.</p>}
           <div className="health-rows">
@@ -322,14 +323,8 @@ export function StatusPage({
         <section className="set-card">
           <h3>Stored on disk</h3>
           <p className="jf-hint">
-            Chats and their logs, the Artifacts page, and the settings file, in the directory
-            Umbrel keeps across an update. Housekeeping runs on every start and twice a day:
-            {" "}
-            {storage
-              ? `chats older than ${storage.policy.sessionDays || "no"} ${storage.policy.sessionDays ? "days" : "age limit"}, ` +
-                `artifacts older than ${storage.policy.artifactDays || "no"} ${storage.policy.artifactDays ? "days" : "age limit"}, ` +
-                `always keeping the newest ${storage.policy.keepSessions} and ${storage.policy.keepArtifacts}.`
-              : "reading the policy…"}
+            Your chats, artifacts and settings. An update keeps them.
+            {storage && ` ${kept("Chats", storage.policy.sessionDays, storage.policy.keepSessions)} ${kept("Artifacts", storage.policy.artifactDays, storage.policy.keepArtifacts)}`}
           </p>
           {storage && (
             <div className="health-rows">

@@ -497,7 +497,13 @@ export default function App() {
     // Which way in the menu is for goes with it, so the agent works the same way (handbook, Form and Machine).
     return parts.length && way ? `${parts.join('; ')} (the window is in ${way === 'form' ? 'Form' : 'Machine'}${doc.way ? ', by their choice' : ''})` : parts.join('; ');
   }, [doc.bodies, doc.way, selectedBodyId, selectedBodyIds, selectedEdges, selectedFace, way]);
-  useAutoraEmbed(doc, (d) => hostRef.current.setDoc(d), pickedWords);
+  useAutoraEmbed(doc, (d, first) => {
+    if (!first) { hostRef.current.setDoc(d); return; }
+    // The model as it was opened: there is nothing before it to go back to.
+    const opened = settle(d);
+    setDocRaw(opened);
+    history.begin(opened);
+  }, pickedWords);
 
   // ---- Selection ----------------------------------------------------------
   const handleSelectBody = (id: string | null, isMultiSelect?: boolean) => {

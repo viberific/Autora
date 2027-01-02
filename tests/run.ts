@@ -60,10 +60,11 @@ const files = fs
   .sort();
 /* A slice: every n-th file in name order, so the slow ones (ui-*, e2e-*) are spread across slices instead of sitting together in one.
    The exception is a file that needs Autora Photo's own build (a Rust program, the slowest thing CI builds, about ten minutes): those
+   and the files of other names that try it on Images too, which skip that part without it,
    go to the last slice, so only one machine has to compile it (`npm test -- --shard 4/4 --needs photo` says whether a slice has any).
    With more than two slices that machine takes the photo files alone, because its compile already costs what the others spend on their
    share of the rest; with two or one it also takes its share. */
-const needsPhoto = (name: string) => /photo/.test(name);
+const needsPhoto = (name: string) => /photo/.test(name) || /photo\/web\/|api\/photo|photoAvailable/.test(fs.readFileSync(path.join(here, name), "utf8"));
 const sliced = !shard ? [...files] : (() => {
   const [k, n] = shard;
   const rest = files.filter((f) => !needsPhoto(f));

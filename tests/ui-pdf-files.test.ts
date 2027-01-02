@@ -59,6 +59,21 @@ try {
     await frame.locator(`${within} button`, { hasText: label }).last().dispatchEvent("click");
   };
 
+  await test("one click with Add text puts a box there, and what is typed goes in it", async () => {
+    await pdfCommand(page, "text");
+    await sleep(600);
+    const box = (await page.locator('.pw-engine[data-engine="pdf"] iframe').first().boundingBox())!;
+    await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.5, { steps: 5 });
+    await page.mouse.down();
+    await sleep(40);
+    await page.mouse.up();
+    await until("the box, ready to write in", async () => (await pdfEditor(page)).evaluate(() => document.activeElement?.tagName === "TEXTAREA"));
+    await page.keyboard.type("Hello there", { delay: 30 });
+    assert.equal(await (await pdfEditor(page)).evaluate(() => (document.activeElement as HTMLTextAreaElement).value), "Hello there");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Control+z");
+  });
+
   await test("an export is kept in Artifacts, and the window says so with Download", async () => {
     await pdfCommand(page, "cmd:exporttext");
     await button(/^Export/);

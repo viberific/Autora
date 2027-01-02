@@ -141,6 +141,14 @@ body,
   outline: 2px solid var(--a-accent-line);
   outline-offset: 1px;
 }
+/* A row of tabs has the same quiet ring, inside the tab: the library's own is a second one with a gap round it, and the ease panel opened with
+   it round "Presets" before anything was pressed. */
+:root [role="tab"]:focus-visible,
+:root [role="tabpanel"]:focus-visible {
+  box-shadow: none !important;
+  outline: 2px solid var(--a-accent-line) !important;
+  outline-offset: -2px;
+}
 ::selection {
   background: var(--a-accent-soft);
 }

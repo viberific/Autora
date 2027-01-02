@@ -549,6 +549,8 @@ a.history-act { padding: 0; }
 .pa-group { display: flex; flex-direction: column; gap: 8px; }
 .pa-group + .pa-group { border-top: 1px solid var(--border); padding-top: var(--pa-gap); }
 /* A settings group with several panels (3D's Shape, Surface, Model): each under its name, a line between them. */
+/* A heading among a section's own controls is under the section's name, and looks it: two rows of capitals read as one title said twice. */
+.pa-menu-section > .pa-menu-controls > .pa-group-title { font-size: var(--fs-xs); font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--text-2); }
 .pa-menu-section { display: flex; flex-direction: column; gap: var(--pa-gap, 8px); scroll-margin-top: 4px; }
 .pa-menu-section + .pa-menu-section { border-top: 1px solid var(--glass-line); padding-top: 10px; }
 .pa-group-title { margin: 0; font-size: var(--fs-2xs); font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--text-3); }

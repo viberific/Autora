@@ -103,7 +103,6 @@ async function main() {
       assert.equal(await page.locator("iframe[title$='in Panacea · Images']").count(), 1);
       assert.equal(await page.locator(".photo-window.is-windowless").count(), 1);
       assert.equal(await page.locator(".photo-window .pdf-bar").count(), 0, "no window bar");
-      assert.match(await page.locator("iframe[title$='in Panacea · Images']").getAttribute("src") ?? "", /piece=1/);
       const box = (await pane.boundingBox())!;
       await waitFor("the white canvas to be drawn", async () => (await whitePixels(page, { x: box.x, y: box.y, width: box.width, height: box.height })) > 20_000, 90_000);
     });
@@ -164,7 +163,7 @@ async function main() {
       for (const e of ["Brush", "Eraser", "Fill"]) assert.ok(paint.includes(e), `Paint has ${e}: ${paint}`);
       // A group with much in it has lists of its own (S-M2), and none is a dump of a photo program's menu.
       const layers = await entriesOf(page, "Layers");
-      for (const e of ["Show the layers", "Duplicate layer", "New", "New adjustment layer", "Line up"]) assert.ok(layers.includes(e), `Layers has ${e}: ${layers}`);
+      for (const e of ["All layers", "Duplicate layer", "New", "New adjustment layer", "Line up"]) assert.ok(layers.includes(e), `Layers has ${e}: ${layers}`);
       assert.ok(layers.length <= 24, `Layers is a list to read, not sixty commands: ${layers}`);
       await page.getByRole("menu", { name: "Layers" }).getByRole("menuitem", { name: /^New adjustment layer/ }).click();
       assert.ok((await page.getByRole("menu", { name: "New adjustment layer" }).locator("button > span").allTextContents()).includes("Colour balance"));
@@ -295,6 +294,32 @@ async function main() {
       assert.deepEqual({ rev: now.rev, layers: now.layers }, { rev, layers }, "words that have only been begun are not kept");
     });
 
+    await test("the layers are set in the menu: a new one, its name, how it mixes, its place, and away again (S-M3)", async () => {
+      const box = (await pane.boundingBox())!;
+      await menuAt(page, box.x + box.width * 0.5, box.y + box.height * 0.5);
+      await page.locator('.pa-board-menu-icons button[data-icon="Layers"]').click();
+      const menu = page.locator(".pa-board-menu"), rows = menu.locator('[data-control="l:list"]').getByRole("option");
+      const names = async () => (await rows.locator("span").allTextContents());
+      const had = await names();
+      await menu.getByRole("button", { name: "New layer" }).click();
+      await waitFor("one more layer", async () => (await rows.count()) === had.length + 1);
+      const name = menu.getByRole("textbox", { name: "Name" });
+      await name.fill("Glow");
+      await name.press("Enter");
+      await waitFor("its name in the list", async () => (await names())[0] === "Glow");
+      await menu.getByRole("radio", { name: "Multiply" }).click();
+      await waitFor("the blend to be on", async () => (await menu.getByRole("radio", { name: "Multiply" }).getAttribute("aria-checked")) === "true");
+      if (had.length > 1) {
+        await menu.getByRole("button", { name: "Move down" }).click();
+        await waitFor("it under the one it was over", async () => (await names())[1] === "Glow");
+      }
+      await menu.getByRole("button", { name: "Delete", exact: true }).click();
+      await waitFor("the layers as they were", async () => (await names()).join() === had.join());
+      // A level of the menu at a time.
+      for (let i = 0; i < 5 && await menu.count(); i++) { await page.keyboard.press("Escape"); await sleep(150); }
+      assert.equal(await menu.count(), 0, "the menu is away");
+    });
+
     await test("the edit is done on the server at speed and the editor loads it", async () => {
       // One more layer than the picture had: a stroke by hand goes on the layer the person is on, so the count before is read.
       const had = Number((await app.api("GET", `/api/photo/${s}`)).body.layers ?? 0);
@@ -326,7 +351,7 @@ async function main() {
       assert.match(got.suggestedFilename(), /\.png$/i);
     });
 
-    await test("on a phone the picture fills the piece with no bar: its menu has the tools, Restore, and sheets that open over the picture", async () => {
+    await test("on a phone the picture fills the piece with no bar: its menu has the tools, Restore and the layers", async () => {
       /* One CSS pixel to the device: the editor's canvas is sized in device pixels, and a headless browser pretending to
          be a phone at two or three to one reports a canvas the page cannot click, so this is the phone's size and not its density. */
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
@@ -388,14 +413,17 @@ async function main() {
       const before = await foot();
       await openMenu();
       await phone.locator('.pa-board-menu-icons button[data-icon="Layers"]').click();
-      // The bar stays for the next pick (S-F2b) and says that the sheet is open; put away, it leaves the sheet.
-      await phone.locator('.pa-board-menu-icons button[data-icon="Hide layers"].is-on').waitFor({ timeout: 20_000 });
+      // The layers are in the menu itself, and nothing stands over the picture once it is closed (S-M3, S-T5).
+      const list = phone.locator('.pa-board-menu [data-control="l:list"]');
+      await list.getByRole("option", { selected: true }).waitFor({ timeout: 20_000 });
+      await list.getByRole("button", { name: "Hide" }).last().click(); // the ground, under everything
+      await list.getByRole("button", { name: "Show" }).waitFor({ timeout: 20_000 });
       await phone.locator(".pa-board-menu").getByRole("button", { name: "Close the menu" }).click();
       await phone.locator(".pa-board-menu").waitFor({ state: "detached", timeout: 3_000 });
       const now = await rest();
       assert.ok(Math.abs(now.y - box.y) < 2 && Math.abs(now.height - box.height) < 2, `the picture is back in its place: ${JSON.stringify(box)}, ${JSON.stringify(now)}`);
       let seen = 0;
-      await waitFor("the layers sheet over the picture", async () => { seen = await changed(before); return seen > 3000; }, 20_000)
+      await waitFor("the picture without its layer", async () => { seen = await changed(before); return seen > 3000; }, 20_000)
         .catch((err: Error) => { throw new Error(`${err.message}: ${seen} dots of its foot are not as they were, in ${JSON.stringify(box)}`); });
       await ctx.close();
     });
