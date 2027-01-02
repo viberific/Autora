@@ -24,7 +24,7 @@ keeps every rule in `docs/PANACEA.md`.
 - Visible work covers every native change: summoning panels, setting controls, typing documents, writing board cards,
   pasting and dropping (this branch).
 - **Apps today live outside the canvas.** The app window (`AppPreview`) is a hosted card that shows the session's
-  browser, with Select, Region and review comments, and a version saved per turn (`AppVersions`). Code is written with
+  browser, with Select, Region and review comments, and a version saved per turn (its History). Code is written with
   `edit_file` and `terminal`, and the running preview comes from `app_preview`. There is no code surface, no file tree,
   no link between a design control and the code behind it, and no database view. Dev-server output only appears in chat
   cards.

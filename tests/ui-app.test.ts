@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { chromium, type Page } from "playwright-core";
 import { sleep, startApp } from "./e2e-harness";
+import { until } from "./office-piece";
 import { CHROME } from "./chrome";
 import { openWorkMenu } from "./ui-workspace-ready";
 import { OPEN_PANEL, groupNames, groupRow } from "./ui-menu-groups";
@@ -113,6 +114,22 @@ async function main() {
       await sleep(300);
       assert.equal(await m.count(), 0, "Alt with a right-click is the page's");
     });
+    await test("File, History is the list every piece has: a row for each turn that changed the code, and Undo takes the last one back (S-G7)", async () => {
+      app.script.push({ tools: [{ name: "edit_file", args: { path: `${app.home}/site/extra.css`, content: "body{}" } }] }, { text: "Done." });
+      await app.turn(s, "add a stylesheet", 60_000);
+      await until("the stylesheet", async () => fs.existsSync(`${app.home}/site/extra.css`), 5_000);
+      const row = page.locator(".history li");
+      const list = async () => { await inMenu("File", /^History/); await row.first().waitFor({ timeout: 5000 }); };
+      await list();
+      assert.match((await row.first().textContent())!, /add a stylesheet.*Autora/s);
+      await row.first().getByRole("button", { name: "Undo" }).click();
+      await until("the stylesheet gone", async () => !fs.existsSync(`${app.home}/site/extra.css`), 10_000);
+      await until("the going back in the list", async () => /Went back to: .*You/s.test((await row.first().textContent())!), 10_000);
+      await page.keyboard.press("Escape");
+      assert.equal(await page.locator(".history").count(), 0);
+      await sleep(1500); // the page loads again for what changed
+    });
+
     await test("the message box stays usable beside it: the mode is a pill, and nothing overlaps", async () => {
       assert.equal(await page.locator(".mode-seg").count(), 0);
       const send = await page.locator(".composer-send").boundingBox();

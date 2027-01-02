@@ -144,7 +144,7 @@ await test("the Music manual teaches the piece's right-click menu and not the ba
 
 await test("the Apps manual teaches the piece's right-click menu and not the bar it replaced (MD-3)", () => {
   const app = manualText("creator");
-  for (const needle of ["no title bar, no bar of its own", "right-click menu", "What a tap does", "Fit the window", "a fixed Phone, Tablet or Desktop size", "only while they select or draw", "Saved versions…", "Take control or Hand back", "Alt with a right-click", "there is no bar"]) {
+  for (const needle of ["no title bar, no bar of its own", "right-click menu", "What a tap does", "Fit the window", "a fixed Phone, Tablet or Desktop size", "only while they select or draw", "a row for each turn that changed the code", "Take control or Hand back", "Alt with a right-click", "there is no bar"]) {
     assert.ok(app.includes(needle), `the Apps manual lacks "${needle}"`);
   }
 });

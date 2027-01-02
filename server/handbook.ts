@@ -166,7 +166,7 @@ const CREATOR = [
     "top (about the picked element, the drawn region, or the page), quick icons (Reload, Back, Use, Select, Region, Console, which " +
     "counts the page's errors), then the groups Page (Back, Reload), Address (a field: type a path or address and Enter goes there), " +
     "What a tap does (Use the app, Select an element to comment on, Region to draw a box), View (Fit the window, " +
-    "which it starts with, or a fixed Phone, Tablet or Desktop size, Console), File (Start from a template…, Close, which asks, History (Saved versions…), Rename, Maximise) and Autora (Take control or Hand back, " +
+    "which it starts with, or a fixed Phone, Tablet or Desktop size, Console), File (Start from a template…, Close, which asks, History, a row for each turn that changed the code, with Go back, Rename, Maximise) and Autora (Take control or Hand back, " +
     "also a quick icon). Alt with a right-click gives the page its own right-click. Escape puts a tap back to Use. A Review bar with the comments " +
     "and the button that sends them is there only while they select or draw, or have a comment waiting. So tell the person " +
     "\"right-click the app, What a tap does, Select\", never a button on a bar: there is no bar.",

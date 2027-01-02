@@ -41,8 +41,8 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   `snapshots.ts` (version history of the working folder: a git directory of its own under the state
   dir with the project as work tree, so the project's `.git` is never touched; a version is saved
   at the end of a turn that wrote code (`codeTouched` in `server.ts`), `restore` saves the present
-  first and uses `read-tree --reset -u`; `GET /api/versions`, `POST /api/versions/restore`; the app
-  window's Versions, Templates and Console panels are `AppVersions.tsx` and `DevtoolsPanel.tsx`),
+  first and uses `read-tree --reset -u`; its list and going back are the shared History, `keepsHistory("app")` in `routes/browser.ts`; the app
+  window's Templates and Console panels are `AppTemplates.tsx` and `DevtoolsPanel.tsx`),
   `extensions.ts` (Chrome extensions, unpacked under `AUTORA_HOME/extensions/<name>/pkg`; `launchArgs()`
   adds `--load-extension` and `--headless=new` when any is enabled, `chromium.ts` then drops Playwright's
   `--disable-extensions`; the id is Chrome's, from the folder's path; the popup opens as a tab),

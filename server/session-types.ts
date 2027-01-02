@@ -84,6 +84,8 @@ export interface PreviewRun {
   device: Device | null;
   /** How it was started, for saying so and for stopping it. */
   how: "url" | "folder" | "command" | null;
+  /** The project it is made from, whose versions are its History; null for an address only. */
+  dir: string | null;
   serve: StaticServer | null;
   /** Watching a served folder, so an edit shows without being asked for. */
   watch: fs.FSWatcher | null;

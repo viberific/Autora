@@ -62,7 +62,7 @@ import { hostRoutes } from "./server/mcphost";
 import { refreshVendorMoney } from "./server/vendor-money";
 import { dropSession, putBlob } from "./server/blobs";
 import { MAX_ARTIFACT_BYTES, getArtifact, saveArtifact } from "./server/artifacts";
-import { snapshot as snapshotFolder } from "./server/snapshots";
+import { projectOf, snapshot as snapshotFolder } from "./server/snapshots";
 import {
   } from "./server/extensions";
 import {
@@ -1074,7 +1074,7 @@ function previewRunFor(session: Session, device: Device | null): PreviewRun {
   if (existing) return existing;
   const run: PreviewRun = {
     live: null as unknown as LiveBrowser,
-    opened: false, openedAt: 0, url: null, title: null, device, how: null, serve: null, watch: null, job: null, comments: [],
+    opened: false, openedAt: 0, url: null, title: null, device, how: null, dir: null, serve: null, watch: null, job: null, comments: [],
     serverDown: null, timers: { reload: null, console: null, job: null },
   };
   const current = () => previews.get(session.id) === run && run.opened;
@@ -1397,6 +1397,7 @@ async function previewStart(
         previews.delete(session.id);
         return { ok: false, summary: `There is no folder ${dir}.` };
       }
+      run.dir = projectOf(dir, terminalDir());
       run.serve = await serveFolder(dir);
       url = run.serve.url;
       how = "folder";
@@ -1424,6 +1425,7 @@ async function previewStart(
       const started = startJob({ command: String(args.command), cwd, note: "app preview", session: session.id });
       if (!started.job) { previews.delete(session.id); return { ok: false, summary: started.error ?? "It did not start." }; }
       run.job = started.job.id;
+      run.dir = projectOf(cwd, terminalDir());
       how = "command";
       const port = Number(args.port);
       if (Number.isFinite(port) && port > 0 && port <= 65535) url = `http://localhost:${Math.round(port)}/`;
@@ -1486,6 +1488,8 @@ async function previewStart(
     run.timers.job.unref?.();
   }
   emitEvent(session, "preview.open", "agent", { url, how }, span);
+  // As it is now, so the first change to it can be gone back from.
+  if (run.dir) void snapshotFolder(run.dir, "Opened");
   broadcastPreview(session);
   void run.live.nudge();
   const errors = run.live.consoleTail(5).filter((e) => e.kind === "error");
@@ -4166,8 +4170,9 @@ function runTurnFor(
       if (opts.provisional && withdrawnTurns.delete(opts.provisional)) return;
       noteTurnOutcome(session, startSeq, result, Boolean(opts.automated));
       /* The turn changed code: save a version of the folder to go back to. */
-      if (codeTouched.delete(session.id)) {
-        void snapshotFolder(terminalDir(), text.slice(0, 120)).then((saved) => {
+      const app = previews.get(session.id)?.dir;
+      if (codeTouched.delete(session.id) || app) {
+        void snapshotFolder(app ?? terminalDir(), text.slice(0, 120)).then((saved) => {
           if (saved) emitEvent(session, "version.saved", "system", { id: saved.id, label: saved.label, files: saved.files });
         });
       }

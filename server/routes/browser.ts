@@ -11,7 +11,8 @@ import { addressFor } from "../browser";
 import { RESOURCE_HEADERS } from "../mirror";
 import { installFromStore, installPackage, listExtensions, removeExtension, setExtensionEnabled } from "../extensions";
 import { isLocalUrl, localAddress } from "../preview";
-import { versions as folderVersions, restore as restoreVersion } from "../snapshots";
+import { keepsHistory } from "../piecehistory";
+import { restoreBefore, versionRows } from "../snapshots";
 import { terminalDir } from "../tools";
 import type { LiveBrowser } from "../browser";
 import type { Surface } from "../presence";
@@ -426,25 +427,21 @@ export function browserRoutes(app: Express, deps: {
     res.json({ ok: true });
   });
 
-  /** The folder the agent builds in: its saved versions, and going back to one. */
-  app.get("/api/versions", async (_req: Request, res: Response) => {
-    res.json({ folder: terminalDir(), versions: await folderVersions(terminalDir()) });
-  });
-
-  app.post("/api/versions/restore", async (req: Request, res: Response) => {
-    const session = req.body?.session ? sessions.get(String(req.body.session)) : undefined;
-    if (session && agentDriving(session)) return res.status(409).json({ error: "The agent is working; wait for it to finish or stop it first." });
-    try {
-      const saved = await restoreVersion(terminalDir(), String(req.body?.id ?? ""));
+  // An app's History (S-G7): the project it is made from, a version for each turn that changed it.
+  const folderOf = (id: string) => previews.get(id)?.dir ?? terminalDir();
+  keepsHistory("app", {
+    rows: (id) => versionRows(folderOf(id)),
+    back: async (id, n) => {
+      const session = sessions.get(id);
+      if (session && agentDriving(session)) return "The agent is working; wait for it to finish or stop it first.";
+      const saved = await restoreBefore(folderOf(id), n);
       if (session) {
-        emitEvent(session, "version.restored", "user", { id: String(req.body?.id), label: saved?.label ?? "" });
+        emitEvent(session, "version.restored", "user", { id: saved?.id ?? "", label: saved?.label ?? "" });
         const run = previews.get(session.id);
         if (run?.opened) void run.live.reload().catch(() => undefined);
       }
-      res.json({ ok: true, versions: await folderVersions(terminalDir()) });
-    } catch (err) {
-      res.status(400).json({ error: errorMessage(err, "Could not restore that.") });
-    }
+      return null;
+    },
   });
 
   app.post("/api/sessions/:id/browser/forward", async (req: Request, res: Response) => {

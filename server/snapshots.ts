@@ -15,6 +15,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
+import type { HistoryRow } from "../src/lib/pieceHistory";
 import { stateDir } from "./state";
 
 const run = promisify(execFile);
@@ -50,19 +51,24 @@ async function git(folder: string, args: string[]): Promise<string> {
 
 async function ensure(folder: string) {
   const dir = gitDirFor(folder);
-  if (fs.existsSync(path.join(dir, "HEAD"))) return;
+  // Autora's own chats and settings, when they lie inside the folder, are not part of what is built: going back must never touch them.
+  const own = path.relative(path.resolve(folder), path.resolve(stateDir())), inside = own !== "" && !own.startsWith("..") && !path.isAbsolute(own);
+  const exclude = () => {
+    fs.mkdirSync(path.join(dir, "info"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "info", "exclude"), [...EXCLUDE, ...(inside ? [`/${own}/`] : [])].join("\n") + "\n");
+  };
+  if (fs.existsSync(path.join(dir, "HEAD"))) { exclude(); return; }
   fs.mkdirSync(path.dirname(dir), { recursive: true, mode: 0o700 });
   await run("git", ["init", "-q", "--bare", dir]);
-  fs.mkdirSync(path.join(dir, "info"), { recursive: true });
-  fs.writeFileSync(path.join(dir, "info", "exclude"), EXCLUDE.join("\n") + "\n");
+  exclude();
   await git(folder, ["config", "core.bare", "false"]);
   await git(folder, ["config", "core.autocrlf", "false"]);
 }
 
 /** Too large to follow: a home directory is not a project. */
 async function tooBig(folder: string): Promise<boolean> {
-  const out = await git(folder, ["ls-files", "--others", "--cached", "--exclude-standard"]).catch(() => "");
-  return out.split("\n").length > 5000;
+  const out = await git(folder, ["ls-files", "--others", "--cached", "--exclude-standard"]).catch(() => null);
+  return out === null || out.split("\n").length > 5000;
 }
 
 /**
@@ -71,7 +77,10 @@ async function tooBig(folder: string): Promise<boolean> {
  */
 export async function snapshot(folder: string, label: string): Promise<Snapshot | null> {
   try {
+    if (path.resolve(folder) === path.resolve(stateDir())) return null;
     await ensure(folder);
+    // Looked at before anything is copied: a whole machine as the work folder is not a project.
+    if (await tooBig(folder)) return null;
     await git(folder, ["add", "-A", "--", "."]);
     // A file too large to be source stays out.
     const staged = (await git(folder, ["diff", "--cached", "--numstat", "-z"]).catch(() => "")).split("\0").filter(Boolean);
@@ -84,7 +93,6 @@ export async function snapshot(folder: string, label: string): Promise<Snapshot 
     }
     const pending = (await git(folder, ["status", "--porcelain"])).trim();
     if (!pending) return null;
-    if (await tooBig(folder)) return null;
     await git(folder, ["commit", "-q", "-m", label.replace(/\s+/g, " ").trim().slice(0, 200) || "Snapshot"]);
     return (await versions(folder, 1))[0] ?? null;
   } catch {
@@ -113,14 +121,43 @@ export async function versions(folder: string, limit = 50): Promise<Snapshot[]> 
   }
 }
 
+/** What an app in `dir` is saved as: the project it belongs to (the nearest folder up with a package.json or a .git), no higher than `top`, else itself. */
+export function projectOf(dir: string, top: string): string {
+  for (let at = path.resolve(dir), up = path.resolve(top); at.startsWith(up) && at !== path.dirname(at); at = path.dirname(at)) {
+    if (["package.json", ".git"].some((f) => fs.existsSync(path.join(at, f)))) return at;
+    if (at === up) break;
+  }
+  return path.resolve(dir);
+}
+
+const BEFORE = "Before restoring an earlier version", RESTORED = "Restored: ";
+/** The saved versions as the one History list has them (piecehistory.ts), newest first: each is a change, and what was there before it is the one under it. */
+export async function versionRows(folder: string): Promise<HistoryRow[]> {
+  const list = await versions(folder);
+  if (!list.length) return [];
+  // Counted from the first ever saved, so a number means the same version after more are saved.
+  const all = Number(await git(folder, ["rev-list", "--count", "HEAD"]));
+  return list.map((v, i) => {
+    const restored = v.label.startsWith(RESTORED), what = v.label === BEFORE ? "Changed since the last version" : restored ? `Went back to: ${v.label.slice(RESTORED.length)}` : v.label;
+    return { n: all - i, at: v.ts, who: restored || v.label === BEFORE ? "person" : "agent", what: v.files ? `${what} (${v.files} file${v.files === 1 ? "" : "s"})` : what, back: all - i > 1 };
+  });
+}
+/** Back to just before change `n` of versionRows. */
+export async function restoreBefore(folder: string, n: number): Promise<Snapshot | null> {
+  const all = Number(await git(folder, ["rev-list", "--count", "HEAD"]));
+  const before = n > 1 && n <= all ? (await git(folder, ["log", "-n1", `--skip=${all - n + 1}`, "--format=%H"])).trim() : "";
+  if (!before) throw new Error("There is nothing kept from before that.");
+  return restore(folder, before);
+}
+
 /** Put the folder back as it was at `id`; files made since are removed. */
 export async function restore(folder: string, id: string): Promise<Snapshot | null> {
   if (!/^[0-9a-f]{40}$/.test(id)) throw new Error("Not a snapshot.");
   await ensure(folder);
-  await snapshot(folder, "Before restoring an earlier version");
+  await snapshot(folder, BEFORE);
   const old = (await versions(folder, 200)).find((v) => v.id === id);
   if (!old) throw new Error("That version is not in the history.");
   await git(folder, ["read-tree", "--reset", "-u", id]);
-  const saved = await snapshot(folder, `Restored: ${old.label}`);
+  const saved = await snapshot(folder, `${RESTORED}${old.label}`);
   return saved;
 }

@@ -1,5 +1,6 @@
 import { DevtoolsPanel } from "./DevtoolsPanel";
-import { TemplatesPanel, VersionsPanel } from "./AppVersions";
+import { TemplatesPanel } from "./AppTemplates";
+import { showHistory } from "../lib/pieceHistory";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { holdSurface, useCollab } from "../lib/collab";
@@ -119,7 +120,7 @@ export function AppPreview({ sessionId, phone, piece = false }: { sessionId: str
   /** The address being typed, or null while the bar just shows where the page is. */
   const [address, setAddress] = useState<string | null>(null);
   const [consoleOpen, setConsoleOpen] = useState(false);
-  const [side, setSide] = useState<"versions" | "templates" | null>(null);
+  const [templates, setTemplates] = useState(false);
   /* The page as a live copy of its DOM (MirrorView, server/mirror.ts) instead of pictures: the same fix the browser got,
      for the same reason. A picture of the page made every scroll, hover and tap wait on a round trip to the server
      and back, then on the next frame. Pictures stay as the fallback, drawn whenever the copy is not. */
@@ -684,8 +685,8 @@ export function AppPreview({ sessionId, phone, piece = false }: { sessionId: str
     ];
     // The one File group (S-W3): a template starts a new app, saved versions are its History; Take control is Autora's (S-W6).
     items.push(fileGroup({ key: "app", wrap: run,
-      newWork: { label: "Start from a template…", act: () => setSide("templates") },
-      history: () => setSide("versions") }));
+      newWork: { label: "Start from a template…", act: () => setTemplates(true) },
+      history: () => showHistory({ session: sessionId, mode: "app" }) }));
     items.push(autoraGroup({ wrap: run, control: { mine, act: () => void holdSurface(sessionId, "app", !mine) } })!);
     return { icons, items };
   };
@@ -818,12 +819,6 @@ export function AppPreview({ sessionId, phone, piece = false }: { sessionId: str
         >
           {errors > 0 ? `${errors} error${errors === 1 ? "" : "s"}` : "Console"}
         </button>}
-        {!phone && <button type="button" className={`app-errs${side === "versions" ? " on" : ""}`} onClick={() => setSide(side === "versions" ? null : "versions")} title="Saved versions of what is being built, and going back to one">
-          Versions
-        </button>}
-        {!phone && <button type="button" className={`app-errs${side === "templates" ? " on" : ""}`} onClick={() => setSide(side === "templates" ? null : "templates")} title="Start from a template">
-          Templates
-        </button>}
         <TakeControl sessionId={sessionId} surface="app" mine={mine} phone={phone} thing="window" variant="app" />
         {phone && (
           <button type="button" className="app-icon app-full-btn" onClick={() => setFull(!full)} title={full ? "Back to the conversation" : "Full screen"} aria-label={full ? "Back to the conversation" : "Full screen"} aria-pressed={full}>
@@ -835,8 +830,7 @@ export function AppPreview({ sessionId, phone, piece = false }: { sessionId: str
         </button>
       </div>}
 
-      {side === "versions" && <VersionsPanel sessionId={sessionId} busy={false} onClose={() => setSide(null)} />}
-      {side === "templates" && <TemplatesPanel sessionId={sessionId} onClose={() => setSide(null)} />}
+      {templates && <TemplatesPanel sessionId={sessionId} onClose={() => setTemplates(false)} />}
       {consoleOpen && <DevtoolsPanel sessionId={sessionId} target="preview" onClose={() => setConsoleOpen(false)} />}
 
       {!piece && <div className="app-tools" role="radiogroup" aria-label="What a tap does">
