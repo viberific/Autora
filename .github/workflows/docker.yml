@@ -331,13 +331,25 @@ jobs:
     needs: build
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Mostly waiting: Check takes up to an hour on a cold cache, and the build half often ends first.
+    timeout-minutes: 100
     permissions:
+      # read: the step that waits for Check asks how it went.
+      checks: read
       # write: to commit the version bump that offers the update.
       contents: write
       packages: write
     steps:
       - uses: actions/checkout@v4
+
+      # Nothing is published from a commit whose tests fail (docs/REVIEW-2027-01.md, J-R5): until 0.9.559 the two
+      # workflows did not know of each other, and releases went out for days with Check red. To release after a
+      # failure, fix it on main, or run Check's failed jobs again and then this job.
+      - name: Wait for Check on this commit
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 .github/scripts/wait_check.py "${{ github.repository }}" "${{ github.sha }}"
 
       - uses: docker/setup-buildx-action@v3
         with:

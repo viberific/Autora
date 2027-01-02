@@ -12,7 +12,7 @@
  */
 
 import { blockDef, type FlowRun, type FlowStep, type FlowWhen } from "../src/lib/flows/blocks";
-import { describeChange } from "./scheduler";
+import { describeChange, MAX_TRIES } from "./scheduler";
 
 export interface FlowIO {
   /** A web page's words (HTML made into text), or any other answer as it came. */
@@ -241,6 +241,8 @@ export async function runFlow(
     }
   };
 
+  /** The day's budget stopped this run before its model was asked. */
+  let held = false;
   const one = async (s: FlowStep): Promise<void> => {
     const def = blockDef(s.kind);
     if (!def) return;
@@ -254,7 +256,7 @@ export async function runFlow(
     };
     const model = () => {
       const refused = io.budgetRefusal();
-      if (refused) throw new Error(refused);
+      if (refused) { held = true; throw new Error(refused); }
     };
     try {
       switch (s.kind) {
@@ -353,9 +355,11 @@ export async function runFlow(
           let holds: boolean;
           if (op === "changed" || op === "same") {
             const memo = `seen:${s.id}`;
+            const tried = `${memo}:tries`;
             const before = flow.memory[memo];
-            flow.memory[memo] = clip(left);
+            const remember = () => { flow.memory[memo] = clip(left); delete flow.memory[tried]; };
             if (before === undefined) {
+              remember();
               line(s, true, "First look: remembered it, so there is nothing to compare with yet", undefined, t0);
               values.set("what changed", "");
               holds = op === "same";
@@ -364,6 +368,19 @@ export async function runFlow(
             const changed = before !== left;
             values.set("what changed", changed ? describeChange(before, left) : "");
             holds = op === "changed" ? changed : !changed;
+            /* Remembered once what follows from the change has worked. Remembered before, a step that failed (or a budget
+               that was spent) was the last anyone heard of it; now the next run sees the same change, MAX_TRIES times in all. */
+            line(s, true, holds ? "Yes" : "No", undefined, t0);
+            try {
+              await steps(holds ? s.then : s.else);
+            } catch (err) {
+              // Not tried at all when the budget held it back.
+              const tries = Number(flow.memory[tried] ?? 0) + (held ? 0 : 1);
+              if ((err instanceof Stop && err.ok) || tries >= MAX_TRIES) remember();
+              else if (changed) flow.memory[tried] = String(tries);
+              throw err;
+            }
+            return remember();
           } else {
             holds = compare(op, left, a("right"));
           }

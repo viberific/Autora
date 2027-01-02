@@ -695,7 +695,7 @@ const GAME = [
     "of the game through the game_* tools whatever is shown. The game is changed and the editor reloads it.",
   "  While it plays. The person controls it: the keys go straight to the game, and on a phone the keys the game listens to are buttons under the thumbs " +
     "(arrows or WASD at the left, up to six others at the right; none when the game reads touches itself), in an exported game too. A right-click on the running game opens " +
-    "its menu, which is then only what is done to a game being played: Stop (Esc, unless the game uses Escape), Restart, Full screen, Feel and Controls (the keys it listens to). Stop also shows at the top when the " +
+    "its menu, which is then only what is done to a game being played: Stop (Esc, unless the game uses Escape), Restart, Fill the screen, Feel and Controls (the keys it listens to). Stop also shows at the top when the " +
     "pointer goes there. Feel is sliders for every number in the game's Feel variable, and for the movement and physics of its objects; one that is moved changes the game being played as it runs and is kept in it. Feel is in the menu " +
     "while building too. When you change the game while it plays, it starts again by itself with your change, a moment after you stop.",
   "  A game worth playing. Before you say a game is done the person must be able to control it, see it and tune it. Keep two structure variables in the project's variables: Feel (game_template feel), every number " +

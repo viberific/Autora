@@ -23,7 +23,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 import { getArtifact, isText, listArtifacts, readArtifact, type Artifact } from "./artifacts";
 import { stateDir } from "./state";
 import { errorMessage } from "../src/lib/errors";
-import { writeAtomic } from "./fsx";
+import { readJsonFile, writeAtomic } from "./fsx";
 
 export const HOST_PATH = "/api/mcp-server";
 const SETTINGS_PATH = "/api/mcp-host";
@@ -47,16 +47,12 @@ function storeFile(): string {
 }
 
 export function hostState(): HostState {
-  try {
-    const raw = JSON.parse(fs.readFileSync(storeFile(), "utf8"));
-    return {
-      enabled: raw?.enabled === true,
-      ...(typeof raw?.tokenHash === "string" ? { tokenHash: raw.tokenHash } : {}),
-      ...(typeof raw?.tokenMadeAt === "number" ? { tokenMadeAt: raw.tokenMadeAt } : {}),
-    };
-  } catch {
-    return { enabled: false };
-  }
+  const raw = readJsonFile(storeFile()) as Partial<HostState> | null | undefined;
+  return {
+    enabled: raw?.enabled === true,
+    ...(typeof raw?.tokenHash === "string" ? { tokenHash: raw.tokenHash } : {}),
+    ...(typeof raw?.tokenMadeAt === "number" ? { tokenMadeAt: raw.tokenMadeAt } : {}),
+  };
 }
 
 function saveState(state: HostState): void {

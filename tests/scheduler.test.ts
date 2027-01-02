@@ -195,6 +195,67 @@ await test("a look that outlasts the tick does not let a second tick fire the sa
 });
 
 
+await test("a long script does not hold up the jobs beside it, and does not start twice", async () => {
+  let clock = at("2026-03-10T08:00:10").getTime();
+  const ran: string[] = [];
+  let end: () => void = () => undefined;
+  const long = job({ id: "long", prompt: "", command: "long.sh" }), short = job({ id: "short", prompt: "", command: "short.sh" });
+  const s = new Scheduler([long, short], {
+    now: () => clock, save: () => undefined, notify: () => undefined, observe: async () => "",
+    run: async () => { throw new Error("no model"); },
+    script: (_j, command) => { ran.push(command); return command === "long.sh" ? new Promise((r) => { end = () => r({ ok: true, output: "" }); }) : Promise.resolve({ ok: true, output: "" }); },
+  });
+  s.plan(long); s.plan(short);
+  for (let i = 0; i < 6; i += 1) { clock += 60_000; void s.tick(); await new Promise((r) => setTimeout(r, 0)); }
+  assert.equal(ran.filter((c) => c === "short.sh").length, 6);
+  assert.equal(ran.filter((c) => c === "long.sh").length, 1);
+  end();
+});
+
+await test("a change whose run failed, or was refused, is told at the next look; one that can never work, three times", async () => {
+  let clock = at("2026-03-10T08:00:10").getTime(), page = "a", refuse: string | null = null, ok = false;
+  const told: string[] = [];
+  const j = job({ id: "watch", watch: { kind: "page", target: "https://x.test" } });
+  const s = new Scheduler([j], {
+    now: () => clock, save: () => undefined, notify: () => undefined, observe: async () => page, allow: () => refuse,
+    run: async (_j, prompt) => { told.push(prompt); return { session: "s", done: Promise.resolve({ ok, error: ok ? null : "down", reply: "" }) }; },
+  });
+  s.plan(j);
+  const look = async () => { clock += 60_000; await s.tick(); await new Promise((r) => setTimeout(r, 0)); };
+  await look();
+  page = "b"; refuse = "the budget is spent";
+  await look(); await look();
+  assert.equal(told.length, 0);
+  assert.equal(j.runs?.length, 1, "one line for a change that waits, not one a look");
+  refuse = null;
+  await look();
+  assert.equal(told.length, 1);
+  ok = true;
+  await look();
+  assert.equal(told.length, 2, "the run that failed is made again");
+  assert.match(told[1]!, /\+ b/);
+  await look();
+  assert.equal(told.length, 2, "and once it has worked, no more");
+  page = "c"; ok = false;
+  for (let i = 0; i < 6; i += 1) await look();
+  assert.equal(told.length, 5);
+});
+
+await test("a time the clock jumps over runs after the jump, and 29 February is found years ahead", () => {
+  const was = process.env.TZ;
+  process.env.TZ = "America/New_York";
+  try {
+    assert.equal(iso(nextRun("30 2 * * *", at("2026-03-07T12:00:00"))), "2026-03-08 03:00");
+    assert.equal(iso(nextRun("30 2 * * *", at("2026-03-08T03:00:00"))), "2026-03-09 02:30", "once that day");
+    assert.equal(iso(nextRun("30 * * * *", at("2026-03-08T01:30:00"))), "2026-03-08 03:30", "an hourly one just goes on");
+    assert.equal(iso(nextRun("0 3 * * *", at("2026-03-07T12:00:00"))), "2026-03-08 03:00");
+  } finally {
+    if (was === undefined) delete process.env.TZ; else process.env.TZ = was;
+  }
+  assert.equal(iso(nextRun("0 8 29 2 *", at("2026-03-01T00:00:00"))), "2028-02-29 08:00");
+  assert.equal(nextRun("0 8 31 2 *", at("2026-03-01T00:00:00")), null);
+});
+
 await test("a job the budget holds back does not start, and keeps its place", async () => {
   const j = job();
   let clock = at("2026-03-10T08:00:10").getTime();

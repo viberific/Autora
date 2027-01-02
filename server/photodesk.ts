@@ -39,7 +39,7 @@ import { pickText, rememberPick, type Pick } from "./picked";
 import { stateDir } from "./state";
 import { staticDir } from "./staticfiles";
 import { isSessionId } from "./session-types";
-import { writeAtomic } from "./fsx";
+import { readJsonFile, writeAtomic } from "./fsx";
 
 
 /** The folder of a chat's picture: the working file, and whatever the command line is handed to read. */
@@ -120,14 +120,7 @@ const stateFile = (session: string) => path.join(folder(session), "state.json");
 function entryFor(session: string): Entry {
   let entry = entries.get(session);
   if (!entry) {
-    let saved: Partial<KeptRev> & { open?: boolean; since?: number; size?: { w: number; h: number }; layers?: number; log?: OfficeCommand[]; lseq?: number } | null = null;
-    if (isSessionId(session)) {
-      try {
-        saved = JSON.parse(fs.readFileSync(stateFile(session), "utf8"));
-      } catch {
-        // no state yet
-      }
-    }
+    const saved: Partial<KeptRev> & { open?: boolean; since?: number; size?: { w: number; h: number }; layers?: number; log?: OfficeCommand[]; lseq?: number } | null | undefined = isSessionId(session) ? readJsonFile(stateFile(session)) as typeof saved : null;
     entry = { open: Boolean(saved?.open), since: saved?.since ?? 0, ...keptRev(saved), size: saved?.size, layers: saved?.layers, line: Promise.resolve(), log: Array.isArray(saved?.log) ? saved.log : [], lseq: Number(saved?.lseq) || 0, readings: new Map() };
     entries.set(session, entry);
   }

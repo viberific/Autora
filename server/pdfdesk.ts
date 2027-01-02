@@ -32,7 +32,7 @@ import { markSeen } from "./windowseen";
 import { stateDir } from "./state";
 import { isSessionId } from "./session-types";
 import { errorMessage } from "../src/lib/errors";
-import { writeAtomic } from "./fsx";
+import { readJsonFile, writeAtomic } from "./fsx";
 import { Later } from "./later";
 
 type Desk = DeskSnapshot & {
@@ -115,7 +115,8 @@ function load(session: string): Desk | null {
   if (desks.has(session)) return desks.get(session) ?? null;
   if (!isSessionId(session)) return null;
   try {
-    const meta = JSON.parse(fs.readFileSync(path.join(DIR, `${session}.json`), "utf8"));
+    const meta = readJsonFile(path.join(DIR, `${session}.json`)) as Record<string, any> | null | undefined;
+    if (!meta) return null;
     const base = fs.readFileSync(path.join(DIR, `${session}.pdf`));
     const desk: Desk = {
       name: String(meta.name || "document.pdf"), base, items: Array.isArray(meta.items) ? meta.items : [],

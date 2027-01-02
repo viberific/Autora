@@ -285,6 +285,48 @@ await test("the service runs what is due, keeps a secret per webhook flow, and t
   assert.ok(!JSON.stringify(svc.view(hook)).includes(hook.token!), "the page never gets the secret back");
 });
 
+await test("a long flow does not hold up the others, and does not start twice", async () => {
+  let now = new Date(2026, 11, 17, 7, 59).getTime();
+  let end: () => void = () => undefined;
+  const w = world({ shell: (cmd) => cmd === "long" ? new Promise((r) => { end = () => r({ ok: true, output: "" }); }) : Promise.resolve({ ok: true, output: "" }) });
+  const svc = new FlowService(loadFlows([]), { save: () => undefined, io: () => w.io, failed: () => undefined, now: () => now });
+  const make = (name: string) => svc.create({ name, when: { kind: "schedule", cron: "* * * * *" }, steps: [{ kind: "run_command", args: { command: name } }] }, "person");
+  const long = make("long"), short = make("short");
+  for (let i = 0; i < 6; i += 1) { now += 60_000; void svc.tick(); await new Promise((r) => setTimeout(r, 0)); }
+  assert.equal(short.runs.length, 6);
+  assert.equal(long.runs.length, 0);
+  end();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(long.runs.length, 1);
+});
+
+await test("a change is told again when what followed it failed, and waits for the budget without being given up", async () => {
+  let fail = true, refusal: string | null = null;
+  const asked: string[] = [];
+  const w = world({
+    agent: async (task) => { asked.push(task); return { ok: !fail, text: "", usd: 0, session: null }; },
+    budgetRefusal: () => refusal,
+  });
+  const flow = flowOf([step("get_page", { url: "https://x.test", save: "page" }),
+    step("if", { left: "{page}", op: "changed" }, { then: [step("ask_agent", { task: "tell me: {what changed}" })] })]);
+  const go = () => runFlow(flow, w.io, { reason: "schedule", runId: "r" });
+  await go();
+  w.setPage("new words");
+  refusal = "spent";
+  for (let i = 0; i < 5; i += 1) assert.equal((await go()).ok, false);
+  refusal = null;
+  assert.equal((await go()).ok, false);
+  fail = false;
+  assert.equal((await go()).ok, true);
+  assert.equal(asked.length, 2);
+  assert.match(asked[1]!, /new words/);
+  await go();
+  assert.equal(asked.length, 2, "told once it worked");
+  w.setPage("newer words"); fail = true;
+  for (let i = 0; i < 6; i += 1) await go();
+  assert.equal(asked.length, 5, "three tries at one that never works");
+});
+
 await test("the editor moves, inserts, copies and removes blocks without touching the rest", () => {
   const inner = step("notify", { message: "x" });
   const branch = step("if", { left: "{a}", op: "empty" }, { then: [inner], else: [] });

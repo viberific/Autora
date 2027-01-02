@@ -154,6 +154,7 @@ import { noteSignInLapsed } from "./server/clibin";
 import { forgetCliThread } from "./server/llm-cli";
 import { skillRoutes } from "./server/routes/skills";
 import { healthRoutes } from "./server/routes/health";
+import { onFileTrouble } from "./server/fsx";
 import { classifyFailure, harnessRoutes, recordHarnessIssue } from "./server/harnesslog";
 import { asksForRedo, modelScore, recordModelSignal, turnModel, type Signal } from "./server/modelscore";
 import { judgeRoute, type GearModel } from "./server/routejudge";
@@ -5058,6 +5059,12 @@ async function startServer() {
 
   healthRoutes(app, { sweep });
   harnessRoutes(app);
+  /* A file of Autora's own that was damaged, or could not be written (server/fsx.ts): on the System page's list, and said
+     where the person is, since what was in it may look gone. */
+  onFileTrouble((t) => {
+    recordHarnessIssue("Autora's own files", t.kind, t.said);
+    notify({ tone: "error", title: t.kind === "damaged" ? "A file of Autora's was damaged" : "Autora cannot save", detail: t.said, session: null });
+  });
   taskRoutes(app, { version: VERSION });
 
   bridgeRoutes(app);

@@ -127,7 +127,7 @@ async function main() {
     await test("a turn the model could not answer is a failed task, however little it cost", async () => {
       app.decide = () => ({ status: 500, error: "the vendor is down" });
       const s = await app.newSession("down", "build");
-      await app.turn(s, "anything", 60_000);
+      await app.turn(s, "anything", 150_000); // the waits between tries alone add up to a minute (RETRY_BACKOFF_MS)
       app.decide = null;
       await new Promise((r) => setTimeout(r, 700));
       const row = await taskOf();

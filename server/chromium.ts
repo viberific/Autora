@@ -21,7 +21,7 @@ import { gpuCandidates, noteBrowserGpu, pickGpu, type GpuCandidate } from "./bro
 import { stateFilePath } from "./state";
 import type { BrowserCookie } from "./cookies";
 import { browserRoots, settleTree, sweepBrowsers } from "./processes";
-import { writeAtomic } from "./fsx";
+import { readJsonFile, writeAtomic } from "./fsx";
 import { CURSOR_SCRIPT, STEALTH_SCRIPT } from "./pagescripts";
 
 /* Playwright's types are not imported: the package is optional (see browser.ts). */
@@ -588,13 +588,8 @@ export async function saveCookies(context: BrowserContext) {
 }
 
 async function restoreCookies(context: BrowserContext) {
-  let saved: BrowserCookie[];
-  try {
-    const raw = JSON.parse(fs.readFileSync(cookieFile(), "utf8"));
-    saved = Array.isArray(raw) ? raw : [];
-  } catch {
-    return;
-  }
+  const raw = readJsonFile(cookieFile());
+  const saved: BrowserCookie[] = Array.isArray(raw) ? raw : [];
   const now = Date.now() / 1000;
   const key = (c: BrowserCookie) => `${c.name}\u0000${c.domain}\u0000${c.path}`;
   const have = new Set(((await context.cookies().catch(() => [])) as BrowserCookie[]).map(key));

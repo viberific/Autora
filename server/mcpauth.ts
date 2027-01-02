@@ -41,7 +41,7 @@ import type { OAuthClientInformationMixed, OAuthClientMetadata, OAuthTokens } fr
 import { log } from "./logs";
 import { stateDir } from "./state";
 import { errorMessage } from "../src/lib/errors";
-import { writeAtomic } from "./fsx";
+import { readJsonFile, writeAtomic } from "./fsx";
 
 /** Where the sign-in service sends the browser back to, under Autora's address. */
 export const CALLBACK_PATH = "/api/mcp/oauth/callback";
@@ -75,12 +75,8 @@ export function setAuthStoreFile(file: string) {
 }
 
 function readAll(): Record<string, Saved> {
-  try {
-    const raw = JSON.parse(fs.readFileSync(storeFile(), "utf8"));
-    return raw && typeof raw === "object" ? raw : {};
-  } catch {
-    return {};
-  }
+  const raw = readJsonFile(storeFile());
+  return raw && typeof raw === "object" ? raw as Record<string, Saved> : {};
 }
 
 function writeAll(all: Record<string, Saved>) {

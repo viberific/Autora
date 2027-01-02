@@ -51,7 +51,6 @@ const MAX_RUNS = 25;
 export class FlowService {
   private timer: NodeJS.Timeout | null = null;
   private inFlight = new Set<string>();
-  private ticking = false;
 
   constructor(
     readonly flows: StoredFlow[],
@@ -230,20 +229,17 @@ export class FlowService {
     this.timer = null;
   }
 
-  /** Start whatever is due. Each due flow is planned for its next time before any of them runs. */
+  /**
+   * Start whatever is due. Each due flow is planned for its next time before any of them runs, and the next tick does not
+   * wait for these to end: until 0.9.559 it did, and one long automation held up every other. `inFlight` keeps a flow from
+   * running twice at once. Resolves when they have ended, for the tests.
+   */
   async tick() {
-    if (this.ticking) return;
-    this.ticking = true;
-    try {
-      const due = this.flows.filter((f) =>
-        f.enabled && f.when.kind === "schedule" && !f.cron_error && f.next_run !== null && f.next_run * 1000 <= this.now() && !this.inFlight.has(f.id));
-      for (const f of due) this.plan(f);
-      if (due.length) this.hooks.save();
-      // Started side by side: a flow waiting on a slow page should not hold the others back.
-      await Promise.all(due.map((f) => this.run(f, "schedule")));
-    } finally {
-      this.ticking = false;
-    }
+    const due = this.flows.filter((f) =>
+      f.enabled && f.when.kind === "schedule" && !f.cron_error && f.next_run !== null && f.next_run * 1000 <= this.now() && !this.inFlight.has(f.id));
+    for (const f of due) this.plan(f);
+    if (due.length) this.hooks.save();
+    await Promise.all(due.map((f) => this.run(f, "schedule")));
   }
 }
 

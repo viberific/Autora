@@ -351,7 +351,7 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
       const why = "A default for games";
       icons.push({ label: "Stop", icon: <IconStop size={16} />, act: go("play"), why, keys: keys.some((k) => k.key === "Escape") ? undefined : "Esc" });
       icons.push({ label: "Restart", icon: <IconReload size={16} />, act: go("restart"), why });
-      if (document.fullscreenEnabled) icons.push({ label: "Full screen", icon: <IconMaximize size={16} />, act: go("fullScreen"), why });
+      if (document.fullscreenEnabled) icons.push({ label: "Fill the screen", icon: <IconMaximize size={16} />, act: go("fullScreen"), why });
       if (feels.length) icons.push({ label: "Feel", icon: <IconSliders size={16} />, act: () => undefined, opens: "Feel", why });
       icons.push(...lastIcons({ why, save: saveNow }));
       items.push(...feels);

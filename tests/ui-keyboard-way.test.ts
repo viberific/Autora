@@ -24,9 +24,12 @@ async function waitFor(what: string, ok: () => Promise<boolean>, ms = 30_000) {
 const inFrame = (page: Page) => page.evaluate(() => document.activeElement?.tagName === "IFRAME");
 /** Tab from the canvas until the piece's frame has the keys. */
 async function into(page: Page) {
-  await page.evaluate(() => document.querySelector<HTMLElement>(".pa-window")!.focus());
-  for (let i = 0; i < 12; i += 1) { await page.keyboard.press("Tab"); if (await inFrame(page)) return; }
-  throw new Error("Tab never reached the editor");
+  // The browser hands the keys to a frame a moment after the press, and a busy machine is slower at it than twelve presses are.
+  await waitFor("Tab to reach the editor", async () => {
+    await page.evaluate(() => document.querySelector<HTMLElement>(".pa-window")!.focus());
+    for (let i = 0; i < 12; i += 1) { await page.keyboard.press("Tab"); await sleep(60); if (await inFrame(page)) return true; }
+    return false;
+  });
 }
 const ring = (page: Page) => page.evaluate(() => { const c = getComputedStyle(document.querySelector(".pa-window")!, "::after"); return c.content === "none" ? "" : c.borderTopWidth; });
 /** Tab until the frame lets go; how many presses that took. */

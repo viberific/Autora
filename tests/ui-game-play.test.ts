@@ -139,9 +139,12 @@ async function main() {
       await page.keyboard.press("Escape");
       if (await page.locator(".pa-board-menu").count()) await page.keyboard.press("Escape");
       await page.waitForSelector(".pa-board-menu", { state: "detached" });
-      const before = (await skate(d.game)).speed;
+      // The keys are the game's again once the menu is gone: a press before that goes nowhere. At rest first, or a skater
+      // still rolling near its top speed cannot be seen to gain any.
+      await waitFor("the game to have the keys", () => page.evaluate(() => document.activeElement?.tagName === "IFRAME"), 8_000);
+      await waitFor("the skater to slow down", async () => (await skate(d.game)).speed < 120);
       await page.keyboard.down("ArrowUp");
-      await waitFor("the skater to roll again", async () => (await skate(d.game)).speed > Math.max(before + 60, 200));
+      await waitFor("the skater to roll again", async () => (await skate(d.game)).speed > 200);
       await page.keyboard.up("ArrowUp");
     });
 

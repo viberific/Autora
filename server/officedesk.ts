@@ -48,7 +48,7 @@ import { keepChosen, takeChosen } from "./officefiles";
 import { deskHooks, deskState } from "./pdfdesk";
 import { isSessionId } from "./session-types";
 import { errorMessage } from "../src/lib/errors";
-import { writeAtomic } from "./fsx";
+import { readJsonFile, writeAtomic } from "./fsx";
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 export type OfficeKind = "docx" | "pptx" | "xlsx";
@@ -539,7 +539,8 @@ function load(session: DeskKey): Desk | null {
   if (!isSessionId(sessionOf(session))) return null;
   try {
     const stem = stemOf(session);
-    const meta = JSON.parse(fs.readFileSync(path.join(DIR, `${stem}.json`), "utf8"));
+    const meta = readJsonFile(path.join(DIR, `${stem}.json`)) as Record<string, any> | null | undefined;
+    if (!meta) return null;
     const name = String(meta.name || "document.docx");
     const kind: OfficeKind = meta.kind === "pptx" || meta.kind === "xlsx" || meta.kind === "docx" ? meta.kind : kindOfName(name);
     const desk: Desk = {

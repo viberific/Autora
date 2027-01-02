@@ -33,7 +33,7 @@ function safeId(id: string): string | null {
 /* A chat that is never written down: see server/ephemeral.ts for the rule.
    Re-exported, because this is where the rest of the app has always asked. */
 import { ephemeralId, isEphemeral } from "./ephemeral";
-import { writeAtomic } from "./fsx";
+import { fileTrouble, keepDamaged, readJsonFile, writeAtomic } from "./fsx";
 export { ephemeralId, isEphemeral };
 
 function warn(what: string, err: any) {
@@ -45,14 +45,22 @@ function warn(what: string, err: any) {
 const pendingDocs = new Map<string, () => unknown>();
 let docTimer: NodeJS.Timeout | null = null;
 
-/** Read `<name>.json` from the state directory; null when absent or unreadable. */
+/** Read `<name>.json` from the state directory; null when absent or unreadable. An unreadable one is set aside (./fsx). */
 export function readDoc<T>(name: string): T | null {
-  try {
-    return JSON.parse(fs.readFileSync(path.join(stateDir(), `${name}.json`), "utf8")) as T;
-  } catch (err) {
-    if (errorField(err, "code") !== "ENOENT") warn(`could not read ${name}.json`, err);
-    return null;
-  }
+  return (readJsonFile(path.join(stateDir(), `${name}.json`)) as T | undefined) ?? null;
+}
+
+/* A write that failed is kept and tried again: until 0.9.559 the queue was emptied either way, so a full disk dropped
+   what was said in a chat with a line in the log and nothing else. The person is told once, until a write works again. */
+const RETRY_MS = 5_000;
+let unsaved = false;
+const unsavedMetas = new Map<string, StoredMeta>();
+
+function writeFailed(what: string, err: unknown) {
+  if (unsaved) return;
+  unsaved = true;
+  fileTrouble({ file: stateDir(), kind: "not saved",
+    said: `${errorField(err, "code") === "ENOSPC" ? "The disk is full: new messages and changes" : "New messages and changes"} could not be saved (${what}: ${errorMessage(err)}). They are kept in memory and tried again every few seconds; do not restart Autora before there is room.` });
 }
 
 /** Write `<name>.json` shortly, from whatever `get` returns then. */
@@ -72,14 +80,28 @@ export function dropDoc(name: string) {
 function flushDocs() {
   if (docTimer) clearTimeout(docTimer);
   docTimer = null;
-  for (const [name, get] of pendingDocs) {
+  let failed = false;
+  for (const meta of [...unsavedMetas.values()]) saveMeta(meta);
+  for (const [name, get] of [...pendingDocs]) {
+    let text: string;
     try {
-      writeAtomic(path.join(stateDir(), `${name}.json`), JSON.stringify(get(), null, 2));
+      text = JSON.stringify(get(), null, 2);
     } catch (err) {
+      // Not the disk's doing, and the next try would end the same.
       warn(`could not save ${name}.json`, err);
+      pendingDocs.delete(name);
+      continue;
+    }
+    try {
+      writeAtomic(path.join(stateDir(), `${name}.json`), text);
+      pendingDocs.delete(name);
+    } catch (err) {
+      failed = true;
+      writeFailed(`${name}.json`, err);
     }
   }
-  pendingDocs.clear();
+  if (!failed) { if (pendingLines.size === 0) unsaved = false; return; }
+  docTimer ??= setTimeout(flushDocs, RETRY_MS).unref();
 }
 
 // ---------------------------------------------------------------- sessions --
@@ -177,7 +199,8 @@ function tornTail(file: string, id: string): string {
 function flushLines() {
   if (lineTimer) clearTimeout(lineTimer);
   lineTimer = null;
-  for (const [id, lines] of pendingLines) {
+  let failed = false;
+  for (const [id, lines] of [...pendingLines]) {
     try {
       const dir = path.join(SESSIONS(), id);
       if (!madeDirs.has(id)) {
@@ -186,15 +209,38 @@ function flushLines() {
       }
       const file = path.join(dir, "events.jsonl");
       const data = tornTail(file, id) + lines.join("");
-      fs.appendFileSync(file, data, { mode: 0o600 });
+      appendWhole(file, data);
+      pendingLines.delete(id);
       const counts = countsCache.get(id);
       if (counts) counts.bytes = (counts.bytes ?? 0) + Buffer.byteLength(data);
       markCounts(id);
     } catch (err) {
-      warn(`could not save events for ${id}`, err);
+      failed = true;
+      // The folder may be what is missing, and the log's end is looked at again.
+      madeDirs.delete(id);
+      tailChecked.delete(id);
+      writeFailed("a chat's log", err);
     }
   }
-  pendingLines.clear();
+  if (!failed) { if (pendingDocs.size === 0) unsaved = false; return; }
+  lineTimer = setTimeout(flushLines, RETRY_MS);
+  lineTimer.unref?.();
+}
+
+/** Append all of it or none: a full disk takes the part that fits, and the next try would write that part twice. */
+function appendWhole(file: string, data: string) {
+  const fd = fs.openSync(file, "a", 0o600);
+  try {
+    const size = fs.fstatSync(fd).size;
+    try {
+      fs.writeFileSync(fd, data);
+    } catch (err) {
+      fs.ftruncateSync(fd, size);
+      throw err;
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
 }
 
 function markCounts(id: string) {
@@ -339,8 +385,11 @@ export function saveMeta(meta: StoredMeta) {
       path.join(SESSIONS(), meta.id, "meta.json"),
       JSON.stringify(counts ? { ...meta, counts } : meta, null, 2),
     );
+    unsavedMetas.delete(meta.id);
   } catch (err) {
-    warn(`could not save session ${meta.id}`, err);
+    unsavedMetas.set(meta.id, meta);
+    writeFailed("a chat's title and settings", err);
+    docTimer ??= setTimeout(flushDocs, RETRY_MS).unref();
   }
 }
 
@@ -372,6 +421,7 @@ export function saveSession<E>(session: StoredSession<E>) {
 export function deleteSession(id: string) {
   if (!safeId(id)) return;
   pendingLines.delete(id);
+  unsavedMetas.delete(id);
   countsCache.delete(id);
   dirtyCounts.delete(id);
   madeDirs.delete(id);
@@ -407,10 +457,22 @@ export function loadSessionIndex(): StoredMeta[] {
       if (!meta || typeof meta !== "object") continue;
       out.push({ ...meta, id });
     } catch (err) {
-      warn(`could not read ${id}/meta.json`, err);
+      const found = recovered(id, err);
+      if (found) out.push(found);
     }
   }
   return out;
+}
+
+/** A chat whose meta.json is damaged or gone still has what was said in it: listed from its log, under its first words. */
+function recovered(id: string, err: unknown): StoredMeta | null {
+  const file = path.join(SESSIONS(), id, "meta.json");
+  if (errorField(err, "code") !== "ENOENT") keepDamaged(file, err);
+  const events = loadSessionEvents<{ kind?: string; ts?: number; payload?: { title?: string; text?: string } }>(id);
+  if (events.length === 0) return null;
+  const of = (kind: string) => events.find((e) => e?.kind === kind);
+  const title = of("session.started")?.payload?.title || of("turn.user")?.payload?.text?.slice(0, 60) || "Recovered chat";
+  return { id, title: String(title), createdAt: Number(events[0]?.ts) || Date.now() };
 }
 
 /**

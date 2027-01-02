@@ -58,11 +58,16 @@ export interface Job {
   watch?: JobWatch | null;
   /** What the watcher saw last time. */
   last_seen?: { hash: string; text: string; at: number } | null;
+  /** How often the change now there has been tried and failed: after MAX_TRIES it counts as seen. */
+  tries?: number;
   /** Newest last. */
   runs?: JobRun[];
 }
 
 const MAX_RUNS = 20;
+/** A change whose run fails is told again at the next look, this many times in all, so a run that can never work does not
+    wake a model for ever. */
+export const MAX_TRIES = 3;
 
 // ------------------------------------------------------------------ cron --
 
@@ -139,19 +144,34 @@ function dayMatches(c: Cron, d: Date): boolean {
   return dom && dow;
 }
 
-/** The first matching minute strictly after `after`, or null within a year and a bit. */
+/** How far ahead to look: 29 February is eight years off when a century's turn is not a leap year. */
+const LOOK_AHEAD_MS = 3000 * 24 * 3600 * 1000;
+
+/** Whether the clock jumped just before `d` over an hour the job names: 2:30 on the night summer time starts. */
+function jumpedOver(c: Cron, d: Date): boolean {
+  if (c.hour.star || d.getMinutes() !== 0) return false;
+  const was = new Date(d.getTime() - 1);
+  for (let h = was.getDate() === d.getDate() ? was.getHours() + 1 : 0; h < d.getHours(); h += 1) if (c.hour.values.has(h)) return true;
+  return false;
+}
+
+/**
+ * The first matching minute strictly after `after`, or null when there is none within eight years. A time that does not
+ * exist that day, because the clock goes forward over it, is the first minute after the jump, as in cron itself.
+ */
 export function nextRun(expr: string, after: Date): Date | null {
   const c = parseCron(expr);
   const d = new Date(after.getTime());
   d.setSeconds(0, 0);
   d.setMinutes(d.getMinutes() + 1);
-  const limit = after.getTime() + 400 * 24 * 3600 * 1000;
+  const limit = after.getTime() + LOOK_AHEAD_MS;
   while (d.getTime() <= limit) {
     if (!c.month.values.has(d.getMonth() + 1) || !dayMatches(c, d)) {
       d.setDate(d.getDate() + 1);
       d.setHours(0, 0, 0, 0);
       continue;
     }
+    if (jumpedOver(c, d)) return d;
     if (!c.hour.values.has(d.getHours())) {
       d.setHours(d.getHours() + 1, 0, 0, 0);
       continue;
@@ -261,31 +281,22 @@ export class Scheduler {
     return this.inFlight.has(id);
   }
 
-  /** Whether a tick is still working through what was due. */
-  private ticking = false;
+  /** Watchers being looked at now: a slow page can outlast the job's own interval. */
+  private looking = new Set<string>();
 
-  /** Fire whatever is due. Exposed for tests. */
+  /**
+   * Start whatever is due, side by side: one job's slow page or long script does not hold the others back, and the next
+   * tick does not wait for this one. Resolves when all of them have started (a script: ended). Exposed for tests.
+   */
   async tick() {
-    /* One at a time. A watcher's look at a slow page can outlast the
-       interval, and a second tick then worked through the same due list
-       beside the first: the jobs it had not reached yet were due to both. */
-    if (this.ticking) return;
-    this.ticking = true;
-    try {
-      const due = this.jobs.filter((j) =>
-        j.enabled && !j.cron_error && j.next_run !== null && j.next_run * 1000 <= this.now() &&
-        !this.inFlight.has(j.id));
-      // All planned before any runs, so a slow run cannot be fired twice.
-      for (const job of due) this.plan(job);
-      if (due.length > 0) this.hooks.save();
-      for (const job of due) {
-        if (job.command) await this.runScript(job, "schedule");
-        else if (job.watch) await this.check(job);
-        else await this.fire(job, job.prompt, "schedule");
-      }
-    } finally {
-      this.ticking = false;
-    }
+    const due = this.jobs.filter((j) =>
+      j.enabled && !j.cron_error && j.next_run !== null && j.next_run * 1000 <= this.now() &&
+      !this.inFlight.has(j.id) && !this.looking.has(j.id));
+    // All planned before any runs, so a slow run cannot be fired twice.
+    for (const job of due) this.plan(job);
+    if (due.length > 0) this.hooks.save();
+    await Promise.all(due.map((job) => job.command ? this.runScript(job, "schedule")
+      : job.watch ? this.check(job) : this.fire(job, job.prompt, "schedule")));
   }
 
   /** Run a script job's command now. No model, no session; the run is recorded, and a failure is told. */
@@ -322,32 +333,47 @@ export class Scheduler {
   async check(job: Job, force = false): Promise<"changed" | "same" | "baseline" | "error"> {
     if (!job.watch) return "error";
     let text: string;
+    this.looking.add(job.id);
     try {
       text = await this.hooks.observe(job.watch);
     } catch (err) {
       job.last_error = `Could not look at ${job.watch.target}: ${errorMessage(err)}`;
       this.hooks.save();
       return "error";
+    } finally {
+      this.looking.delete(job.id);
     }
     const hash = hashOf(text);
     const before = job.last_seen;
-    job.last_seen = { hash, text: text.slice(0, 200_000), at: Math.floor(this.now() / 1000) };
+    const changed = Boolean(before && before.hash !== hash);
+    const seen = () => {
+      job.last_seen = { hash, text: text.slice(0, 200_000), at: Math.floor(this.now() / 1000) };
+      delete job.tries;
+    };
+    /* A change is remembered only once its run has gone well (below): remembered first, a run that failed, or that the
+       day's budget refused, was the last anyone heard of it. */
+    if (!changed) seen();
     job.last_error = null;
     this.hooks.save();
     if (!before && !force) return "baseline";
-    if (before && before.hash === hash && !force) return "same";
+    if (!changed && !force) return "same";
 
     const what = job.watch.kind === "page" ? "page" : job.watch.kind === "file" ? "file" : "command output";
-    const change = before && before.hash !== hash
+    const change = before && changed
       ? `The ${what} you are watching (${job.watch.target}) changed since ${
         new Date(before.at * 1000).toISOString()}.\n${describeChange(before.text, text)}`
       : `Checked by hand. The ${what} you are watching (${job.watch.target}) currently reads:\n${text.slice(0, 4000)}`;
-    await this.fire(job, `${job.prompt}\n\n[Autora: ${change}]`, force ? "manual" : "change");
-    return before && before.hash !== hash ? "changed" : "same";
+    await this.fire(job, `${job.prompt}\n\n[Autora: ${change}]`, force ? "manual" : "change", (ok) => {
+      if (!changed) return;
+      job.tries = (job.tries ?? 0) + 1;
+      if (ok || job.tries >= MAX_TRIES) seen();
+    });
+    return changed ? "changed" : "same";
   }
 
-  /** Run a job's prompt now, in a fresh session. Resolves once it has started. */
-  async fire(job: Job, prompt: string, reason: JobRun["reason"]): Promise<string | null> {
+  /** Run a job's prompt now, in a fresh session. Resolves once it has started; `ended` hears how it went, unless it was
+      refused or already running. */
+  async fire(job: Job, prompt: string, reason: JobRun["reason"], ended?: (ok: boolean) => void): Promise<string | null> {
     if (this.inFlight.has(job.id)) return null;
     /* Asked before anything is spent. A refused job still gets a run
        recorded, so the Automations page shows why it did nothing. */
@@ -355,7 +381,9 @@ export class Scheduler {
     if (refused) {
       const at = Math.floor(this.now() / 1000);
       const run: JobRun = { at, finished: at, reason, session: null, ok: false, error: refused, summary: "" };
-      job.runs = [...(job.runs ?? []), run].slice(-MAX_RUNS);
+      // Refused again for the same reason (a watcher whose change is still waiting): one line in its list, not one a look.
+      const had = job.runs ?? [];
+      job.runs = [...(had.at(-1)?.error === refused ? had.slice(0, -1) : had), run].slice(-MAX_RUNS);
       job.last_run = at;
       job.last_error = refused;
       this.hooks.save();
@@ -386,6 +414,7 @@ export class Scheduler {
           run.finished = Math.floor(this.now() / 1000);
           job.last_error = run.error;
           this.inFlight.delete(job.id);
+          ended?.(run.ok);
           this.hooks.save();
           this.hooks.notify(job, run);
         });
@@ -395,6 +424,7 @@ export class Scheduler {
       run.finished = run.at;
       job.last_error = run.error;
       this.inFlight.delete(job.id);
+      ended?.(false);
       this.hooks.save();
       this.hooks.notify(job, run);
       return null;

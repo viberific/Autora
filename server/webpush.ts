@@ -22,7 +22,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import { errorField } from "../src/lib/errors";
-import { writeAtomic } from "./fsx";
+import { readJsonFile, writeAtomic } from "./fsx";
 
 /** A browser's subscription, as its push manager hands it over. */
 interface WebSubscription {
@@ -198,16 +198,13 @@ export class WebPush {
 
   private load(): Doc {
     if (this.doc) return this.doc;
-    try {
-      const parsed = JSON.parse(fs.readFileSync(this.file, "utf8")) as Doc;
-      if (parsed?.vapid?.publicKey && parsed.vapid.privateJwk) {
-        parsed.subscriptions = Array.isArray(parsed.subscriptions) ? parsed.subscriptions : [];
-        this.doc = parsed;
-        return parsed;
-      }
-    } catch {
-      // Absent or unreadable: a new key, below.
+    const parsed = readJsonFile(this.file) as Doc | null | undefined;
+    if (parsed?.vapid?.publicKey && parsed.vapid.privateJwk) {
+      parsed.subscriptions = Array.isArray(parsed.subscriptions) ? parsed.subscriptions : [];
+      this.doc = parsed;
+      return parsed;
     }
+    // Absent or unreadable: a new key.
     this.doc = { vapid: makeVapid(), subscriptions: [] };
     this.save();
     return this.doc;

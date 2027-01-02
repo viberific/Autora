@@ -406,7 +406,7 @@ export const Thread = memo(function Thread({
     // a second feels seasick. Nor is a conversation being opened: it is
     // already at its end when it is first seen.
     if (!finger.current) toBottom(isNewTurn && !landing ? "smooth" : "auto");
-  }, [count, tailLength, busy, stuck, toBottom, landing]);
+  }, [count, tailLength, busy, stuck, toBottom, landing, finger]);
 
   // Shown once the content has kept its size for LAND_QUIET_MS, or at LAND_MAX_MS whatever it is doing.
   const hasContent = count > 0 || outbox.length > 0;
@@ -459,7 +459,7 @@ export const Thread = memo(function Thread({
     // the reader was left a card behind with a New messages pill they never
     // asked for.
     if (wentUp) setStuck(false);
-  }, []);
+  }, [finger]);
 
   // Watch the content, not just the viewport: a screenshot decoding a beat
   // after its card renders grows the thread under whoever is reading the live
@@ -478,7 +478,7 @@ export const Thread = memo(function Thread({
     observer.observe(el);
     if (content) observer.observe(content);
     return () => observer.disconnect();
-  }, [stuck, toBottom, count]);
+  }, [stuck, toBottom, count, finger]);
 
   if (buckets.length === 0 && !busy && outbox.length === 0) {
     if (loading) return <div className="empty" aria-busy="true" />;

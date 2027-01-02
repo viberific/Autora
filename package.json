@@ -1,7 +1,7 @@
 {
   "name": "autora",
   "private": true,
-  "version": "0.9.558",
+  "version": "0.9.559",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -10,7 +10,7 @@
     "dev": "tsx server.ts",
     "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --outfile=dist/server.cjs && esbuild src/widget/three.ts --bundle --format=esm --minify --outfile=dist/widget/three.js && node scripts/build-delegates.mjs && npm --prefix spectra-editor run build && npm --prefix opencut-editor run build && npm --prefix gdevelop-editor run build && npm --prefix autora-3d run build",
     "start": "node dist/server.cjs",
-    "lint": "npm run typecheck && eslint .",
+    "lint": "npm run typecheck && eslint . --max-warnings 0",
     "unused": "knip --no-progress",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.server.json && tsc --noEmit -p tsconfig.test.json && tsc --noEmit -p tsconfig.test-3d.json && npm --prefix spectra-editor run typecheck && npm --prefix opencut-editor run typecheck && npm --prefix gdevelop-editor run typecheck && npm --prefix autora-3d run typecheck",
     "test": "tsx tests/run.ts",

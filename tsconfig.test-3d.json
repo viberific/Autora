@@ -9,6 +9,7 @@
     "tests/round-3d.test.ts",
     "tests/forces-3d.test.ts",
     "tests/hold-3d.test.ts",
+    "tests/use-3d.test.ts",
     "tests/way-3d.test.ts",
     "tests/mesh-import.test.ts",
     "tests/sculpt-brush.test.ts",
