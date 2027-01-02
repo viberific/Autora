@@ -219,6 +219,23 @@
   /* What the page says of this piece: who writes its words (S-G1), whether its work can go into another now, whether it fills the board. */
   let writes = "agent", links = false, maxed = false;
   const pieceAct = (action, arg) => void tell("piece", arg === undefined ? { action } : { action, arg });
+  /* What is linked in is changed where it comes from: a double-click on it goes there (S-L3). It is known by the mark it carries in its alt
+     text (src/lib/panacea/joins.ts, joinMark), which ProseMirror's node for it has. A slide is one drawing, with nothing to find there. */
+  const marked = (v) => { try { return /autora-join:([^"'\\&<>]+)/.exec(JSON.stringify(v) ?? "")?.[1] ?? ""; } catch { return ""; } };
+  function linkedAt(el) {
+    for (let at = el; at instanceof Element && !at.matches(".ProseMirror, body"); at = at.parentElement) {
+      const node = at.pmViewDesc?.node;
+      const from = node && marked([node.attrs, node.isLeaf ? node.marks.map((m) => m.attrs) : 0]);
+      if (from) return from;
+    }
+    return "";
+  }
+  if (DOC) document.addEventListener("dblclick", (e) => {
+    const from = linkedAt(e.target);
+    if (!from) return;
+    e.preventDefault(); e.stopPropagation();
+    pieceAct("source", from);
+  }, true);
   /** The piece's own actions: the page does them, not the editor. */
   const ACTS = {
     save: ["Save", "save", "Ctrl+S", "keep"], rename: ["Rename", "pencil", "F2"], new: [`New ${WHAT}`, "file-plus"], load: ["Open a file…", "folder-open"], versions: ["History", "history", "", "versions earlier restore"], duplicate: ["Duplicate", "copy"],
@@ -342,7 +359,7 @@
     e.act = (at) => rb.turn(() => now.press(at));
     if (tool.field && now.type === "checkbox") return { ...e, on: !!now.value, stay: true, act: () => rb.turn(() => rb.setField(tool, !(offered(tool) || now).value)) };
     if (tool.field) return { ...e, control: () => stepper(tool, { now: () => parseFloat((offered(tool) || now).value), set: (v) => rb.setField(tool, v), by: 0.5, least: 0 }) };
-    if (tool.toggle) { e.on = !!now.on; e.stay = !MAP.shuts.test(tool.at || tool.id); }
+    if (tool.toggle) { e.on = !!now.on || !!(tool.is && sheet()?.has[tool.is]); e.stay = !MAP.shuts.test(tool.at || tool.id); }
     if (tool.list || tool.id === "fontfamily") { e.fonts = tool.id === "fontfamily"; e.rows = () => choicesOf(tool); e.take = (row) => rb.turn(() => rb.choose(tool, row, row.at)); }
     else if (tool.value) e.control = () => valueOf(tool);
     return e;

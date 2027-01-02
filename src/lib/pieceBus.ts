@@ -16,6 +16,8 @@ export type PieceAction =
   | "duplicate"
   /** A part of a sheet (the cells picked, as the argument) linked on its own (LK-5). */
   | "linkpart"
+  /** A double-click on what is linked in: go to the piece it comes from (the argument, as a join names it; S-L3). */
+  | "source"
   /** Who writes a document's words: the person, or Autora (docs/PANACEA-SPEC.md, S-G1). */
   | "writes"
   /** Open the piece's menu (a right-click on its handle, outside the editor's frame). */

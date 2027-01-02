@@ -23,7 +23,7 @@
   const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || "");
   /* `key`: the keys the editor itself hears, where the button does not say them. "Control+" is that key on a Mac too, "Ctrl+" is Cmd there.
      `with`: offered only while that other command is, for a button the editor never greys. `needs`: the same for what the open sheet has
-     (`__autoraSheet`: a pivot table, a filter in use, a formula in the cell). `picks`: it is done to every row (or column) picked, and
+     (`__autoraSheet`: a pivot table, a filter in use, a formula in the cell). `is`: what of those says it is on, for a switch whose button does not. `picks`: it is done to every row (or column) picked, and
      its name says how many. */
   /** A command of the ribbon, by its tab and its name there, as ribbon.js reads them. */
   const r = (at, label, icon, o) => ({ id: `r:${at}`, at, label, icon, ...o });
@@ -265,7 +265,7 @@
       { name: "Data", icon: "funnel", hush: "on a thing", items: [
         k("sort", "home:sort & filter", "Sort & filter", "arrow-down-a-z", { ...L, says: "order" }), k("cond", "home:conditional formatting", "Conditional formatting", "palette"), k("astable", "home:format as table", "Format as a table", "table", L), r("data:data validation", "Rules for a cell…", "list-checks", { says: "validation dropdown" }),
         r("home:fill", "Fill down or across", "arrow-down-to-line", L), r("data:flash fill", "Fill by example", "zap", { says: "flash fill", key: "Ctrl+E" }), r("data:text to columns", "Split text into columns", "split", L), r("data:remove duplicates", "Remove duplicates…", "copy-x"), r("home:clear", "Clear", "eraser", L),
-        sub("Filter", "funnel", [r("data:filter", "Filter", "funnel", T), r("data:advanced", "Filter by conditions…", "list-filter"), r("data:reapply", "Filter again", "refresh-cw", { needs: "filtered" }), r("data:clear", "Clear the filter", "funnel-x", { needs: "filtered" })]),
+        sub("Filter", "funnel", [r("data:filter", "Filter", "funnel", { ...T, is: "filter" }), r("data:advanced", "Filter by conditions…", "list-filter"), r("data:reapply", "Filter again", "refresh-cw", { needs: "filtered" }), r("data:clear", "Clear the filter", "funnel-x", { needs: "filtered" })]),
         sub("Summaries", "sigma", [
           r("data:subtotal", "Subtotals…", "sigma"), r("data:pivottable", "Pivot table…", "table-2"), r("insert:edit pivottable", "Edit the pivot table…", "pencil", { needs: "pivot" }), r("data:refresh", "Refresh the pivot table", "refresh-cw", { needs: "pivotsHere" }), r("data:refresh all", "Refresh every pivot table", "refresh-cw", { needs: "pivots" }), r("insert:slicer", "Slicer…", "list-filter", { needs: "pivot" }), r("insert:timeline", "Timeline…", "calendar", { needs: "pivot" }),
           r("data:consolidate", "Consolidate…", "combine"), r("data:what-if analysis", "What if", "target", { ...L, says: "goal seek" }),

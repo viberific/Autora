@@ -60,7 +60,7 @@ for (const e of EDITORS) {
   }
   step(`types: ${e.dir}`, "npm", ["--prefix", e.dir, "run", "typecheck"]);
 }
-step("eslint", process.execPath, [tool("eslint", "eslint.js"), "."]);
+step("eslint", process.execPath, [tool("eslint", "eslint.js"), ".", "--max-warnings", "0"]);
 step("unused code (knip)", process.execPath, [tool("knip", "knip.js"), "--no-progress"]);
 step("release", "python3", [".github/scripts/check_release.py", "--base", base, "--head", "HEAD"]);
 if (!process.argv.includes("--no-tests")) {

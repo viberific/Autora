@@ -220,6 +220,18 @@ repo: https://github.com/viberific/Autora
 support: https://github.com/viberific/Autora/issues
 gallery: []
 releaseNotes: >-
+  0.9.559: Autora was gone through from end to end, and what was broken, half finished or in the way was put right.
+
+  Nothing gets lost: a damaged file, a full disk or a run that fails no longer costs you a chat or your settings. What you were typing stays with the chat you typed it in. Automations run side by side instead of waiting for each other, and a button that could not do its job says so.
+
+  On a phone the chat's name has room, a held finger opens the menu of a card or a panel, and menus and panes use the whole screen.
+
+  Find looks through everything you have: chats and what was said in them, files, notebooks, memories and skills. Every piece can be duplicated and has the same History, now also Games and the apps you build, so you can always go back to before a change. What you do with files, tables and links needs no writing by hand.
+
+  Documents offers the right spelling at the top of its menu, and double-clicking a table or a picture linked from elsewhere takes you to where it comes from. In Spreadsheets a chart follows rows you delete or add, the filter shows when it is on, and a pivot table is easier to fill in. In a PDF, one click with Add text, a callout or a shape puts one there. Images has all its layers in its own menu, and the old bar is gone. Video shows which scene you are in and can start a new one. In 3D, Undo stops at the model you opened.
+
+  Links keep the notes you put on a linked PDF page, follow a renamed file and go round what is in their way. Learn can now point at the controls inside the editors, and a menu can show you how. There is one Tools page, one look for dates, names, switches and failed replies, and many texts are shorter.
+
   0.9.558: Autora 3D is hard to knock over now. Big jobs (a whole engine, a long test, a fine sculpt) no longer freeze the rest of Autora while they run: you can go on chatting, and Stop stops them. What you change by hand while Autora is building is kept, and so is what it was building. Balls and blended shapes larger than a few centimetres are properly closed, so they print and measure right. Round shapes and skeletons stay exactly as they were when a model is opened again. A damaged model opens with everything that can still be drawn, and the file as it was is put in Artifacts first. If your phone takes the graphics away while Autora is in the background, the picture comes back, and a browser without 3D graphics tells you so instead of showing an empty window.
 
   0.9.557: In Games, Play is yours. The keys go straight to the game the moment it starts, nothing lies over it any more, and on a phone the keys it listens to are buttons under your thumbs, in a game you export too. Right-click a running game for Stop, Restart, Full screen and the new Feel: sliders for speed, jump, gravity and whatever else decides how your game plays, which change it while you are playing. Escape stops it. Ask Autora for a change while you play and the game starts again with it. Autora now checks that a game can actually be controlled and seen before it says it is done, and builds 3D games from a player that walks, jumps and is stopped by walls. Plain 3D boxes show their own colour instead of a pink placeholder, and a 3D scene opens with all of it in view.

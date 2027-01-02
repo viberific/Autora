@@ -71,8 +71,8 @@ Phase 1 was tested in Chromium in a container, with a scripted model. Everything
 | P2-B10 | **DONE** (0.9.559: the page is drawn again instead of made again, so its notes, size and links stay) | A PDF's linked page is made afresh when its photo changes, and notes put on that page are lost |
 | P2-B11 | **DONE** (0.9.559: a caption follows a rename until the person writes their own) | A linked thing's caption does not follow a later rename of its source |
 | P2-B12 | **DONE** (0.9.559: a line goes over or under a piece in its way (src/lib/panacea/linkLine.ts)) | A link's line passes behind a third piece standing between the two |
-| P2-B13 | **BUILD** | Double-click on linked content in a document or a deck goes to its source (LK-4) |
-| P2-B14 | **CHECK** | LK-1, LK-2 and S-L4 (a link to a part is never taken for a link to the whole): read each against the app as it is now |
+| P2-B13 | **DONE** (0.9.559: in a document, for a table and a picture; a slide is one drawing the click cannot be told apart on, so there it stays the line's Go to) | Double-click on linked content in a document or a deck goes to its source (LK-4) |
+| P2-B14 | **BUILD** (read against the app in 0.9.559: every piece has its node and Link to…, a part is named on its line and has a chip of its own, so it is not taken for the whole; not there: a node on the picked cells themselves, and the linked cells tinted in their sheet) | LK-1, LK-2 and S-L4 (a link to a part is never taken for a link to the whole): read each against the app as it is now |
 
 **The canvas, Maximise and the phone**
 
@@ -100,12 +100,12 @@ Phase 1 was tested in Chromium in a container, with a scripted model. Everything
 | P2-C6 | **DONE** (0.9.559: the dialog has a line per field; on a phone a pane is the whole width; no tip on a named equation) | The Pivot table dialog is dense; on a phone the Rules pane leaves a strip of grid beside it; the equation gallery's tip repeats its caption |
 | P2-C7 | **DONE** (0.9.559: a chart follows deleted and added rows and columns; "Count: 9" was right, it counts the cells picked that hold something) | Sheets: deleting a chart's rows keeps the old bars, and the foot said "Count: 9" |
 | P2-C45 | **FIX** | Documents: a section break still clears what Undo had, two seconds later (the editor learns of a section from the file only; `hasNewSection` in `office/patches/0026`), and so does a change Autora makes to the document while it is open |
-| P2-C46 | **CHECK** | Documents: a style or theme changed by hand, then saved. Since patch 0026 its look is read back from the file without the rest; looked at in the code, not on the screen |
+| P2-C46 | **DONE** (0.9.559: looked at on the screen: what is changed is kept through a save. A theme font did nothing in a document that names its own font, as the ones Autora makes do; it does now: `office/patches/0029`, `tests/ui-office-theme-fonts.test.ts`) | Documents: a style or theme changed by hand, then saved. Since patch 0026 its look is read back from the file without the rest; looked at in the code, not on the screen |
 | P2-C47 | **UNKNOWN** | Undo after a save in Music, Video, Images, Games, 3D and PDF. It was broken in Documents and Slides and nobody had noticed (`tests/ui-undo-saved.test.ts` covers the three Office editors). The PDF editor is known to forget its steps at Save |
 | P2-C48 | **DONE** (0.9.559: it aims at where the editor will be once the move is done) | Video at a plain http address, on a machine so busy that moving the clip takes longer than an eighth of a second: a clip at double speed is moved on again and again and its pictures stay up to a second behind while it plays (paused and exported it is exact). `opencut-editor/src/autora/plain/frames.ts` could aim at where the editor will be, by how long the last move took |
 | P2-C8 | **DONE** (0.9.559: looked at again: Equation and Split the page open what they say, Page number and Date open their lists, Compare asks for a file) | Documents: Equation, Compare, Page number and Date, run by typing their names, showed nothing in one sweep |
 | P2-C9 | **DONE** (0.9.559: looked at again: Split the page works from inside a table) | Documents: "Split the page" in a table worked 0 times in 4; in Outline view a double click picked the whole window |
-| P2-C10 | **CHECK** | Sheets: whether pivot and filter show as pressed; the formula bar on a phone |
+| P2-C10 | **DONE** (0.9.559: a filter that is on is ticked; the formula bar is meant to show only while a cell is typed in (S-K2), on a phone too) | Sheets: whether pivot and filter show as pressed; the formula bar on a phone |
 | P2-C11 | **UNKNOWN** | Dark theme: Compare and the versions view in Documents; white-filled text boxes and shapes on a dark sheet |
 | P2-C12 | **UNKNOWN** | Slides: video, 3D model, fonts, background picture, picture fill, lists as sub-menus, Merge cells, the slide sorter |
 | P2-C13 | **UNKNOWN** | Sheets: Checkbox, Suggested charts, a Column chart from one cell, "Side by side or stacked", the sheet tab's menu, hiding and showing sheets, whether a pasted picture survives a save |

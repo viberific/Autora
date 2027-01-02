@@ -10,7 +10,7 @@
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { chromium, type Page } from "playwright-core";
+import { chromium, type Locator, type Page } from "playwright-core";
 import { sleep, startApp } from "./e2e-harness";
 import { CHROME } from "./chrome";
 import { groupRow } from "./ui-menu-groups";
@@ -72,6 +72,22 @@ async function main() {
       await page.mouse.up();
       await until("the join", async () => (await joins()).some((j) => j.from === "engine:sheets" && j.to === "engine:pages"), 10_000);
       await until("the line between them", async () => (await page.locator(".pa-joins line, .pa-joins path, .pa-joins polygon").count()) > 0, 10_000);
+    });
+
+    /** Where a piece is pressed twice, for what was linked into it: the camera goes to `to`, which then fills more of the room. */
+    const goesTo = async (pg: Page, from: Locator, inFrame: string, to: Locator) => {
+      const frame = (await (await from.locator("iframe").first().elementHandle())!.contentFrame())!;
+      const wide = async () => (await to.boundingBox())!.width;
+      const spot = frame.locator(inFrame).first();
+      await spot.waitFor({ timeout: 30_000 });
+      const before = await wide();
+      await spot.dblclick({ position: { x: 12, y: 8 } });
+      await until("the camera at the source", async () => (await wide()) > before * 1.3, 8_000);
+    };
+    await test("a double-click on the linked table goes to the sheet it comes from (S-L3)", async () => {
+      await goesTo(page, doc, ".ProseMirror table", sheet);
+      await page.getByRole("button", { name: "Show all work" }).first().click();
+      await sleep(1500);
     });
 
     await test("the node's list offers the document under Show live in; picking it again is the same join, not a second (S-L1a)", async () => {

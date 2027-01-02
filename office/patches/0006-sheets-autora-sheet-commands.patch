@@ -2,7 +2,7 @@ diff --git a/apps/sheets/src/renderer/App.tsx b/apps/sheets/src/renderer/App.tsx
 index c077b0e..51af3fe 100644
 --- a/apps/sheets/src/renderer/App.tsx
 +++ b/apps/sheets/src/renderer/App.tsx
-@@ -1663,6 +1663,56 @@ export function App({
+@@ -1663,6 +1663,57 @@ export function App({
      installFilterRangeOutlineSuppression(runtime)
      loadSnapshotIntoUniver(runtime, initialSnapshot, 'new-workbook', 'Untitled')
      univerRef.current = runtime
@@ -50,6 +50,7 @@ index c077b0e..51af3fe 100644
 +            pivots: files.some((s) => s.pivotTables.length > 0),
 +            pivotsHere: files.some((s) => s.id === sheet.getSheetId() && s.pivotTables.length > 0),
 +            pivot: isSelectionInPivotImpl(pivotContext()),
++            filter: Boolean(filter),
 +            filtered: filterColumns.some((c) => filter?.getColumnFilterCriteria(c)),
 +            formula: Boolean(sheet.getActiveRange()?.getFormula()),
 +          },
@@ -59,7 +60,7 @@ index c077b0e..51af3fe 100644
      // The hidden spare can have a canvas/editor before Univer finishes booting.
      // Expose its lifecycle readiness only to explicitly enabled e2e drivers.
      if ((window as unknown as Record<string, unknown>).__genofficeDebugHooks === true) {
-@@ -1966,6 +2016,8 @@ export function App({
+@@ -1966,6 +2017,8 @@ export function App({
      // any, then lands in the journal). Reported on open/close only — never per
      // keystroke.
      const syncCellEditorPending = (): void => {

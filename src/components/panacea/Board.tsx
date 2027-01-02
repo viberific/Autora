@@ -1663,8 +1663,10 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   /* A piece with no title bar (docs/PANACEA-SPEC.md, section 3) has its board actions in its menu: Maximise, Close (which
      always asks, S-W8), Link to… (the node's own list), Rename (its handle's name becomes a field). */
   const windowlessKey = hosted.filter((w) => isWindowless(w.mode)).map((w) => `${w.id}:${w.key}`).join("|");
-  const boardActs = useRef({ toggleMax, onCloseWork, startLinking });
-  boardActs.current = { toggleMax, onCloseWork, startLinking };
+  /** To the piece a link comes from, from the line's menu or a double-click on what it put there. */
+  const toSource = (id: string) => { const source = hosted.find((w) => w.id === id); if (source) { handle.current?.jump(source.id); onJumpWork?.(source.mode); } };
+  const boardActs = useRef({ toggleMax, onCloseWork, startLinking, toSource });
+  boardActs.current = { toggleMax, onCloseWork, startLinking, toSource };
   /* Each piece's menu offers Link to… only while its work has somewhere to go (S-M6): told by the board, which knows. */
   const linkAbleKey = hosted.map((w) => `${w.key}:${onLink ? linkChoices(w.id).length > 0 : false}`).join("|");
   useEffect(() => {
@@ -1682,6 +1684,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       if (action === "rename") { setPieceStatus(work.key, { renaming: true }); return true; }
       if (action === "linkto") { boardActs.current.startLinking(work.id); return true; }
       if (action === "linkpart" && typeof arg === "string" && PART_RANGE.test(arg)) { boardActs.current.startLinking(work.id, arg); return true; }
+      if (action === "source" && typeof arg === "string") { boardActs.current.toSource(arg.split("#")[0]!); return true; }
       return false;
     }));
     return () => offs.forEach((off) => off());
@@ -2051,7 +2054,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
         const source = hosted.find((w) => w.id === from);
         const close = () => setJoinMenu(null);
         const items: BoardMenuItem[] = [
-          ...(source ? [{ label: `Go to ${windowName(from)}`, icon: <IconArrowRight size={15} />, act: () => { close(); handle.current?.jump(source.id); onJumpWork?.(source.mode); } }] : []),
+          ...(source ? [{ label: `Go to ${windowName(from)}`, icon: <IconArrowRight size={15} />, act: () => { close(); toSource(source.id); } }] : []),
           { label: "Make a copy", icon: <IconCopy size={16} />, act: () => { close(); unjoin(from, to, "copy", part); } },
           { label: "Unlink", icon: <IconX size={16} />, items: [{ label: `Take the table out of ${windowName(to)}`, act: () => { close(); unjoin(from, to, "unlink", part); } }] },
         ];

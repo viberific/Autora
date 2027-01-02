@@ -1,0 +1,17 @@
+diff --git a/apps/docs/src/renderer/App.tsx b/apps/docs/src/renderer/App.tsx
+--- a/apps/docs/src/renderer/App.tsx
++++ b/apps/docs/src/renderer/App.tsx
+@@ -6566,6 +6566,13 @@
+       setStatus(next ? t('appWatermarkSet', { text: next }) : t('appWatermarkRemoved'))
+     },
+     onThemeFonts: (fonts: ThemeFonts) => {
++      // Autora: a document whose words name their font themselves does not follow its theme, and the choice did nothing that can be seen:
++      // its ordinary text takes the font too.
++      const parsed = doc?.parsed
++      const normal = parsed && [...parsed.styles.values()].find((st) => st.isDefault && st.type === 'paragraph')
++      if (normal && docBodyFont(parsed)) {
++        upsertStyleDef({ styleId: normal.styleId, rPr: { font: fonts.minor } })
++      }
+       setThemeFonts(fonts)
+       setThemeFontsDirty(true)
+       setStatus(t('appThemeFontsChanged'))

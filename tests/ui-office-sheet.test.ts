@@ -116,6 +116,21 @@ await officeTests(async ({ app, browser, test }) => {
         await two.closeMenu();
       }
     });
+    await test("a filter that is on is ticked in the menu", async () => {
+      const id = "r:data:filter";
+      await two.menu(b4);
+      await two.group("Data", "Filter");
+      assert.equal(await pressed(two, id), false);
+      await two.entry(id);
+      await sleep(600);
+      await two.closeMenu();
+      await two.menu(b4);
+      await two.group("Data", "Filter");
+      assert.equal(await pressed(two, id), true);
+      await two.entry(id);
+      await sleep(600);
+      await two.closeMenu();
+    });
     await test("a date typed in a narrow column makes room for itself, and one undo takes both back", async () => {
       const before = await wide(two, 4);
       await two.press(await two.cell("E3"));
