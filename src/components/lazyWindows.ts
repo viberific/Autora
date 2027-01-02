@@ -16,5 +16,7 @@ export const GameWindow = lazy(() => import("./GameWindow").then((m) => ({ defau
 export const StudioWindow = lazy(() => import("./StudioWindow").then((m) => ({ default: m.StudioWindow })));
 export const PhoneWindow = lazy(() => import("./PhoneWindow").then((m) => ({ default: m.PhoneWindow })));
 export const PanaceaWindow = lazy(() => import("./PanaceaWindow").then((m) => ({ default: m.PanaceaWindow })));
+/* A widget in the thread brings the right-click menu's code with it: only a chat with one needs it. */
+export const WidgetCell = lazy(() => import("./WidgetCell").then((m) => ({ default: m.WidgetCell })));
 /* The live browser view (with the live copy, MirrorView): only a chat that uses the browser needs it. */
 export const ScreencastCell = lazy(() => import("./ScreencastCell").then((m) => ({ default: m.ScreencastCell })));

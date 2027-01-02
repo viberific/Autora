@@ -19,7 +19,6 @@ import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
 import { auth as oauth, UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
 import { finishSignIn, forgetSignIn, hasSignIn, pendingSignIn, prepareSignIn, providerFor, signedIn } from "./mcpauth";
 import { log } from "./logs";
-import { CATALOG, fillParams } from "./mcpcatalog";
 import { launchHint, prepareStdioEnv } from "./mcplaunch";
 import { stateDir } from "./state";
 import { withTimeout } from "./timing";
@@ -731,26 +730,3 @@ export async function callMcpTool(
   const read = readMcpResult(result);
   return read.images.length ? read : { ok: read.ok, text: read.text };
 }
-
-/** Servers worth offering one click away on the Integrations page. Each only
-    pre-fills the form; the same list is what the agent offers in a
-    conversation (see mcpcatalog.ts). */
-interface McpCatalogEntry {
-  name: string;
-  transport: "stdio";
-  command: string;
-  args: string[];
-  env?: Record<string, string>;
-  note: string;
-}
-
-export const MCP_CATALOG: McpCatalogEntry[] = CATALOG.map((entry) => ({
-  name: entry.name,
-  transport: "stdio",
-  command: entry.command,
-  args: fillParams(entry, {}),
-  ...(entry.env ? { env: entry.env } : {}),
-  note: entry.summary + (entry.needs?.length
-    ? ` Needs ${entry.needs.map((n) => n.label).join(" and ")}, kept in Secrets.`
-    : ""),
-}));

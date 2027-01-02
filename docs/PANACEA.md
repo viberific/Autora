@@ -173,7 +173,7 @@ to the person; then `office_edit` refuses new words and answers to tracked chang
 
 ## Boards
 
-**Flowcharts are explicit native work**, started from Capabilities → Flowchart or the native picker, not just a renamed
+**Flowcharts are explicit native work**, started from the right-click menu's New > Flowchart, not just a renamed
 mind map. The board's diagram mode supplies process, decision and start/end shapes, directed connectors and editable
 connector labels, with selection controls and SVG export. Existing idea boards remain compatible and word ownership
 still applies. A person can start an empty diagram in guide mode without a model turn; agent mode is explicit productivity work.

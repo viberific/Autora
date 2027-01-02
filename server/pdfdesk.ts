@@ -22,7 +22,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import express, { type Express, type Request, type Response } from "express";
-import { cleanName, getArtifact, renameArtifact, saveArtifact, MAX_ARTIFACT_BYTES } from "./artifacts";
+import { cleanName, deleteArtifact, getArtifact, renameArtifact, saveArtifact, MAX_ARTIFACT_BYTES } from "./artifacts";
 import { outlineLines } from "./compose";
 import { flattenDesk, type DeskHooks, type DeskItem, type DeskSnapshot } from "./pdf";
 import { addCommand, extendRun, logText, openPersonRun, type OfficeCommand } from "./commandlog";
@@ -58,6 +58,8 @@ type Desk = DeskSnapshot & {
   vseq: number;
   /** The person changed something since the last version was kept. */
   dirty: boolean;
+  /** The name it was started blank under, by the person. */
+  begun?: string;
   /** The words the person has selected in the page, and when it was said; not kept on disk. */
   pick?: Pick;
   /** Every change as a command (who, what, the version just before), oldest first. See commandlog.ts. */
@@ -129,6 +131,7 @@ function load(session: string): Desk | null {
       news: Array.isArray(meta.news) ? meta.news.map(String) : [], since: Number(meta.since) || Date.now(), problem: null,
       marks: Array.isArray(meta.marks) ? meta.marks : [], versions: Array.isArray(meta.versions) ? meta.versions : [],
       vseq: Number(meta.vseq) || 0, dirty: meta.dirty === true,
+      begun: typeof meta.begun === "string" ? meta.begun : undefined,
       log: Array.isArray(meta.log) ? meta.log : undefined, lseq: Number(meta.lseq) || undefined,
     };
     desks.set(session, desk);
@@ -740,7 +743,10 @@ export function closeDesk(session: string) {
   const desk = load(session);
   if (!desk || !desk.open) return;
   desk.open = false;
-  persist(session);
+  // A blank PDF put away as it was begun, not even named, leaves no empty file behind (officedesk.ts does the same).
+  const asBegun = desk.begun === desk.name && desk.items.length === 0 && !desk.dirty && (desk.log?.length ?? 0) <= 1;
+  if (asBegun && desk.working && deleteArtifact(desk.working)) dropDesk(session);
+  else persist(session);
   changed(session);
 }
 

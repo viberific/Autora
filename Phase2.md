@@ -61,7 +61,7 @@ Phase 1 was tested in Chromium in a container, with a scripted model. Everything
 | P2-B3 | **BUILD** | The "⋯" on a picked panel or board card goes; a held finger opens the menu there, as on every piece (CH-4, PH-1, S-X7) | `PanelCard.tsx`, `BoardView.tsx`, `src/lib/touchSelect.ts` |
 | P2-B4 | **BUILD** | An app's saved versions are the one tool with a list of its own (**History (Saved versions…)** opens a side panel). Give it the shared History list | `AppVersions.tsx`, `AppPreview.tsx`, `server/piecehistory.ts` |
 | P2-B5 | **BUILD** | One shape for a question asked from a piece's menu (MS-10), and one shared description of the menu for the two implementations (MS-1) | `src/lib/panacea/`, `src/frames/menu.ts`, `BoardMenu.tsx` |
-| P2-B6 | **BUILD** | A person cannot make a new scene in a video: only Autora can. The menu lists the scenes once there are two | `opencut-editor/src/autora/piece.tsx` |
+| P2-B6 | **DONE** (0.9.559: New scene in the Video menu) | A person cannot make a new scene in a video: only Autora can. The menu lists the scenes once there are two | `opencut-editor/src/autora/piece.tsx` |
 | P2-B7 | **BUILD** | Games keeps no log, so it is the one tool without History | `server/gamedesk.ts`; register with `keepsHistory` |
 
 **Live links**
@@ -84,7 +84,7 @@ Phase 1 was tested in Chromium in a container, with a scripted model. Everything
 | P2-B23 | **UNKNOWN** | Autora's tab, the canvas buttons' tab and the message box's grip on a phone in the dark theme |
 | P2-B24 | **UNKNOWN** | The phone-device piece (an Android phone on the canvas): its tool is not installed in the container, so it was never seen |
 | P2-B25 | **UNKNOWN** | How large a piece's menu is when the canvas is zoomed far out, in Documents, Sheets, Slides and PDF |
-| P2-B26 | **FIX** | A panel's grip on its right edge (a chart, for one) wears the diagonal stripes meant for a corner grip, two grey marks half outside the card; and a table's corner grip is drawn over the last number. Both show in `docs/screenshots/canvas.png`. `.pa-panel > .pa-resize` in `src/styles/18-panacea.css` never takes the corner's background off |
+| P2-B26 | **DONE** (0.9.559) | A panel's grip on its right edge (a chart, for one) wears the diagonal stripes meant for a corner grip, two grey marks half outside the card; and a table's corner grip is drawn over the last number. Both show in `docs/screenshots/canvas.png`. `.pa-panel > .pa-resize` in `src/styles/18-panacea.css` never takes the corner's background off |
 
 ## Part C. Tool by tool
 
@@ -115,7 +115,7 @@ Phase 1 was tested in Chromium in a container, with a scripted model. Everything
 
 | Id | Mark | What |
 |---|---|---|
-| P2-C20 | **FIX** | A new blank PDF closed with nothing in it leaves its file (Documents, Sheets and Slides no longer do) |
+| P2-C20 | **DONE** (0.9.559) | A new blank PDF closed with nothing in it leaves its file (Documents, Sheets and Slides no longer do) |
 | P2-C21 | **CHECK** | Add text, then one click on the page, places nothing. Seen in a test script; try it by hand |
 | P2-C22 | **CHECK** | Commands the editor can send that Autora's server does not answer: `create_batch_scratch`, `delete_batch_scratch`, `restore_snapshot`, `portfolio_member_dir`, `stage_send_copy`, `web_origins_for`, `request_quit`, `prune_batch_logs`, `discard_web_capture`, and the shape of `list_pdfs_recursive`. Can a person reach any of them? Answer it or take its entry out |
 | P2-C23 | **FIX** | The Accessibility pane's summary line is dense |
@@ -138,22 +138,22 @@ Phase 1 was tested in Chromium in a container, with a scripted model. Everything
 | P2-C40 | **CHECK** | Video: whether the scene one is in is marked in the menu's Scenes |
 | P2-C41 | **FIX** | Video: the focus ring on "Presets" in the ease panel is too strong |
 | P2-C42 | **UNKNOWN** | Games: "Run a preview" in the variables dialog, and the drawer's "Gameplay tests": do they work here at all? If not, take them out |
-| P2-C43 | **FIX** | Music: Cut in the Clip menu has no icon |
+| P2-C43 | **DONE** (0.9.559) | Music: Cut in the Clip menu has no icon |
 | P2-C44 | **FIX** | 3D: on a new model Undo is offered and takes the starter block away; headings are doubled in some panels |
 
 ## Part D. The rest of the app
 
 | Id | Mark | What |
 |---|---|---|
-| P2-D1 | **FIX** | Small changes still fail without a word when the server refuses: browser bookmarks, the list of an app's versions, a reply's thumbs up or down |
-| P2-D2 | **FIX** | Settings: secrets from the environment are called "Container Env" (`src/components/SecretStore.tsx`); Settings › Keys is long |
+| P2-D1 | **DONE** (0.9.559) | Small changes still fail without a word when the server refuses: browser bookmarks, the list of an app's versions, a reply's thumbs up or down |
+| P2-D2 | **DONE** (0.9.559: the wording) | Settings: secrets from the environment are called "Container Env" (`src/components/SecretStore.tsx`); Settings › Keys is long |
 | P2-D3 | **FIX** | Usage and System: dense wording in places (the billing note, "Tool output sent to the model", "How each model is doing", "in the directory Umbrel keeps") |
 | P2-D4 | **UNKNOWN** | Pages looked at only as they stand, not used end to end: Automations, Notebooks, Organization, Threads, Skills (making, running and editing one of each), Code with a real repository |
 | P2-D5 | **UNKNOWN** | Talk mode and dictation: no microphone in the container |
 | P2-D6 | **UNKNOWN** | Notifications to a phone, and Autora installed as an app from the browser |
 | P2-D7 | **UNKNOWN** | Text at 200% and the system's larger text size |
 | P2-D8 | **CHECK** | `docs/improvements/memory-write-named-fields-stripped.md` is `taking-it`: named fields reported as lost on the way to a tool. Not reproduced. The log now says which fields arrived; look at the next sighting |
-| P2-D9 | **FIX** | Stale documentation: `docs/PANACEA.md` ("started from Capabilities → Flowchart"), `docs/MEDIA-MENUS.md` (Video's "Today: OpenCut's header…"), the comment on `setWritingFull` in `src/lib/fullscreen.ts`, R21 of `docs/REVIEW-2026-12.md` |
+| P2-D9 | **DONE** (0.9.559) | Stale documentation: `docs/PANACEA.md` ("started from Capabilities → Flowchart"), `docs/MEDIA-MENUS.md` (Video's "Today: OpenCut's header…"), the comment on `setWritingFull` in `src/lib/fullscreen.ts`, R21 of `docs/REVIEW-2026-12.md` |
 | P2-D10 | **CHECK** | A chat on a subscription (Claude Code, Gemini): the folder is looked through when the program says it is about to write, which may be before it has. The card for that file would then come only with the next write or at the end of the reply (`cliWrote` in `server/turn/askmodel.ts`). Seen in the code, not on the screen |
 
 ## Part E. The person's to decide or confirm

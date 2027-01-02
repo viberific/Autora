@@ -523,27 +523,31 @@ function SaveState({ status, onKeep, onTake }: { status: Status; onKeep: () => v
 
 function NewProject({ first = false, onMade, onClose }: { first?: boolean; onMade: (p: CodeProject) => void; onClose: () => void }) {
   const [name, setName] = useState("");
-  const [starter, setStarter] = useState<"web" | "empty">("web");
+  const [starter, setStarter] = useState<"web" | "empty" | "repo">("web");
+  const [repo, setRepo] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const ready = starter === "repo" ? !!repo.trim() : !!name.trim();
   const make = async () => {
-    if (!name.trim() || busy) return;
+    if (!ready || busy) return;
     setBusy(true);
     setError(null);
-    try { onMade(await codeApi.newProject(name, starter)); } catch (err) { setError((err as Error).message); setBusy(false); }
+    try { onMade(await (starter === "repo" ? codeApi.copyRepo(repo, name) : codeApi.newProject(name, starter))); } catch (err) { setError((err as Error).message); setBusy(false); }
   };
   return (
     <form className={`cp-new${first ? " is-first" : ""}`} onSubmit={(e) => { e.preventDefault(); void make(); }}>
       <h2 className="cp-new-title">{first ? "Start a project" : "New project"}</h2>
-      <input className="cp-new-name" autoFocus value={name} placeholder="Its name" aria-label="Project name" onChange={(e) => setName(e.target.value)} />
+      <input className="cp-new-name" autoFocus value={name} placeholder={starter === "repo" ? "Its name (the repository's own if left empty)" : "Its name"} aria-label="Project name" onChange={(e) => setName(e.target.value)} />
       <div className="seg" role="radiogroup" aria-label="Start with">
         <button type="button" role="radio" aria-checked={starter === "web"} className={starter === "web" ? "on" : ""} onClick={() => setStarter("web")}>A web page</button>
         <button type="button" role="radio" aria-checked={starter === "empty"} className={starter === "empty" ? "on" : ""} onClick={() => setStarter("empty")}>An empty folder</button>
+        <button type="button" role="radio" aria-checked={starter === "repo"} className={starter === "repo" ? "on" : ""} onClick={() => setStarter("repo")}>A repository</button>
       </div>
+      {starter === "repo" && <input className="cp-new-name" autoFocus value={repo} placeholder="https://github.com/…" aria-label="The repository's address" onChange={(e) => setRepo(e.target.value)} />}
       {error && <p className="cp-new-error">{error}</p>}
       <div className="cp-new-acts">
         {!first && <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>}
-        <button type="submit" className="btn primary" disabled={busy || !name.trim()}>Make it</button>
+        <button type="submit" className="btn primary" disabled={busy || !ready}>{starter !== "repo" ? "Make it" : busy ? "Copying…" : "Copy it here"}</button>
       </div>
     </form>
   );

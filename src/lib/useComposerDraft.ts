@@ -54,6 +54,9 @@ function readKept(): Record<string, ChatDraft> {
   }
 }
 
+/** The chats with something waiting in their message box: New chat does not hand one of them out as an empty chat. */
+export const chatsWithDrafts = () => Object.entries(readKept()).filter(([, d]) => !blank(d)).map(([id]) => id);
+
 /** One chat's draft in what is kept, newest last; the others are as another window may have left them. */
 function keep(id: string, draft: ChatDraft) {
   try {

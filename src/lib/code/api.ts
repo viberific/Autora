@@ -28,6 +28,7 @@ const qs = (o: Record<string, string>) => new URLSearchParams(o).toString();
 
 export const codeApi = {
   projects: () => call<{ projects: CodeProject[] }>("GET", "/api/code/projects").then((r) => r.projects),
+  copyRepo: (repo: string, name: string) => call<{ project: CodeProject }>("POST", "/api/code/projects", { repo, name }).then((r) => r.project),
   newProject: (name: string, starter: "web" | "empty") =>
     call<{ project: CodeProject }>("POST", "/api/code/projects", { name, starter }).then((r) => r.project),
   tree: (project: string) => call<{ files: CodeEntry[] }>("GET", `/api/code/tree?${qs({ project })}`).then((r) => r.files),

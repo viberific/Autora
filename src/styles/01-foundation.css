@@ -569,6 +569,17 @@ input[type="checkbox"]:disabled { opacity: 0.5; cursor: default; }
 }
 .ses-row > svg { flex: 0 0 auto; color: var(--accent); }
 
+/* Find anything (FindBox.tsx): the chat list's own search field and rows, with a heading over each kind. */
+.modal.find-modal { max-width: 560px; max-height: min(76vh, 620px); }
+.find-modal .ses-search { margin-bottom: 8px; height: 42px; padding-right: 4px; }
+.turn.is-found { border-radius: var(--r); animation: turnFound 2.2s var(--ease) both; }
+@keyframes turnFound { 0%, 55% { background: var(--accent-soft); } 100% { background: transparent; } }
+.find-modal input::-webkit-search-cancel-button { display: none; }
+.find-group { margin: 10px 11px 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--text-3); }
+.ses-entry.find-row { width: 100%; gap: 11px; padding: 8px 11px; }
+.ses-entry.find-row > svg.ic { color: var(--text-3); }
+.find-row .ses-main em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .spacer { flex: 1; }
 
 .badge {

@@ -1309,6 +1309,8 @@ export interface DeskHooks {
   /** Show this file in the window (or carry on with it), with these objects on it. */
   open(next: DeskSnapshot & {
     outName: string;
+    /** The name the person started it blank under (newfile.ts): put away untouched, it leaves no file. */
+    begun?: string;
     /** From the agent changing the file: what to call this version, and what to put up for review. */
     review?: { label: string; baseNote?: string | null; diff?: boolean };
   }): void;

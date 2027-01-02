@@ -20,7 +20,6 @@
  * leaves the tailnet, and all it carries is ciphertext.
  */
 import crypto from "node:crypto";
-import fs from "node:fs";
 import { errorField } from "../src/lib/errors";
 import { readJsonFile, writeAtomic } from "./fsx";
 

@@ -414,7 +414,7 @@ await test("the Panacea manual says a phone's long press opens a piece's menu in
 
 await test("the Panacea manual says a photo's and a table's settings come in a few groups, not a row each", () => {
   const text = manualText("panacea");
-  for (const needle of ["the same ones in the same order every time, each setting in one of them", "a photo has Light (Exposure, Contrast", "a table has Filter (words in any cell", "a board has Cards (Add a card, Tidy) and Colour"]) assert.ok(text.includes(needle), needle);
+  for (const needle of ["the same ones in the same order every time, each setting in one of them", "a photo has Light (Exposure, Contrast", "Delete: each for the cell that was right-clicked), Filter (words in any cell", "a board has Cards (Add a card, Tidy) and Colour"]) assert.ok(text.includes(needle), needle);
   assert.ok(!text.includes("each one of the library's panels for"), "no row for each panel");
   for (const needle of ["two rows of five at most", "used often (three times or more)", "a right-click or P on one of those icons pins it",
     "every piece's menu says All commands", "Ask Autora's field is also the menu's search", "the last row is Ask Autora"]) assert.ok(text.includes(needle), needle);
@@ -961,7 +961,7 @@ await test("a sent copy draws no line between windows (S-X14, LK-14)", () => {
 
 await test("the Panacea manual lists New's four groups (S-C3a, CV-8)", () => {
   const m = manualText("panacea");
-  for (const g of ["Write (Document, Spreadsheet, Slides)", "Media (Image, Video, Music)", "Build (3D model, Game, App…)", "Think & data (Board, Flowchart, Table…, Web page…)"]) assert.ok(m.includes(g), g);
+  for (const g of ["Write (Document, Spreadsheet, Slides)", "Media (Image, Video, Music)", "Build (3D model, Game, App…)", "Think & data (Board, Flowchart, Table, Web page…)", "Rows and columns (Add a row below", "Enter goes down, Tab across"]) assert.ok(m.includes(g), g);
 });
 
 await test("Video's side panels show only when asked for, and Transitions and Adjustment are left out (S-X2, S-M6)", () => {

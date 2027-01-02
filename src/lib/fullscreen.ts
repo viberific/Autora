@@ -43,7 +43,7 @@ export function useWindowFull(): [boolean, (next: boolean) => void] {
 /**
  * Whether the window full screen on a phone is a document being written in (Pages, its editor up). Then the conversation
  * is not a bubble button over it: the document's own menu asks Autora, and what is said shows in passing over the page
- * (components/DocBubbles.tsx; docs/PANACEA-SPEC.md, S-F6).
+ * (components/ImmersiveChat.tsx; docs/PANACEA-SPEC.md, S-F6).
  */
 let writing = false;
 const writingListeners = new Set<() => void>();

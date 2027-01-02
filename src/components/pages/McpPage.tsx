@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { McpHostCard } from "./McpHostCard";
+import { McpConnect, type CatalogEntry } from "./McpConnect";
 import { createPortal } from "react-dom";
 import { IconChevron, IconPlug, IconPlus, IconRotateCcw, IconTrash } from "../Icons";
 import { sure } from "../../lib/sure";
@@ -15,10 +16,6 @@ type Server = {
   needs_signin?: boolean; signed_in?: boolean;
   tools: { name: string; description: string }[]; version: string | null;
   origin?: "agent" | "person"; note?: string;
-};
-type CatalogEntry = {
-  name: string; transport: "stdio"; command: string; args: string[];
-  env?: Record<string, string>; note: string;
 };
 
 type Draft = {
@@ -52,26 +49,21 @@ const toDraft = (s: Server): Draft => ({
  * server/mcpcatalog.ts), which is also where the reason in the line comes
  * from -- so the card says why, rather than asking to be trusted.
  */
-type Suggestion = {
-  id: string;
-  name: string;
-  title: string;
-  summary: string;
-  better: string;
-  reason: string;
-  needs: { env: string; label: string; optional: boolean }[];
-};
+type Suggestion = { id: string; title: string; summary: string; reason: string };
 
 /**
- * MCP servers: connect other programs' tools to the agent. A server's tools
- * appear to the agent as mcp__<server>__<tool> from its next step.
+ * Integrations: connect other programs' tools to the agent (MCP servers). One from the list is set up by its plain name
+ * and its key (McpConnect.tsx); any other by address or command. Its tools appear to the agent as mcp__<server>__<tool>
+ * from its next step.
  */
 export function McpPage({ topSlot }: {
   /** The header's corner for the page's own action, as on Schedules. */
   topSlot?: HTMLElement | null;
 }) {
   const [suggested, setSuggested] = useState<Suggestion[]>([]);
-  const [installing, setInstalling] = useState<string | null>(null);
+  /** The list to choose from is up, and the one chosen in it. */
+  const [adding, setAdding] = useState(false);
+  const [chosen, setChosen] = useState<string | null>(null);
   const [servers, setServers] = useState<Server[] | null>(null);
   const [catalog, setCatalog] = useState<CatalogEntry[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -87,32 +79,8 @@ export function McpPage({ topSlot }: {
     return readJson("/api/mcp").then(adopt);
   }, []), 5000);
 
-  /** Set one up on the server, with the same offer-and-install path the agent
-      uses. Nothing is installed until this is pressed. */
-  const installSuggestion = async (s: Suggestion) => {
-    setInstalling(s.id);
-    setError(null);
-    try {
-      const res = await fetch(`/api/mcp/suggested/${s.id}/install`, { method: "POST" });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setError(data.error ?? "It did not connect.");
-        return;
-      }
-      const missing = Array.isArray(data.missing) ? data.missing : [];
-      if (missing.length > 0) {
-        setError(`${s.title} is connected, but it still needs ${missing.join(", ")}. Add that in Settings, under Keys.`);
-      }
-      load();
-    } catch {
-      setError("Could not reach the server.");
-    } finally {
-      setInstalling(null);
-    }
-  };
-
   const removeServer = async (s: { id: string; name: string }) => {
-    if (!(await sure(`Remove the “${s.name}” server? Its tools leave the agent's reach.`, "Remove"))) return;
+    if (!(await sure(`Remove “${titleOf(s.name)}”? Its tools leave the agent's reach.`, "Remove"))) return;
     await call(s.id, `/api/mcp/${s.id}`, "DELETE");
   };
 
@@ -143,91 +111,91 @@ export function McpPage({ topSlot }: {
     const ok = draft.id
       ? await call("form", `/api/mcp/${draft.id}`, "PATCH", body)
       : await call("form", "/api/mcp", "POST", body);
-    if (ok) setDraft(null);
+    if (ok) stopAdding();
   };
+
+  const startAdding = () => { setAdding(true); setChosen(null); setError(null); };
+  const stopAdding = () => { setAdding(false); setChosen(null); setDraft(null); };
+  const connected = (words: string | null) => { stopAdding(); setError(words); load(); };
+  const entryOf = (id: string) => catalog.find((c) => c.id === id);
+  /** What a server is called here: an integration from the list by its plain name, any other by the name it was given. */
+  const titleOf = (name: string) => catalog.find((c) => c.name === name)?.title ?? name;
+  const have = new Set((servers ?? []).map((s) => s.name.toLowerCase()));
+  const form = adding || draft !== null;
 
   return (
     <div className="page-scroll">
       <div className="page-inner">
         <div className="page-toolbar">
           <p className="jf-hint page-lede">
-            Services and programs Autora can work with, connected as MCP servers: by a web
-            address, or started here with a command. It can use one from its next step.
-            Autora may also offer one in a chat; those are marked here.
+            Services and programs Autora can work with. It can use one as soon as it is
+            connected, and may offer one in a chat when it would help.
           </p>
-          {!draft && !topSlot && (
-            <button className="btn primary" onClick={() => setDraft({ ...blank })}>
-              <IconPlus size={14} /> Add server
+          {!form && !topSlot && (
+            <button className="btn primary" onClick={startAdding}>
+              <IconPlus size={14} /> Add an integration
             </button>
           )}
         </div>
-        {!draft && topSlot && createPortal(
-          <button className="btn primary" onClick={() => setDraft({ ...blank })}>
-            <IconPlus size={13} /> <span className="top-action-word">Add server</span>
+        {!form && topSlot && createPortal(
+          <button className="btn primary" onClick={startAdding}>
+            <IconPlus size={13} /> <span className="top-action-word">Add an integration</span>
           </button>,
           topSlot,
         )}
         {unread && <Unread what="Your integrations" again={load} />}
         {error && <p className="set-warn">{error}</p>}
 
-        {/* Where the agent's offer cannot reach: the person is already on the
-            page looking for a server. Nothing here is a guess -- each card
-            carries the reason it is being suggested. */}
-        {suggested.length > 0 && (
+        {/* The person is already on the page looking for one. Nothing here is a guess: each card carries the reason it is
+            suggested (suggested(), server/mcpcatalog.ts). */}
+        {suggested.length > 0 && !form && (
           <section className="set-card">
             <h3>Suggested for you</h3>
-            <p className="jf-hint">
-              Based on a key you have saved or a word you have used. The agent
-              offers these in chat too, when one beats the browser.
-            </p>
             {suggested.map((s) => (
               <article className="mcp-suggest-row" key={s.id}>
                 <div className="mcp-suggest-top">
                   <b>{s.title}</b>
                   <div className="spacer" />
-                  <button
-                    className="btn primary"
-                    disabled={installing !== null}
-                    onClick={() => void installSuggestion(s)}
-                  >
-                    {installing === s.id ? "Setting it up…" : "Set it up"}
-                  </button>
+                  <button className="btn primary" onClick={() => { startAdding(); setChosen(s.id); }}>Set it up</button>
                 </div>
                 <p className="mcp-suggest-sum">{s.summary}</p>
                 <p className="mcp-suggest-why">{s.reason}</p>
-                {s.needs.length > 0 && (
-                  <p className="mcp-suggest-needs">
-                    Needs {s.needs.map((n) => n.env).join(", ")}, from Settings, under Keys.
-                  </p>
-                )}
               </article>
             ))}
           </section>
         )}
 
+        {adding && !draft && (
+          <section className="set-card mcp-form">
+            {chosen && entryOf(chosen)
+              ? <McpConnect key={chosen} entry={entryOf(chosen)!} onDone={connected} onCancel={() => setChosen(null)} onError={setError} />
+              : <>
+                <h3>Add an integration</h3>
+                <div className="mcp-catalog">
+                  {catalog.filter((c) => !have.has(c.name)).map((c) => (
+                    <button key={c.id} className="mcp-preset" onClick={() => { setError(null); setChosen(c.id); }}>
+                      <b>{c.title}</b><span>{c.summary}</span>
+                    </button>
+                  ))}
+                  <button className="mcp-preset" onClick={() => setDraft({ ...blank })}>
+                    <b>Something else</b><span>Any MCP server, by its web address or the command that starts it.</span>
+                  </button>
+                </div>
+                <div className="jf-actions"><button className="btn ghost" onClick={stopAdding}>Cancel</button></div>
+              </>}
+          </section>
+        )}
+
         {draft && (
           <section className="set-card mcp-form">
-            <h3>{draft.id ? `Edit ${draft.name}` : "Add a server"}</h3>
-            {!draft.id && catalog.length > 0 && (
-              <div className="mcp-catalog">
-                {catalog.map((c) => (
-                  <button key={c.name} className="mcp-preset" title={c.note}
-                          onClick={() => setDraft({
-                            ...blank, name: c.name, command: c.command,
-                            args: c.args.join("\n"), env: fromRecord(c.env, "="),
-                          })}>
-                    <b>{c.name}</b><span>{c.note}</span>
-                  </button>
-                ))}
-              </div>
-            )}
+            <h3>{draft.id ? `Edit ${titleOf(draft.name)}` : "Add an MCP server"}</h3>
             <label className="jf-row"><span>Name</span>
               <input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="github" />
             </label>
-            <div className="seg" role="radiogroup" aria-label="Transport">
+            <div className="seg" role="radiogroup" aria-label="How it is reached">
               {(["stdio", "http"] as const).map((t) => (
                 <button key={t} className={draft.transport === t ? "on" : ""} onClick={() => setDraft({ ...draft, transport: t })}>
-                  {t === "stdio" ? "Command (stdio)" : "URL (HTTP)"}
+                  {t === "stdio" ? "A command run here" : "A web address"}
                 </button>
               ))}
             </div>
@@ -258,7 +226,7 @@ export function McpPage({ topSlot }: {
               Write <code>{"${secret:NAME}"}</code> to read it from Settings › Keys › Secrets instead.
             </p>
             <div className="jf-actions">
-              <button className="btn ghost" onClick={() => setDraft(null)}>Cancel</button>
+              <button className="btn ghost" onClick={stopAdding}>Cancel</button>
               <button className="btn primary" disabled={busy === "form" || !draft.name.trim()} onClick={() => void submit()}>
                 {busy === "form" ? "Connecting…" : draft.id ? "Save and reconnect" : "Add and connect"}
               </button>
@@ -266,11 +234,11 @@ export function McpPage({ topSlot }: {
           </section>
         )}
 
-        {servers && servers.length === 0 && !draft && (
+        {servers && servers.length === 0 && !form && (
           <div className="empty page-empty">
             <span className="empty-ring"><IconPlug size={22} /></span>
             <h3>Nothing connected yet</h3>
-            <p>GitHub, a database, your files on another machine: anything that has an MCP server.</p>
+            <p>GitHub, Notion, a map, a database: pick one and give it its key.</p>
           </div>
         )}
 
@@ -278,7 +246,7 @@ export function McpPage({ topSlot }: {
           <section key={s.id} className={`set-card mcp-server is-${s.status}`}>
             <div className="tool-head">
               <span className="tool-icon"><IconPlug size={14} /></span>
-              <b>{s.name}</b>
+              <b>{titleOf(s.name)}</b>
               {s.origin === "agent" && <span className="mcp-origin">set up by Autora</span>}
               <span className={`tool-state ${s.status === "connected" ? "ok" : s.status === "error" || (s.status === "sleeping" && s.error) ? "warn" : ""}`}
                     title={s.status === "sleeping"
@@ -312,25 +280,25 @@ export function McpPage({ topSlot }: {
               </button>
               <button
                 className={`job-switch ${s.enabled ? "on" : ""}`}
-                role="switch" aria-checked={s.enabled} aria-label={`${s.name}: ${s.enabled ? "on" : "off"}`}
+                role="switch" aria-checked={s.enabled} aria-label={`${titleOf(s.name)}: ${s.enabled ? "on" : "off"}`}
                 disabled={busy === s.id}
                 onClick={() => void call(s.id, `/api/mcp/${s.id}`, "PATCH", { enabled: !s.enabled })}
               >
                 <span className="job-knob" />
               </button>
             </div>
-            <p className="mcp-where">
-              <code>{s.transport === "stdio" ? [s.command, ...(s.args ?? [])].join(" ") : s.url}</code>
-              {s.version ? <span> · v{s.version}</span> : null}
-            </p>
             {s.note && <p className="jf-hint mcp-note">{s.note}</p>}
             {s.error && <p className="set-warn">{s.error}</p>}
-            {s.tools.length > 0 && (
+            <button className={`shot-acts-toggle ${open[s.id] ? "on" : ""}`} aria-expanded={!!open[s.id]} onClick={() => setOpen((o) => ({ ...o, [s.id]: !o[s.id] }))}>
+              <IconChevron size={11} /> {open[s.id] ? "Hide details" : "Details"}
+            </button>
+            {open[s.id] && (
               <>
-                <button className={`shot-acts-toggle ${open[s.id] ? "on" : ""}`} onClick={() => setOpen((o) => ({ ...o, [s.id]: !o[s.id] }))}>
-                  <IconChevron size={11} /> {open[s.id] ? "Hide tools" : "Show tools"}
-                </button>
-                {open[s.id] && (
+                <p className="mcp-where">
+                  <code>{s.transport === "stdio" ? [s.command, ...(s.args ?? [])].join(" ") : s.url}</code>
+                  {s.version ? <span> · v{s.version}</span> : null}
+                </p>
+                {s.tools.length > 0 && (
                   <ul className="mcp-tools">
                     {s.tools.map((t) => (
                       <li key={t.name}><code>{t.name}</code><span>{t.description}</span></li>

@@ -40,7 +40,7 @@ Playback are in the menu as well.
 
 ## Video
 
-Today: OpenCut's header, the Autora rail (Add to the video: media, text, stickers, effects; Playback; Edit clips: Split,
+Before (all of it is in the right-click menu now): OpenCut's header, the Autora rail (Add to the video: media, text, stickers, effects; Playback; Edit clips: Split,
 Cut left, Cut right, Duplicate, Copy, Paste, Extract audio, Mute, Show/hide, Select all, Delete; Timeline: Snapping,
 Ripple, Bookmark, Zoom; History; Export) and OpenCut's own clip menus (MD-4).
 

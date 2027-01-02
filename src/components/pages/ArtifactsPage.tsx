@@ -106,8 +106,10 @@ type Group = {
  * taking room when nobody is selecting.
  */
 export function ArtifactsPage({
-  sessions, onOpenSession,
+  sessions, onOpenSession, find = "",
 }: {
+  /** What to have in the search box to begin with: a file found with Ctrl+K. */
+  find?: string;
   sessions: SessionRow[];
   onOpenSession: (id: string) => void;
 }) {
@@ -126,7 +128,7 @@ export function ArtifactsPage({
   const [moving, setMoving] = useState(false);
   /** The folder being renamed, and the name typed so far. */
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(find);
   const [kind, setKind] = useState<Kind>("all");
   const [who, setWho] = useState<Who>("all");
   const [grouping, setGrouping] = useState<Grouping>("session");

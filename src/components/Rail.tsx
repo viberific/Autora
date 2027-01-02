@@ -4,7 +4,7 @@ import { AutoraMark, type MarkState } from "./AutoraMark";
 import {
   IconBrain, IconSkill, IconChart, IconClock, IconFolder, IconList, IconMask, IconMessage,
   IconMonitor, IconNotebook, IconOrg, IconThreads, IconPlus, IconServer, IconSliders, IconWrench, IconRepeat, IconCode,
-  IconX, IconCheck, IconChevron,
+  IconX, IconCheck, IconChevron, IconSearch,
 } from "./Icons";
 import {
   COLUMNS, FONTS, ICON_SIZES, TEXT_SIZES,
@@ -75,7 +75,7 @@ export const pageLabel = (id: PageId) => PAGES.find((p) => p.id === id)?.label ?
  * two that drift apart. How the app looks is under Settings, not here.
  */
 export function Rail({
-  page, onNavigate, onOpenSession, onOpenMemory, context, relayOn, alert, onNew, onIncognito,
+  page, onNavigate, onOpenSession, onOpenMemory, context, relayOn, alert, onNew, onFind, onIncognito,
   onStartTask, drawer = false, onClose, mini = false, onMini,
   mood = "rest", attention = 0, pulse = 0, learned = 0, bloom = 0, mindGlow = false, threadsUnread = 0,
   onNeed, sessions, sessionId,
@@ -91,6 +91,8 @@ export function Rail({
   /** Something in the chat is waiting on you. */
   alert: boolean;
   onNew: () => void;
+  /** The search over everything (FindBox.tsx). */
+  onFind: () => void;
   /** A chat that is never written down, beside the new one. */
   onIncognito: () => void;
   /** Look into something noticed, in a new chat named after it. */
@@ -221,6 +223,7 @@ export function Rail({
         {!mini && !drawer && !sessions && <div className="rail-recent" />}
         {!mini && !drawer && sessions && <Recent sessions={sessions} current={sessionId ?? null} onOpen={onOpenSession} />}
         <nav className="rail-nav">
+          <button className="rail-nav-item" onClick={onFind} title="Find anything (Ctrl+K)" aria-label="Find anything"><IconSearch /><span>Find</span></button>
           {PAGES.filter((p) => p.group === "work").map(item)}
           <div className="rail-divider" role="separator" />
           {PAGES.filter((p) => p.group === "setup").map(item)}

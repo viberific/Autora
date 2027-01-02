@@ -79,7 +79,7 @@ in this repository.
 
 | Page | What it is |
 |---|---|
-| Sessions, Artifacts, Notebooks | Every chat and its recording; the files it made; notebooks of sources to hand a chat |
+| Chats, Artifacts, Notebooks | Every chat and its recording; the files it made; notebooks of sources to hand a chat |
 | Automations | Scheduled tasks, triggers, watchers, and flows built from plain-English blocks that run without a model |
 | Code | A code editor for people who do not read code: the file beside the same file in plain English, editable either way |
 | Mind, Skills | What the agent remembers (with where it learned it) and the procedures it has been taught |

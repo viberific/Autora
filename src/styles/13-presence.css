@@ -437,7 +437,6 @@
 .mcp-suggest-top b { font-size: var(--fs-base); }
 .mcp-suggest-sum { margin: 0; font-size: var(--fs-sm); color: var(--text-2); line-height: 1.5; }
 .mcp-suggest-why { margin: 0; font-size: var(--fs-xs); color: var(--accent-light); line-height: 1.5; }
-.mcp-suggest-needs { margin: 0; font-size: var(--fs-xs); color: var(--text-3); font-family: var(--mono); line-height: 1.5; }
 
 /* The install offer sits where the notices do, and is one line of its own: it
    is the only card here that is not about something that just happened. */

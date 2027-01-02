@@ -7,9 +7,11 @@
  * Every path is confined to the working folder and never reaches Autora's own data (its state directory): a project is
  * the person's, Autora's settings are not. Files that hold secrets are never sent to a model.
  */
+import { execFile } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { promisify } from "node:util";
 import { problemsIn } from "../src/lib/code/check";
 import { hashCode, type Lang } from "../src/lib/code/model";
 import { languageOf } from "../src/lib/code/translate";
@@ -188,6 +190,31 @@ export class CodePage {
     const full = this.resolve(project, rel, true);
     if (!fs.existsSync(full)) return;
     fs.rmSync(full, { recursive: true, force: true });
+  }
+
+  /**
+   * A project that is a copy of a repository, cloned into the working folder under its own name. Only an https address, with
+   * no password in it, and never one that could be read as an option; git is not let ask for anything, so a private one says
+   * so instead of waiting.
+   */
+  async cloneProject(address: string, name = ""): Promise<CodeProject> {
+    const said = String(address ?? "").trim();
+    let url: URL;
+    try { url = new URL(/^[\w.-]+\/[\w.-]+$/.test(said) ? `https://github.com/${said}` : said); } catch { throw new CodeError(400, "That is not a repository's web address."); }
+    if (url.protocol !== "https:" || url.username || url.password) throw new CodeError(400, "Give the repository's https address, without a password in it.");
+    const clean = (String(name ?? "").trim() || path.posix.basename(url.pathname).replace(/\.git$/, "")).replace(/[^\w .-]+/g, "").replace(/\s+/g, "-").slice(0, 60);
+    if (!clean || clean.startsWith(".")) throw new CodeError(400, "That is not a repository's web address.");
+    const dir = path.join(this.real(this.root()), clean);
+    if (fs.existsSync(dir)) throw new CodeError(409, `There is already a project called “${clean}”.`);
+    try {
+      await promisify(execFile)("git", ["clone", "--", url.href, dir], { timeout: 180_000, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "true" } });
+    } catch (err) {
+      const why = String((err as { stderr?: string }).stderr ?? "");
+      throw new CodeError(400, /not found|could not read|Authentication|denied/i.test(why)
+        ? "There is no repository at that address that can be copied without signing in. Ask Autora in a chat for a private one."
+        : "The repository could not be copied. Check the address and the connection.");
+    }
+    return describe(clean, dir);
   }
 
   /** A new project: a folder of its own, with a page to start from when asked for one. */

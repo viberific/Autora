@@ -1575,6 +1575,18 @@ export function onUsage(listener: (entry: UsageEntry) => void) {
   usageListeners.push(listener);
 }
 
+/** What each chat has spent, added up once and kept until the next call is paid for: the chat list asks every ten seconds. */
+let spendKept: Map<string, { cost: number; tokens: number }> | null = null;
+export function spendByChat(): ReadonlyMap<string, { cost: number; tokens: number }> {
+  if (spendKept) return spendKept;
+  const spend = new Map<string, { cost: number; tokens: number }>();
+  for (const u of state.usage) {
+    const row = spend.get(u.session);
+    spend.set(u.session, { cost: (row?.cost ?? 0) + u.cost, tokens: (row?.tokens ?? 0) + u.input + u.output });
+  }
+  return (spendKept = spend);
+}
+
 export function recordUsage(entry: UsageEntry) {
   /* Told with the chat's own id, before the rename below: the listener decides
      for itself what an incognito chat may leave. */
@@ -1587,6 +1599,7 @@ export function recordUsage(entry: UsageEntry) {
      altogether would make the spend wrong. Nothing else about the chat is in
      the row: no text, no title, only what was spent. */
   state.usage.push(isEphemeral(entry.session) ? { ...entry, session: "incognito" } : entry);
+  spendKept = null;
   while (state.usage.length > MAX_USAGE) {
     const dropped = state.usage.shift()!;
     carried.cost += dropped.cost;
@@ -1631,6 +1644,7 @@ export function carriedDays(): Record<string, CarriedDay> {
 
 export function clearUsage() {
   state.usage = [];
+  spendKept = null;
   carried = { cost: 0, input: 0, output: 0, turns: 0, days: {} };
   saveNow();
 }

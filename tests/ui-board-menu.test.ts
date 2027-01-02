@@ -77,7 +77,7 @@ async function main() {
       const want = ["Document", "Spreadsheet", "Slides", "Board", "Flowchart"];
       assert.deepEqual(items.filter((t) => want.includes(t)), want);
       for (const t of ["Image", "Video", "Music", "3D model", "Game"]) if (!items.includes(t)) console.log(`  note  New has no ${t}: that app is not here`);
-      assert.ok(items.includes("Table…"), "Table starts a sentence to Autora");
+      assert.ok(items.includes("Table"), "Table is there to type in, at once");
       const heads = (await sub.locator("h5").allTextContents()).map((t) => t.trim());
       assert.equal(heads[0], "Write");
       assert.ok(heads.includes("Think & data"), heads.join(", "));

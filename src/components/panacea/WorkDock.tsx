@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouse
 import { createPortal } from "react-dom";
 import { onReach } from "../../lib/reach";
 import { IconChevron, IconEye, IconEyeOff, IconFrame, IconMaximize, IconMinimize, IconMinus, IconMoreH, IconX } from "../Icons";
+import { useNamedPieces } from "../../lib/namedPieces";
 import { DOCK_ICONS, DockButton, DockPieces, type DockPiece } from "./DockPieces";
 
 /** How long the pointer rests on the tab before the dock comes out (a pass over it on the way to a scroll bar does not bring it), how long it waits once
@@ -34,6 +35,7 @@ export function WorkDock({ phone, tucked, host, pieces, max, follow, onZoomOut, 
   onShowAll: () => void;
 }) {
   const folds = phone || tucked;
+  useNamedPieces(pieces);
   const [open, setOpen] = useState(false);
   const out = folds && open;
   /** The pointer is on the dock, as far as is known: the pane that hears it leave is there. */

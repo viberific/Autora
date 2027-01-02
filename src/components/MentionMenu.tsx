@@ -1,35 +1,46 @@
+import { Fragment, useEffect, useRef } from "react";
 import type { Mentionable } from "../lib/mentions";
 
+const GROUP = { agent: "Agents", piece: "On the canvas", file: "Files", notebook: "Notebooks" } as const;
+
 /**
- * The agents an "@" in the box could mean, above it. Arrow keys move, Enter or Tab picks, Escape puts it away;
- * the keys are handled by the box, since that is where focus stays. Looks like the slash menu on purpose.
+ * What an "@" in the box could mean, above it: an agent, a piece on the canvas, a saved file or a notebook. Arrow keys
+ * move, Enter or Tab picks, Escape puts it away; the keys are handled by the box, since that is where focus stays. Looks
+ * like the slash menu on purpose.
  */
 export function MentionMenu({
-  agents, active, onPick, onHover,
+  offered, active, onPick, onHover,
 }: {
-  agents: Mentionable[];
+  offered: Mentionable[];
   active: number;
-  onPick: (agent: Mentionable) => void;
+  onPick: (picked: Mentionable) => void;
   onHover: (index: number) => void;
 }) {
-  if (agents.length === 0) return null;
+  const menu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    menu.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [active, offered.length]);
+  if (offered.length === 0) return null;
+  const mixed = new Set(offered.map((o) => o.kind)).size > 1;
   return (
-    <div className="slash-menu" role="listbox" aria-label="Agents">
-      {agents.map((a, index) => (
-        <button
-          key={a.id}
-          type="button"
-          role="option"
-          aria-selected={index === active}
-          className={`slash-item ${index === active ? "on" : ""}`}
-          // Keep focus in the box: a mousedown on a button would take it.
-          onMouseDown={(e) => e.preventDefault()}
-          onMouseEnter={() => onHover(index)}
-          onClick={() => onPick(a)}
-        >
-          <span className="slash-name">@{a.name}</span>
-          <span className="slash-hint">{a.role}</span>
-        </button>
+    <div ref={menu} className="slash-menu" role="listbox" aria-label={mixed ? "Mentions" : GROUP[offered[0].kind]}>
+      {offered.map((o, index) => (
+        <Fragment key={`${o.kind}:${o.id}`}>
+          {mixed && o.kind !== offered[index - 1]?.kind && <div className="slash-group" role="presentation">{GROUP[o.kind]}</div>}
+          <button
+            type="button"
+            role="option"
+            aria-selected={index === active}
+            className={`slash-item ${index === active ? "on" : ""}`}
+            // Keep focus in the box: a mousedown on a button would take it.
+            onMouseDown={(e) => e.preventDefault()}
+            onMouseEnter={() => onHover(index)}
+            onClick={() => onPick(o)}
+          >
+            <span className="slash-name">{o.kind === "agent" ? "@" : ""}{o.name}</span>
+            <span className="slash-hint">{o.role}</span>
+          </button>
+        </Fragment>
       ))}
     </div>
   );

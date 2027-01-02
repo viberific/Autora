@@ -9,14 +9,13 @@ import { share } from "./lib/share";
 import { every, readJson } from "./lib/poll";
 import { useThreadsUnread } from "./lib/threadsUnread";
 import { ask, sayTrouble, whyNot } from "./lib/ask";
-import { joined, useComposerDraft, withCommand } from "./lib/useComposerDraft";
+import { chatsWithDrafts, joined, useComposerDraft, withCommand } from "./lib/useComposerDraft";
 import { Trouble } from "./components/Trouble";
 import { paintChrome, type Chrome } from "./lib/chrome";
 import { Kind, type AutoraEvent, type BrowserState, type ReactionFace } from "./lib/types";
 import { setLiveFields, setLiveFrame, setLivePaneOwns, setLiveTabs } from "./lib/liveFrame";
 import { resetPreview, setPreviewFrame, setPreviewState, usePreviewState, type PreviewState } from "./lib/preview";
-import { WidgetCell } from "./components/WidgetCell";
-import { AppPreview, CadWindow, GameWindow, OfficeWindow, OpenCutWindow, PhoneWindow, PhotoWindow, ScreencastCell, SpectraWindow, StudioWindow } from "./components/lazyWindows";
+import { AppPreview, CadWindow, GameWindow, OfficeWindow, OpenCutWindow, PhoneWindow, PhotoWindow, ScreencastCell, SpectraWindow, StudioWindow, WidgetCell } from "./components/lazyWindows";
 import { PanaceaWorkspace } from "./components/PanaceaWorkspace";
 import { CANVAS_BAR_SLOT, PHONE_MENU_SLOT, PIECE_BAR_SLOT, pieceKey, pieceMode, pieceSlot, type NativeWorkspaceActions, type PieceKey, type WorkspaceMode } from "./lib/workspace";
 import { useWorkspaceFocus, workspaceToolKey } from "./lib/workspaceFocus";
@@ -77,6 +76,7 @@ function lazyPage<T extends React.ComponentType<any>>(
    Together they are a third of the bundle, and most sessions never open them:
    the person arrives to talk, and the chat thread is what must appear at once.
    Each is a separate chunk fetched on first visit, then kept. */
+const FindBox = lazyPage(() => import("./components/FindBox"), "FindBox");
 const SessionsPage = lazyPage(() => import("./components/pages/SessionsPage"), "SessionsPage");
 const SystemPage = lazyPage(() => import("./components/pages/SystemPage"), "SystemPage");
 const ArtifactsPage = lazyPage(() => import("./components/pages/ArtifactsPage"), "ArtifactsPage");
@@ -107,6 +107,8 @@ import {
 } from "./lib/theme";
 import { Sessions, type SessionRow } from "./components/Sessions";
 import { Approvals } from "./components/Approvals";
+import { showTurn } from "./lib/showTurn";
+import type { FindTarget } from "./components/FindBox";
 import { toolTabFrom, type ToolTab } from "./lib/toolTabs";
 import { isConfigTab, type ConfigTab } from "./lib/configTabs";
 import { DictateButton } from "./components/DictateButton";
@@ -142,7 +144,7 @@ import {
   splitSpeakable, useSpeech,
 } from "./lib/voice";
 import {
-  IconAlert, IconArrow, IconArrowUp, IconCheck, IconChevron, IconFile, IconFolder, IconMask, IconMenu, IconNotebook, IconPlus, IconSave,
+  IconAlert, IconArrow, IconArrowUp, IconCheck, IconChevron, IconFile, IconFolder, IconMask, IconMenu, IconNotebook, IconPlus, IconSave, IconSearch,
   IconShield, IconSparkle, IconStop, IconX,
 } from "./components/Icons";
 import { faultOf, type Fault } from "./lib/fault";
@@ -314,6 +316,10 @@ export function App() {
   }, [drawerLeaving]);
   const [appearance, setAppearance] = useState<Appearance>(cachedAppearance);
   const [sessionsOpen, setSessionsOpen] = useState(false);
+  const [findOpen, setFindOpen] = useState(false);
+  const openFind = useCallback(() => { setSessionsOpen(false); setDrawerOpen(false); setFindOpen(true); }, []);
+  /** What a page opens with in its search box: the file or skill picked in the search over everything. */
+  const [pageFind, setPageFind] = useState("");
   const [securePort, setSecurePort] = useState<number | null>(null);
   const [hasCertificate, setHasCertificate] = useState(false);
   /** Something that went wrong where the reader was looking, said in
@@ -332,6 +338,7 @@ export function App() {
      there is nothing of ours to go back to, and the gesture then leaves the app
      rather than taking the person to the Umbrel dashboard. */
   useEffect(() => setStepBack(() => {
+    if (findOpen) { setFindOpen(false); return true; }
     if (sessionsOpen) { setSessionsOpen(false); return true; }
     if (libraryOpen) { setLibraryOpen(false); return true; }
     if (artifactsOpen) { setArtifactsOpen(false); return true; }
@@ -339,7 +346,7 @@ export function App() {
     if (drawerOpen) { setDrawerOpen(false); return true; }
     if (page !== "chat") { setPage("chat"); return true; }
     return false;
-  }), [sessionsOpen, libraryOpen, artifactsOpen, notebookOpen, drawerOpen, page]);
+  }), [findOpen, sessionsOpen, libraryOpen, artifactsOpen, notebookOpen, drawerOpen, page]);
   const streamRef = useRef<SessionStream | null>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   /** Put the caret in the message box at `at`, once the text just set there has rendered. */
@@ -475,6 +482,7 @@ export function App() {
     setPage(next);
     setDrawerOpen(false);
     setSessionsOpen(false);
+    setPageFind("");
     const url = new URL(location.href);
     url.searchParams.delete("tab");
     if (next === "chat") url.searchParams.delete("page");
@@ -984,7 +992,7 @@ export function App() {
     const res = await fetch("/api/sessions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({}),
+      body: JSON.stringify({ reuse: true, held: chatsWithDrafts() }),
     });
     if (!res.ok) throw new Error("Could not create the chat.");
     const { id } = await res.json();
@@ -1332,13 +1340,16 @@ export function App() {
     composerRef.current?.focus();
   }, [sessionId]);
 
-  const pickMention = useCallback((agent: Mentionable) => {
+  const pickMention = useCallback((picked: Mentionable) => {
     if (!typing) return;
-    const next = applyMention(draft, caret, typing.from, agent.name);
+    const next = applyMention(draft, caret, typing.from, picked.name, picked.kind);
+    const { id, name } = picked;
+    if (picked.kind === "file") setAttached((list) => (list.some((f) => f.id === id) ? list : [...list, { id, name, mime: picked.mime, size: picked.size }]));
+    if (picked.kind === "notebook") setAttachedBooks((list) => (list.some((b) => b.id === id) ? list : [...list, { id, title: name }]));
     setDraft(next.text);
     setCaret(next.caret);
     focusComposerAt(next.caret);
-  }, [typing, draft, caret, focusComposerAt, setDraft]);
+  }, [typing, draft, caret, focusComposerAt, setAttached, setAttachedBooks, setDraft]);
 
   /* How this chat works and what it may do without asking: both live on the
      server, per chat, and this is the one place they change. What the server
@@ -1588,6 +1599,7 @@ export function App() {
     composer: composerRef,
     toggleMind,
     voice: { live, ready: voiceReady, blocked: voiceBlocked, toggle: toggleLive, explain: explainVoice },
+    find: openFind,
     closeSheets,
   });
 
@@ -1905,6 +1917,10 @@ export function App() {
   }, [newSession, navigate]);
 
 
+  const writeSkill = useCallback((about: string) => {
+    void startTask(`Write a skill with the skill tool, so that you and the other agents do this the same way every time:\n\n${about}\n\nAsk me only if something that matters is missing. Tell me in a few lines what it says.`, "A new skill");
+  }, [startTask]);
+
   const refreshSessions = useCallback(() => {
     readJson<any>("/api/sessions").then(setSessions).catch(() => undefined);
   }, []);
@@ -1938,6 +1954,28 @@ export function App() {
     pickSession(id);
     navigate("chat");
   }, [navigate, pickSession]);
+
+  /** Open what the search over everything found (FindBox.tsx). */
+  const goFound = (to: FindTarget) => {
+    setFindOpen(false);
+    if ("page" in to) {
+      if (to.page === "config") setConfigJump({ tab: (to.tab ?? "model") as ConfigTab });
+      if (to.page === "tools") setToolTab((to.tab ?? "canvas") as ToolTab);
+      if (to.page === "system") setSystemTab("status");
+      if (to.page === "notebooks") setNotebookOpen(null);
+      return navigate(to.page);
+    }
+    const { kind, id, title, turn, bucket } = to.hit;
+    if (kind === "chat" || kind === "said") {
+      openSession(id);
+      if (turn) showTurn(turn);
+      return;
+    }
+    if (kind === "notebook") setNotebookOpen(id);
+    if (kind === "memory") setMindBucket({ kind: bucket as Bucket, id });
+    navigate(({ notebook: "notebooks", memory: "mind", file: "artifacts", skill: "skills" } as const)[kind]);
+    if (kind === "file" || kind === "skill") setPageFind(title);
+  };
 
   /* What an empty chat shows. Made only when what it shows changes, because Thread is memoised and a new element
      each time would redraw it on every render. After openSession, which it hands to the welcome. */
@@ -2004,6 +2042,7 @@ export function App() {
             bloom={bloom}
             mindGlow={mindGlow}
             alert={pending > 0}
+            onFind={openFind}
             onNew={() => { void newSession(); navigate("chat"); }}
             onIncognito={() => { void startIncognito(); }}
             onStartTask={(text, title) => { void startTask(text, title); }}
@@ -2061,6 +2100,9 @@ export function App() {
             <span className="top-rail-acts">
               <button className="btn icon ghost" onClick={() => foldRail(false)} title="Show the whole menu" aria-label="Show the whole menu">
                 <IconChevron size={13} className="rail-chev-right" />
+              </button>
+              <button className="btn icon ghost" onClick={openFind} title="Find anything (Ctrl+K)" aria-label="Find anything">
+                <IconSearch size={15} />
               </button>
               <button className="btn icon ghost" onClick={() => { void newSession(); navigate("chat"); }} title="New chat" aria-label="New chat">
                 <IconPlus size={15} />
@@ -2221,7 +2263,7 @@ export function App() {
                 hidden={trash?.id ?? null}
               />
             )}
-            {page === "artifacts" && <ArtifactsPage sessions={sessions} onOpenSession={openSession} />}
+            {page === "artifacts" && <ArtifactsPage key={pageFind} find={pageFind} sessions={sessions} onOpenSession={openSession} />}
             {page === "notebooks" && (
               <NotebooksPage open={notebookOpen} onOpen={setNotebookOpen} onUseInChat={notebookToChat} topSlot={topSlot} />
             )}
@@ -2235,7 +2277,7 @@ export function App() {
             {page === "mind" && (
               <MindPage jump={mindBucket} recent={view.memories} />
             )}
-            {page === "skills" && <SkillsPage topSlot={topSlot} />}
+            {page === "skills" && <SkillsPage onWrite={writeSkill} key={pageFind} find={pageFind} topSlot={topSlot} />}
             </Suspense>
           </div>
         )}
@@ -2418,7 +2460,7 @@ export function App() {
                   )}
                   {mentionOpen && (
                     <MentionMenu
-                      agents={mentionOffered}
+                      offered={mentionOffered}
                       active={mentionActive}
                       onHover={setMentionAtIndex}
                       onPick={pickMention}
@@ -2793,7 +2835,7 @@ export function App() {
                 in the pinned view instead (see Stage). */}
             {widget && sessionId && (
               <aside className="app-pane" data-pane="widget" aria-label="The explainer the agent drew">
-                <WidgetCell widget={widget.widget} sessionId={sessionId} canFix={live && !view.busy} fill />
+                <Suspense fallback={null}><WidgetCell widget={widget.widget} sessionId={sessionId} canFix={live && !view.busy} fill /></Suspense>
               </aside>
             )}
             {browser?.open && sessionId && (
@@ -2887,6 +2929,7 @@ export function App() {
 
       </div>
 
+      {findOpen && <Suspense fallback={null}><FindBox onGo={goFound} onClose={() => setFindOpen(false)} /></Suspense>}
       {sessionsOpen && (
         <Sessions
           sessions={listed}

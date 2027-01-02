@@ -331,14 +331,16 @@ export function cellWriter(table: Table, i: number): (v: string | number | null)
   };
 }
 
+/** A cell as it would be typed: a number with its column's sign and every digit it has. */
+export const writtenCell = (v: string | number | null, unit = ""): string =>
+  v === null ? "" : typeof v !== "number" || !unit ? String(v) : unit === "%" ? `${v}%` : `${v < 0 ? "-" : ""}${unit}${Math.abs(v)}`;
+
 /** A table as CSV text. */
 export function tableCsv(columns: Column[], rows: Table["rows"]): string {
-  const q = (v: unknown) => {
-    const s = v === null || v === undefined ? "" : String(v);
+  const q = (s: string) => {
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, "\"\"")}"` : s;
   };
-  const sign = (v: unknown, unit = "") => (typeof v !== "number" || !unit ? v : unit === "%" ? `${v}%` : `${v < 0 ? "-" : ""}${unit}${Math.abs(v)}`);
-  return [columns.map((c) => q(c.name)).join(","), ...rows.map((r) => r.map((v, i) => q(sign(v, columns[i]?.unit))).join(","))].join("\n");
+  return [columns.map((c) => q(c.name)).join(","), ...rows.map((r) => r.map((v, i) => q(writtenCell(v, columns[i]?.unit))).join(","))].join("\n");
 }
 
 /** Whether pasted text is rows of a table: at least two lines, most of them split the same way by a tab, a comma or a

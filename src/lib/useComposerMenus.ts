@@ -4,7 +4,9 @@ import type { Attachment } from "./attachments";
 import { choicesFor, suggest as suggestCommands, type Choice } from "./commands";
 import { fileMatches, fileRefAt, type Referable } from "./filerefs";
 import { mentionAt, mentionMatches, type Mentionable } from "./mentions";
-import { fetchArtifacts } from "./notebooks";
+import { sizeLabel } from "./attachments";
+import { namedPieces } from "./namedPieces";
+import { fetchArtifacts, fetchNotebooks } from "./notebooks";
 import { readJson } from "./poll";
 
 /**
@@ -17,19 +19,30 @@ import { readJson } from "./poll";
  */
 export function useComposerMenus(draft: string, caret: number, attached: readonly Attachment[], liveTurn: boolean) {
   // ------------------------------------------------------------ @-mentions --
-  /** The agents that can be addressed, fetched the first time an "@" is typed. */
-  const [mentionable, setMentionable] = useState<Mentionable[] | null>(null);
+  /** What can be named, by kind, read again each time a new "@" is typed so a file saved a moment ago is there. */
+  const [mentionable, setMentionable] = useState<Mentionable[][]>([]);
   const typing = useMemo(() => mentionAt(draft, caret), [draft, caret]);
+  const typingFrom = typing ? typing.from : -1;
   useEffect(() => {
-    if (!typing || mentionable) return;
+    if (typingFrom < 0) return;
     let alive = true;
-    void readJson<any>("/api/agents").then((j: { agents?: (Mentionable & { enabled: boolean; builtin?: boolean })[] }) => {
-      if (alive) setMentionable((j.agents ?? []).filter((a) => a.enabled && !a.builtin).map(({ id, name, role }) => ({ id, name, role })));
-    }).catch(() => { if (alive) setMentionable([]); });
+    const or = <T,>(read: Promise<T[]>) => read.catch((): T[] => []);
+    void Promise.all([
+      or(readJson<{ agents?: { id: string; name: string; role: string; enabled: boolean; builtin?: boolean }[] }>("/api/agents").then((j) => (j.agents ?? [])
+        .filter((a) => a.enabled && !a.builtin).map(({ id, name, role }): Mentionable => ({ kind: "agent", id, name, role })))),
+      or(fetchArtifacts().then((list) => [...list].sort((a, b) => b.ts - a.ts)
+        .map(({ id, name, mime, size }): Mentionable => ({ kind: "file", id, name, role: sizeLabel(size), mime, size })))),
+      or(fetchNotebooks().then((list) => list.map(({ id, title, purpose }): Mentionable => ({ kind: "notebook", id, name: title, role: purpose || "Notebook" })))),
+    ]).then(([agents, files, books]) => {
+      if (!alive) return;
+      const pieces = namedPieces().map(({ id, label, group }): Mentionable => ({ kind: "piece", id, name: label, role: group }));
+      setMentionable([agents, pieces, files, books]);
+    });
     return () => { alive = false; };
-  }, [typing, mentionable]);
+  }, [typingFrom]);
+  // A few of each, so a long list of files never hides the rest.
   const mentionOffered = useMemo(
-    () => (typing && mentionable ? mentionMatches(mentionable, typing.query) : []),
+    () => (typing ? mentionable.flatMap((kind) => mentionMatches(kind, typing.query, typing.query ? 5 : 3)) : []),
     [typing, mentionable],
   );
 

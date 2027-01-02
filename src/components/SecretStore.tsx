@@ -362,7 +362,7 @@ export function SecretStore() {
                     <div className="ss-name-row">
                       <code className="ss-name">{s.name}</code>
                       <span className={`set-badge ss-source ${s.source === "app" ? "is-good" : "is-info"}`}>
-                        {s.source === "app" ? "App Secret" : "Container Env"}
+                        {s.source === "app" ? "Saved here" : "Set where Autora runs"}
                       </span>
                     </div>
 

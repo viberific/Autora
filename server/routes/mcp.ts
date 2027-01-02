@@ -10,11 +10,11 @@
 
 import type { Express, Request, Response } from "express";
 import type { McpServerConfig } from "../mcp";
-import { MCP_CATALOG, completeSignIn, connect as connectMcp, forget as forgetMcp, signOut, startSignIn, statusOf as mcpStatus } from "../mcp";
+import { completeSignIn, connect as connectMcp, forget as forgetMcp, signOut, startSignIn, statusOf as mcpStatus } from "../mcp";
 import { fromAnotherSite } from "../crosssite";
 import { CALLBACK_PATH, originOf, serverForState } from "../mcpauth";
 import { existing as existingMcp, install as installMcp, planOffer } from "../mcpoffer";
-import { suggested as mcpSuggested } from "../mcpcatalog";
+import { catalogForPage, suggested as mcpSuggested } from "../mcpcatalog";
 import { errorMessage } from "../../src/lib/errors";
 
 const MASK = "••••••";
@@ -55,7 +55,7 @@ export function mcpRoutes(app: Express, deps: {
   };
 
   app.get("/api/mcp", (_req: Request, res: Response) => {
-    res.json({ servers: mcpView(), catalog: MCP_CATALOG });
+    res.json({ servers: mcpView(), catalog: catalogForPage(secretNames()) });
   });
 
   /**
@@ -82,34 +82,33 @@ export function mcpRoutes(app: Express, deps: {
       suggested: found.map((e) => ({
         id: e.id,
         name: e.name,
-        title: e.title,
+        title: e.plain ?? e.title,
         summary: e.summary,
         better: e.better,
         reason: e.reason,
-        needs: (e.needs ?? []).map((n) => ({ env: n.env, label: n.label, optional: !!n.optional })),
       })),
     });
   });
 
   /**
-   * Set one of them up, from the page rather than from the agent's card.
+   * Set one from the catalog up, from the page rather than from the agent's card.
    *
    * The offer and the install are the same code the agent uses (see
    * server/mcpoffer.ts): planOffer builds it from the catalog id, install
    * writes the config and connects. Nothing here reaches past that, which is
    * why a suggestion cannot install something the offer path could not.
    */
-  app.post("/api/mcp/suggested/:id/install", async (req: Request, res: Response) => {
+  app.post("/api/mcp/catalog/:id/install", async (req: Request, res: Response) => {
     // The offer path wants the agent's one line on why; pressing the button
     // on the page is the person's own reason, so give it one. Without it every
     // "Set it up" failed with the agent's "say why" message.
-    const plan = planOffer({ server: req.params.id, why: "Set up from the Integrations page." });
+    const plan = planOffer({ ...(req.body?.params ?? {}), server: req.params.id, why: "Set up from the Integrations page." });
     if (typeof plan === "string") return res.status(400).json({ error: plan });
     if (existingMcp(plan.name)) {
       return res.status(400).json({ error: `There is already a server called "${plan.name}".` });
     }
-    const outcome = await installMcp(plan);
-    log("info", "mcp", `suggested server ${plan.name} installed from the MCP page: ${outcome.ok ? "connected" : "failed"}`);
+    const outcome = await installMcp({ ...plan, build: () => ({ ...plan.build(), origin: "person" }) });
+    log("info", "mcp", `server ${plan.name} installed from the Integrations page: ${outcome.ok ? "connected" : "failed"}`);
     if (!outcome.ok) return res.status(400).json({ error: outcome.error ?? "It did not connect.", missing: outcome.missing });
     res.json({ ok: true, name: plan.name, tools: outcome.tools, missing: outcome.missing });
   });
@@ -123,7 +122,7 @@ export function mcpRoutes(app: Express, deps: {
     servers.push(cfg);
     save();
     await connectMcp(cfg);
-    res.json({ servers: mcpView(), catalog: MCP_CATALOG });
+    res.json({ servers: mcpView(), catalog: catalogForPage(secretNames()) });
   });
 
   app.patch("/api/mcp/:id", async (req: Request, res: Response) => {
@@ -137,14 +136,14 @@ export function mcpRoutes(app: Express, deps: {
     servers[index] = next;
     save();
     await connectMcp(next);
-    res.json({ servers: mcpView(), catalog: MCP_CATALOG });
+    res.json({ servers: mcpView(), catalog: catalogForPage(secretNames()) });
   });
 
   app.post("/api/mcp/:id/reconnect", async (req: Request, res: Response) => {
     const cfg = servers.find((s) => s.id === req.params.id);
     if (!cfg) return res.status(404).json({ error: "No such server." });
     await connectMcp(cfg);
-    res.json({ servers: mcpView(), catalog: MCP_CATALOG });
+    res.json({ servers: mcpView(), catalog: catalogForPage(secretNames()) });
   });
 
   /* ------------------------------------------------------------ signing in --
@@ -214,7 +213,7 @@ export function mcpRoutes(app: Express, deps: {
     const cfg = servers.find((s) => s.id === req.params.id);
     if (!cfg) return res.status(404).json({ error: "No such server." });
     await signOut(cfg);
-    res.json({ servers: mcpView(), catalog: MCP_CATALOG });
+    res.json({ servers: mcpView(), catalog: catalogForPage(secretNames()) });
   });
 
   app.delete("/api/mcp/:id", async (req: Request, res: Response) => {
@@ -228,6 +227,6 @@ export function mcpRoutes(app: Express, deps: {
     servers.splice(0, servers.length, ...servers.filter((s) => s.id !== cfg.id));
     save();
     log("info", "mcp", `${cfg.name}: removed`);
-    res.json({ servers: mcpView(), catalog: MCP_CATALOG });
+    res.json({ servers: mcpView(), catalog: catalogForPage(secretNames()) });
   });
 }

@@ -452,7 +452,10 @@ notebook if asked -- so a screenshot can be evidence rather than a glance.
 ### Integrations (MCP servers)
 
 **Tools → Integrations** connects Model Context Protocol servers; their
-tools reach the agent as `mcp__<server>__<tool>` from its next step.
+tools reach the agent as `mcp__<server>__<tool>` from its next step. **Add an
+integration** lists them by what they are: pick one, give its key there when it
+needs one, and press **Connect**. Any other server goes in under **Something
+else**, by its web address or the command that starts it.
 
 You rarely need to go there first. When a task lives on a service with an API --
 GitHub, Notion, a Postgres database, Google Maps, library docs -- and no
@@ -810,6 +813,12 @@ a verb in front of it — `open example.com`, not every passing mention of
 `npm.io` — because launching a browser should be something you can point at
 afterwards and say why it happened.
 
+### Finding anything
+
+**Find** at the top of the menu (the magnifier on a phone), or **Ctrl+K**,
+looks through every chat and what was said in it, files, notebooks and skills.
+Picking a message opens its chat at that message.
+
 ### Watching it work
 
 Reading a page as text is what makes an agent good at browsing. Not being able
@@ -1148,14 +1157,12 @@ run rather than a chain nobody asked for. Such runs are kept out of the
 session list entirely: they are the agent's work, not your chats.
 
 You can call one yourself: type **@** in the message box and the Organization
-is offered as you type. A mention is a hand-off -- the named agent's part of
+is offered as you type, with the pieces on the canvas, your files and your
+notebooks under it. A mention is a hand-off -- the named agent's part of
 the message is put in front of it -- not a shout into the room.
 
-While an agent works, you see it work: the labelled cursor that moves in every
-window is that agent's -- its name on the tag, its colour on the pointer and
-the ring, the shape of its mark beside the name -- in the browser, the
-terminal, and every editor. In the terminal its command is typed in key by key
-at a person's pace, then runs.
+An agent works at its own speed, in every window, and the window shows the
+result; its work is told in the conversation as it goes.
 
 ### Threads
 
@@ -1231,16 +1238,7 @@ The rail keeps a memory card at its foot: the record the agent most recently
 recalled, with the buttons to keep it or throw it away. Tapping the card opens
 the memory itself; **Open the Mind** in its foot takes you to the graph.
 
-**The per-group setting** — **Tools → Computer & web**, one approval mode for each of
-terminal, browser, computer and memory. `never` (the default) asks nothing;
-`risky` asks only about calls that change something; `always` asks about every
-call in the group. Since 0.9.95 this setting is obeyed rather than only stored
-— until then `needsApproval` in [`server/tools.ts`](../server/tools.ts) returned
-false whatever it said — so an install that set `always` and saw nothing happen
-will now be asked.
-
-Both of those are about the ordinary work of a turn, and neither touches what
-comes next. Whatever the mode or the setting says, the guard's standing
+Whatever the mode says, the guard's standing
 agreements decide the calls it was taught, and the irrecoverable tier — a
 format, a recursive delete of everything, a force-push over main — stops and
 asks every single time. A mode cannot be granted by the agent: it is set by you,
@@ -1336,8 +1334,8 @@ different shapes:
 
 | Starts because | Where | What it is |
 | --- | --- | --- |
-| A time came | Settings → **Scheduled tasks** | A cron expression and a prompt. With a **watch** attached, the cron is how often to look at a page, a file or a command's output, and the prompt runs only when what it saw changed. |
-| Something outside said so | Settings → **Scheduled tasks** → **Triggers** | A URL, a secret and a prompt. Anything that can make an HTTP request starts it. |
+| A time came | **Automations** | A cron expression and a prompt. With a **watch** attached, the cron is how often to look at a page, a file or a command's output, and the prompt runs only when what it saw changed. |
+| Something outside said so | **Automations** | A URL, a secret and a prompt. Anything that can make an HTTP request starts it. |
 | The console finished something | Settings → Configuration → **Proactivity** | A background job that outlives its turn is read and reported by a turn the console starts itself. |
 
 A **trigger** exists because not everything that matters is on a clock or a

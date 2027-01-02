@@ -40,6 +40,10 @@ try {
     const files = (await app.api("GET", `/api/code/tree?${q({ project: "My-Site" })}`)).body.files.map((f: any) => f.path);
     assert.deepEqual(files.sort(), ["index.html", "script.js", "style.css"]);
     assert.equal((await app.api("POST", "/api/code/projects", { name: "My Site", starter: "web" })).status, 409);
+    // A repository is copied from an https address only: no option, no local path, no password in the address.
+    for (const repo of ["--upload-pack=touch /tmp/x", "file:///etc", "/etc", "ssh://git@host/x", "https://me:secret@example.com/x.git", ""]) {
+      assert.equal((await app.api("POST", "/api/code/projects", { repo })).status, 400, repo);
+    }
   });
 
   await test("a file is read with its hash, saved on that hash, and refused on a stale one", async () => {

@@ -8,12 +8,15 @@ import { controlGroups, isFiltered } from "../../lib/panacea/pieceControls";
 import type { Node } from "../../lib/panacea/recipe";
 import { bindsOf } from "../../lib/panacea/recipe";
 import { recipeContext } from "../../lib/panacea/rules";
+import type { Table } from "../../lib/panacea/surfaces";
+import { addColumn, addRow, removeColumn, removeRow } from "../../lib/panacea/tableEdit";
 import { treeLive } from "../../lib/panacea/wiring";
 import { WORKSPACE_MODES, type WorkspaceMode } from "../../lib/workspace";
-import { IconBulb, IconCrop, IconDownload, IconEdit, IconEye, IconFile, IconFilter, IconImage, IconLooks, IconPalette, IconPlus, IconReload, IconSliders, IconSort, IconSparkle, IconSun, IconTidy, IconX, IconSend } from "../Icons";
+import { IconBulb, IconCrop, IconDownload, IconEdit, IconEye, IconFile, IconFilter, IconImage, IconLooks, IconPalette, IconPlus, IconReload, IconSliders, IconSort, IconSparkle, IconSun, IconTidy, IconTrash, IconX, IconSend } from "../Icons";
 import { Atom } from "./Atoms";
 import { autoraGroup, fileGroup, lastIcons } from "./pieceMenu";
 import { addCardOn } from "./BoardView";
+import { pressedIn, writeIn } from "./DataView";
 import { BoardMenu, type BoardMenuEntry, type BoardMenuIcon, type BoardMenuItem } from "./BoardMenu";
 import { PanaceaCtx, usePanacea } from "./context";
 import { workIcon } from "./workIcon";
@@ -101,6 +104,22 @@ export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMa
     }} />
   );
   const groups = controlGroups(s);
+  /** Rows and columns, from the cell that was pressed: the right click is on the one they mean. */
+  function tableDoing(t: Table): BoardMenuEntry[] {
+    const spot = pressedIn(s.id);
+    const col = spot && spot.col < t.columns.length ? spot.col : null;
+    const row = spot && spot.row >= 0 && spot.row < t.rows.length ? spot.row : null;
+    const name = col === null ? "" : t.columns[col]!.name;
+    const write = (next: Table, label: string, at?: { row: number; col: number }) => () => { api.writeTable(s.id, next, label); if (at) writeIn(s.id, at); };
+    const newRow = row === null ? t.rows.length : row + 1, newCol = col === null ? t.columns.length : col + 1;
+    return [
+      { label: row === null ? "Add a row" : "Add a row below", icon: <IconPlus size={15} />, act: write(addRow(t, newRow), "Added a row", { row: newRow, col: col ?? 0 }) },
+      { label: col === null ? "Add a column" : `Add a column after ${name}`, icon: <IconPlus size={15} />, act: write(addColumn(t, newCol), "Added a column", { row: -1, col: newCol }) },
+      ...(col === null ? [] : [{ label: `Rename ${name}…`, icon: <IconEdit size={15} />, act: () => writeIn(s.id, { row: -1, col }) }]),
+      ...(row === null ? [] : [{ label: "Delete this row", icon: <IconTrash size={15} />, act: write(removeRow(t, row), "Deleted a row") }]),
+      ...(col === null || t.columns.length < 2 ? [] : [{ label: `Delete ${name}`, icon: <IconTrash size={15} />, act: write(removeColumn(t, col), "Deleted a column") }]),
+    ];
+  }
   const settings: BoardMenuItem[] = [
     ...groups.map((g): BoardMenuItem => ({ label: g.name, icon: GROUP_ICON[g.id](15), controls: controls(g.id, g.name, g.tree) })),
     ...made.map((r): BoardMenuItem => ({ label: r.name, icon: <IconSliders size={15} />, controls: () => {
@@ -121,7 +140,7 @@ export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMa
   ] : b ? [
     { label: flow ? "Add a node" : "Add a card", icon: <IconPlus size={15} />, act: () => addCardOn(s.id) },
     ...(b.cards.length > 1 ? [{ label: "Tidy", icon: <IconTidy size={15} />, act: act("tidy") }] : []),
-  ] : [];
+  ] : s.table ? tableDoing(s.table) : [];
   const out: BoardMenuEntry[] = s.kind === "image" ? [{ label: "Export PNG", icon: <IconDownload size={15} />, act: act("export") }]
     : s.kind === "data" ? [{ label: "Export CSV", icon: <IconDownload size={15} />, act: act("export") }]
     : b?.cards.length ? [{ label: "Export SVG", icon: <IconImage size={15} />, act: act("exportsvg") }, { label: "Export Markdown", icon: <IconFile size={15} />, act: act("export") }] : [];
@@ -133,7 +152,7 @@ export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMa
   const items: BoardMenuItem[] = [
     ...(b && doing.length ? [{ label: flow ? "Nodes" : "Cards", icon: <IconEdit size={15} />, items: doing }] : []),
     ...settings,
-    ...(!b && doing.length ? [{ label: "Edit", icon: <IconEdit size={15} />, items: doing }] : []),
+    ...(!b && doing.length ? [{ label: s.table ? "Rows and columns" : "Edit", icon: <IconEdit size={15} />, items: doing }] : []),
     ...(sendTo.length ? [{ label: "Send to", icon: <IconSend size={15} />, items: sendTo.map((m) => ({ label: WORKSPACE_MODES[m].name, icon: workIcon(m, 15), act: () => onSend(m) })) }] : []),
     // The one File group (S-W3), the same order as every piece's; Close puts the piece away and asks first when it holds
     // work (S-W8).

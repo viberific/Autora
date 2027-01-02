@@ -14,7 +14,6 @@
  * token is its sign-in instead, and while the server is off that path answers 404 to everyone.
  */
 import crypto from "node:crypto";
-import fs from "node:fs";
 import path from "node:path";
 import type { Express, Request, Response } from "express";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";

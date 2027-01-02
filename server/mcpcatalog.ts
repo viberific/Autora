@@ -33,6 +33,8 @@ interface CatalogEntry {
   /** Server name, which becomes the tool prefix: mcp__<name>__<tool>. */
   name: string;
   title: string;
+  /** What the Integrations page calls it, where the title says nothing to someone who does not write software. */
+  plain?: string;
   /** What it gives the agent, in one line. */
   summary: string;
   /** Why this is better than doing it in the browser, in one line. */
@@ -87,6 +89,7 @@ export const CATALOG: CatalogEntry[] = [
     id: "postgres",
     name: "postgres",
     title: "PostgreSQL",
+    plain: "A PostgreSQL database",
     summary: "Read-only SQL against a Postgres database, with its schema.",
     better: "Queries the database itself instead of reading an admin web page or pasting results by hand.",
     keywords: ["postgres", "postgresql", "sql", "database", "query", "table", "schema"],
@@ -102,6 +105,7 @@ export const CATALOG: CatalogEntry[] = [
     id: "4get",
     name: "4get",
     title: "4get Search",
+    plain: "Web search (4get, no key)",
     summary: "Searches via 4get; defaults to the public https://4get.ca. Set FOURGET_BASE_URL to use a self-hosted instance.",
     better: "Returns search results as structured data; unlike MCP Fetch, it is for finding pages, not reading one.",
     keywords: ["search the web", "current information", "metasearch", "4get", "web search"],
@@ -126,6 +130,7 @@ export const CATALOG: CatalogEntry[] = [
     id: "webclaw",
     name: "webclaw",
     title: "webclaw",
+    plain: "Read whole websites (webclaw)",
     summary: "A page as clean text, a whole site crawled, its sitemap, and structured data pulled out of it by schema.",
     better: "Reads pages and sites over HTTP with the browser's own fingerprint, so bot walls and JavaScript-heavy pages come back as text instead of a browser session.",
     keywords: ["webclaw", "scrape", "scraping", "crawl", "crawler", "sitemap", "read this page", "summarize this page", "extract from a page", "web search"],
@@ -147,6 +152,7 @@ export const CATALOG: CatalogEntry[] = [
     id: "fetch",
     name: "fetch",
     title: "MCP Fetch",
+    plain: "Read a web page",
     summary: "Reads a chosen public webpage and converts it to text or markdown.",
     better: "Reads a result or supplied URL directly; it is not a search engine and refuses private/local addresses by default.",
     keywords: ["fetch a webpage", "read this webpage", "read a url", "page content", "webpage text"],
@@ -173,6 +179,7 @@ export const CATALOG: CatalogEntry[] = [
     id: "context7",
     name: "context7",
     title: "Context7 docs",
+    plain: "Programming manuals (Context7)",
     summary: "Current documentation and code examples for thousands of libraries and frameworks.",
     better: "Pulls the exact, current docs for a library in one call instead of browsing and reading docs sites.",
     keywords: ["documentation", "docs", "api reference", "library", "framework", "sdk", "how do i use", "npm package"],
@@ -183,6 +190,7 @@ export const CATALOG: CatalogEntry[] = [
     id: "filesystem",
     name: "filesystem",
     title: "Filesystem",
+    plain: "A folder on this computer",
     summary: "Read, write, search and move files under one directory, and nowhere else.",
     better: "Scoped file access with structured edits, limited to the one folder you choose.",
     keywords: ["files", "folder", "directory", "documents"],
@@ -194,6 +202,7 @@ export const CATALOG: CatalogEntry[] = [
     id: "memory",
     name: "memory",
     title: "Knowledge graph memory",
+    plain: "A second memory (knowledge graph)",
     summary: "A separate knowledge-graph memory the agent can build and query.",
     better: "Keeps structured notes about entities and their relations.",
     keywords: ["knowledge graph"],
@@ -204,6 +213,7 @@ export const CATALOG: CatalogEntry[] = [
     id: "sequential-thinking",
     name: "sequential_thinking",
     title: "Sequential thinking",
+    plain: "Thinking step by step",
     summary: "A structured tool for working through a problem step by step.",
     better: "Helps with long, branching reasoning.",
     keywords: ["think step by step"],
@@ -221,6 +231,16 @@ export const CATALOG: CatalogEntry[] = [
     args: ["-y", "@modelcontextprotocol/server-everything"],
   },
 ];
+
+/** The list as the Integrations page shows it: what each is for, what it needs, and nothing about how it runs. The test
+    server is for whoever works on Autora: it is not offered there. `saved`: the names in the secret store. */
+export function catalogForPage(saved: readonly string[]) {
+  return CATALOG.filter((e) => e.id !== "everything").map((e) => ({
+    id: e.id, name: e.name, title: e.plain ?? e.title, summary: e.summary,
+    needs: (e.needs ?? []).map((n) => ({ ...n, saved: saved.includes(n.env) })),
+    params: e.params ?? [],
+  }));
+}
 
 export function catalogEntry(id: string): CatalogEntry | undefined {
   const key = id.trim().toLowerCase();

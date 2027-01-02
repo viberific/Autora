@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePhoneChatRows, useSayMoreShown } from "../../lib/phoneChat";
 import { createPortal } from "react-dom";
 import { IconCheck, IconEye, IconEyeOff, IconGrid, IconMoreH } from "../Icons";
+import { useNamedPieces } from "../../lib/namedPieces";
 import type { DockPiece } from "./DockPieces";
 
 /**
@@ -21,6 +22,7 @@ export function PhoneWorkMenu({ host, pieces, focused, follow, onBoard, onGo }: 
   const [open, setOpen] = useState(false);
   const chat = usePhoneChatRows();
   useSayMoreShown();
+  useNamedPieces(pieces);
   const wrap = useRef<HTMLDivElement>(null), menu = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;

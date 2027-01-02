@@ -455,6 +455,8 @@ button.stat-card:hover { border-color: var(--accent-line); transform: translateY
 
 /* MCP */
 .mcp-form .seg { align-self: flex-start; margin-top: 10px; }
+.mcp-connect > b { font-size: var(--fs-md); }
+.mcp-connect .jf-hint { margin: 4px 0 8px; }
 .mcp-catalog { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; margin-bottom: 4px; }
 .mcp-preset {
   display: flex; flex-direction: column; gap: 2px; padding: 9px 11px; text-align: left;

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { aggregate, cellWriter, filteredRows, type Table } from "../../lib/panacea/surfaces";
 import type { Value } from "../../lib/panacea/atoms";
 
@@ -155,11 +155,14 @@ export function Chart({ table, params, kind, x, y, agg, label }: {
 }
 
 /** The rows of a data surface after its filters, a few columns, as a quiet table. */
-export function DataTable({ table, params, columns, limit, onSort }: {
+export function DataTable({ table, params, columns, limit, onSort, writing }: {
   table: Table; params: Record<string, Value>; columns?: string[]; limit: number;
   /** A header was pressed: sort by that column. Given on the table itself; a panel's copy of the rows only shows them. */
   onSort?: (column: string) => void;
+  /** The cell being written in, by its row on screen (-1 for the headings), and the field that stands in it (DataView.tsx). */
+  writing?: { row: number; col: number; field: ReactNode } | null;
 }) {
+  const isWriting = (row: number, col: number) => writing?.row === row && writing.col === col;
   const rows = useMemo(() => filteredRows(table, params), [table, params]);
   const cols = (columns?.length ? columns : table.columns.map((c) => c.name)).map((n) => table.columns.findIndex((c) => c.name === n)).filter((i) => i >= 0);
   const write = useMemo(() => table.columns.map((_, i) => cellWriter(table, i)), [table]);
@@ -170,8 +173,8 @@ export function DataTable({ table, params, columns, limit, onSort }: {
           const name = table.columns[i]!.name;
           const sorted = params.sort === name ? (params.descending !== false ? "descending" : "ascending") : undefined;
           return (
-            <th key={i} className={table.columns[i]!.type === "number" ? "is-num" : ""} aria-sort={sorted}>
-              {onSort
+            <th key={i} data-col={i} className={isWriting(-1, i) ? "is-writing" : table.columns[i]!.type === "number" ? "is-num" : ""} aria-sort={sorted}>
+              {isWriting(-1, i) ? writing!.field : onSort
                 ? <button type="button" className="pa-th-sort" onClick={() => onSort(name)} title={`Sort by ${name}`}>{name}{sorted && <span aria-hidden="true">{sorted === "descending" ? " ↓" : " ↑"}</span>}</button>
                 : name}
             </th>
@@ -179,7 +182,7 @@ export function DataTable({ table, params, columns, limit, onSort }: {
         })}</tr></thead>
         <tbody>
           {rows.slice(0, limit).map((r, ri) => (
-            <tr key={ri}>{cols.map((i) => <td key={i} className={table.columns[i]!.type === "number" ? "is-num" : ""}>{write[i]!(r[i] ?? null)}</td>)}</tr>
+            <tr key={ri} data-row={ri}>{cols.map((i) => <td key={i} data-col={i} className={isWriting(ri, i) ? "is-writing" : table.columns[i]!.type === "number" ? "is-num" : ""}>{isWriting(ri, i) ? writing!.field : write[i]!(r[i] ?? null)}</td>)}</tr>
           ))}
         </tbody>
       </table>

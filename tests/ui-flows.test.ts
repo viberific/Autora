@@ -134,6 +134,23 @@ async function main() {
       await page.fill(box, "");
     });
 
+    await test("typing @ offers files and notebooks too: a file goes on the message, its name in the sentence without the @", async () => {
+      const up = await fetch(`${app.base}/api/artifacts`, {
+        method: "POST", headers: { "Content-Type": "application/octet-stream", "X-File-Name": "orchard-map.txt" }, body: new TextEncoder().encode("trees"),
+      });
+      assert.equal(up.status, 200);
+      await app.api("POST", "/api/notebooks", { title: "Orchard plan", purpose: "what goes where" });
+      const box = 'textarea[aria-label="Ask Autora"]';
+      await page.fill(box, "look at @orch");
+      await page.waitForSelector('.slash-menu[aria-label="Mentions"]', { timeout: 5000 });
+      assert.match(await page.innerText(".slash-menu"), /Files\s+orchard-map\.txt[\s\S]*Notebooks\s+Orchard plan/);
+      await page.press(box, "Enter");
+      assert.equal(await page.inputValue(box), "look at orchard-map.txt ");
+      await page.waitForSelector(".attach-chip.is-file", { timeout: 5000 });
+      await page.click('.attach-chip [aria-label^="Remove"]');
+      await page.fill(box, "");
+    });
+
     console.log("the / file menu");
     await test("a / in a sentence offers saved files by name, Enter attaches one and writes its name, a path does not", async () => {
       const up = await fetch(`${app.base}/api/artifacts`, {

@@ -25,7 +25,7 @@ import { usePreviewState } from "../lib/preview";
 import { useDeskState } from "../lib/pdfdesk";
 import { useVideoState } from "../lib/opencut";
 import { useOfficeState, type OfficeKind } from "../lib/officedesk";
-import { AppPreview, CadWindow, GameWindow, OfficeWindow, OpenCutWindow, PhotoWindow, ScreencastCell, SpectraWindow, StudioWindow } from "./lazyWindows";
+import { AppPreview, CadWindow, GameWindow, OfficeWindow, OpenCutWindow, PhotoWindow, ScreencastCell, SpectraWindow, StudioWindow, WidgetCell } from "./lazyWindows";
 import { useCadState } from "../lib/caddesk";
 import { useGameState } from "../lib/gamedesk";
 import { usePhotoState } from "../lib/photodesk";
@@ -42,7 +42,6 @@ import { useWorkspaceFocus, workspaceToolKey } from "../lib/workspaceFocus";
 import { useStudioState } from "../lib/studio";
 import { PermissionCell } from "./PermissionCell";
 import { ImageCell } from "./ImageCell";
-import { WidgetCell } from "./WidgetCell";
 import { AskCell } from "./AskCell";
 import { Markdown } from "./Markdown";
 import { ReplyMore } from "./ReplyMore";
@@ -812,7 +811,7 @@ const TurnBucket = memo(function TurnBucket({
   const speaking = cells.map((c) => c.kind).lastIndexOf("reply");
 
   return (
-    <article className="turn">
+    <article className="turn" data-turn={bucket.seq}>
       {(bucket.prompt || bucket.attachments.length > 0 || (bucket.notebooks?.length ?? 0) > 0) && (
         <UserMessage text={bucket.prompt} receipt={bucket.cells.length > 0 || bucket.replies.length > 0 ? "read" : "received"}>
           <MessageFiles files={bucket.attachments} notebooks={bucket.notebooks} />
@@ -1317,7 +1316,7 @@ const CellView = memo(function CellView({
           />
         );
       }
-      return <WidgetCell widget={cell.widget} sessionId={sessionId} canFix={live && !driving} pinned={stage} />;
+      return <Suspense fallback={null}><WidgetCell widget={cell.widget} sessionId={sessionId} canFix={live && !driving} pinned={stage} /></Suspense>;
     case "file":
       return <FileCell file={cell.file} />;
     case "remark":

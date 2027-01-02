@@ -29,7 +29,8 @@ import type { LiveBrowser } from "../browser";
 import type { Resolved } from "../state";
 import type { WebSocket } from "ws";
 import type { AskAnswer } from "../tools";
-import { isAutomatic, state } from "../state";
+import { isAutomatic, spendByChat } from "../state";
+import { untouchedChat } from "../untouched";
 import { deleteSession, saveMeta } from "../store";
 import { joinProjects } from "../tools";
 import { buildTrace, traceText } from "../trace";
@@ -76,18 +77,12 @@ export function sessionRoutes(app: Express, deps: SessionRouteDeps) {
 
 /** The chats themselves: listed, made, changed, removed, and what each holds (its events, pictures, trace, browser). */
 function chatRoutes(app: Express, deps: SessionRouteDeps) {
-  const { announcePresence, broadcastBrowserState, browserFor, browsers, emitEvent, forgetSession, metaOf, newSession, previewStop, pricedModel, providerFor, sessionSockets, sessions, stopTurn, vendorLabel } = deps;
+  const { announcePresence, broadcastBrowserState, browserFor, browsers, emitEvent, forgetSession, isDefaultTitle, metaOf, newSession, previewStop, pricedModel, providerFor, sessionSockets, sessions, stopTurn, vendorLabel } = deps;
 
 
   // 2. Sessions List & Creation
   app.get("/api/sessions", (req: Request, res: Response) => {
-    // Spend per session, from the ledger, in one pass.
-    const spend = new Map<string, { cost: number; input: number; output: number }>();
-    for (const u of state.usage) {
-      const row = spend.get(u.session) ?? { cost: 0, input: 0, output: 0 };
-      row.cost += u.cost; row.input += u.input; row.output += u.output;
-      spend.set(u.session, row);
-    }
+    const spend = spendByChat();
     /* Incognito chats are not in it: there is nobody to come back to them,
        and the tab that opened one is the only thing holding its id. Nor are the
        sessions an agent run or an automated job made for itself: an agent must
@@ -126,11 +121,11 @@ function chatRoutes(app: Express, deps: SessionRouteDeps) {
         effort: s.effort ?? null,
         model: s.model ?? null,
         created_at: s.createdAt,
-        updated_at: s.counts.lastTs || s.createdAt,
+        updated_at: Math.max(s.counts.lastTs, s.createdAt),
         events: s.counts.events,
         turns, tools, errors,
         cost: cost?.cost ?? 0,
-        tokens: cost ? cost.input + cost.output : 0,
+        tokens: cost?.tokens ?? 0,
       };
     });
     /* Pinned first, then the ones in use: order by last activity, not by
@@ -302,6 +297,16 @@ function chatRoutes(app: Express, deps: SessionRouteDeps) {
        flag is what makes the store refuse to write it and the listing leave
        it out. */
     const incognito = req.body?.incognito === true;
+    /* New chat goes back to a chat nobody has used yet, if there is one, as if it had just been made. */
+    if (req.body?.reuse === true && !incognito && !String(req.body?.title ?? "").trim()) {
+      const held: unknown[] = Array.isArray(req.body?.held) ? req.body.held : [];
+      const old = untouchedChat(sessions.values(), isDefaultTitle, held.map(String));
+      if (old) {
+        old.createdAt = Date.now();
+        saveMeta(metaOf(old));
+        return res.json({ id: old.id, incognito: false });
+      }
+    }
     const session = newSession(
       (req.body?.title || "").trim() || (incognito ? "Incognito" : "New chat"),
       incognito,

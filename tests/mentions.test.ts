@@ -47,6 +47,11 @@ test("picking replaces the typed word with the whole name and a space", () => {
   assert.deepEqual(applyMention("hi @Sa there", 6, 3, "Sabrina"), { text: "hi @Sabrina there", caret: 12 }, "no double space");
 });
 
+test("only an agent keeps its @: a file, a notebook or a piece is named in the sentence", () => {
+  assert.deepEqual(applyMention("read @sh", 8, 5, "shed.md", "file"), { text: "read shed.md ", caret: 13 });
+  assert.equal(applyMention("play @So", 8, 5, "Song", "piece").text, "play Song ");
+});
+
 test("the server reads who a message addresses: whole names only, enabled ones, never the lead", () => {
   const names = (t: string) => mentionedAgents(t, agents).map((a) => a.name);
   assert.deepEqual(names("@Sabrina, can you look at this lease?"), ["Sabrina"]);

@@ -38,8 +38,8 @@ export function usePoll<T>(url: string, ms: number): T | null {
 }
 
 /** GET as JSON. Throws when the server says no: its refusal is never taken for the answer. */
-export async function readJson<T>(url: string): Promise<T> {
-  const res = await fetch(url);
+export async function readJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, init);
   if (!res.ok) throw new Error(`${url} answered ${res.status}`);
   return await res.json() as T;
 }

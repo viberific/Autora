@@ -18,14 +18,16 @@ const when = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: "
  * anywhere that reads the format, and one made elsewhere imports as it is.
  * What an agent writes waits at the top as a draft for the person to approve.
  */
-export function SkillsPage({ topSlot }: { topSlot?: HTMLElement | null }) {
+export function SkillsPage({ topSlot, find = "", onWrite }: { topSlot?: HTMLElement | null; /** Have Autora write a skill from what the person said about it, in a chat of its own. */ onWrite: (about: string) => void; /** What to have in the search box to begin with. */ find?: string }) {
   const [skills, setSkills] = useState<SkillInfo[] | null>(null);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(find);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   /** The skill open in the editor: a name, or "" for a new one. */
   const [editing, setEditing] = useState<string | null>(null);
+  /** What the person is telling Autora a new skill should do; null while that box is away. */
+  const [about, setAbout] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
 
   /* Agents write and improve skills while the page is open. */
@@ -79,7 +81,7 @@ export function SkillsPage({ topSlot }: { topSlot?: HTMLElement | null }) {
   }
 
   const newButton = (
-    <button className={`btn primary${topSlot ? " top-action" : ""}`} onClick={() => setEditing("")}>
+    <button className={`btn primary${topSlot ? " top-action" : ""}`} onClick={() => setAbout("")}>
       <IconPlus size={topSlot ? 13 : 14} /> <span className={topSlot ? "top-action-word" : undefined}>New skill</span>
     </button>
   );
@@ -89,9 +91,8 @@ export function SkillsPage({ topSlot }: { topSlot?: HTMLElement | null }) {
       <div className="page-inner">
         <div className="page-toolbar">
           <p className="jf-hint page-lede">
-            Ways of doing a kind of work, shared by Autora and every agent. Each skill is a folder with a SKILL.md:
-            a name, a description of when to use it, then the instructions, with any scripts beside it. The agents
-            see every skill's description and load one when the work fits it.
+            Ways of doing a kind of work, shared by Autora and every agent. Each says when to use it; an agent reads the
+            rest when the work fits.
           </p>
           {/* Nothing to look through or take away until there is a skill. */}
           {!!skills?.length && <>
@@ -119,6 +120,20 @@ export function SkillsPage({ topSlot }: { topSlot?: HTMLElement | null }) {
         {error && <p className="set-warn">{error}</p>}
         {notice && <p className="jf-hint">{notice}</p>}
 
+        {about !== null && (
+          <form className="nb-new" onSubmit={(e) => { e.preventDefault(); if (about.trim()) { onWrite(about.trim()); setAbout(null); } }}>
+            <textarea
+              autoFocus rows={3} value={about} onChange={(e) => setAbout(e.target.value)} aria-label="What the skill should do"
+              placeholder="What should Autora know how to do? For example: our weekly report, with the sales table first and no more than one page"
+            />
+            <div className="nb-new-acts">
+              <button type="button" className="btn ghost" onClick={() => setAbout(null)}>Cancel</button>
+              <button type="button" className="btn ghost" onClick={() => { setAbout(null); setEditing(""); }}>Write it myself</button>
+              <button type="submit" className="btn primary" disabled={!about.trim()}>Have Autora write it</button>
+            </div>
+          </form>
+        )}
+
         {drafts.length > 0 && (
           <section className="set-card skill-drafts">
             <h3>Written by agents, waiting for you <span className="web-count">{drafts.length}</span></h3>
@@ -140,8 +155,8 @@ export function SkillsPage({ topSlot }: { topSlot?: HTMLElement | null }) {
             <span className="empty-ring"><IconSkill size={22} /></span>
             <h3>No skills yet</h3>
             <p>
-              Write one, import a skill folder as a .zip, or let the agents write them: when one works out a method
-              worth repeating, it saves it here as a draft.
+              Say what Autora should know how to do and it writes the skill. Agents also save one here, as a draft,
+              when they work out a method worth repeating.
             </p>
           </div>
         )}

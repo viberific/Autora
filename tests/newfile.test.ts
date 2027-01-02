@@ -20,7 +20,7 @@ const express = (await import("express")).default;
 const { PDFDocument } = await import("@cantoo/pdf-lib");
 const { A4, APP_OF, blankPdf, freeName, isNewKind, newFileRoutes } = await import("../server/newfile");
 const { listArtifacts, readArtifact } = await import("../server/artifacts");
-const { deskState } = await import("../server/pdfdesk");
+const { closeDesk, deskState, renamePdf } = await import("../server/pdfdesk");
 
 let passed = 0;
 async function test(name: string, fn: () => Promise<void> | void) {
@@ -159,6 +159,18 @@ await test("the next new file is numbered, not a second Untitled", async () => {
     assert.equal(second.status, 200);
     assert.notEqual(second.body.name, first.body.name);
     assert.notEqual(second.body.id, first.body.id);
+  });
+});
+
+await test("a blank PDF put away as it was leaves no empty file; one that was named keeps its file", async () => {
+  await withServer({}, async (post) => {
+    const blank = await post({ kind: "pdf" });
+    closeDesk("s1");
+    assert.ok(!listArtifacts().some((a) => a.id === blank.body.id), "nothing was put in it, so nothing is left behind");
+    const named = await post({ kind: "pdf" });
+    renamePdf("s1", "Permit.pdf");
+    closeDesk("s1");
+    assert.ok(listArtifacts().some((a) => a.id === named.body.id), "a name is work");
   });
 });
 

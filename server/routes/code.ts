@@ -38,7 +38,8 @@ export function codeRoutes(app: Express, deps: { code: CodePage; notes: CodeNote
   app.get("/api/code/projects", handle(async () => ({ projects: await code.projects() })));
 
   app.post("/api/code/projects", handle(async (req) => {
-    const p = await code.newProject(str(req.body?.name), req.body?.starter === "web" ? "web" : "empty");
+    const p = req.body?.repo !== undefined ? await code.cloneProject(str(req.body.repo), str(req.body?.name))
+      : await code.newProject(str(req.body?.name), req.body?.starter === "web" ? "web" : "empty");
     log("info", "code", `project ${p.name} made`);
     return { project: p };
   }));

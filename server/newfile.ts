@@ -99,7 +99,7 @@ async function openNewFile(session: string, kind: NewKind, slot?: number): Promi
     note: `A new ${{ docx: "document", xlsx: "workbook", pptx: "deck", pdf: "PDF" }[kind]}`,
   });
   if (kind === "pdf") {
-    deskHooks(session).open({ name, base: data, items: [], working: art.id, source: null, outName: name });
+    deskHooks(session).open({ name, base: data, items: [], working: art.id, source: null, outName: name, begun: name });
     return { name, id: art.id, kind, window: "pdf" };
   }
   // A label of the person's own, so the window's history says where this file came from.

@@ -22,7 +22,7 @@ import { state } from "../state";
 import { noteCall } from "../taskledger";
 import { targetOf } from "../toolhealth";
 import { FAMILIES, personOnlyFamilyOf, signatureOf } from "../toolload";
-import { findTool, installedWindows, needsApproval, renderCall, runTool, terminalDir, type ToolSpec } from "../tools";
+import { findTool, installedWindows, renderCall, runTool, terminalDir, type ToolSpec } from "../tools";
 import { THINK_LONGER } from "./constants";
 import type { TurnRun } from "./run";
 import { faultOf, receivedOf, watched } from "./watch";

@@ -41,6 +41,9 @@ import { loadInto, type LoadResult } from "../lib/loadInto";
 import { loadable, type LoadApp } from "../lib/loadable";
 import type { ArtifactInfo } from "../lib/notebooks";
 import { keepRoute } from "../lib/panacea/flows";
+import type { Table } from "../lib/panacea/surfaces";
+import { blankTable, retable } from "../lib/panacea/tableEdit";
+import { writeIn } from "./panacea/DataView";
 import { openRoute, startSentence, type NewEntry } from "../lib/panacea/newWork";
 import { windowTitle } from "../lib/panacea/windows";
 import { PANACEA_LOADED, offerKeep } from "../lib/panaceaBridge";
@@ -346,6 +349,16 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, follo
     timers.set(`board:${id}`, setTimeout(() => { timers.delete(`board:${id}`); void tell(`worked on the board ${title} (${label.toLowerCase()})`); }, 2500));
   }, [edit, live, quietly, tell]);
 
+  /** A table written in, by its cells or its menu: one step of history each, told to Autora once the person pauses. */
+  const writeTable = useCallback((id: string, next: Table, label: string) => {
+    const title = live.current.surfaces.find((x) => x.id === id)?.title ?? "the table";
+    edit((d) => { const t = d.surfaces.find((x) => x.id === id); if (t) retable(d, t, next); }, `${label} in ${title}`);
+    const timers = activityTimers.current, key = `table:${id}`;
+    const t = timers.get(key);
+    if (t) clearTimeout(t);
+    timers.set(key, setTimeout(() => { timers.delete(key); void tell(`worked in the table ${title} (${label.toLowerCase()})`); }, 2500));
+  }, [edit, live, tell]);
+
   const hold = doc.hold;
   const setParams = useCallback((surface: string, values: Record<string, Value>, label: string) => {
     for (const [name, v] of Object.entries(values)) {
@@ -363,10 +376,10 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, follo
     requestAnimationFrame(() => board.current?.jump(id));
   }, []);
   const api: PanaceaApi = useMemo(() => ({
-    canvas, profile: displayProfile, sessionId, set, setParams, act, ask, hold, expand, writeBoard, setMode, goTo, refresh: doc.refresh,
+    canvas, profile: displayProfile, sessionId, set, setParams, act, ask, hold, expand, writeBoard, writeTable, setMode, goTo, refresh: doc.refresh,
     value: (key: string) => apps.read(key, canvas.values[pickOf(key)]) ?? valueAt(canvas, key),
     options: apps.options,
-  }), [apps, canvas, displayProfile, sessionId, set, setParams, act, ask, hold, expand, writeBoard, setMode, goTo, doc.refresh]);
+  }), [apps, canvas, displayProfile, sessionId, set, setParams, act, ask, hold, expand, writeBoard, writeTable, setMode, goTo, doc.refresh]);
 
   // ------------------------------------------------------- panel actions --
 
@@ -531,6 +544,16 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, follo
      or, for a kind with nothing to show until something is put in it, the sentence to Autora started in the chat box. */
   const newWork = useCallback((entry: NewEntry) => {
     if (entry.ask) { startSentence(entry.ask); return; }
+    if (entry.kind === "table") {
+      let made: { id: string } | null = null;
+      edit((d) => {
+        const r = addSurfaceTo(d, { kind: "data", name: "Table", title: "Table", table: blankTable() });
+        if ("error" in r) setProblem(r.error); else { made = r.surface; d.focus = r.surface.id; }
+      }, "Added a table");
+      // Its first heading is being written the moment it is there.
+      if (made) { writeIn((made as { id: string }).id, { row: -1, col: 0 }); void tell("added an empty table to fill in"); }
+      return;
+    }
     const route = sessionId ? openRoute(entry.kind, sessionId) : null;
     if (!route) return;
     void (async () => {
@@ -544,7 +567,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, follo
         if (document.querySelector(`.pw-engine[data-work="engine:${entry.mode}"]`)) { board.current?.jump(`engine:${entry.mode}`); break; }
       }
     })().catch((err: unknown) => setProblem(`${entry.label} was not opened: ${err instanceof Error ? err.message : String(err)}`));
-  }, [sessionId, onJump, flash]);
+  }, [sessionId, onJump, flash, edit, tell]);
   const [opening, setOpening] = useState(false);
   const openFile = useCallback(() => setOpening(true), []);
   const closeOpening = useCallback(() => setOpening(false), []);

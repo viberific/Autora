@@ -12,7 +12,7 @@ import { WebSocketServer, WebSocket } from "ws";
 import {
   PROVIDERS, cheaperSibling, contextWindow, isPriced, modelsFor, priceCall, providerSpec, vendorLabel, } from "./server/providers";
 import {
-  flushState, recordUsage, reachFor, resolveProvider, save, state, stateDir, stateFilePath, type Resolved, endpointPinFor, allSecrets, secretFor, redactSecrets as redactStored, saneMcp, DEFAULT_PROMPT, standingRules,
+  flushState, recordUsage, reachFor, resolveProvider, save, state, stateDir, stateFilePath, type Resolved, endpointPinFor, allSecrets, secretFor, redactSecrets as redactStored, saneMcp, DEFAULT_PROMPT, standingRules, spendByChat,
 } from "./server/state";
 import { redactCredentials } from "./server/credentials";
 import { guardWorthy, judgeAction, makesTimerOrWake, shouldHold } from "./server/guard";
@@ -153,6 +153,7 @@ import { signInCliOf, watchSignIns } from "./server/cli-signin";
 import { noteSignInLapsed } from "./server/clibin";
 import { forgetCliThread } from "./server/llm-cli";
 import { skillRoutes } from "./server/routes/skills";
+import { findRoutes } from "./server/find";
 import { healthRoutes } from "./server/routes/health";
 import { onFileTrouble } from "./server/fsx";
 import { classifyFailure, harnessRoutes, recordHarnessIssue } from "./server/harnesslog";
@@ -2811,9 +2812,7 @@ function automationOverRun(sessionId: string): string | null {
 }
 
 function sessionCost(sessionId: string): number {
-  let total = 0;
-  for (const entry of state.usage) if (entry.session === sessionId) total += Number(entry.cost) || 0;
-  return total;
+  return spendByChat().get(sessionId)?.cost ?? 0;
 }
 
 /* ---- the turn nobody asked for -------------------------------------------
@@ -5000,6 +4999,12 @@ async function startServer() {
 
   memoryRoutes(app, { mind });
   skillRoutes(app);
+  // An incognito chat is never named here, and a run's own chat is not the person's.
+  findRoutes(app, {
+    chats: () => [...sessions.values()].filter((s) => !s.incognito && (s.origin ?? "person") === "person")
+      .map((s) => ({ id: s.id, title: s.title || "Untitled chat", ts: s.counts.lastTs || s.createdAt })),
+    memories: () => mind.records,
+  });
 
   const todaysLedger = () => {
     automationLedger = rollLedger(automationLedger, dayKey(Math.floor(Date.now() / 1000)));
