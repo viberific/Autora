@@ -7,6 +7,7 @@ import type { MainModule, MjData, MjModel } from '@mujoco/mujoco';
 import * as THREE from 'three';
 import type { Joint } from '../types';
 import type { Matter } from './matter';
+import type { Soft } from './soft';
 import { list, type Plan, type PlannedJoint } from './plan';
 import { overlapOf, solidOf, type Piece } from './solid';
 import { rubbing } from './bearing';
@@ -67,6 +68,8 @@ export interface WorldOptions {
   airDensity?: number;
   /** Figures for this try alone, over the material's and the shape's own. */
   aero?: AeroOverride;
+  /** Wind on what bends (a flag, a sail): m/s, and which way it blows, degrees round from x seen from above. */
+  wind?: { speed: number; towards?: number };
   /** People (or a load that goes along) carried by a part: their weight and where its middle is, mm as drawn. */
   riders?: { part: number; at: V3; kg: number }[];
   /** The temperature it is tried at, °C (default 20: room temperature). A threshold against each material's softening point, not a thermal simulation. */
@@ -88,9 +91,13 @@ const MM = 0.001;
 const RAD = Math.PI / 180;
 
 /** The step a design needs, seconds: a light part on a strong spring (a valve) would jump through its seat in one ordinary step. */
-export function stepOf(plan: Plan, fine: boolean | number = false): number {
+export function stepOf(plan: Plan, fine: boolean | number = false, light = false): number {
   if (typeof fine === 'number') return fine;
+  // Cloth is most of the work and needs no step so short: watched, with nothing sprung about it, it is taken at half the pace.
+  if (light && !fine && plan.soft.some((s) => s.form.kind === 'cloth') && !plan.joints.some((p) => p.joint.spring)) return 2 * STEP;
   let need = fine ? FINEST : STEP;
+  // A rope with something on it is stiff and light, and little work.
+  if (plan.soft.length && plan.soft.every((s) => s.form.kind === 'rope') && plan.soft.some((s) => loadOn(s, plan) > 0)) need = Math.min(need, STEP / 2);
   for (const { joint: j, a, b } of plan.joints) {
     if (!j.spring || j.kind === 'ball') continue;
     for (const i of [a, b]) {
@@ -136,7 +143,7 @@ function stiffly(plan: Plan): string[] {
   const say = (names: string[]) => (names.length > 4 ? `${names.slice(0, 4).join(', ')} and ${names.length - 4} more` : list(names));
   const [soft, brittle] = [named((m) => m.stiff < 250), named((m) => m.crush !== undefined)];
   return [
-    ...(soft.length ? [`${say(soft)} ${soft.length > 1 ? 'are' : 'is'} soft, but a try takes everything as stiff: nothing here bends, squashes or drapes.`] : []),
+    ...(soft.length ? [`${say(soft)} ${soft.length > 1 ? 'are' : 'is'} soft, and taken as stiff here: a thin sheet or a long thin thing of it bends when it is set to (physics_set soft), a block does not squash.`] : []),
     ...(brittle.length ? [`${say(brittle)} ${brittle.length > 1 ? 'are' : 'is'} brittle, and whether a fall or a knock breaks ${brittle.length > 1 ? 'them' : 'it'} is not worked out.`] : []),
   ];
 }
@@ -175,6 +182,12 @@ export class World {
   private m!: MjModel;
   private d!: MjData;
   private body: number[];
+  /** Where each soft shape's points begin among the engine's. */
+  private softAt: number[] = [];
+  /** Their own ways to move come last of all. */
+  private softV = 0;
+  private blows: [number, number] = [0, 0];
+  private tugged: { soft: number; point: number; to: V3 } | null = null;
   private actuators: string[];
   private jointAt = new Map<string, { q: number; v: number; kind: Joint['kind'] }>();
   /** Which part is at the root of what each part hangs from, and what that whole weighs. */
@@ -223,9 +236,9 @@ export class World {
 
   constructor(plan: Plan, options: WorldOptions = {}) {
     if (!mj) throw new PhysicsError('The physics engine is not running yet.');
-    if (!plan.parts.length) throw new PhysicsError('There is nothing visible to try.');
+    if (!plan.parts.length && !plan.soft.length) throw new PhysicsError('There is nothing visible to try.');
     this.plan = plan;
-    this.step = stepOf(plan, options.fine);
+    this.step = stepOf(plan, options.fine, options.light);
     const raise = (o: WorldOptions) => {
       const xml = write(plan, o);
       try {
@@ -243,11 +256,13 @@ export class World {
       this.m.delete();
       built = raise({ ...options, untouched: [...(options.untouched ?? []), ...bitten] });
     }
+    this.softV = this.m.nv - 3 * plan.soft.reduce((sum, s) => sum + s.held.filter((h) => h === null).length, 0);
     this.notes = [...plan.notes, ...built.notes, ...stiffly(plan)];
     this.root = built.root;
     this.size = built.size;
     const id = (kind: 'mjOBJ_BODY' | 'mjOBJ_JOINT', name: string) => mj!.mj_name2id(this.m, mj!.mjtObj[kind].value, name);
     this.body = plan.parts.map((_, i) => id('mjOBJ_BODY', `p${i}`));
+    this.softAt = plan.soft.map((_, i) => (this.m.flex_vertadr as ArrayLike<number>)[mj!.mj_name2id(this.m, mj!.mjtObj.mjOBJ_FLEX.value, `s${i}`)]);
     built.tree.forEach((p, i) => {
       const at = id('mjOBJ_JOINT', `j${i}`);
       this.jointAt.set(p.joint.id, { q: this.m.jnt_qposadr[at], v: this.m.jnt_dofadr[at], kind: p.joint.kind });
@@ -283,6 +298,7 @@ export class World {
       if (aero) this.flying.push({ part: i, aero, from: [...p.centre] as V3, top: p.centre[2], distance: 0, drop: 0, peakSpeed: 0, lifted: false, liftShare: 0, sink: 0 });
     });
     this.setMotors(options.motors !== false);
+    this.setWind(options.wind);
     this.ease();
     if (options.launch) this.throwAll(options.launch);
   }
@@ -368,7 +384,8 @@ export class World {
     for (let i = 0; i < this.d.ncon; i++) {
       const c = all.get(i);
       if (!c) continue;
-      look({ dist: c.dist, bodies: [of[c.geom[0]], of[c.geom[1]]] });
+      // What a cloth or a rope touches is between it and them.
+      if (c.geom[0] >= 0 && c.geom[1] >= 0) look({ dist: c.dist, bodies: [of[c.geom[0]], of[c.geom[1]]] });
       c.delete();
     }
     all.delete();
@@ -643,6 +660,7 @@ export class World {
       if (this.springy.length) this.deaden();
       if (this.flying.length) this.blow();
       if (this.water) this.float();
+      if (this.plan.soft.length) this.waft();
       this.before?.(this.step);
       for (const v of this.pushed.keys()) this.d.qfrc_applied[v] = 0;
       for (const v of this.spun.keys()) this.d.qfrc_applied[v] = 0;
@@ -665,6 +683,7 @@ export class World {
     let fastest = 0;
     const v = this.d.cvel as ArrayLike<number>;
     for (const b of this.body) for (let k = 0; k < 6; k++) fastest = Math.max(fastest, Math.abs(v[b * 6 + k]) * (k < 3 ? this.size : 1));
+    if (this.plan.soft.length) fastest = Math.max(fastest, this.flutter());
     this.quiet = fastest < this.size * 0.01 + 0.0005 ? this.quiet + steps * this.step : 0;
     if (this.flying.length) this.record();
     }
@@ -710,6 +729,88 @@ export class World {
     }
     }
 
+  /** Where the points of a soft shape are now, in the model's own numbers (mm). */
+  bent(soft: number, out = new Float32Array(this.plan.soft[soft].form.points.length * 3)): Float32Array {
+    const at = this.d.flexvert_xpos as ArrayLike<number>;
+    for (let i = 0, from = this.softAt[soft] * 3; i < out.length; i++) out[i] = at[from + i] / MM;
+    return out;
+  }
+
+  /** The point of something soft that is nearest to a spot (mm): what a hand there would take. */
+  nearest(soft: number, at: V3): number {
+    const p = this.bent(soft);
+    let best = 0;
+    const far = (k: number) => (p[k * 3] - at[0]) ** 2 + (p[k * 3 + 1] - at[1]) ** 2 + (p[k * 3 + 2] - at[2]) ** 2;
+    for (let k = 1; k * 3 < p.length; k++) if (far(k) < far(best)) best = k;
+    return best;
+  }
+
+  /** A hand on a cloth or a rope, by one of its points, pulling it to a spot (mm); null lets go. */
+  tug(soft: number, point: number, to: V3 | null) {
+    this.tugged = to && this.plan.soft[soft].held[point] === null ? { soft, point, to } : null;
+    this.quiet = 0;
+  }
+
+  setWind(wind: WorldOptions['wind']) {
+    const round = (wind?.towards ?? 0) * RAD;
+    this.blows = [(wind?.speed ?? 0) * Math.cos(round), (wind?.speed ?? 0) * Math.sin(round)];
+    this.quiet = 0;
+  }
+
+  /** The air on what bends: it presses on each bit of a cloth, square to it, and takes the swing out of it; the wind is never quite steady. */
+  private waft() {
+    const [push, speed, mass, at] = [this.d.qfrc_applied as Float64Array, this.d.qvel as Float64Array, this.m.dof_M0 as Float64Array, this.d.flexvert_xpos as Float64Array];
+    const t = this.d.time;
+    const gust = 1 + 0.15 * Math.sin(t * 5.1) + 0.1 * Math.sin(t * 13.7 + 1);
+    const veer = 0.12 * Math.sin(t * 3.3) + 0.08 * Math.sin(t * 8.9 + 2);
+    const [wx, wy] = [gust * (this.blows[0] - veer * this.blows[1]), gust * (this.blows[1] + veer * this.blows[0])];
+    let v = this.softV;
+    this.plan.soft.forEach((s, i) => {
+      const dof = s.held.map((h) => (h === null ? (v += 3) - 3 : -1));
+      // A rope, and the threads of a cloth, are slowed a little whichever way they go, and blown along as much.
+      const share = s.form.kind === 'cloth' ? 1 : 0.4;
+      for (const d of dof) if (d >= 0) {
+        push[d] = -share * mass[d] * (speed[d] - wx);
+        push[d + 1] = -share * mass[d + 1] * (speed[d + 1] - wy);
+        push[d + 2] = -share * mass[d + 2] * speed[d + 2];
+      }
+      if (s.form.kind !== 'cloth') return;
+      const first = this.softAt[i];
+      for (const e of s.form.elements) {
+        const [a, b, c] = [(first + e[0]) * 3, (first + e[1]) * 3, (first + e[2]) * 3];
+        const [ux, uy, uz, vx, vy, vz] = [at[b] - at[a], at[b + 1] - at[a + 1], at[b + 2] - at[a + 2], at[c] - at[a], at[c + 1] - at[a + 1], at[c + 2] - at[a + 2]];
+        const [nx, ny, nz] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+        const twice = Math.hypot(nx, ny, nz);
+        if (twice < 1e-12) continue;
+        let [rx, ry, rz] = [wx, wy, 0];
+        for (const k of e) if (dof[k] >= 0) { rx -= speed[dof[k]] / 3; ry -= speed[dof[k] + 1] / 3; rz -= speed[dof[k] + 2] / 3; }
+        const across = (rx * nx + ry * ny + rz * nz) / twice;
+        const f = (0.5 * this.airDensity * 1.2 * across * Math.abs(across)) / 2 / 3;
+        for (const k of e) if (dof[k] >= 0) { push[dof[k]] += f * nx; push[dof[k] + 1] += f * ny; push[dof[k] + 2] += f * nz; }
+      }
+    });
+    if (!this.tugged) return;
+    const { soft, point, to } = this.tugged;
+    const free = (held: Soft['held']) => held.filter((h) => h === null).length;
+    const dof = this.softV + 3 * (this.plan.soft.slice(0, soft).reduce((sum, s) => sum + free(s.held), 0) + free(this.plan.soft[soft].held.slice(0, point)));
+    const from = (this.softAt[soft] + point) * 3;
+    // As hard as a hand that has to lift some times its weight, and never so hard that one light point jumps past where it is going.
+    const heavy = this.plan.soft[soft].mass;
+    const most = 12 * EARTH * heavy;
+    for (let k = 0; k < 3; k++) {
+      const stiff = Math.min(heavy * 900, (0.1 * mass[dof + k]) / this.step ** 2);
+      const pull = stiff * (to[k] * MM - (this.d.flexvert_xpos as ArrayLike<number>)[from + k]) - 2 * Math.sqrt(stiff * mass[dof + k]) * speed[dof + k];
+      push[dof + k] += Math.max(-most, Math.min(most, pull));
+    }
+  }
+
+  /** How fast the quickest point of what bends goes, m/s. */
+  private flutter(): number {
+    let most = 0;
+    for (let v = this.softV; v < this.m.nv; v++) most = Math.max(most, Math.abs(this.d.qvel[v]));
+    return most;
+  }
+
   /** Whether the air is blowing on this world. */
   get hasAir() {
     return this.flying.length > 0;
@@ -717,7 +818,7 @@ export class World {
 
   /** Whether everything has come to rest. */
   get still() {
-    return this.quiet > 0.4 && !this.held;
+    return this.quiet > 0.4 && !this.held && !this.tugged && !(this.plan.soft.length && (this.blows[0] || this.blows[1]));
   }
 
   /** Where a part's centre is now (mm) and how it is turned (w, x, y, z). */
@@ -1144,13 +1245,14 @@ export function guided(plan: Plan): [number, number][] {
 }
 
 function write(plan: Plan, options: WorldOptions): Written {
-  const step = stepOf(plan, options.fine);
+  const step = stepOf(plan, options.fine, options.light);
   const stiff = TOUCH * step;
   const notes: string[] = [];
   const { parts } = plan;
-  const span = [0, 1, 2].map((k) => Math.max(...parts.map((p) => p.box.max[k])) - Math.min(...parts.map((p) => p.box.min[k])));
+  const boxes = [...parts.map((p) => p.box), ...plan.soft.map((s) => solidOf(s.body)!.box)];
+  const span = [0, 1, 2].map((k) => Math.max(...boxes.map((b) => b.max[k])) - Math.min(...boxes.map((b) => b.min[k])));
   const size = Math.max(0.005, Math.max(...span) * MM);
-  const floor = Math.min(0, ...parts.map((p) => p.box.min[2])) - (options.water ? 20000 : 0);
+  const floor = Math.min(0, ...boxes.map((b) => b.min[2])) - (options.water ? 20000 : 0);
 
   // The tree: everything bolted down is one node with the ground.
   const WORLD = parts.length;
@@ -1245,6 +1347,7 @@ function write(plan: Plan, options: WorldOptions): Written {
       // Somebody on it: their weight where the middle of them is, spread as a person's is.
       ...(options.riders ?? []).filter((r) => r.part === i && !p.fixed && r.kg > 0).map((r) => `<body pos="${vec(r.at.map((v, k) => v - p.centre[k]), MM)}"><inertial pos="0 0 0" mass="${n(r.kg)}" diaginertia="${vec([1, 1, 0.3], r.kg * 0.05)}"/></body>`),
       ...(children.get(i) ?? []).map((c) => bodyOf(c.child, p.centre, c)),
+      tiedTo(plan, i),
     ];
     return `<body name="p${i}" pos="${vec(pos, MM)}">${inner.join('')}</body>`;
   };
@@ -1252,6 +1355,8 @@ function write(plan: Plan, options: WorldOptions): Written {
     ...parts.flatMap((p, i) => (p.fixed ? [bodyOf(i, null)] : [])),
     ...(children.get(WORLD) ?? []).map((c) => bodyOf(c.child, null, c)),
     ...free.map((i) => bodyOf(i, null)),
+    tiedTo(plan, -1),
+    ...plan.soft.map((s, i) => pointsXml(s, i, lift, plan, step)),
   ];
 
   const equal: string[] = [];
@@ -1308,10 +1413,57 @@ function write(plan: Plan, options: WorldOptions): Written {
 <default><geom condim="4" solimp="0.95 0.99 0.0001"/><joint solreflimit="${stiff} 1" solimplimit="0.95 0.99 0.0001"/></default>
 <asset>${meshes.join('')}</asset>
 <worldbody><geom name="floor" type="plane" size="0 0 1" pos="0 0 ${n(floor * MM)}" friction="0.05 0.00001 0.000001" solref="${stiff} 1"/>${world.join('\n')}</worldbody>
+<deformable>${plan.soft.map((s, i) => flexXml(s, i, plan, stiff)).join('')}</deformable>
+<tendon>${plan.soft.map((s, i) => lengthsXml(s, i, stiff)).join('')}</tendon>
 <contact>${passing.map(([a, b]) => `<exclude body1="${a}" body2="${b}"/>`).join('')}</contact>
-<equality>${equal.join('')}</equality>
+<equality>${equal.join('')}${plan.soft.map((_, i) => `<flex flex="s${i}" solref="${stiff} 1" solimp="0.99 0.999 0.0001"/>`).join('')}</equality>
 <actuator>${drives.join('')}</actuator></mujoco>`;
   return { xml, notes, root, tree, childs, loops: closed, motors, drives: steered, size };
+}
+
+/** What pulls on something soft, kg: all it is tied to but the heaviest (which holds it up), and what stands over it. */
+function loadOn(s: Soft, plan: Plan): number {
+  const on = [...new Set(s.held.filter((h) => h !== null))].map((h) => (h < 0 || plan.parts[h].fixed ? Infinity : plan.parts[h].mass)).sort((a, b) => b - a).slice(1).filter(Number.isFinite);
+  const { min, max } = solidOf(s.body)!.box;
+  const over = plan.parts.filter((p, i) => !p.fixed && !s.held.includes(i) && p.box.min[2] > (min[2] + max[2]) / 2 && [0, 1].every((k) => p.box.min[k] < max[k] && p.box.max[k] > min[k]));
+  return on.reduce((sum, kg) => sum + kg, 0) + over.reduce((sum, p) => sum + p.mass, 0);
+}
+
+/** The loose points of something soft: each with its share of the weight, free to go anywhere. */
+function pointsXml(s: Soft, i: number, lift: number, plan: Plan, step: number): string {
+  const weighs = Math.max(1e-7, s.mass / s.form.points.length);
+  // A tight line swings sideways quicker the lighter it is: what pulls on it makes its points as slow as the step can follow. They weigh no more for it.
+  const across = s.form.kind === 'cloth' ? Math.sqrt(s.form.points.length) / 2 : 1;
+  const kg = Math.max(weighs, (4 * 3 * EARTH * loadOn(s, plan) * step * step) / (s.form.spacing * MM * across));
+  const own = vec([1, 1, 1], kg * (s.form.radius * MM) ** 2);
+  return s.form.points.map((p, k) => (s.held[k] === null
+    ? `<body name="s${i}v${k}" pos="${vec([p[0], p[1], p[2] + lift], MM)}"${kg > weighs ? ` gravcomp="${n(1 - weighs / kg)}"` : ''}><inertial pos="0 0 0" mass="${n(kg)}" diaginertia="${own}"/><joint type="slide" axis="1 0 0"/><joint type="slide" axis="0 1 0"/><joint type="slide" axis="0 0 1"/>${s.form.kind === 'rope' ? `<site name="s${i}t${k}"/>` : ''}</body>`
+    : '')).join('');
+}
+
+/** The ends of ropes that are tied to a part (-1: the world), which their length is measured from. */
+const tiedTo = (plan: Plan, part: number): string => plan.soft.flatMap((s, i) => (s.form.kind === 'rope' ? s.held.map((h, k) => (h === part ? `<site name="s${i}t${k}" pos="${vec(s.form.points[k].map((v, c) => v - (part < 0 ? 0 : plan.parts[part].centre[c])), MM)}"/>` : '')) : [])).join('');
+
+/**
+ * A rope between two things it is tied to is never longer than it is, whatever hangs from it. Its points are far too light to carry
+ * that from one to the next: the whole of it is held at once.
+ */
+function lengthsXml(s: Soft, i: number, stiff: number): string {
+  if (s.form.kind !== 'rope') return '';
+  const tied = s.held.flatMap((h, k) => (h === null ? [] : [k]));
+  return tied.slice(1).flatMap((to, k) => {
+    const on = s.form.points.slice(tied[k], to + 1);
+    if (on.length < 3) return [];
+    const long = on.slice(1).reduce((sum, p, j) => sum + Math.hypot(...p.map((v, c) => v - on[j][c])), 0);
+    return [`<spatial limited="true" range="0 ${n(long * MM)}" solreflimit="${stiff} 1" solimplimit="0.99 0.999 0.0001">${on.map((_, j) => `<site site="s${i}t${tied[k] + j}"/>`).join('')}</spatial>`];
+  }).join('');
+}
+
+/** What holds the points together, and what they touch with. */
+function flexXml(s: Soft, i: number, plan: Plan, stiff: number): string {
+  const names = s.held.map((h, k) => (h === null ? `s${i}v${k}` : h < 0 ? 'world' : `p${h}`));
+  const at = s.held.map((h, k) => (h === null ? '0 0 0' : vec(s.form.points[k].map((v, c) => v - (h < 0 ? 0 : plan.parts[h].centre[c])), MM)));
+  return `<flex name="s${i}" dim="${s.form.kind === 'cloth' ? 2 : 1}" radius="${n(s.form.radius * MM)}" body="${names.join(' ')}" vertex="${at.join(' ')}" element="${s.form.elements.flat().join(' ')}"><contact selfcollide="none" condim="3" friction="${n(s.friction)} 0.0001 0.0001" solref="${stiff} 1"/></flex>`;
 }
 
 /** How fast a motor means to go, rad/s or m/s; one told to hold still counts as very slow. */

@@ -10,6 +10,7 @@ import { EARTH, PhysicsError, World, initPhysics } from '../physics/world';
 import { aboutOf, type About, type PlaceKind } from '../physics/about';
 import { hook, wireUp, type Circuit } from '../physics/circuit';
 import { partSays } from '../physics/circuitSays';
+import { springsOf, stretched, type DrawnSpring } from '../physics/coils';
 import { planOf, type Plan } from '../physics/plan';
 import { solidOf, type V3 } from '../physics/solid';
 import { useOf, type Using } from '../physics/use';
@@ -20,6 +21,7 @@ import { liveOf, play, type Live } from '../project/live';
 import type { Player } from '../project/scene';
 import { createFigure } from './figure';
 import { createHandView } from './handView';
+import { createSoftSkins } from './softSkin';
 import { frameMatrix } from '../utils/frame';
 
 /**
@@ -42,6 +44,8 @@ export interface TryOptions {
   again: number;
   /** Still air blows on the model: lift and drag. */
   air: boolean;
+  /** Wind on cloth and rope, m/s, from the left as it is drawn. */
+  wind: number;
   /** The temperature it is tried at, °C: room temperature (20) unless changed. */
   ambientC: number;
   /** Joints told to run or stop by themselves, whatever the motors as a whole do. */
@@ -183,6 +187,35 @@ export function createTryView(host: TryHost, options: TryOptions) {
   scene.add(marks);
 
   const plan = (): Plan => world!.plan;
+  let springs: DrawnSpring[] = [];
+  const bent = new THREE.Matrix4();
+  const skins = createSoftSkins(host.entries, scene);
+  /** A cloth or a rope in hand: which, by which of its points, and the plane it is pulled in. */
+  let cloth: { soft: number; point: number; pointerId: number; plane: THREE.Plane } | null = null;
+  const letCloth = () => {
+    if (!cloth) return;
+    world?.tug(cloth.soft, cloth.point, null);
+    cloth = null;
+    controls.enabled = true;
+    dom.style.cursor = 'default';
+    api.invalidate();
+  };
+  /** Takes what bends by where it was pressed, if that is what is there. */
+  const takeCloth = (e: PointerEvent, before: number): boolean => {
+    if (!world || !plan().soft.length) return false;
+    ray(e.clientX, e.clientY);
+    const hit = raycaster.intersectObjects(skins.meshes, false)[0];
+    if (!hit || hit.distance > before) return false;
+    const soft = hit.object.userData.soft as number;
+    const point = world.nearest(soft, toModel(hit.point));
+    if (plan().soft[soft].held[point] !== null) return false;
+    cloth = { soft, point, pointerId: e.pointerId, plane: new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()), hit.point) };
+    world.tug(soft, point, toModel(hit.point));
+    controls.enabled = false;
+    dom.setPointerCapture(e.pointerId);
+    dom.style.cursor = 'grabbing';
+    return true;
+  };
   const shapesOf = (part: number) => [...new Set(plan().parts[part].bodies.map((b) => b.repeatOf ?? b.id))];
 
   /** The shape and the part under the pointer. */
@@ -224,6 +257,14 @@ export function createTryView(host: TryHost, options: TryOptions) {
         root.matrixWorldNeedsUpdate = true;
       }
     });
+    // A spring closes up and opens out with what it is round, and cloth and rope lie where they have got to.
+    for (const s of springs) {
+      const { root, body } = entries.get(s.shape) ?? {};
+      if (!root) continue;
+      root.matrix.copy(world.moved(s.part, m)).multiply(stretched(s, world.joint(s.joint) ?? 0, bent));
+      if (body?.frame) root.matrix.multiply(frameMatrix(body.frame));
+    }
+    if (plan().soft.length) skins.show(world);
   };
 
   /** Where some parts are now: the box round their corners, in the scene. */
@@ -284,7 +325,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
     host.onLit(lit);
     return true;
   };
-  const make = () => new World(live?.prepared.plan ?? planOf(host.model()), { ...live?.world, gravity: live && opts.gravity === 'earth' ? live.prepared.gravity : GRAVITY[opts.gravity], motors: opts.motors, light: true, air: opts.air, ambientC: opts.ambientC, riders: rider ? [rider] : [], ...(floats ? { water: floats } : {}) });
+  const make = () => new World(live?.prepared.plan ?? planOf(host.model(), { bends: true }), { ...live?.world, gravity: live && opts.gravity === 'earth' ? live.prepared.gravity : GRAVITY[opts.gravity], motors: opts.motors, wind: { speed: opts.wind }, light: true, air: opts.air, ambientC: opts.ambientC, riders: rider ? [rider] : [], ...(floats ? { water: floats } : {}) });
   /** Somebody got on or off: the same world, going on as it was, with their weight in it or out. */
   const weigh = (next: typeof rider): boolean => {
     if (!world || (!rider && !next)) return false;
@@ -385,8 +426,9 @@ export function createTryView(host: TryHost, options: TryOptions) {
       await new Promise((go) => requestAnimationFrame(go));
       if (gone) return;
       live = liveOf(host.doc());
-      ({ balances, body: lead, floats, wheels } = aboutOf(live?.prepared.plan ?? planOf(host.model())));
+      ({ balances, body: lead, floats, wheels } = aboutOf(live?.prepared.plan ?? planOf(host.model(), { bends: true })));
       world = make();
+      springs = springsOf(plan());
       wire();
       hold();
       runs();
@@ -403,6 +445,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
 
   const drop = () => {
     blank = null;
+    letCloth();
     if (!grab) return;
     if (grab.pulling) letGo();
     grab = null;
@@ -549,6 +592,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
 
     set(next: TryOptions) {
       if (world && next.gravity !== opts.gravity) world.setGravity(GRAVITY[next.gravity]);
+      if (world && next.wind !== opts.wind) world.setWind({ speed: next.wind });
       if (world && next.motors !== opts.motors) {
         world.setMotors(next.motors);
         if (player && next.motors) { world.before = running; world.wake(); } else if (player) rest();
@@ -672,6 +716,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
         return false;
       }
       const hit = under(e.clientX, e.clientY);
+      if (takeCloth(e, hit ? hit.at.distanceTo(raycaster.ray.origin) : Infinity)) return true;
       if (!hit) {
         blank = { x: e.clientX, y: e.clientY, pointerId: e.pointerId };
         return false;
@@ -686,6 +731,11 @@ export function createTryView(host: TryHost, options: TryOptions) {
 
     /** The pointer moved. True when it is dragging something. */
     move(e: PointerEvent): boolean {
+      if (cloth && e.pointerId === cloth.pointerId && world) {
+        const to = ray(e.clientX, e.clientY).intersectPlane(cloth.plane, new THREE.Vector3());
+        if (to) world.tug(cloth.soft, cloth.point, toModel(to));
+        return true;
+      }
       if (!grab || e.pointerId !== grab.pointerId || !world) return false;
       grab.x = e.clientX;
       grab.y = e.clientY;
@@ -697,6 +747,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
     },
 
     up(e: PointerEvent): boolean {
+      if (cloth && e.pointerId === cloth.pointerId) { letCloth(); return true; }
       const g = grab;
       const bare = blank;
       if (bare?.pointerId === e.pointerId) {
@@ -789,6 +840,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
             const body = entries.get(b.id)!.body;
             return [{ root, at, turn, home: body.frame ? frameMatrix(body.frame) : new THREE.Matrix4() }];
           });
+          skins.dispose();
           leaving = { start: performance.now(), from };
           host.onCarried(plan().joints.flatMap(({ joint: j }) => { const c = world!.bears(j.id); return c && c.peak > 0 ? [{ id: j.id, name: j.name, newtons: c.peak, at: j.at, way: c.way, a: j.a, b: j.b }] : []; }));
           world.dispose();
@@ -812,7 +864,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
     /** For tests and the agent's eyes: where a shape's part is now (mm) and how far each joint has gone. */
     state() {
       if (!world) return null;
-      return { ...(person ? { person: { posture: person.who.posture, on: person.who.seat.name, says: [fitText(person.who, person.short), person.uses?.says].filter(Boolean).join(' '), eyes: !!inside } } : {}), ...(circuit ? { circuit: Object.fromEntries(circuit.parts.map((s) => [s.part.id, partSays(s, plan().joints.some((j) => j.joint.id === s.part.joint && j.joint.kind === 'slider'))])), wrong: circuit.notes } : {}), ...(grab ? { held: plan().parts[grab.part].name, by: grab.pulling ? 'the hand' : 'a press' } : {}), time: world.time, slower: pace < 0.67 ? Math.round(1 / pace) : 1, still: world.still, parts: plan().parts.map((p, i) => ({ name: p.name, at: world!.pose(i).at, shapes: p.bodies.map((b) => b.id) })), joints: plan().joints.map((j) => ({ id: j.joint.id, value: world!.joint(j.joint.id) })), ...(world.flying.length ? { flying: world.flying.map((f) => ({ name: plan().parts[f.part].name, wing: f.aero.wing, area: Number((f.aero.area / 100).toPrecision(3)), span: Number(f.aero.span.toPrecision(3)), from: f.aero.from, distance: Math.round(f.distance), drop: Math.round(f.drop), sinkRate: Number(f.sink.toPrecision(3)) || 0, peakSpeed: Number(f.peakSpeed.toPrecision(3)) || 0, lifted: f.lifted, liftShare: Number(f.liftShare.toPrecision(2)) || 0, glided: f.aero.wing && f.liftShare >= 0.5 && f.distance > Math.max(f.drop, 1) })) } : {}) };
+      return { ...(person ? { person: { posture: person.who.posture, on: person.who.seat.name, says: [fitText(person.who, person.short), person.uses?.says].filter(Boolean).join(' '), eyes: !!inside } } : {}), ...(circuit ? { circuit: Object.fromEntries(circuit.parts.map((s) => [s.part.id, partSays(s, plan().joints.some((j) => j.joint.id === s.part.joint && j.joint.kind === 'slider'))])), wrong: circuit.notes } : {}), ...(grab ? { held: plan().parts[grab.part].name, by: grab.pulling ? 'the hand' : 'a press' } : {}), time: world.time, slower: pace < 0.67 ? Math.round(1 / pace) : 1, still: world.still, parts: plan().parts.map((p, i) => ({ name: p.name, at: world!.pose(i).at, shapes: p.bodies.map((b) => b.id) })), joints: plan().joints.map((j) => ({ id: j.joint.id, value: world!.joint(j.joint.id) })), ...(plan().soft.length ? { soft: plan().soft.map((s, i) => { const z = world!.bent(i).filter((_, k) => k % 3 === 2); return { name: s.body.name, as: s.form.kind, lowest: Math.min(...z), highest: Math.max(...z) }; }) } : {}), ...(springs.length ? { springs: springs.map((s) => s.shape) } : {}), ...(world.flying.length ? { flying: world.flying.map((f) => ({ name: plan().parts[f.part].name, wing: f.aero.wing, area: Number((f.aero.area / 100).toPrecision(3)), span: Number(f.aero.span.toPrecision(3)), from: f.aero.from, distance: Math.round(f.distance), drop: Math.round(f.drop), sinkRate: Number(f.sink.toPrecision(3)) || 0, peakSpeed: Number(f.peakSpeed.toPrecision(3)) || 0, lifted: f.lifted, liftShare: Number(f.liftShare.toPrecision(2)) || 0, glided: f.aero.wing && f.liftShare >= 0.5 && f.distance > Math.max(f.drop, 1) })) } : {}) };
     },
   };
 }

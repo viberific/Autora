@@ -355,6 +355,8 @@ export function prepare(doc: Doc, tab: TabFile, sceneIndex: number, set: Record<
   for (const name of tab.design?.flexible ?? []) {
     const p = partNamed(model, plan0, name);
     if (p === null) throw new SceneError(`design.flexible: no part ${said(name)}.`);
+    // One that is set to bend does so; the rest is out of the way.
+    if (plan0.parts[p].bodies.every((b) => b.physical?.soft)) continue;
     const ids = new Set(plan0.parts[p].bodies.map((b) => b.id));
     bodies = bodies.map((b) => (ids.has(b.id) ? { ...b, visible: false } : b));
     flexible.push(name);
@@ -401,7 +403,7 @@ export function prepare(doc: Doc, tab: TabFile, sceneIndex: number, set: Record<
     if (set.damping !== undefined) notes.push(`joint ${name}: damping is the engine's own; the figure given is not used.`);
   }
   const finalDoc = { ...sceneDoc, joints };
-  const plan = planOf(finalDoc);
+  const plan = planOf(finalDoc, { bends: true });
   const jointById = new Map((finalDoc.joints ?? []).map((j) => [j.id, j]));
   const jointNames = new Map<string, string>(Object.entries(finalDoc.design?.joints ?? {}));
   for (const j of finalDoc.joints ?? []) if (![...jointNames.values()].includes(j.id)) jointNames.set(j.name, j.id);

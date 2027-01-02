@@ -73,6 +73,8 @@ export interface PartFile {
   com?: [Num, Num, Num];
   /** Bolted to the world. */
   fixed?: boolean;
+  /** It bends when it is tried: a flat sheet as cloth, something long and thin as a rope. */
+  soft?: boolean;
   /** How it grips and bounces, over its material's: oiled metal grips at about 0.05. */
   friction?: number;
   bounce?: number;
@@ -243,8 +245,8 @@ const unitVec = (v: unknown, file: string, what: string): V3 => {
 /** Which matter (for weight, grip and strength) a design's material name is, and whether its breaking strength is known. */
 export function matterFor(material: string | undefined): { id: string; known: boolean } {
   if (typeof material !== 'string' || !material.trim()) return { id: 'plastic', known: true };
-  // Cloth and leather have no breaking strength here: they weigh and grip about as rubber does.
-  if (/leather|cloth|fabric|textile/i.test(material)) return { id: 'rubber', known: false };
+  // How much cloth and leather stand depends on the weave and the hide: no strength of theirs is vouched for.
+  if (/leather|cloth|fabric|textile/i.test(material)) return { id: /leather/i.test(material) ? 'leather' : 'fabric', known: false };
   const hit = matterNamed(material);
   return hit ? { id: hit.id, known: true } : { id: 'plastic', known: false };
 }
@@ -487,6 +489,7 @@ function build(files: Files, options: CompileOptions): Compiled {
       tool(b, file, 'physics_set', { ids: blown, pressure: String(pf.pressure) });
     }
     if (pf.fixed) tool(b, file, 'physics_set', { ids: shapes, fixed: true });
+    if (pf.soft) tool(b, file, 'physics_set', { ids: shapes, soft: true });
     if (pf.mass !== undefined) {
       const kg = amount(pf.mass, 'kg', `${file} mass`, scope);
       const volume = shapes.reduce((sum, id) => sum + (solidOf(b.doc.bodies.find((x) => x.id === id)!)?.volume ?? 0), 0);
@@ -773,6 +776,7 @@ export function decompile(doc: Doc): { files: Files; rewritten: string[]; asWrit
       ...(o.old?.bought ? { bought: true } : {}),
       ...(o.old?.checks ? { checks: o.old.checks } : {}),
       ...(bodies.every((b) => b.physical?.fixed) ? { fixed: true } : {}),
+      ...(bodies.every((b) => b.physical?.soft) ? { soft: true } : {}),
       bodies: bodies.map((b) => JSON.parse(JSON.stringify({ ...b, groupId: b.groupId && b.groupId !== o.group ? b.groupId : undefined, physical: b.physical ? { ...b.physical, fixed: undefined } : undefined })) as Body3D),
       ...(inner.length ? { groups: inner.map((g) => ({ ...g, parentId: g.parentId === o.group ? undefined : g.parentId })) } : {}),
     };

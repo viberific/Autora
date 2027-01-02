@@ -32,7 +32,7 @@ export const cadPhysicsSPECS: ToolSpec[] = [
         },
         "madeOf": {
           "type": "string",
-          "enum": ["plastic", "abs", "nylon", "rubber", "foam", "cardboard", "plywood", "pine", "oak", "aluminium", "steel", "brass", "glass", "concrete", "stone", "ceramic", "ice", "wax", "water", "sea-water", "coolant", "milk", "coffee", "petrol", "diesel", "alcohol", "oil-engine", "oil-cooking", "glycerine", "honey", "mercury", "steel-1045", "steel-4130", "steel-hsla", "steel-maraging", "steel-4140", "steel-4340", "steel-spring", "steel-bearing", "steel-tool", "steel-carburised", "stainless-304", "stainless-316", "stainless-17-4", "stainless-valve", "aluminium-5083", "aluminium-6063", "aluminium-7075", "aluminium-2024", "aluminium-2618", "aluminium-cast", "titanium", "titanium-2", "inconel-718", "inconel-625", "copper", "bronze", "bronze-aluminium", "beryllium-copper", "magnesium", "zinc", "lead", "tin", "silver", "gold", "tungsten", "molybdenum", "iron-grey", "iron-ductile", "carbide", "petg", "asa", "polycarbonate", "acrylic", "pom", "hdpe", "uhmw", "polypropylene", "pvc", "peek", "ultem", "nylon-glass", "nylon-carbon", "resin", "epoxy", "phenolic", "pet", "copolyester", "polystyrene", "hips", "san", "abs-pc", "ldpe", "polysulfone", "pbt", "pps", "acetate", "resin-clear", "vinyl", "ptfe", "carbon-fibre", "fibreglass", "fr4", "aramid", "tpu", "nitrile", "silicone", "viton", "alumina", "zirconia", "silicon-carbide", "silicon-nitride", "glass-borosilicate", "glass-tempered", "glass-laminated", "glass-phone", "glass-crystal", "glass-quartz", "glass-ceramic", "sapphire", "brick", "graphite", "balsa", "birch", "ash", "spruce", "mdf", "bamboo"]
+          "enum": ["plastic", "abs", "nylon", "rubber", "foam", "cardboard", "plywood", "pine", "oak", "aluminium", "steel", "brass", "glass", "concrete", "stone", "ceramic", "ice", "fabric", "leather", "wax", "water", "sea-water", "coolant", "milk", "coffee", "petrol", "diesel", "alcohol", "oil-engine", "oil-cooking", "glycerine", "honey", "mercury", "steel-1045", "steel-4130", "steel-hsla", "steel-maraging", "steel-4140", "steel-4340", "steel-spring", "steel-bearing", "steel-tool", "steel-carburised", "stainless-304", "stainless-316", "stainless-17-4", "stainless-valve", "aluminium-5083", "aluminium-6063", "aluminium-7075", "aluminium-2024", "aluminium-2618", "aluminium-cast", "titanium", "titanium-2", "inconel-718", "inconel-625", "copper", "bronze", "bronze-aluminium", "beryllium-copper", "magnesium", "zinc", "lead", "tin", "silver", "gold", "tungsten", "molybdenum", "iron-grey", "iron-ductile", "carbide", "petg", "asa", "polycarbonate", "acrylic", "pom", "hdpe", "uhmw", "polypropylene", "pvc", "peek", "ultem", "nylon-glass", "nylon-carbon", "resin", "epoxy", "phenolic", "pet", "copolyester", "polystyrene", "hips", "san", "abs-pc", "ldpe", "polysulfone", "pbt", "pps", "acetate", "resin-clear", "vinyl", "ptfe", "carbon-fibre", "fibreglass", "fr4", "aramid", "tpu", "nitrile", "silicone", "viton", "alumina", "zirconia", "silicon-carbide", "silicon-nitride", "glass-borosilicate", "glass-tempered", "glass-laminated", "glass-phone", "glass-crystal", "glass-quartz", "glass-ceramic", "sapphire", "brick", "graphite", "balsa", "birch", "ash", "spruce", "mdf", "bamboo"]
         },
         "density": {
           "type": "number",
@@ -66,6 +66,10 @@ export const cadPhysicsSPECS: ToolSpec[] = [
         "fixed": {
           "type": "boolean",
           "description": "Bolted to the world: it never moves. For a base, a wall, a workbench."
+        },
+        "soft": {
+          "type": "boolean",
+          "description": "It bends when tried: a flat thin sheet hangs and drapes as cloth (flag, sail, net, belt strap), something long and thin is a rope, cable or chain. What it is drawn into holds it; so does a fixed joint at a spot."
         },
         "wing": {
           "type": "boolean",
@@ -269,6 +273,20 @@ export const cadPhysicsSPECS: ToolSpec[] = [
         "motors": {
           "type": "boolean",
           "description": "Whether motors run (default true)."
+        },
+        "wind": {
+          "type": "object",
+          "description": "Wind on what bends (cad_physics_set soft): a flag, a sail, a curtain.",
+          "properties": {
+            "speed": {
+              "type": "number",
+              "description": "m/s: 2 a breeze, 8 a fresh wind."
+            },
+            "towards": {
+              "type": "number",
+              "description": "Which way it blows, degrees round from x (default 0)."
+            }
+          }
         },
         "air": {
           "type": "boolean",

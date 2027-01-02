@@ -11,6 +11,7 @@ import { COOLING } from '../physics/warm';
 import { planOf, spotFor } from '../physics/plan';
 import { BEARING_KINDS } from '../physics/bearing';
 import { aeroOf } from '../physics/aero';
+import { softOf } from '../physics/soft';
 import { solidOf } from '../physics/solid';
 import { drumsOf } from '../physics/tyre';
 import { amount, figure } from '../project/quantity';
@@ -64,7 +65,7 @@ export interface PhysicsArgs extends Omit<Physical, 'madeOf' | 'pressure' | 'hea
   reset?: boolean;
 }
 
-export function setPhysics(doc: Doc, a: PhysicsArgs): OpResult<{ ids: string[]; madeOf: string; density: number; friction: number; bounce: number; fixed: boolean; pressure?: string; wing?: boolean; area?: number; cl?: number; cd?: number }> {
+export function setPhysics(doc: Doc, a: PhysicsArgs): OpResult<{ ids: string[]; madeOf: string; density: number; friction: number; bounce: number; fixed: boolean; soft?: boolean; pressure?: string; wing?: boolean; area?: number; cl?: number; cd?: number }> {
   if (!Array.isArray(a.ids) || !a.ids.length) return fail('ids must be a non-empty list of shape ids.');
   const members = a.ids.flatMap((id) => doc.groups.find((g) => g.id === id)?.bodyIds ?? [id]);
   const bodies = [...new Set(members)].map((id) => editable(doc, id));
@@ -84,12 +85,16 @@ export function setPhysics(doc: Doc, a: PhysicsArgs): OpResult<{ ids: string[]; 
   if (a.cooling !== undefined) change.cooling = a.cooling in COOLING ? a.cooling : fail(`cooling must be one of ${Object.keys(COOLING).join(', ')}.`);
   const cleared = (a.heat !== undefined && !a.heat) || a.heldC === null;
   if (a.fixed !== undefined) change.fixed = a.fixed === true;
+  if (a.soft !== undefined) {
+    change.soft = a.soft === true;
+    if (change.soft) for (const b of bodies) { const solid = solidOf(b); const form = solid && softOf(b, solid); if (typeof form === 'string') return fail(form, 'Cloth is one flat thin sheet; a rope, a cable or a strap is one shape with two ends (the maker pipe draws one along any line).'); }
+  }
   if (a.wing !== undefined) change.wing = a.wing === true;
   if (a.area !== undefined) change.area = num(a.area, 'area (cm²)', 0.001, 1e7);
   if (a.cl !== undefined) change.cl = num(a.cl, 'cl (most lift coefficient)', 0, 3);
   if (a.cl0 !== undefined) change.cl0 = num(a.cl0, 'cl0 (lift coefficient at zero angle)', -1, 1);
   if (a.cd !== undefined) change.cd = num(a.cd, 'cd (drag coefficient)', 0, 5);
-  if (!a.reset && !cleared && !Object.keys(change).length) return fail('Say what to change: madeOf, density, friction, bounce, pressure, heat, heldC, cooling, fixed, wing, area, cl, cl0 or cd.');
+  if (!a.reset && !cleared && !Object.keys(change).length) return fail('Say what to change: madeOf, density, friction, bounce, pressure, heat, heldC, cooling, fixed, soft, wing, area, cl, cl0 or cd.');
   const picked = new Set(bodies.map((b) => b.id));
   const apply = (b: Body3D): Body3D => {
     // A new material brings its own figures; the ones set by hand belonged to the old one.
@@ -99,6 +104,7 @@ export function setPhysics(doc: Doc, a: PhysicsArgs): OpResult<{ ids: string[]; 
     if (a.heldC === null) delete next.heldC;
     if (next.cooling === 'still') delete next.cooling;
     if (!next.fixed) delete next.fixed;
+    if (!next.soft) delete next.soft;
     if (!next.pressure) delete next.pressure;
     if (next.wing === undefined) delete next.wing;
     const { physical: _old, ...plain } = b;
@@ -112,7 +118,7 @@ export function setPhysics(doc: Doc, a: PhysicsArgs): OpResult<{ ids: string[]; 
   const next: Doc = { ...doc, bodies: doc.bodies.map((b) => (picked.has(b.id) ? apply(b) : b)) };
   const first = next.bodies.find((b) => b.id === bodies[0].id)!;
   const m = matterOf(first);
-  return { doc: next, result: { ids: [...picked], madeOf: m.id, density: m.density, friction: m.friction, bounce: m.bounce, fixed: !!first.physical?.fixed, ...(first.physical?.pressure ? { pressure: `${figure(first.physical.pressure)} bar (${Math.round(first.physical.pressure * 14.5038)} psi)` } : {}), ...(first.physical?.wing !== undefined ? { wing: first.physical.wing } : {}), ...(first.physical?.area !== undefined ? { area: first.physical.area } : {}), ...(first.physical?.cl !== undefined ? { cl: first.physical.cl } : {}), ...(first.physical?.cl0 !== undefined ? { cl0: first.physical.cl0 } : {}), ...(first.physical?.cd !== undefined ? { cd: first.physical.cd } : {}) } };
+  return { doc: next, result: { ids: [...picked], madeOf: m.id, density: m.density, friction: m.friction, bounce: m.bounce, fixed: !!first.physical?.fixed, ...(first.physical?.soft ? { soft: true } : {}), ...(first.physical?.pressure ? { pressure: `${figure(first.physical.pressure)} bar (${Math.round(first.physical.pressure * 14.5038)} psi)` } : {}), ...(first.physical?.wing !== undefined ? { wing: first.physical.wing } : {}), ...(first.physical?.area !== undefined ? { area: first.physical.area } : {}), ...(first.physical?.cl !== undefined ? { cl: first.physical.cl } : {}), ...(first.physical?.cl0 !== undefined ? { cl0: first.physical.cl0 } : {}), ...(first.physical?.cd !== undefined ? { cd: first.physical.cd } : {}) } };
 }
 
 export interface JointArgs {

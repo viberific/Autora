@@ -19,7 +19,7 @@ import { AIR, glideOf } from './aero';
 import { ROOM_C, matterOf, warmthOf } from './matter';
 
 /** A model tried out with nobody watching: let it go for some seconds and say, in plain figures, what it did. */
-export interface TryArgs extends Pick<WorldOptions, 'gravity' | 'tilt' | 'drop' | 'motors' | 'air' | 'airDensity' | 'aero' | 'launch'> {
+export interface TryArgs extends Pick<WorldOptions, 'gravity' | 'tilt' | 'drop' | 'motors' | 'wind' | 'air' | 'airDensity' | 'aero' | 'launch'> {
   seconds?: number;
   /** Held from falling over, as a rider holds a bicycle. */
   upright?: boolean;
@@ -81,6 +81,15 @@ function userOf(plan: Plan, about: About, size: PersonSize) {
   return who.seat.part >= 0 || uses ? { who, uses, rider: riderOf(who) } : fail('It has nothing for somebody to sit on, stand on, push or work.', NO_PLACE);
 }
 
+/** How a cloth or a rope ended up: how high it hangs, how far it went, and what holds it. */
+function bentText(world: World, s: Plan['soft'][number], i: number) {
+  const p = world.bent(i);
+  const z = s.held.map((_, k) => p[k * 3 + 2]);
+  const far = Math.max(...s.form.points.map((q, k) => Math.hypot(...q.map((v, c) => p[k * 3 + c] - v))));
+  const by = [...new Set(s.held.filter((h) => h !== null))].map((h) => (h < 0 ? 'the world' : world.plan.parts[h].name));
+  return { name: s.body.name, shape: s.body.id, as: s.form.kind, kg: kilos(s.mass), lowest: r1(Math.min(...z) - s.form.radius), highest: r1(Math.max(...z) + s.form.radius), furthest: r1(far), ...(by.length ? { heldBy: by } : { loose: 'Nothing holds it: a shape drawn a little into it, or a fixed joint at a spot, would.' }) };
+}
+
 const unitOf = (j: Joint) => (j.kind === 'slider' ? 'mm' : 'degrees');
 
 export async function tryOut(doc: Doc, a: TryArgs) {
@@ -104,12 +113,15 @@ export async function tryOut(doc: Doc, a: TryArgs) {
         ...(a.aero.span !== undefined ? { span: number(a.aero.span, 'aero.span (m)', 0.001, 100) } : {}),
       }
     : undefined;
-  const plan = planOf(doc);
+  const wind = a.wind ? { speed: number(a.wind.speed, 'wind.speed (m/s)', 0, 60) ?? 0, towards: number(a.wind.towards, 'wind.towards', -360, 360) ?? 0 } : undefined;
+  const plan = planOf(doc, { bends: true });
   const about = aboutOf(plan, doc.groups);
-  if (!plan.parts.length) return fail('There is nothing visible to try.', 'Add a shape first.');
+  if (!plan.parts.length && !plan.soft.length) return fail('There is nothing visible to try.', 'Add a shape first.');
   const partOf = (id: unknown, what: string): number => {
     const members = doc.groups.find((g) => g.id === id)?.bodyIds ?? [String(id)];
     const found = members.map((m) => plan.partOf.get(m)).find((n) => n !== undefined);
+    const bends = plan.soft.find((x) => members.includes(x.body.id));
+    if (found === undefined && bends) return fail(`${what}: ${bends.body.name} bends, so it has no one place or lean to name.`, 'Name what it is tied to or lies on; the report says how high it hangs and how far it went.');
     return found ?? fail(`${what}: no visible shape "${String(id)}".`, `Shapes: ${doc.bodies.filter((b) => b.visible).slice(0, 12).map((b) => `${b.id} (${b.name})`).join(', ')}`);
   };
   const jointOf = (id: unknown): Joint => plan.joints.find((p) => p.joint.id === id)?.joint ?? fail(`No joint "${String(id)}" that can move.`, `Joints: ${plan.joints.map((p) => `${p.joint.id} (${p.joint.name})`).join(', ') || 'none'}`);
@@ -146,7 +158,7 @@ export async function tryOut(doc: Doc, a: TryArgs) {
   await initPhysics();
   let world: World;
   try {
-    world = new World(plan, { gravity, tilt, drop, motors: a.motors, air, airDensity, aero, launch, riders, ...(about.floats ? { water: about.floats } : {}) });
+    world = new World(plan, { gravity, tilt, drop, motors: a.motors, wind, air, airDensity, aero, launch, riders, ...(about.floats ? { water: about.floats } : {}) });
   } catch (e) {
     if (e instanceof PhysicsError) return fail(e.message);
     throw e;
@@ -249,6 +261,7 @@ export async function tryOut(doc: Doc, a: TryArgs) {
       ...(about.floats ? { water: about.floats.level >= about.floats.hull.rim ? 'It is heavier than the water it can push away, so it goes down.' : `It floats, with the water ${Math.round(about.floats.level - Math.min(...about.floats.hull.columns.map((c) => c.low)))} mm up its hull${user ? ' before anybody gets in' : ''}.` } : {}),
       ...(checks.length ? { passed: `${checks.filter((c) => c.pass).length} of ${checks.length}`, checks } : {}),
       parts,
+      ...(plan.soft.length ? { bends: plan.soft.map((s, i) => bentText(world, s, i)) } : {}),
       ...(plan.joints.length
         ? {
             joints: plan.joints.map(({ joint }) => {

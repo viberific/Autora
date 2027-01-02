@@ -8,6 +8,8 @@ import type { Body3D, Joint, ShapeGroup } from '../types';
 import { groupChain } from '../utils/groups';
 import { gapBetween } from '../utils/manifoldBoolean';
 import { Matter, matterOf } from './matter';
+import { springsOf } from './coils';
+import { softOf, within, type Soft } from './soft';
 import { axleOf, near, overlapOf, solidOf, type Piece, type Solid, type V3 } from './solid';
 
 /**
@@ -49,6 +51,8 @@ export interface Plan {
   passing: [number, number][];
   /** Shapes that overlap and so were taken as one piece. */
   stuck: { a: string; b: string }[];
+  /** What bends, and what holds it. Empty unless it was asked for: weighed, drawn or printed, a cloth is a shape like any other. */
+  soft: Soft[];
   notes: string[];
 }
 
@@ -57,7 +61,8 @@ const STUCK = 0.01;
 
 interface Doc { bodies: Body3D[]; groups: ShapeGroup[]; joints?: Joint[]; design?: { parts: { name: string; shapes: string[] }[] } }
 
-export function planOf(doc: Doc): Plan {
+/** `bends`: cloth and rope are worked out as what they are, apart from the parts, rather than as stiff ones. */
+export function planOf(doc: Doc, { bends = false }: { bends?: boolean } = {}): Plan {
   const notes: string[] = [];
   const named = new Map((doc.design?.parts ?? []).flatMap((p) => p.shapes.map((id) => [id, p.name] as const)));
   const solids = new Map<string, Solid>();
@@ -73,8 +78,17 @@ export function planOf(doc: Doc): Plan {
     if (s.open) open.push(b.name);
   }
   if (open.length) notes.push(`${list(open)} ${open.length > 1 ? 'are not closed solids, so they are' : 'is not a closed solid, so it is'} taken as filled in.`);
-  const bodies = doc.bodies.filter((b) => solids.has(b.id) && !liquids.includes(b));
+  const forms = new Map<string, Soft['form']>();
+  if (bends) for (const b of doc.bodies) {
+    if (!b.physical?.soft || !solids.has(b.id) || liquids.includes(b)) continue;
+    const form = b.physical.fixed ? `${b.name} is bolted down, so it does not bend.` : softOf(b, solids.get(b.id)!);
+    if (typeof form === 'string') notes.push(form);
+    else forms.set(b.id, form);
+  }
+  const bodies = doc.bodies.filter((b) => solids.has(b.id) && !liquids.includes(b) && !forms.has(b.id));
+  const ties: Joint[] = [];
   const joints = (doc.joints ?? []).filter((j) => {
+    if (forms.has(j.a) || (j.b !== null && forms.has(j.b))) { ties.push(j); return false; }
     const missing = [j.a, j.b].find((id) => id !== null && !bodies.some((b) => b.id === id));
     if (missing) notes.push(liquids.some((b) => b.id === missing) ? `${j.name} does nothing: a liquid is held by what it is in, not by joints.` : `${j.name} is left out: ${doc.bodies.find((b) => b.id === missing)?.name ?? missing} is hidden.`);
     return !missing;
@@ -173,7 +187,9 @@ export function planOf(doc: Doc): Plan {
     const pin = b && b.holes?.length ? axleOf(b) : null;
     if (b && pin && turnsOn(j, pin) && !holds(b, pin)) discs.set(b.id, { kind: 'cylinder', ...pin });
   }
-  const parts = members.map((m, n) => partFrom(m, solids, held.has(n), doc.groups, discs, named));
+  /** Shapes nothing touches: a spring gives way to what closes it up. */
+  const giving = new Set<string>();
+  const parts = members.map((m, n) => partFrom(m, solids, held.has(n), doc.groups, discs, named, giving));
 
   // 3. The joints, between parts.
   const planned: PlannedJoint[] = [];
@@ -185,12 +201,35 @@ export function planOf(doc: Doc): Plan {
     else if (parts[a].fixed && (b < 0 || parts[b].fixed)) notes.push(`${joint.name} cannot move: what it joins is held in place.`);
     else planned.push({ joint, a, b });
   }
+  if (bends) springsOf({ parts, joints: planned, named }).forEach((s) => giving.add(s.shape));
   for (const [id, disc] of discs) for (const b of bodies) {
     const { min, max } = solids.get(b.id)!.box;
     if (b.id !== id && disc.kind === 'cylinder' && disc.at.every((v, k) => v >= min[k] && v <= max[k])) through.push([id, b.id]);
   }
   const passing = passingPairs(planned, parts, solids, through.map(([x, y]) => [partOf.get(x)!, partOf.get(y)!]));
-  return { parts, partOf, named, joints: planned, passing, stuck, notes };
+  const soft = [...forms].map(([id, form]) => softFrom(doc.bodies.find((b) => b.id === id)!, form, solids, bodies, partOf, ties, notes));
+  return { parts, partOf, named, joints: planned, passing, stuck, soft, notes };
+}
+
+/** What a soft shape is held by: whatever of it is inside something solid (a hem round a rail, a knot in its hole), and where a joint ties it. */
+function softFrom(body: Body3D, form: Soft['form'], solids: Map<string, Solid>, bodies: Body3D[], partOf: Map<string, number>, ties: Joint[], notes: string[]): Soft {
+  const solid = solids.get(body.id)!;
+  const matter = matterOf(body);
+  const near = bodies.filter((b) => [0, 1, 2].every((k) => solids.get(b.id)!.box.min[k] <= solid.box.max[k] && solids.get(b.id)!.box.max[k] >= solid.box.min[k]));
+  const held: Soft['held'] = form.points.map((p) => {
+    const in_ = near.find((b) => within(solids.get(b.id)!, p));
+    return in_ ? partOf.get(in_.id)! : null;
+  });
+  for (const j of ties) {
+    if (j.a !== body.id && j.b !== body.id) continue;
+    const other = j.a === body.id ? j.b : j.a;
+    const part = other === null ? -1 : partOf.get(other);
+    if (part === undefined) { notes.push(`${j.name} ties two things that both bend, which cannot be worked out yet; it is left loose.`); continue; }
+    if (j.kind !== 'fixed') notes.push(`${j.name} holds ${body.name} at a spot: what bends has no hinge or slider of its own.`);
+    const far = form.points.map((p) => Math.hypot(...p.map((v, k) => v - j.at[k])));
+    held[far.indexOf(Math.min(...far))] = part;
+  }
+  return { body, form, mass: solid.volume * matter.density * 1e-9, friction: matter.friction, held };
 }
 
 /** Whether a hinge turns about a round shape's own middle. */
@@ -236,7 +275,7 @@ function distance(a: Body3D[], b: Body3D[], solids: Map<string, Solid>): number 
   return best;
 }
 
-function partFrom(bodies: Body3D[], solids: Map<string, Solid>, fixed: boolean, groups: ShapeGroup[], discs: Map<string, Piece>, named: Map<string, string>): Part {
+function partFrom(bodies: Body3D[], solids: Map<string, Solid>, fixed: boolean, groups: ShapeGroup[], discs: Map<string, Piece>, named: Map<string, string>, giving: Set<string>): Part {
   let mass = 0;
   const centre: V3 = [0, 0, 0];
   const box = { min: [Infinity, Infinity, Infinity] as V3, max: [-Infinity, -Infinity, -Infinity] as V3 };
@@ -250,7 +289,7 @@ function partFrom(bodies: Body3D[], solids: Map<string, Solid>, fixed: boolean, 
       box.min[k] = Math.min(box.min[k], s.box.min[k]);
       box.max[k] = Math.max(box.max[k], s.box.max[k]);
     }
-    return { s, matter, kg, pressure: b.physical?.pressure, touch: () => (matter.family === 'liquid' ? [] : discs.has(b.id) ? [discs.get(b.id)!] : s.pieces) };
+    return { s, matter, kg, pressure: b.physical?.pressure, touch: () => (matter.family === 'liquid' || giving.has(b.id) ? [] : discs.has(b.id) ? [discs.get(b.id)!] : s.pieces) };
   });
   for (let k = 0; k < 3; k++) centre[k] /= mass;
   const inertia: Part['inertia'] = [0, 0, 0, 0, 0, 0];

@@ -218,6 +218,8 @@ export interface Physical {
   cooling?: 'still' | 'breeze' | 'wind' | 'water' | 'wrapped';
   /** Bolted to the world: it never moves. */
   fixed?: boolean;
+  /** It bends: a flat sheet hangs and drapes as cloth, something long and thin as a rope (physics/soft.ts). */
+  soft?: boolean;
   /** Air: whether this shape is a wing (makes lift), or only drags. Absent: it is one when it is flat enough. */
   wing?: boolean;
   /** Air: its reference (wing) area, cm², instead of the measured planform. */

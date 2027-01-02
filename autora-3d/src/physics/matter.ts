@@ -66,6 +66,8 @@ const FIRST: Matter[] = [
   { id: 'stone', name: 'Stone', density: 2700, friction: 0.6, bounce: 0.3, stiff: 50000, narrows: 0.25, strength: 10, crush: 130, clMax: 1.1, cl0: 0.1, cd0: 0.055, softenC: 900, expand: 8 },
   { id: 'ceramic', name: 'Ceramic', density: 2300, friction: 0.45, bounce: 0.5, stiff: 70000, narrows: 0.22, strength: 40, crush: 400, clMax: 1.2, cl0: 0.1, cd0: 0.03, softenC: 1100, expand: 6 },
   { id: 'ice', name: 'Ice', density: 917, friction: 0.04, bounce: 0.2, stiff: 9000, narrows: 0.33, strength: 1, crush: 5, clMax: 1.2, cl0: 0.1, cd0: 0.03, softenC: 0, expand: 50 },
+  { id: 'fabric', name: 'Cloth (cotton)', density: 450, friction: 0.5, bounce: 0.02, stiff: 50, narrows: 0.3, strength: 25, clMax: 1.1, cl0: 0.1, cd0: 0.06, softenC: 150, expand: 20 },
+  { id: 'leather', name: 'Leather', density: 860, friction: 0.6, bounce: 0.1, stiff: 100, narrows: 0.4, strength: 20, clMax: 1.1, cl0: 0.1, cd0: 0.06, softenC: 120, expand: 40 },
   { id: 'wax', name: 'Wax', density: 900, friction: 0.35, bounce: 0.1, stiff: 200, narrows: 0.4, strength: 1.5, clMax: 1.15, cl0: 0.1, cd0: 0.045, softenC: 45, expand: 250 },
 ];
 

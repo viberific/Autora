@@ -267,7 +267,7 @@ export default function App() {
 
   /** Try it: the model is alive on the canvas. Nothing of it is kept; how it is tried is remembered while the page is open. */
   const [trying, setTrying] = useState(false);
-  const [tryOptions, setTryOptions] = useState<TryOptions>({ gravity: 'earth', motors: true, slow: false, again: 0, place: 'auto', upright: null, air: false, ambientC: 20, run: {}, person: null, eyes: false });
+  const [tryOptions, setTryOptions] = useState<TryOptions>({ gravity: 'earth', motors: true, slow: false, again: 0, place: 'auto', upright: null, air: false, wind: 0, ambientC: 20, run: {}, person: null, eyes: false });
   const tryout = useMemo(() => (trying ? tryOptions : null), [trying, tryOptions]);
   /** A strength test: a load on the model, and what came of it. The load starts afresh each time; how it is held is remembered. */
   const [testing, setTesting] = useState(false);
@@ -429,6 +429,7 @@ export default function App() {
         if (args.person === 'adult' || args.person === 'child') { const size = args.person; setTryOptions((o) => ({ ...o, person: { shape: selectedBodyId, size } })); }
         else if (args.person === 'none') setTryOptions((o) => ({ ...o, person: null, eyes: false }));
         if (args.eyes !== undefined) setTryOptions((o) => ({ ...o, eyes: !!args.eyes }));
+        if (typeof args.wind === 'number') { const wind = Math.min(20, Math.max(0, args.wind)); setTryOptions((o) => ({ ...o, wind })); }
         if (typeof args.run === 'string') {
           const turns = tryPlan && whatRuns(tryPlan, tryPlan.partOf.get(args.run) ?? -1);
           if (!turns) throw new AgentError('That shape has nothing to run: no motor, and no shaft it turns.', 'Start with on: true, and give the id of a shape on a wheel, a crank or a motor.');

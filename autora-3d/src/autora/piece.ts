@@ -46,6 +46,7 @@ import type { FillArgs } from '../core/fillOps';
 import { litres } from '../core/fillOps';
 import type { CircuitPart, Joint, JointKind } from '../types';
 import { MATTER, matterOf, type Matter } from '../physics/matter';
+import { bendsAs } from '../physics/soft';
 import { solidOf } from '../physics/solid';
 import { BEARINGS, BEARING_KINDS } from '../physics/bearing';
 import { couldBeTyre, drumsOf, tyreUnder } from '../physics/tyre';
@@ -668,6 +669,10 @@ export function describePiece(p: PieceState): PieceModel {
     if (slower > 1) c.push({ kind: 'note', text: `It turns too fast to be seen, so it is shown about ${slower} times slower than life.` });
     c.push({ kind: 'toggle', id: 'air', label: 'Air', value: t.options.air, hint: 'Still air: lift and drag on each part, so a wing glides' });
     on('air', (v) => t.onOptions({ air: !!v }));
+    if (p.bodies.some((b) => b.visible && b.physical?.soft)) {
+      c.push({ kind: 'slider', id: 'wind', label: 'Wind', value: t.options.wind, min: 0, max: 20, step: 0.5, unit: 'm/s' });
+      on('wind', (v) => t.onOptions({ wind: num(v) }));
+    }
     c.push({ kind: 'number', id: 'ambientC', label: 'Temperature', value: t.options.ambientC, min: -50, max: 1500, unit: '°C' });
     on('ambientC', (v) => t.onOptions({ ambientC: num(v, 20) }));
     if (t.options.air && t.trying) {
@@ -734,6 +739,12 @@ const kind = all((i) => kindOf(m[i]));
     on('fill', (v) => t.onFill({ in: ids, with: str(v) }));
     c.push({ kind: 'toggle', id: 'fixed', label: 'Bolted down', value: p.selected.every((x) => !!x.physical?.fixed), hint: 'Stays where it is when the model is tried' });
     on('fixed', (v) => t.onPhysical({ ids, fixed: !!v }));
+    // Only what can: a flat sheet, or something long and thin.
+    const forms = p.selected.map((x) => { const s = solidOf(x); return s && bendsAs(x, s); });
+    if (forms.every(Boolean)) {
+      c.push({ kind: 'toggle', id: 'soft', label: forms.every((f) => f === 'rope') ? 'Bends like rope' : 'Bends like cloth', value: p.selected.every((x) => !!x.physical?.soft), hint: 'When the model is tried. What it is drawn into holds it' });
+      on('soft', (v) => t.onPhysical({ ids, soft: !!v, ...(v ? { fixed: false } : {}) }));
+    }
     c.push({ kind: 'slider', id: 'friction', label: 'Grip', value: m[0].friction, min: 0, max: 1.5, step: 0.01 });
     on('friction', (v) => t.onPhysical({ ids, friction: num(v) }));
     c.push({ kind: 'slider', id: 'bounce', label: 'Bounce', value: m[0].bounce, min: 0, max: 0.95, step: 0.01 });
