@@ -20,9 +20,9 @@ import { takersOf, type SentFile } from "./flows";
  */
 
 /** A piece by what it is: an app's window (its workspace mode) or a native surface on the canvas. */
-export type SurfaceKind = "image" | "data" | "doc" | "board";
+export type SurfaceKind = "image" | "data" | "doc" | "board" | "animation";
 export type PieceKind = WorkspaceMode | SurfaceKind;
-const SURFACE_KINDS: readonly string[] = ["image", "data", "doc", "board"];
+const SURFACE_KINDS: readonly string[] = ["image", "data", "doc", "board", "animation"];
 export const isSurfaceKind = (k: string): k is SurfaceKind => SURFACE_KINDS.includes(k);
 
 /** How the receiver shows what it was given. */
@@ -36,7 +36,7 @@ interface PairSpec {
 }
 
 /** What a person calls one, for sentences. */
-const NOUN: Record<SurfaceKind, string> = { image: "a photo", data: "a table", doc: "a page of words", board: "a board" };
+const NOUN: Record<SurfaceKind, string> = { image: "a photo", data: "a table", doc: "a page of words", board: "a board", animation: "an animation" };
 
 /** A piece's name in a sentence: its app's name, or what its kind is called. */
 export const kindName = (k: PieceKind): string =>

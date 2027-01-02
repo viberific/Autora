@@ -12,6 +12,7 @@
 import { emptyValue, valueFits, type Value } from "./atoms";
 import { checkTree, kindAt, parseBind, surfacesOf, treeWords, type CheckContext, type Node } from "./recipe";
 import { KINDS, findParam, isKind, paramsOf, type SurfaceKind } from "./kinds";
+import type { AnimState } from "./anim";
 import type { BoardState } from "./board";
 import type { DocState } from "./oldDoc";
 import type { Table } from "./surfaces";
@@ -78,6 +79,8 @@ export interface Surface {
   doc?: DocState;
   /** A board's cards, links and who writes them (`params` are read off it, as a document's are). */
   board?: BoardState;
+  /** An animation's stage, its characters and what they do (`params` are read off it too). */
+  anim?: AnimState;
 }
 
 export interface Canvas {
@@ -436,13 +439,14 @@ function readSurface(raw: unknown, ids: Set<string>): Surface | null {
     title: str(r.title, KINDS[kind].title, 80),
     x: snap(num(r.x, 0)), y: snap(num(r.y, 0)),
     // A photo's height is its picture's, not the grid's; its kind settles both below.
-    w: clamp(snap(num(r.w, 480)), kind === "image" ? 96 : 160, 2400), h: clamp(kind === "image" ? num(r.h, 320) : snap(num(r.h, 320)), 96, 2400),
+    w: clamp(snap(num(r.w, 480)), kind === "image" ? 96 : 160, 2400), h: clamp(kind === "image" || kind === "animation" ? num(r.h, 320) : snap(num(r.h, 320)), 96, 2400),
     ...(typeof r.artifact === "string" && /^[\w-]{1,80}$/.test(r.artifact) ? { artifact: r.artifact } : {}),
     name: str(r.name, "", 200),
     params,
     ...(table ? { table } : {}),
     ...(extra.doc ? { doc: extra.doc } : {}),
     ...(extra.board ? { board: extra.board } : {}),
+    ...(extra.anim ? { anim: extra.anim } : {}),
     ...(px && px.w > 0 ? { px } : {}),
   };
   KINDS[kind].settle?.(surface);

@@ -107,6 +107,7 @@ const SURFACE_SENDS: Record<string, { ext: string; mime: string }> = {
   data: { ext: "csv", mime: "text/csv" },
   doc: { ext: "md", mime: "text/markdown" },
   board: { ext: "md", mime: "text/markdown" },
+  animation: { ext: "webm", mime: "video/webm" },
 };
 
 /** What a native surface sends: its picture as edited, its rows as filtered, its words. Null for a kind with nothing to send. */

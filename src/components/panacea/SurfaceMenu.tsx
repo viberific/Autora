@@ -12,9 +12,10 @@ import type { Table } from "../../lib/panacea/surfaces";
 import { addColumn, addRow, removeColumn, removeRow } from "../../lib/panacea/tableEdit";
 import { treeLive } from "../../lib/panacea/wiring";
 import { WORKSPACE_MODES, type WorkspaceMode } from "../../lib/workspace";
-import { IconBulb, IconCrop, IconDownload, IconEdit, IconEye, IconFile, IconFilter, IconImage, IconLooks, IconPalette, IconPlus, IconReload, IconSliders, IconSort, IconSparkle, IconSun, IconTidy, IconTrash, IconX, IconSend } from "../Icons";
+import { IconBulb, IconClock, IconCrop, IconDownload, IconEdit, IconEye, IconFile, IconFilter, IconImage, IconLooks, IconPalette, IconPlus, IconReload, IconSliders, IconSort, IconSparkle, IconSun, IconTidy, IconTrash, IconVideo, IconX, IconSend } from "../Icons";
 import { Atom } from "./Atoms";
 import { autoraGroup, fileGroup, lastIcons } from "./pieceMenu";
+import { animDoing } from "./animMenu";
 import { addCardOn } from "./BoardView";
 import { pressedIn, writeIn } from "./DataView";
 import { BoardMenu, type BoardMenuEntry, type BoardMenuIcon, type BoardMenuItem } from "./BoardMenu";
@@ -22,7 +23,7 @@ import { PanaceaCtx, usePanacea } from "./context";
 import { workIcon } from "./workIcon";
 
 /** The placeholder a kind's library panels bind to ("@image.exposure"). */
-const ALIAS: Partial<Record<Surface["kind"], string>> = { image: "@image.", data: "@data.", board: "@board." };
+const ALIAS: Partial<Record<Surface["kind"], string>> = { image: "@image.", data: "@data.", board: "@board.", animation: "@animation." };
 
 /** Atoms that only do something when pressed or only show something: a panel of nothing else is an action, not a setting. */
 const PASSIVE = new Set(["button", "note", "label", "divider", "stat", "meter", "badge", "histogram"]);
@@ -38,6 +39,7 @@ const GROUP_ICON: Record<GroupId, (size: number) => ReactNode> = {
   light: (size) => <IconSun size={size} />, colour: (size) => <IconPalette size={size} />, looks: (size) => <IconLooks size={size} />,
   effects: (size) => <IconSliders size={size} />, crop: (size) => <IconCrop size={size} />,
   filter: (size) => <IconFilter size={size} />, sort: (size) => <IconSort size={size} />, style: (size) => <IconPalette size={size} />,
+  stage: (size) => <IconImage size={size} />, character: (size) => <IconPalette size={size} />, move: (size) => <IconClock size={size} />,
 };
 
 /**
@@ -141,8 +143,10 @@ export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMa
     { label: flow ? "Add a node" : "Add a card", icon: <IconPlus size={15} />, act: () => addCardOn(s.id) },
     ...(b.cards.length > 1 ? [{ label: "Tidy", icon: <IconTidy size={15} />, act: act("tidy") }] : []),
   ] : s.table ? tableDoing(s.table) : [];
+  const anim = s.anim ? animDoing(s, s.anim, api) : null;
   const out: BoardMenuEntry[] = s.kind === "image" ? [{ label: "Export PNG", icon: <IconDownload size={15} />, act: act("export") }]
     : s.kind === "data" ? [{ label: "Export CSV", icon: <IconDownload size={15} />, act: act("export") }]
+    : anim ? [{ label: "Export video", icon: <IconVideo size={15} />, act: act("export") }, { label: "Export game pictures", icon: <IconDownload size={15} />, act: act("exportsheet") }, { label: "Export this moment", icon: <IconImage size={15} />, act: act("exportframe") }]
     : b?.cards.length ? [{ label: "Export SVG", icon: <IconImage size={15} />, act: act("exportsvg") }, { label: "Export Markdown", icon: <IconFile size={15} />, act: act("export") }] : [];
 
   const undoStep = { act: onUndo ?? (() => {}), off: !(undo && onUndo), ...(undo ? { label: `Undo ${undo}` } : {}) };
@@ -151,6 +155,7 @@ export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMa
   const file = fileGroup({ undo: undoStep, redo: redoStep, close: onRemove, rename: onRename, duplicate: onDuplicate, link: onLinkTo, max: { act: onMax, maxed }, out });
   const items: BoardMenuItem[] = [
     ...(b && doing.length ? [{ label: flow ? "Nodes" : "Cards", icon: <IconEdit size={15} />, items: doing }] : []),
+    ...(anim?.items ?? []),
     ...settings,
     ...(!b && doing.length ? [{ label: s.table ? "Rows and columns" : "Edit", icon: <IconEdit size={15} />, items: doing }] : []),
     ...(sendTo.length ? [{ label: "Send to", icon: <IconSend size={15} />, items: sendTo.map((m) => ({ label: WORKSPACE_MODES[m].name, icon: workIcon(m, 15), act: () => onSend(m) })) }] : []),
@@ -177,6 +182,7 @@ export function SurfaceMenu({ surface: s, x, y, at, recipes, maxed, sendTo, onMa
     ...(s.kind === "image" ? [...entry("Auto fix"), ...entry("Before and after"), ...group("light"), ...group("colour"), ...group("looks"), ...group("crop"), ...entry("Reset"), ...entry("Export PNG")]
       : s.kind === "data" ? [...group("filter"), ...group("sort"), ...entry("Rename"), ...entry("Duplicate"), ...entry("Link to…"), ...entry("Maximise"), ...entry("Restore"), ...entry("Export CSV"),
         ...(isFiltered(s) ? [{ label: "Clear filters", icon: <IconX size={16} />, act: act("clear"), why }] : [])]
+      : anim ? [...anim.icons.map((i) => ({ ...i, why })), ...group("character"), ...group("stage"), ...entry("Duplicate"), ...entry("Maximise"), ...entry("Restore"), ...entry("Export video")]
       : [...entry(flow ? "Add a node" : "Add a card"), ...entry("Tidy"), ...group("style"), ...entry("Duplicate"), ...entry("Link to…"), ...entry("Maximise"), ...entry("Restore"), ...entry("Export SVG"), ...entry("Export Markdown")]),
     ...lastIcons({ why, undo: undoStep, redo: redoStep }),
   ];

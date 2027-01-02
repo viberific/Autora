@@ -921,6 +921,12 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   `phoneRoom` (`lib/frameCoordinates.ts`) measures the room with the sheet folded and the keyboard down and keeps it, so a conversation opened over the work or a keyboard up for the message box resizes no editor. A live or pinned panel needs the canvas beside its piece, so `alone()` is false until it is put away. On the canvas several pieces are drawn at the size kept with them, one alone at the phone's. Tests: `tests/ui-maximise.test.ts` (the header at every width too), `tests/ui-chat-column.test.ts`.
   **Where a piece goes and how large.** `openingSize.ts` is the size an app's piece opens at (whole, with its handle, in the room there is; a page no wider than it grows, a deck in its slide's shape); `placeFor`, `nearestFree` (`canvas.ts`), `freePlace`, `tidy` (`windows.ts`) and `dropBox` (`drop.ts`) keep `HANDLE_ROOM` (`grid.ts`) free over a piece for its
   handle, so nothing lands on its neighbour's. Zoomed far out (`.pa-board.is-far`) a piece at rest is just its name, and the one pointed at or worked on comes over the one above it (`tests/ui-panacea-far.test.ts`).
+  **Animations** (kind `animation`, `tests/animation.test.ts`, `tests/ui-animation.test.ts`): `src/lib/panacea/anim.ts` is the model (actors,
+  their moves, every change a function that gives a new state or says why not; the page and `panacea_animate`, `server/panaceaanim.ts`, use the
+  same ones), `figures.ts` poses and draws a figure at a moment as plain shapes, `animFilm.ts` paints them on a canvas and records the film. A
+  foot that is down is worked out from where it landed, never from the body, so it cannot slide whatever the move's length; the hips are lowered
+  until it is reached. What the page draws is shapes on a canvas, never markup from the file. The window is `AnimView.tsx`, its menu
+  `animMenu.tsx`, its files `animFiles.ts`. OpenCut reads clips with `alpha: true` (`opencut-editor/overlay/web/services/video-cache/service.ts`), without which a see-through clip is black.
   **Live links.** `src/lib/panacea/joins.ts` names a link and `accepts.ts` says which pairs there are; the server writes the receiver's file:
   `server/officejoin.ts` (a sheet's table into a document or deck), `joinedslide.ts`, `linkedwork.ts` (a photo, a document's words), `linkedpdf.ts`. The
   words are the source's and are put back when changed; how they look, their size and their place are the person's, so a new version is written into

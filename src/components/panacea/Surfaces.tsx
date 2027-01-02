@@ -3,6 +3,7 @@ import { followPointer } from "../../lib/pointer";
 import type { Surface } from "../../lib/panacea/canvas";
 import type { SurfaceKind } from "../../lib/panacea/kinds";
 import { pictureAspect } from "../../lib/panacea/surfaces";
+import { AnimView } from "./AnimView";
 import { BoardView } from "./BoardView";
 import { DataView } from "./DataView";
 import { ImageEngine, paletteOf, setImageStats } from "./imagegl";
@@ -133,6 +134,7 @@ const VIEWS: Record<SurfaceKind, (p: { surface: Surface; onSize: (px: { w: numbe
   // The canvas's own documents are retired (docs/PANACEA-SPEC.md, S-D2): one in an old canvas is moved to Pages on load.
   doc: () => <></>,
   board: ({ surface }) => <BoardView surface={surface} />,
+  animation: ({ surface }) => <AnimView surface={surface} />,
 };
 
 export function SurfaceView({ surface, onSize }: { surface: Surface; onSize: (px: { w: number; h: number }) => void }) {

@@ -11,6 +11,7 @@
  */
 import type { Value } from "./atoms";
 import type { Surface } from "./canvas";
+import { ANIM_PARAMS, animParams, applyAnimParam, readAnim, type AnimState } from "./anim";
 import { BOARD_PARAMS, applyBoardParam, boardParams, readBoardState, type BoardState } from "./board";
 import { readDocState, type DocState } from "./oldDoc";
 import type { Domain } from "./library";
@@ -47,7 +48,7 @@ interface SurfaceKindDef {
   /** The small print in its title bar. */
   meta: (surface: Surface) => string;
   /** What a saved surface carries beyond the fields every kind has, read and checked; null when it cannot be read. */
-  read: (raw: Record<string, unknown>) => { table?: Table; doc?: DocState; board?: BoardState } | null;
+  read: (raw: Record<string, unknown>) => { table?: Table; doc?: DocState; board?: BoardState; anim?: AnimState } | null;
   /** Bring what is worked out from the work up to date with it: a board's `params`, off its selection; a photo's box, off its shape. */
   settle?: (surface: Surface) => void;
   /** For work a parameter is applied to rather than stored in: carry `value` out on the work itself. */
@@ -174,8 +175,42 @@ const BOARD: SurfaceKindDef = {
   },
 };
 
+/** As big as it goes in `w` by `h` in its stage's own shape, as a photo is in its picture's. */
+const stageBox = (s: Surface, w: number, h: number): { w: number; h: number } => {
+  const shape = s.anim ? s.anim.w / s.anim.h : 16 / 9;
+  const wide = Math.min(PHOTO_W.max, Math.max(240, snap(Math.min(w, h * shape))));
+  return { w: wide, h: Math.round(wide / shape) };
+};
+
+const ANIMATION: SurfaceKindDef = {
+  prefix: "ani",
+  domain: "general",
+  noun: "an animation",
+  title: "Animation",
+  params: () => ANIM_PARAMS,
+  actions: [
+    { name: "export", label: "Export video", about: "the animation saved to the project as a video, see-through where nothing is behind it" },
+    { name: "exportsheet", label: "Export game pictures", about: "the picked character's move saved as one picture of its frames, for a game" },
+    { name: "exportframe", label: "Export this moment", about: "the moment on show saved as a PNG" },
+  ],
+  size: () => ({ w: 768, h: 432 }),
+  box: stageBox,
+  selection: (s) => (s.anim?.sel ? "card" : "none"),
+  describe: (s) => `animation "${s.title}", ${s.anim?.w}x${s.anim?.h}, ${s.anim?.long} s; ${s.anim?.actors.map((a) => `${a.id} ${a.name} (${a.moves.map((m) => m.do).join(", ") || "stands"})`).join("; ") || "nobody on it yet"}`,
+  meta: (s) => `${s.anim?.long ?? 0} s`,
+  read: (raw) => { const anim = readAnim(raw.anim); return anim ? { anim } : null; },
+  settle: (s) => {
+    if (!s.anim) return;
+    s.params = animParams(s.anim, s.params);
+    // Given another shape, it stays as big as it was.
+    const shape = s.anim.w / s.anim.h;
+    if (Math.abs(s.w / s.h - shape) > 0.02) Object.assign(s, stageBox(s, Math.sqrt(s.w * s.h * shape), Infinity));
+  },
+  apply: (s, param, value) => { if (s.anim) s.anim = applyAnimParam(s.anim, param, value, s.params.back); },
+};
+
 /** Every kind there is. Adding one here widens `SurfaceKind`, and the compiler lists what else has to learn of it. */
-export const KINDS = { image: IMAGE, data: DATA, doc: DOC, board: BOARD } as const satisfies Record<string, SurfaceKindDef>;
+export const KINDS = { image: IMAGE, data: DATA, doc: DOC, board: BOARD, animation: ANIMATION } as const satisfies Record<string, SurfaceKindDef>;
 
 export type SurfaceKind = keyof typeof KINDS;
 

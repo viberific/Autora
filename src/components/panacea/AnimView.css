@@ -1,0 +1,47 @@
+/* An animation (AnimView.tsx): its stage is the piece, and its timeline hangs under it while it is being worked on, or is the foot of it
+   where the piece fills the room. */
+.pa-surface.is-animation > .pa-surface-body { overflow: visible; }
+.pa-anim { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; outline: none; border-radius: inherit; }
+.pa-anim-stage { flex: 1; background: var(--s1); min-height: 0; display: grid; place-items: center; overflow: hidden; border-radius: inherit; touch-action: none; cursor: default; }
+/* See-through: the dots are where the film is, so its edge shows where the piece is another shape. */
+.pa-anim-stage.is-clear > .pa-anim-frame { background-color: var(--sink); background-image: radial-gradient(circle, var(--border-strong) 1px, transparent 1.4px); background-size: 24px 24px; }
+.pa-anim-frame { position: relative; }
+.pa-anim-frame > :is(canvas, svg) { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pa-anim-frame > svg { pointer-events: none; overflow: visible; }
+.pa-anim-frame polyline { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 7 6; vector-effect: non-scaling-stroke; }
+.pa-anim-frame circle { pointer-events: all; fill: var(--s1); stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; cursor: grab; }
+.pa-anim-frame circle.is-on { fill: var(--accent); }
+.pa-anim-picked { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+
+.pa-anim-time {
+  position: absolute; left: 0; right: 0; top: calc(100% + 8px); display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow-y: auto; padding: 8px 14px 8px 8px;
+  background: var(--s1); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow); user-select: none; touch-action: none;
+}
+.pa-surface.is-max .pa-anim-time { position: static; flex: none; border-width: 1px 0 0; border-radius: 0; box-shadow: none; }
+.pa-anim-row { display: flex; align-items: stretch; gap: 8px; min-height: 28px; }
+.pa-anim-play, .pa-anim-name { flex: none; width: 76px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-2); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
+.pa-anim-play { display: grid; place-items: center; color: var(--text); }
+.pa-anim-name { padding: 0 8px; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+:is(.pa-anim-play, .pa-anim-name):hover { background: var(--s3); color: var(--text); }
+.pa-anim-row.is-on .pa-anim-name { color: var(--text); font-weight: 600; }
+.pa-anim-rule, .pa-anim-track { position: relative; flex: 1; min-width: 0; }
+.pa-anim-rule { cursor: ew-resize; }
+.pa-anim-rule > span { position: absolute; top: 50%; translate: -50% -50%; font-size: var(--fs-2xs); color: var(--text-3); font-variant-numeric: tabular-nums; pointer-events: none; }
+.pa-anim-track { border-radius: var(--r-sm); background: var(--sink); }
+.pa-anim-track.is-two { min-height: 46px; }
+.pa-anim-move {
+  position: absolute; top: 2px; bottom: 2px; display: flex; align-items: center; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--r-xs);
+  background: var(--s3); color: var(--text); font-size: var(--fs-2xs); cursor: grab; overflow: hidden;
+}
+.pa-anim-track.is-two .pa-anim-move { bottom: 50%; }
+.pa-anim-track.is-two .pa-anim-move.is-arms { top: calc(50% + 1px); bottom: 2px; }
+.pa-anim-move > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
+.pa-anim-move.is-on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-line); }
+.pa-anim-end { position: absolute; right: 0; top: 0; bottom: 0; width: 8px; cursor: ew-resize; }
+.pa-anim-head { position: absolute; top: 0; bottom: 0; width: 2px; translate: -1px 0; background: var(--accent); pointer-events: none; }
+:is(.pa-anim-play, .pa-anim-name, .pa-anim-rule, .pa-anim-move):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (pointer: coarse) {
+  .pa-anim-row { min-height: 40px; }
+  .pa-anim-track.is-two { min-height: 76px; }
+  .pa-anim-end { width: 20px; }
+}

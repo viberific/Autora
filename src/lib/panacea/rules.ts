@@ -11,6 +11,7 @@ import { instantiate, type Recipe } from "./library";
 
 import { checkTree, parseBind, type CheckContext, type Node } from "./recipe";
 import { KINDS, KIND_NAMES, type SurfaceKind } from "./kinds";
+import type { AnimState } from "./anim";
 import type { BoardState } from "./board";
 import type { DocState } from "./oldDoc";
 import type { Table } from "./surfaces";
@@ -111,6 +112,7 @@ export interface SurfaceInput {
   table?: Table;
   doc?: DocState;
   board?: BoardState;
+  anim?: AnimState;
   px?: { w: number; h: number } | null;
   /** Where it goes, when it was dropped somewhere; else beside what is there. */
   at?: { x: number; y: number };
@@ -141,6 +143,7 @@ export function addSurfaceTo(canvas: Canvas, input: SurfaceInput): { surface: Su
     ...(input.table ? { table: input.table } : {}),
     ...(input.doc ? { doc: input.doc } : {}),
     ...(input.board ? { board: input.board } : {}),
+    ...(input.anim ? { anim: input.anim } : {}),
     ...(input.px ? { px: input.px } : {}),
   };
   def.settle?.(surface);

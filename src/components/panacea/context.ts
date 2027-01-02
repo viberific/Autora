@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 import type { Value } from "../../lib/panacea/atoms";
 import type { Canvas, Panel } from "../../lib/panacea/canvas";
+import type { AnimState } from "../../lib/panacea/anim";
 import type { BoardState } from "../../lib/panacea/board";
 import type { Table } from "../../lib/panacea/surfaces";
 import type { DocMode } from "../../lib/panacea/oldDoc";
@@ -28,6 +29,8 @@ export interface PanaceaApi {
   expand: (panel: Panel, open: boolean) => void;
   /** A board changed in its view; `label` names the step in the history, or null for a selection only. */
   writeBoard: (surface: string, board: BoardState, label: string | null) => void;
+  /** An animation changed on its stage, its timeline or its menu, in the same way. */
+  writeAnim: (surface: string, anim: AnimState, label: string | null) => void;
   /** The person wrote in a table, or changed its rows or columns; `label` names the step in the history. */
   writeTable: (surface: string, table: Table, label: string) => void;
   /** Who writes a document or a board: the person (`guide`) or Autora (`agent`). */

@@ -38,6 +38,8 @@ import { cadModel, cadPanel } from "./caddesk";
 import { gamePanel, gameProject } from "./gamedesk";
 import { videoPanel, videoSnapshot } from "./opencut";
 import { studioPanel, studioSong } from "./studio";
+import { animate } from "./panaceaanim";
+import { actorOf, animListing, createAnim, MOVES } from "../src/lib/panacea/anim";
 import { addCard, applyBoardParam, boardListing, boardMarkdown, boardSvg, createBoard, editCard, editLink, linkCards, moveCard, removeCard, tidy, unlink, type BoardMode, type BoardState } from "../src/lib/panacea/board";
 import { keptRev, moveOn, nextRev, pageOf, refused, revToKeep, sign, signedBy, stale, type KeptRev, type Signed } from "./frompage";
 import { createHandshake } from "./handshake";
@@ -580,6 +582,13 @@ function boardSurface(c: Canvas, id: unknown): Surface {
   return s ?? refuse(boards.length ? `Say which board: \`surface\` (${boards.map((x) => x.id).join(", ")}).` : "There is no board on the canvas. Add one with panacea_surface `board`.");
 }
 
+/** The animation a call means, in the same way. */
+function animSurface(c: Canvas, id: unknown): Surface {
+  const all = c.surfaces.filter((x) => x.anim);
+  const s = typeof id === "string" && id ? all.find((x) => x.id === id) : (all.find((x) => x.id === c.focus) ?? (all.length === 1 ? all[0] : undefined));
+  return s ?? refuse(all.length ? `Say which animation: \`surface\` (${all.map((x) => x.id).join(", ")}).` : "There is no animation on the canvas. Give a `title` to make one.");
+}
+
 const boardWho = (b: BoardState) => (b.mode === "agent" ? "Autora may write cards on it" : "its words are the person's: you arrange, link, colour and ask questions; you do not write, rewrite or remove their cards");
 
 /** The edit a changing tool call asks for, done to `c` (a copy). Returns what to tell the agent. */
@@ -906,6 +915,25 @@ function edit(session: string, name: string, c: Canvas, args: Record<string, any
       return { text: `${done.join("; ")}.\nCards now (${b.cards.length}):\n${list.slice(0, 80).join("\n")}${list.length > 80 ? "\n… (panacea_look board: for the rest)" : ""}`, preview: done[0]! };
     }
 
+    case "panacea_animate": {
+      const ops: unknown[] = Array.isArray(args.ops) ? args.ops : [];
+      if (ops.length > 60) refuse("At most 60 ops in one call.");
+      const fresh = typeof args.title === "string" && args.title.trim() ? args.title.trim().slice(0, 80) : "";
+      const s = fresh ? addSurface(c, { kind: "animation", name: fresh, title: fresh, anim: createAnim() }).surface : animSurface(c, args.surface);
+      const made = animate(s.anim!, ops, (file) => {
+        const given = readFileRef(file, hooks.cwd, "the picture", "panacea_animate");
+        if (!IMAGE_EXT.test(given.name)) refuse(`${given.name} is not a picture (PNG, JPEG, GIF, WebP).`);
+        const px = imageSize(given.data), ext = given.name.split(".").pop()!.toLowerCase();
+        const art = given.artifact ?? saveArtifact({ origin: "agent", name: given.name, data: given.data, mime: `image/${ext === "jpg" ? "jpeg" : ext}`, session, note: "Used in an animation" });
+        return { artifact: art.id, name: given.name.replace(/\.[a-z0-9]+$/i, ""), wide: px && px.h ? px.w / px.h : 1 };
+      });
+      if (typeof made === "string") refuse(made);
+      else s.anim = made.anim;
+      KINDS.animation.settle?.(s);
+      const done = typeof made === "string" ? [] : made.done;
+      return { text: `${done.length ? `${done.join("; ")}.\n` : ""}Animation ${s.id} "${s.title}":\n${animListing(s.anim!)}`, preview: done[0] ?? s.title };
+    }
+
     case "panacea_bespoke": {
       const action = String(args.action ?? "");
       if (action === "draft") {
@@ -999,6 +1027,7 @@ export async function runPanaceaTool(session: string, name: string, args: Record
       case "panacea_arrange":
       case "panacea_surface":
       case "panacea_board":
+      case "panacea_animate":
       case "panacea_bespoke": {
         // Values of the 3D model and the video project are done by those apps first; the rest are the canvas's.
         const modelled = name === "panacea_place" || name === "panacea_set" ? await applyAppValues(session, e.canvas, args, hooks) : { args, done: [] as string[], problems: [] as string[] };
@@ -1047,6 +1076,21 @@ export async function runPanaceaTool(session: string, name: string, args: Record
           const art = saveArtifact({ origin: "agent", name: `${(typeof args.name === "string" && args.name.trim()) || s.title}.${svg ? "svg" : "md"}`, data: Buffer.from(svg ? boardSvg(s.board!, s.title) : boardMarkdown(s.board!, s.title), "utf8"), mime: svg ? "image/svg+xml" : "text/markdown", session, note: "Exported from the canvas" });
           hooks.showFile?.({ id: art.id, name: art.name, mime: art.mime, size: art.size });
           return { ok: true, summary: `Saved ${art.name} (${s.params.cards} cards, as ${svg ? "standalone SVG; the native graph remains editable" : "a Markdown outline"}) as artifact ${art.id}, in the project.`, preview: art.name };
+        }
+        if (s.anim) {
+          const format = args.format ?? "webm";
+          if (!["webm", "png", "frames", "sheet"].includes(format)) refuse("An animation exports as webm (the video), png (the moment `at`), or frames or sheet (a game's pictures of one character's `move`).");
+          const who = format === "frames" || format === "sheet" ? actorOf(s.anim, args.who) ?? refuse(`Say \`who\`: ${s.anim.actors.map((a) => `${a.id} ${a.name}`).join(", ") || "nobody is on it yet"}.`) : null;
+          const move = String(args.move ?? "walk");
+          if (who && move !== "idle" && !Object.hasOwn(MOVES, move)) refuse(`\`move\` is idle, ${Object.keys(MOVES).join(", ")}.`);
+          const count = Math.round(Math.min(32, Math.max(2, numberOr(args.count) ?? 12)));
+          const name = (typeof args.name === "string" && args.name.trim()) || (who ? `${who.name} ${move}` : s.title);
+          const out = (await command(session, "render", { surface: s.id, format, name, move, count, at: numberOr(args.at) ?? 0, ...(who ? { who: who.id } : {}) }, 60_000 + s.anim.long * 2000)) as { files?: Array<{ artifact: string; name: string; size: number; mime: string }>; w?: number; h?: number; seconds?: number } | null;
+          if (!out?.files?.length) return { ok: false, summary: "The window could not make it." };
+          const first = out.files[0]!;
+          hooks.showFile?.({ id: first.artifact, name: first.name, mime: first.mime, size: first.size });
+          const shape = out.w ? ` Each is ${out.w}x${out.h}, feet in the same place, looking right; ${count} of them take ${Math.round((out.seconds ?? 1) * 100) / 100} s (${Math.round(((out.seconds ?? 1) / count) * 1000) / 1000} s each).` : "";
+          return { ok: true, summary: `Saved ${out.files.map((f) => `${f.name} (${f.artifact})`).join(", ")} in the project.${shape}${format === "frames" ? " For a game: game_import them, then a Sprite's animation from those images." : format === "webm" && !s.anim.back ? " It is see-through where nobody stands." : ""}`, preview: first.name };
         }
         const format = args.format === "jpeg" ? "jpeg" : "png";
         const out = (await command(session, "render", { surface: s.id, format, name: (typeof args.name === "string" && args.name.trim()) || s.title }, 120_000)) as { artifact?: string; name?: string; size?: number; mime?: string } | null;
@@ -1328,10 +1372,10 @@ export function panaceaRoutes(app: Express, opts: {
     if (!id) return;
     if (!Buffer.isBuffer(req.body) || req.body.byteLength < 2) return res.status(400).json({ error: "empty" });
     const given = String(req.headers["content-type"] ?? "image/png").split(";")[0]!.trim();
-    const TYPES: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/svg+xml": "svg", "text/csv": "csv", "text/markdown": "md" };
+    const TYPES: Record<string, string> = { "video/webm": "webm", "video/mp4": "mp4", "image/png": "png", "image/jpeg": "jpg", "image/svg+xml": "svg", "text/csv": "csv", "text/markdown": "md" };
     const ext = TYPES[given] ?? "png";
     const mime = Object.entries(TYPES).find(([, e]) => e === ext)![0];
-    const raw = String(req.query.name ?? "panacea").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "-").replace(/\.(png|jpe?g|svg|csv|md)$/i, "").slice(0, 80) || "panacea";
+    const raw = String(req.query.name ?? "panacea").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "-").replace(/\.(png|jpe?g|svg|csv|md|webm|mp4)$/i, "").slice(0, 80) || "panacea";
     const art = saveArtifact({ origin: "agent", name: `${raw}.${ext}`, data: req.body, mime, session: id, note: "Exported from the canvas" });
     res.json({ artifact: art.id, name: art.name, size: art.size, mime: art.mime });
   });

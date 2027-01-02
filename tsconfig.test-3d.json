@@ -16,7 +16,10 @@
     "tests/sculpt.test.ts",
     "tests/sight-3d.test.ts",
     "tests/surface-3d.test.ts",
-    "tests/works-3d.test.ts"
+    "tests/works-3d.test.ts",
+    "tests/making-3d.test.ts",
+    "tests/soft-3d.test.ts",
+    "tests/ui-3d-plays.test.ts"
   ],
   "exclude": []
 }

@@ -7,7 +7,7 @@ import type { WorkspaceMode } from "../workspace";
  * Most entries start blank work with no turn (a new file, or the app opened on its own blank work). Apps and Web
  * have nothing to show until something is put in them, so their entry starts the sentence for Autora in the chat box.
  */
-export type NewKind = "docx" | "xlsx" | "pptx" | "photo" | "video" | "studio" | "cad" | "game" | "app" | "board" | "flowchart" | "table" | "browser";
+export type NewKind = "docx" | "xlsx" | "pptx" | "photo" | "video" | "studio" | "cad" | "game" | "app" | "animation" | "board" | "flowchart" | "table" | "browser";
 
 export interface NewEntry {
   kind: NewKind;
@@ -28,6 +28,7 @@ export const NEW_GROUPS: ReadonlyArray<{ name: string; entries: readonly NewEntr
     { kind: "photo", label: "Image", mode: "photo" },
     { kind: "video", label: "Video", mode: "video" },
     { kind: "studio", label: "Music", mode: "studio" },
+    { kind: "animation", label: "Animation", mode: "panacea" },
   ] },
   { name: "Build", entries: [
     { kind: "cad", label: "3D model", mode: "cad" },

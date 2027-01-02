@@ -243,19 +243,56 @@ export const panaceaSPECS: ToolSpec[] = [
     },
   },
   {
+    name: "panacea_animate",
+    group: "files",
+    risky: true,
+    description:
+      "Animate characters on the canvas: a stage, a small cast, and what each does and when. A `title` makes a new animation; `surface` names one; no `ops` reads it. " +
+      "`ops`, done in order, all or none: {op:\"add\", as, name, x, y, size (height in px), left, colours:{skin,hair,top,legs,shoes}} (`as`: woman, man, child, robot, dog, cat, or picture with `file`, moved like a paper puppet); " +
+      "{op:\"do\", who, what, to:{x,y}, from, for}: walk, run and jump may go `to` a place, sit, dance and bow stay, wave, point, clap and cheer go with whatever the body does; " +
+      "{op:\"change\", move or who, ...}; {op:\"remove\", move or who}; {op:\"stage\", w, h, long, back (a colour, \"\" see-through)}. " +
+      "x is right, y down, a character's place is its feet; the stage starts 1280x720. Left out, `from` is after what they did last and `for` is the time the distance takes at their own pace: feet do not slide, so set `for` only to hurry or slow them. " +
+      "Who is in it and what happens are the person's: make what they describe and ask about the rest. Every change is a step they can undo.",
+    parameters: {
+      type: "object",
+      properties: {
+        surface: { type: "string" },
+        title: { type: "string" },
+        ops: {
+          type: "array", maxItems: 60,
+          items: {
+            type: "object",
+            properties: {
+              op: { type: "string", enum: ["add", "do", "change", "remove", "stage"] },
+              who: { type: "string", description: "A character's id or name." }, move: { type: "string", description: "A move's id." },
+              what: { type: "string", enum: ["walk", "run", "jump", "sit", "dance", "bow", "wave", "point", "clap", "cheer"] },
+              to: { type: "object", properties: { x: { type: "number" }, y: { type: "number" } } },
+              from: { type: "number", description: "Seconds." }, for: { type: "number", description: "Seconds." },
+              as: { type: "string" }, name: { type: "string" }, file: { type: "string" },
+              x: { type: "number" }, y: { type: "number" }, size: { type: "number" }, left: { type: "boolean" }, colours: { type: "object" },
+              w: { type: "number" }, h: { type: "number" }, long: { type: "number" }, back: { type: "string" },
+            },
+            required: ["op"],
+          },
+        },
+      },
+    },
+  },
+  {
     name: "panacea_export",
     group: "files",
     description:
       "Save from the canvas into the project's folder in Artifacts: `surface` (an image: the picture with every adjustment, PNG or `format` jpeg; a table: the rows " +
       "as filtered, CSV; a document: Markdown; a board: Markdown, or format svg; a flowchart defaults to standalone SVG, format markdown gives its nodes/connectors in text). " +
-      "The SVG has native shapes, arrows and escaped labels, without scripts or external resources; the graph stays editable in the canvas. Save keeps .panacea.json for editable round trips. Or `panel` (a chart, as SVG). Only when the person wants a file.",
+      "The SVG has native shapes, arrows and escaped labels, without scripts or external resources; the graph stays editable in the canvas. Save keeps .panacea.json for editable round trips. An animation: webm, a see-through video for the Video editor; png, the moment `at`; or `who` doing one `move` (idle, walk...) on the spot for a game, as `count` PNG frames or one sheet. Or `panel` (a chart, as SVG). Only when the person wants a file.",
     parameters: {
       type: "object",
       properties: {
         surface: { type: "string" },
         panel: { type: "string" },
-        format: { type: "string", enum: ["png", "jpeg", "svg", "markdown"] },
+        format: { type: "string", enum: ["png", "jpeg", "svg", "markdown", "webm", "frames", "sheet"] },
         name: { type: "string" },
+        who: { type: "string" }, move: { type: "string" }, count: { type: "number" }, at: { type: "number" },
       },
     },
   },

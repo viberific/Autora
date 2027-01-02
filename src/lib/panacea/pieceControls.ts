@@ -7,13 +7,14 @@
  * row says the same; the order, before there is a column to sort by.
  */
 import type { AtomKind } from "./atoms";
+import { coloursNow, partName, type Actor, type Part } from "./anim";
 import { DIRECTION_NAME, SHAPE_NAME } from "./board";
 import type { Surface } from "./canvas";
 import type { Node } from "./recipe";
 import { paramsOf } from "./kinds";
 
 interface ControlGroup {
-  id: "light" | "colour" | "looks" | "effects" | "crop" | "filter" | "sort" | "style";
+  id: "light" | "colour" | "looks" | "effects" | "crop" | "filter" | "sort" | "style" | "stage" | "character" | "move";
   name: string;
   tree: Node;
 }
@@ -66,8 +67,23 @@ export function controlGroups(s: Surface): ControlGroup[] {
           set("direction", "segmented", { label: line ? "This connector's arrow" : "New connectors' arrow", options: options(DIRECTION_NAME) }))
         : stack(set("tone", "swatches", { label: card ? "This card" : "New cards", options: CARD_COLOURS })) }];
     }
+    case "animation": {
+      const a = s.anim?.actors.find((x) => x.id === s.anim?.sel);
+      return [
+        { id: "stage", name: "Stage", tree: stack(set("shape", "segmented", { options: [["wide", "Wide"], ["square", "Square"], ["tall", "Tall"]].map(([value, label]) => ({ value, label })) }),
+          set("long", "stepper"), set("clear", "toggle"), s.anim?.back ? set("back", "color") : null) },
+        ...(a ? [{ id: "character" as const, name: a.name, tree: characterControls(s, a) }] : []),
+        ...(s.anim?.selMove ? [{ id: "move" as const, name: "When", tree: stack(set("from", "stepper", { label: "Starts at" }), set("for", "stepper", { label: "Lasts" })) }] : []),
+      ];
+    }
     default: return [];
   }
+}
+
+/** How tall the picked character is, and its colours. */
+function characterControls(s: Surface, a: Actor): Node {
+  const set = (param: string, atom: AtomKind, label: string): Node => ({ atom, props: { label }, bind: `@${s.id}.${param}` });
+  return stack(set("size", "stepper", "Height"), ...(Object.keys(coloursNow(a)) as Part[]).map((part) => set(part, "color", partName(a.as, part))));
 }
 
 /** Some of a table's rows are held back: words searched for, a column's values picked, or a range drawn in from its ends. */

@@ -961,7 +961,12 @@ await test("a sent copy draws no line between windows (S-X14, LK-14)", () => {
 
 await test("the Panacea manual lists New's four groups (S-C3a, CV-8)", () => {
   const m = manualText("panacea");
-  for (const g of ["Write (Document, Spreadsheet, Slides)", "Media (Image, Video, Music)", "Build (3D model, Game, App…)", "Think & data (Board, Flowchart, Table, Web page…)", "Rows and columns (Add a row below", "Enter goes down, Tab across"]) assert.ok(m.includes(g), g);
+  for (const g of ["Write (Document, Spreadsheet, Slides)", "Media (Image, Video, Music, Animation)", "Build (3D model, Game, App…)", "Think & data (Board, Flowchart, Table, Web page…)", "Rows and columns (Add a row below", "Enter goes down, Tab across"]) assert.ok(m.includes(g), g);
+});
+
+await test("the Panacea manual says how an animation is made, by the person and by Autora", () => {
+  const m = manualText("panacea");
+  for (const g of ["Your tool is panacea_animate", "A picture of yours…", "Walk, Run or Jump here, to the place that was pressed", "Space plays and stops", "At its own pace, Change to, Delete this move", "Export video (.webm, see-through", "format frames, `who` and `move`"]) assert.ok(m.includes(g), g);
 });
 
 await test("Video's side panels show only when asked for, and transitions, light and colour are the picked clip's (S-X2, S-M3)", () => {

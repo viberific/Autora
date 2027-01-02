@@ -114,7 +114,11 @@ Size: XL. A CapCut-style editor, kept narrow.
 - Out of scope for now: effects library, transitions library, keyframes,
   templates.
 
-## 5. Animation layer
+## 5. Animation layer: started (0.9.559)
+
+Built: the Animation piece on the canvas (New, Media). Six figures of Autora's own and any picture as a paper puppet, ten moves, feet that do
+not slide, a timeline, `panacea_animate`, a see-through .webm for the video editor and pictures or a sheet for a game. Left: rigs brought in
+from elsewhere, 3D characters on the same timeline, curved paths.
 
 Size: L to XL. Shared by the video editor, the 2D engine and the 3D tool.
 

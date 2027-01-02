@@ -5,19 +5,20 @@ import { SIDES, freePlace, placeWindow, raise as raiseWindow, tidy as tidyBoxes 
 
 import { KINDS } from "../../lib/panacea/kinds";
 import type { Recipe } from "../../lib/panacea/library";
-import { IconEye, IconFolder, IconSave, IconImage, IconOrg, IconPlus, IconTable, IconX, IconFrame, IconTidy, IconGrid, IconRotateCcw, IconCopy, IconPaste, IconSliders, IconArrowRight } from "../Icons";
+import { IconEye, IconFolder, IconSave, IconPlus, IconX, IconFrame, IconTidy, IconRotateCcw, IconCopy, IconPaste, IconSliders, IconArrowRight } from "../Icons";
 import { PanelMenu, type PanelsTogether } from "./PanelMenu";
 import { PanelCard, type PanelActions } from "./PanelCard";
 import { SHEET_MOVED, setCanvasBare } from "./chatLayout";
 import { FarCovers } from "./FarCovers";
 import { usePhoneRoom } from "./usePhoneRoom";
 import { SurfaceView } from "./Surfaces";
-import { BOARD_PIECE, FLOWCHART_PIECE, Summon, blankPiece } from "./Summon";
+import { ANIMATION_PIECE, BOARD_PIECE, FLOWCHART_PIECE, Summon, blankPiece } from "./Summon";
 import { BoardMenu, type BoardMenuItem } from "./BoardMenu";
 import { FloatingMenu } from "./Floating";
 import { usePanacea } from "./context";
 import { SurfaceMenu } from "./SurfaceMenu";
 import { SeveralMenu } from "./SeveralMenu";
+import { newIcon, SURFACE_GROUP, surfaceIcon } from "./surfaceLook";
 import { workIcon } from "./workIcon";
 import type { Edit, Editor } from "./useCanvas";
 import { fitWorkView, revealWorkView, type WorkBox } from "../../lib/workspaceViewport";
@@ -1961,7 +1962,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
                     const t = d.surfaces.find((x) => x.id === s.id);
                     if (!t) return;
                     // A photo has one size, not a width and a height of its own: either arrow makes it a step bigger or smaller.
-                    if (size && t.kind === "image") Object.assign(t, surfaceBox(t, t.w + (step[0] + step[1]) * GRID, Infinity));
+                    if (size && KINDS[t.kind].box) Object.assign(t, surfaceBox(t, t.w + (step[0] + step[1]) * GRID, Infinity));
                     else if (size) { t.w = Math.max(MIN_TILE.w, snap(t.w + step[0] * GRID)); t.h = Math.max(MIN_TILE.h, snap(t.h + step[1] * GRID)); }
                     else { t.x = snap(t.x + step[0] * GRID); t.y = snap(t.y + step[1] * GRID); }
                   }, `${size ? "Resized" : "Moved"} ${s.title}`);
@@ -1979,7 +1980,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
             {/* A piece has no title bar (docs/PANACEA-SPEC.md, section 3): a handle while the person is in it, and everything else in
                 its right-click menu. A phone has the same handle, shown once a tap picks the piece (S-F1, S-W2, NA-9); its menu is
                 the long press. */}
-            <SurfaceHandle name={s.title} meta={KINDS[s.kind].meta(s)} icon={s.kind === "image" ? <IconImage size={14} /> : s.kind === "data" ? <IconTable size={14} /> : s.board?.diagram === "flowchart" ? <IconOrg size={14} /> : <IconGrid size={14} />}
+            <SurfaceHandle name={s.title} meta={KINDS[s.kind].meta(s)} icon={surfaceIcon(s, 14)}
               zoom={view.zoom} room={at.w * view.zoom} bar={isMaxed(s.id) ? bar : null} maxed={isMaxed(s.id)} renaming={renamingSurface === s.id} onClose={() => closePiece(s)}
               onRenamed={(name) => { setRenamingSurface(null); if (name) edit((d) => { const t = d.surfaces.find((x) => x.id === s.id); if (t) t.title = name.slice(0, 80); }, `Renamed ${s.title} to ${name}`); }}
               onGrab={surfaceGesture(s, "move")} onMenu={(x, y) => menuOn(s.id, x, y)}
@@ -2026,10 +2027,11 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           { label: "New", icon: <IconPlus size={15} />, items: NEW_GROUPS.flatMap((g) => [...g.entries.flatMap((e) => {
             const act = e.kind === "board" ? piece(BOARD_PIECE)
               : e.kind === "flowchart" ? piece(FLOWCHART_PIECE)
+              : e.kind === "animation" ? piece(ANIMATION_PIECE)
               : e.kind === "docx" || e.kind === "xlsx" || e.kind === "pptx" ? (onNewFile ? () => onNewFile(e.kind as NewFileKind) : null)
               : onNewWork && (e.mode === "panacea" || usable[e.mode] !== false) ? () => onNewWork?.(e) : null;
             if (!act) return [];
-            const icon = e.kind === "board" ? <IconGrid size={15} /> : e.kind === "flowchart" ? <IconOrg size={15} /> : e.kind === "table" ? <IconTable size={15} /> : workIcon(e.mode);
+            const icon = newIcon(e.kind, e.mode);
             return [{ label: e.label, icon, act, heading: g.name }];
           }),
           // A control on the canvas (S-A3), the last of Think & data: the picker of the library's panels, here (S-C3).
@@ -2106,8 +2108,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
         const unsavedSet = new Set(unsavedModes.split("|"));
         const dockPieces: DockPiece[] = [
           ...canvas.surfaces.map((surface) => ({ id: surface.id, label: surface.title,
-            group: surface.kind === "board" ? "Boards" : surface.kind === "image" ? "Photos" : surface.kind === "data" ? "Tables" : surface.kind === "doc" ? "Pages" : "Other",
-            icon: surface.kind === "board" ? surface.board?.diagram === "flowchart" ? <IconOrg size={17} /> : <IconGrid size={17} /> : workIcon(surface.kind === "image" ? "photo" : surface.kind === "data" ? "sheets" : surface.kind === "doc" ? "pages" : "widget"),
+            group: SURFACE_GROUP[surface.kind],
+            icon: surfaceIcon(surface, 17),
             unsaved: false, jump: () => { handle.current?.jump(surface.id); onFocus(surface.id); onJumpWork?.("panacea"); } })),
           /* Several documents open at once (CV-16) are told apart by their files: "memo.docx (Documents)". */
           ...hosted.map((work) => ({ id: work.id, label: hosted.filter((w) => w.mode === work.mode).length > 1 ? workName(work) : work.title, hint: workName(work), group: WORKSPACE_MODES[work.mode].name, icon: workIcon(work.mode),

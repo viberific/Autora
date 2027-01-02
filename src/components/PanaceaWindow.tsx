@@ -5,6 +5,7 @@ import { SAID_AFTER, useLasting } from "../lib/lasting";
 import { useHeaderSlot } from "./panacea/headerSlot";
 import type { Value } from "../lib/panacea/atoms";
 import type { DocMode } from "../lib/panacea/oldDoc";
+import { createAnim, type AnimState } from "../lib/panacea/anim";
 import { boardMarkdown, boardSvg, createBoard, tidy, type BoardState } from "../lib/panacea/board";
 import { estimateHeight, fade, nearestFree, refocus, removeSurface, restore, setValue, surfaceParams, uid, valueAt, valueProblem, type Canvas, type Panel, type Surface } from "../lib/panacea/canvas";
 import { KINDS } from "../lib/panacea/kinds";
@@ -22,7 +23,8 @@ import { LibraryPicker } from "./LibraryPicker";
 
 /** The window each blank file from the board's menu opens in. */
 const NEW_MODE: Record<NewFileKind, WorkspaceMode> = { docx: "pages", xlsx: "sheets", pptx: "slides", pdf: "pdf" };
-import { BOARD_PIECE, DOC_PIECE, FLOWCHART_PIECE } from "./panacea/Summon";
+import { animFile, deliverAnim } from "./panacea/animFiles";
+import { ANIMATION_PIECE, BOARD_PIECE, DOC_PIECE, FLOWCHART_PIECE } from "./panacea/Summon";
 import { standaloneSvg } from "./panacea/Chart";
 import { PanaceaCtx, type PanaceaApi } from "./panacea/context";
 import { autoSettings, renderFull } from "./panacea/imagegl";
@@ -206,12 +208,14 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, follo
 
   /** A native surface as the file it is kept as (its picture as edited, its rows as filtered, its words), saved to the
       project: what Export does, and what a line drawn from it to another window sends. */
-  const keepSurface = useCallback(async (s: Surface, as?: "svg"): Promise<{ artifact: string; name: string; mime: string }> => {
+  const keepSurface = useCallback(async (s: Surface, as?: "svg" | "sheet" | "frame"): Promise<{ artifact: string; name: string; mime: string }> => {
     let blob: Blob;
     if (s.kind === "image") {
       const img = pictureOf(s.id);
       if (!img) throw new Error("The picture is not loaded yet.");
       blob = await renderFull(img, s.params, "png");
+    } else if (s.anim) {
+      blob = await animFile(s, s.anim, as);
     } else if (s.kind === "board") {
       blob = as === "svg"
         ? new Blob([boardSvg(s.board!, s.title)], { type: "image/svg+xml" })
@@ -246,10 +250,12 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, follo
       const auto = autoSettings(img);
       edit((d) => { const t = d.surfaces.find((x) => x.id === s.id)!; for (const [k, v] of Object.entries(auto)) t.params[k] = v; }, `Auto on ${s.title}`);
       void tell(`pressed Auto on ${s.title}: ${Object.entries(auto).map(([k, v]) => `${k} ${v}`).join(", ")}`);
-    } else if (param === "export" || param === "exportsvg") {
+    } else if (param.startsWith("export")) {
       void (async () => {
         try {
-          const kept = await keepSurface(s, param === "exportsvg" ? "svg" : undefined);
+          const as = ({ exportsvg: "svg", exportsheet: "sheet", exportframe: "frame" } as const)[param];
+          if (s.anim && !as) flash("Recording the animation: it takes as long as it lasts.");
+          const kept = await keepSurface(s, as);
           flash(`Exported ${kept.name} to the project.`);
           void tell(`exported ${kept.name}`);
         } catch (err) {
@@ -322,11 +328,11 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, follo
   }, [edit, live, tell]);
 
   /** A board changed in its view: a step of history with its label, or (a selection) only its panels brought up to date. */
-  const writeBoard = useCallback((id: string, next: BoardState, label: string | null) => {
+  const writeWork = useCallback((id: string, next: Partial<Pick<Surface, "board" | "anim">>, label: string | null) => {
     const apply = (d: Canvas) => {
       const t = d.surfaces.find((x) => x.id === id);
       if (!t) return;
-      t.board = next;
+      Object.assign(t, next);
       KINDS[t.kind].settle?.(t);
     };
     if (!label) {
@@ -348,6 +354,8 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, follo
     if (t) clearTimeout(t);
     timers.set(`board:${id}`, setTimeout(() => { timers.delete(`board:${id}`); void tell(`worked on the board ${title} (${label.toLowerCase()})`); }, 2500));
   }, [edit, live, quietly, tell]);
+  const writeBoard = useCallback((id: string, board: BoardState, label: string | null) => writeWork(id, { board }, label), [writeWork]);
+  const writeAnim = useCallback((id: string, anim: AnimState, label: string | null) => writeWork(id, { anim }, label), [writeWork]);
 
   /** A table written in, by its cells or its menu: one step of history each, told to Autora once the person pauses. */
   const writeTable = useCallback((id: string, next: Table, label: string) => {
@@ -376,10 +384,10 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, follo
     requestAnimationFrame(() => board.current?.jump(id));
   }, []);
   const api: PanaceaApi = useMemo(() => ({
-    canvas, profile: displayProfile, sessionId, set, setParams, act, ask, hold, expand, writeBoard, writeTable, setMode, goTo, refresh: doc.refresh,
+    canvas, profile: displayProfile, sessionId, set, setParams, act, ask, hold, expand, writeBoard, writeAnim, writeTable, setMode, goTo, refresh: doc.refresh,
     value: (key: string) => apps.read(key, canvas.values[pickOf(key)]) ?? valueAt(canvas, key),
     options: apps.options,
-  }), [apps, canvas, displayProfile, sessionId, set, setParams, act, ask, hold, expand, writeBoard, writeTable, setMode, goTo, doc.refresh]);
+  }), [apps, canvas, displayProfile, sessionId, set, setParams, act, ask, hold, expand, writeBoard, writeAnim, writeTable, setMode, goTo, doc.refresh]);
 
   // ------------------------------------------------------- panel actions --
 
@@ -428,17 +436,18 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, follo
       newFileRef.current?.("docx");
       return;
     }
-    // Not a panel: a board, a surface of its own, where it was asked for.
-    if ((r.id === BOARD_PIECE || r.id === FLOWCHART_PIECE)) {
+    // Not a panel: a board or an animation, a surface of its own, where it was asked for.
+    if (r.id === BOARD_PIECE || r.id === FLOWCHART_PIECE || r.id === ANIMATION_PIECE) {
       let err: string | null = null;
+      const what = r.id === ANIMATION_PIECE ? "an animation" : r.id === FLOWCHART_PIECE ? "a flowchart" : "a board";
       edit((d) => {
         // Where it can be seen whole, as an agent's surface is: a board is too big to hang off the point they double-clicked.
         const flow = r.id === FLOWCHART_PIECE;
-        const made = addSurfaceTo(d, { kind: "board", name: flow ? "Flowchart" : "Board", board: flow ? createBoard("guide", "flowchart") : createBoard() });
+        const made = addSurfaceTo(d, r.id === ANIMATION_PIECE ? { kind: "animation", name: "Animation", anim: createAnim() } : { kind: "board", name: flow ? "Flowchart" : "Board", board: flow ? createBoard("guide", "flowchart") : createBoard() });
         if ("error" in made) err = made.error;
-      }, r.id === FLOWCHART_PIECE ? "Added a flowchart" : "Added a board");
+      }, `Added ${what}`);
       if (err) setProblem(err);
-      else void tell("added a board to think on");
+      else void tell(r.id === ANIMATION_PIECE ? "added an animation to the canvas, with nobody on it yet" : "added a board to think on");
       return;
     }
     let recipe = r;
@@ -633,6 +642,7 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, follo
         try {
           if (cmd.name === "render") {
             const s = live.current.surfaces.find((x) => x.id === cmd.args.surface);
+            if (s?.anim) { await reply(true, await deliverAnim(base, s, s.anim, cmd.args)); return; }
             const img = s ? pictureOf(s.id) : null;
             if (!s || !img) throw new Error("That picture is not loaded in the window.");
             const format = cmd.args.format === "jpeg" ? "jpeg" : "png";

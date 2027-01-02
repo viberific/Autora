@@ -308,6 +308,8 @@ export class VideoCache {
 
 			const sink = new CanvasSink(videoTrack, {
 				poolSize: 3,
+				// A clip that is see-through (an animation from the canvas) shows what is under it, not black.
+				alpha: true,
 				fit: "contain",
 			});
 

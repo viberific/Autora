@@ -2909,7 +2909,7 @@ const TOOL_HANDLERS = new Map<string, ToolHandler>(([
       return await runStudioTool(ctx.session, spec.name, args, { showFile: ctx.showFile });
   }],
   // --------------------------------------------------------- Panacea --
-  [["panacea_open","panacea_look","panacea_surface","panacea_place","panacea_set","panacea_arrange","panacea_bespoke","panacea_board","panacea_export"], async (spec, args, ctx) => {
+  [["panacea_open","panacea_look","panacea_surface","panacea_place","panacea_set","panacea_arrange","panacea_bespoke","panacea_board","panacea_animate","panacea_export"], async (spec, args, ctx) => {
     if (ctx.memory.incognito) {
         return { ok: false, summary: "Not available in an incognito chat: the canvas is kept on disk." };
       }

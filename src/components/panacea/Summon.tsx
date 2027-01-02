@@ -5,6 +5,7 @@ import { useRaised } from "../../lib/topLayer";
 
 /** The picker's way to a board: not a panel but a surface, which the window adds where the person double-clicked. */
 export const BOARD_PIECE = "blank.board";
+export const ANIMATION_PIECE = "blank.animation";
 export const FLOWCHART_PIECE = "blank.flowchart";
 export const DOC_PIECE = "blank.document";
 
@@ -21,6 +22,7 @@ function blankPieces(name: string): Recipe[] {
     piece("colour", "Colour", "a colour", { atom: "color", bind: name, props: { label: "Colour" } }),
     { ...piece("board", "Board", "cards and links to think with: a brainstorm, a map of ideas", { atom: "note", props: { text: "A board" } }), id: BOARD_PIECE, tags: ["board", "brainstorm", "map", "cards", "ideas", "mind"] },
     { ...piece("document", "Document", "a new Pages document to write in", { atom: "note", props: { text: "A document" } }), id: DOC_PIECE, tags: ["document", "doc", "write", "page", "notes", "text"] },
+    { ...piece("animation", "Animation", "characters that walk, run and wave, for a video or a game", { atom: "note", props: { text: "An animation" } }), id: ANIMATION_PIECE, tags: ["animation", "character", "walk", "film", "sprite"] },
     { ...piece("flowchart", "Flowchart", "processes, decisions and directed paths", { atom: "note", props: { text: "A flowchart" } }), id: FLOWCHART_PIECE, tags: ["flowchart", "process", "decision", "diagram"] },
   ];
 }
