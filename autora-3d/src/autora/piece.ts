@@ -51,6 +51,8 @@ import { solidOf } from '../physics/solid';
 import { BEARINGS, BEARING_KINDS } from '../physics/bearing';
 import { couldBeTyre, drumsOf, tyreUnder } from '../physics/tyre';
 import { groupChain } from '../utils/groups';
+import type { Graph, Graphable } from '../components/tryTrail';
+import type { SceneChoice } from '../project/live';
 import type { Desk } from './useDesk';
 
 /** One control of a panel, as data the window draws (Autora's components/panacea/MenuControls.tsx reads the same shape). */
@@ -65,6 +67,8 @@ export type Control =
   | { kind: 'text'; id: string; label: string; value: string }
   | { kind: 'file'; id: string; label: string; accept: string }
   | { kind: 'list'; id: string; label: string; items: { value: string; label: string; detail?: string; thumb?: string; on?: boolean; depth?: number; actions?: { id: string; label: string; on?: boolean; danger?: boolean }[] }[] }
+  /** A line over time: [seconds, value]. */
+  | { kind: 'graph'; id: string; label: string; unit: string; points: [number, number][] }
   | { kind: 'note'; text: string }
   | { kind: 'heading'; text: string };
 
@@ -122,7 +126,7 @@ export interface PieceState extends RailProps {
   onClone: (id: string) => void;
   /** A finished picture from where the eye is, to keep. */
   onRender: () => void;
-  onExport: (as: 'stl' | '3mf' | 'glb' | 'obj' | 'json') => void;
+  onExport: (as: 'stl' | '3mf' | 'glb' | 'obj' | 'svg' | 'dxf' | 'csv' | 'json') => void;
   onSendToGame?: (physics: 'none' | 'falls' | 'fixed') => void;
   onClearAll: () => void;
   onStarter: () => void;
@@ -193,6 +197,11 @@ trying: boolean;
 options: TryOptions;
 /** While it is tried in air: how each part has flown so far. */
 flying?: TryFlight[] | null;
+/** What can be followed on a graph while it is tried, and the one that is. */
+graphs: { choices: Graphable[]; graph: Graph | null };
+/** The design's own scenes, and which of them it plays. */
+scenes: SceneChoice[];
+onScene: (id: string) => void;
 onTry: () => void;
   onAgain: () => void;
   onOptions: (patch: Partial<TryOptions>) => void;
@@ -648,6 +657,19 @@ export function describePiece(p: PieceState): PieceModel {
       c.push({ kind: 'button', id: 'again', label: 'Start over', hint: 'From where it is drawn (R)' });
       on('again', t.onAgain);
     }
+    if (t.scenes.length > 1) {
+      c.push({ kind: 'choice', id: 'scene', label: 'What it does', value: t.scenes.find((s) => s.id === t.options.scene)?.id ?? t.scenes[0].id, options: t.scenes.map((s) => ({ value: s.id, label: s.title })) });
+      on('scene', (v) => t.onScene(str(v)));
+    }
+    if (t.trying && t.graphs.choices.length) {
+      const { choices, graph } = t.graphs;
+      const now = choices.find((g) => g.id === t.options.graph)?.id ?? '';
+      // A machine has dozens: a list to scroll, rather than a wall of buttons.
+      if (choices.length > 6) c.push({ kind: 'list', id: 'graph', label: 'Graph', items: [{ value: '', label: 'None', on: !now }, ...choices.map((g) => ({ value: g.id, label: g.label, on: g.id === now }))] });
+      else c.push({ kind: 'choice', id: 'graph', label: 'Graph', value: now, options: [{ value: '', label: 'None' }, ...choices.map((g) => ({ value: g.id, label: g.label }))] });
+      on('graph', (v) => t.onOptions({ graph: str(v && typeof v === 'object' ? (v as { value?: unknown }).value : v) || null }));
+      if (graph) c.push({ kind: 'graph', id: 'line', label: graph.label, unit: graph.unit, points: graph.points });
+    }
     c.push({ kind: 'choice', id: 'gravity', label: 'Gravity', value: t.options.gravity, options: [{ value: 'earth', label: 'Earth' }, { value: 'moon', label: 'Moon' }, { value: 'none', label: 'None' }] });
     on('gravity', (v) => t.onOptions({ gravity: str(v) as TryOptions['gravity'] }));
     c.push({ kind: 'choice', id: 'place', label: 'Around it', value: t.options.place, options: PLACES.map(([value, label]) => ({ value, label })) });
@@ -1028,9 +1050,28 @@ function deskPanels(p: PieceState, alive: boolean, panel: (id: string, label: st
     d.scenes.forEach((t, i) => button(`scene:${i}`, `Scene: ${t.title}`, () => d.run(['scenes'], t.file)));
     button('build', 'Lay it out on a print bed', () => d.run(['build']), 'What fits on a 220 x 220 x 250 mm printer, and its build list when it has one');
     if (d.running) c.push({ kind: 'note', text: 'Working it out.' });
-    else for (const r of d.ran ?? []) {
+    else for (const r of (d.ran ?? []).filter((x) => x.what !== 'make')) {
       c.push({ kind: 'heading', text: r.pass === null ? 'Nothing to check' : r.what === 'build' ? (r.pass ? 'It fits' : 'Not everything fits') : r.pass ? 'Passes' : 'Fails' });
       for (const line of r.lines.slice(0, 24)) c.push({ kind: 'note', text: line.trim() });
+    }
+  });
+  if (p.bodyCount > 0 && p.way !== 'form') panel('make', 'Make it', (c, on) => {
+    const size = (v: unknown) => (Number(v) >= 1 ? Number(v) : undefined);
+    const sheet = d.stock.sheet;
+    c.push({ kind: 'button', id: 'list', label: 'What to cut, and how it goes together', hint: 'Each part with its material, size and count, what to cut it from, and the steps' });
+    on('list', () => d.run(['make']));
+    c.push({ kind: 'choice', id: 'sheet', label: 'Sheets', value: sheet ? sheet.join('x') : '', options: [{ value: '', label: 'Whatever fits' }, { value: '300x200', label: '300 x 200 mm' }, { value: '600x400', label: '600 x 400 mm' }, { value: '1220x610', label: '1220 x 610 mm' }, { value: '2440x1220', label: '2440 x 1220 mm' }] });
+    on('sheet', (v) => d.setStock({ ...d.stock, sheet: str(v) ? (str(v).split('x').map(Number) as [number, number]) : undefined }));
+    c.push({ kind: 'number', id: 'length', label: 'Boards and bars come in', value: d.stock.length ?? 2400, min: 100, unit: 'mm' });
+    on('length', (v) => d.setStock({ ...d.stock, length: size(v) }));
+    for (const [as, label, hint] of [['svg', 'Cut files (SVG)', 'Everything flat at its true size, for a laser or a cutting machine'], ['dxf', 'Cut files (DXF)', 'The same for a router, a water jet or a workshop'], ['csv', 'Cut list (spreadsheet)', undefined]] as const) {
+      c.push({ kind: 'button', id: as, label, hint });
+      on(as, () => p.onExport(as));
+    }
+    if (d.running) c.push({ kind: 'note', text: 'Working it out.' });
+    else for (const r of (d.ran ?? []).filter((x) => x.what === 'make')) for (const line of r.lines) {
+      if (/^\S.*:$/.test(line)) c.push({ kind: 'heading', text: line.slice(0, -1) });
+      else c.push({ kind: 'note', text: line.trim() });
     }
   });
   if (p.bodyCount > 0 || d.versions.length) panel('versions', 'Versions', (c, on) => {

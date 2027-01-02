@@ -50,11 +50,14 @@ export const DESIGN_SPECS: ToolSpec[] = [
   {
     name: 'design_run',
     description:
-      'Run what the design says must hold, and report PASS or FAIL with figures: its plan (what is MISSING or WRONG against what it must do and have: not finished while either stands), its electronics (pins, wires, fuse, what to buy, and what would not work), a review of what was forgotten (parts drawn into each other, joints that do nothing, loose parts, no material, weight counted twice, gears that fight, what nothing proves), its checks (the thinnest wall, whether a part fits a size, whether parts run into each other anywhere in a joint\'s range), its saved strength tests, its scenes (joints driven, with what is expected of them), and its build list with the parts laid out on a print bed. One that cannot be worked out fails and says why. Changes nothing.',
+      'Run what the design says must hold, and report PASS or FAIL with figures: its plan (what is MISSING or WRONG against what it must do and have: not finished while either stands), its electronics (pins, wires, fuse, what to buy, and what would not work), a review of what was forgotten (parts drawn into each other, joints that do nothing, loose parts, no material, weight counted twice, gears that fight, what nothing proves), its checks (the thinnest wall, whether a part fits a size, whether parts run into each other anywhere in a joint\'s range), its saved strength tests, its scenes (joints driven, with what is expected of them), its build list with the parts laid out on a print bed, and make: the cut list worked out from the shapes (count, material, size, holes, weight), the sheets and lengths to cut them from, and the order it goes together in (export svg or dxf gives the cut files). One that cannot be worked out fails and says why. Changes nothing.',
     inputSchema: obj({
-      what: { type: 'array', items: { type: 'string', enum: ['plan', 'electronics', 'review', 'checks', 'tests', 'scenes', 'build'] }, description: 'Default: all but build.' },
+      what: { type: 'array', items: { type: 'string', enum: ['plan', 'electronics', 'review', 'checks', 'tests', 'scenes', 'build', 'make'] }, description: 'Default: all but build and make.' },
       only: text('Only the tests or scenes whose file or title has this in it.'),
       bed: { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3, description: 'The printer\'s bed and height, mm (default 220, 220, 250).' },
+      sheet: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: 'make: the sheets to cut from, mm (default: the smallest usual size all fit on).' },
+      length: { type: 'number', description: 'make: how long a board or bar is bought, mm (default 2400).' },
+      cut: { type: 'number', description: 'make: what a cut takes, mm (default 3).' },
     }),
     readOnly: true,
   },

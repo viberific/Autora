@@ -75,13 +75,14 @@ function closeLoops(segments: { a: Point2D; b: Point2D }[], tol = 0.01): Point2D
 
 // ---- DXF ----------------------------------------------------------------------------------------------------------------
 
-interface DxfEntity { type: string; layer: string; codes: [number, string][] }
+interface DxfEntity { type: string; layer: string; codes: [number, string][]; corners?: boolean }
 
 function dxfEntities(text: string): DxfEntity[] {
   const lines = text.split(/\r?\n/).map((l) => l.trim());
   const out: DxfEntity[] = [];
   let inEntities = false;
   let cur: DxfEntity | null = null;
+  let corner = true;
   for (let i = 0; i + 1 < lines.length; i += 2) {
     const code = Number(lines[i]);
     const value = lines[i + 1];
@@ -102,11 +103,20 @@ function dxfEntities(text: string): DxfEntity[] {
     }
     if (!inEntities) continue;
     if (code === 0) {
+      // The old kind of polyline has its corners after it, each a thing of its own: they are put in with it.
+      if (cur?.type === 'POLYLINE' && (value === 'VERTEX' || value === 'SEQEND')) {
+        // Its own 10 and 20 say only how high it lies.
+        if (!cur.corners) cur.codes = cur.codes.filter(([c]) => c !== 10 && c !== 20);
+        cur.corners = true;
+        corner = value === 'VERTEX';
+        continue;
+      }
+      corner = true;
       if (cur) out.push(cur);
       cur = { type: value, layer: '0', codes: [] };
       continue;
     }
-    if (!cur) continue;
+    if (!cur || (cur.corners && !(corner && [10, 20, 42].includes(code)))) continue;
     cur.codes.push([code, value]);
     if (code === 8) cur.layer = value;
   }

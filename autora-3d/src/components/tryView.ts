@@ -17,6 +17,7 @@ import { useOf, type Using } from '../physics/use';
 import { deckOf, fitText, personFor, poseOf, riderOf, seatOf, type weightOn, type Person, type PersonSize, type Pose } from '../physics/person';
 import { TURN_OVER, whatRuns } from '../physics/runs';
 import type { Doc } from '../core/doc';
+import { createTrail } from './tryTrail';
 import { liveOf, play, type Live } from '../project/live';
 import type { Player } from '../project/scene';
 import { createFigure } from './figure';
@@ -48,6 +49,10 @@ export interface TryOptions {
   wind: number;
   /** The temperature it is tried at, °C: room temperature (20) unless changed. */
   ambientC: number;
+  /** Which of the design's scenes it plays; null for its first. */
+  scene: string | null;
+  /** What is followed on a graph in the menu (tryTrail.ts). */
+  graph: string | null;
   /** Joints told to run or stop by themselves, whatever the motors as a whole do. */
   run: Record<string, boolean>;
   /** Somebody using it: on this shape if it is a seat, else on the seat the model has. */
@@ -135,6 +140,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
   /** How the design says it runs, and that going on now. */
   let live: Live | null = null;
   let player: Player | null = null;
+  const trail = createTrail();
   let running: World['before'] = null;
   const hand = createHandView(api.scene);
   /** The part the hand is on, while it opens as well. */
@@ -297,6 +303,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
     else circuit = wireUp(w, opts.motors ? host.model().circuit : undefined, host.model().joints);
     work();
     running = w.before;
+    trail.of(w, player);
     if (!opts.motors) rest();
   };
   /** Somebody in it works what they hold and tread, unless the design says already who pushes what. */
@@ -425,7 +432,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
       // Working out a big model takes a moment: whatever was pressed to get here is drawn first.
       await new Promise((go) => requestAnimationFrame(go));
       if (gone) return;
-      live = liveOf(host.doc());
+      live = liveOf(host.doc(), opts.scene);
       ({ balances, body: lead, floats, wheels } = aboutOf(live?.prepared.plan ?? planOf(host.model(), { bends: true })));
       world = make();
       springs = springsOf(plan());
@@ -611,7 +618,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
     changed() {
       if (!world || gone) return;
       try {
-        live = liveOf(host.doc());
+        live = liveOf(host.doc(), opts.scene);
         const next = make();
         if (next.adopt(world)) {
           drop();
@@ -694,6 +701,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
         const step = Math.min(0.004, Math.floor(owed * 1000 + 1e-6) / 1000);
         if (going) player!.apply(world);
         world.advance(step);
+        trail.note(world);
         owed -= step;
       }
       if (world.broke) {
@@ -864,7 +872,7 @@ export function createTryView(host: TryHost, options: TryOptions) {
     /** For tests and the agent's eyes: where a shape's part is now (mm) and how far each joint has gone. */
     state() {
       if (!world) return null;
-      return { ...(person ? { person: { posture: person.who.posture, on: person.who.seat.name, says: [fitText(person.who, person.short), person.uses?.says].filter(Boolean).join(' '), eyes: !!inside } } : {}), ...(circuit ? { circuit: Object.fromEntries(circuit.parts.map((s) => [s.part.id, partSays(s, plan().joints.some((j) => j.joint.id === s.part.joint && j.joint.kind === 'slider'))])), wrong: circuit.notes } : {}), ...(grab ? { held: plan().parts[grab.part].name, by: grab.pulling ? 'the hand' : 'a press' } : {}), time: world.time, slower: pace < 0.67 ? Math.round(1 / pace) : 1, still: world.still, parts: plan().parts.map((p, i) => ({ name: p.name, at: world!.pose(i).at, shapes: p.bodies.map((b) => b.id) })), joints: plan().joints.map((j) => ({ id: j.joint.id, value: world!.joint(j.joint.id) })), ...(plan().soft.length ? { soft: plan().soft.map((s, i) => { const z = world!.bent(i).filter((_, k) => k % 3 === 2); return { name: s.body.name, as: s.form.kind, lowest: Math.min(...z), highest: Math.max(...z) }; }) } : {}), ...(springs.length ? { springs: springs.map((s) => s.shape) } : {}), ...(world.flying.length ? { flying: world.flying.map((f) => ({ name: plan().parts[f.part].name, wing: f.aero.wing, area: Number((f.aero.area / 100).toPrecision(3)), span: Number(f.aero.span.toPrecision(3)), from: f.aero.from, distance: Math.round(f.distance), drop: Math.round(f.drop), sinkRate: Number(f.sink.toPrecision(3)) || 0, peakSpeed: Number(f.peakSpeed.toPrecision(3)) || 0, lifted: f.lifted, liftShare: Number(f.liftShare.toPrecision(2)) || 0, glided: f.aero.wing && f.liftShare >= 0.5 && f.distance > Math.max(f.drop, 1) })) } : {}) };
+      return { ...(person ? { person: { posture: person.who.posture, on: person.who.seat.name, says: [fitText(person.who, person.short), person.uses?.says].filter(Boolean).join(' '), eyes: !!inside } } : {}), ...(circuit ? { circuit: Object.fromEntries(circuit.parts.map((s) => [s.part.id, partSays(s, plan().joints.some((j) => j.joint.id === s.part.joint && j.joint.kind === 'slider'))])), wrong: circuit.notes } : {}), ...(grab ? { held: plan().parts[grab.part].name, by: grab.pulling ? 'the hand' : 'a press' } : {}), time: world.time, graphs: trail.choices(), ...(opts.graph ? { graph: trail.graph(opts.graph) } : {}), slower: pace < 0.67 ? Math.round(1 / pace) : 1, still: world.still, parts: plan().parts.map((p, i) => ({ name: p.name, at: world!.pose(i).at, shapes: p.bodies.map((b) => b.id) })), joints: plan().joints.map((j) => ({ id: j.joint.id, value: world!.joint(j.joint.id) })), ...(plan().soft.length ? { soft: plan().soft.map((s, i) => { const z = world!.bent(i).filter((_, k) => k % 3 === 2); return { name: s.body.name, as: s.form.kind, lowest: Math.min(...z), highest: Math.max(...z) }; }) } : {}), ...(springs.length ? { springs: springs.map((s) => s.shape) } : {}), ...(world.flying.length ? { flying: world.flying.map((f) => ({ name: plan().parts[f.part].name, wing: f.aero.wing, area: Number((f.aero.area / 100).toPrecision(3)), span: Number(f.aero.span.toPrecision(3)), from: f.aero.from, distance: Math.round(f.distance), drop: Math.round(f.drop), sinkRate: Number(f.sink.toPrecision(3)) || 0, peakSpeed: Number(f.peakSpeed.toPrecision(3)) || 0, lifted: f.lifted, liftShare: Number(f.liftShare.toPrecision(2)) || 0, glided: f.aero.wing && f.liftShare >= 0.5 && f.distance > Math.max(f.drop, 1) })) } : {}) };
     },
   };
 }

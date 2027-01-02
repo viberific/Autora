@@ -32,6 +32,7 @@ export type { CheckResult } from '../project/checks';
 export { evaluate, show, unitOf, FormulaError } from '../project/quantity';
 export { validateStrength, physicsText } from '../project/validate';
 export type { PhysicsCheck } from '../project/validate';
+export { cutCSV, cutFiles, cutList, makingText } from '../project/making';
 export { make3mf, layOut, bedText } from '../project/threemf';
 export type { BedReport, PlateItem } from '../project/threemf';
 /** The lines of a program, run the way the real board runs them: for the test that holds the two against each other. */

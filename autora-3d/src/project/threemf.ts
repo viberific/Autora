@@ -88,7 +88,7 @@ export function layOut(doc: Doc, bed: [number, number, number] = [220, 220, 250]
 }
 
 /** A store-only zip: no dependency, works the same in Node and in a browser. */
-function zip(entries: { name: string; data: Uint8Array }[]): Uint8Array {
+export function zip(entries: { name: string; data: Uint8Array }[]): Uint8Array {
   const enc = new TextEncoder();
   const chunks: Uint8Array[] = [];
   const central: Uint8Array[] = [];

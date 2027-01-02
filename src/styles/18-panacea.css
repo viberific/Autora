@@ -580,6 +580,13 @@ a.history-act { padding: 0; }
 .pa-track.is-range .pa-thumb.is-a { left: calc(var(--a) * 100%); }
 .pa-track.is-range .pa-thumb.is-b { left: calc(var(--b) * 100%); }
 
+.pa-menu-graph { margin: 0; }
+.pa-menu-graph svg { display: block; width: 100%; height: 72px; overflow: hidden; border-radius: var(--r-sm); background: var(--s2); touch-action: pan-y; }
+.pa-menu-graph path { fill: none; vector-effect: non-scaling-stroke; }
+.pa-menu-graph .is-line { stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.pa-menu-graph .is-zero { stroke: var(--border); stroke-width: 1; }
+.pa-menu-graph .is-at { stroke: var(--text-3); stroke-width: 1; }
+
 .pa-knob { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 56px; }
 .pa-knob-dial { width: 48px; height: 48px; cursor: ns-resize; touch-action: none; border-radius: 50%; outline: none; }
 .pa-knob-dial:focus-visible { box-shadow: 0 0 0 2px var(--accent-line); }

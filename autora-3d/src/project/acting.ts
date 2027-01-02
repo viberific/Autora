@@ -98,6 +98,9 @@ export class Acting {
     for (const [i, f] of forces.entries()) this.addForce(f, `force ${i + 1}`);
   }
 
+  /** What each chamber is pressed at now, Pa. */
+  pressures = () => this.spaces.map((s) => ({ name: s.c.name, read: () => s.c.p }));
+
   // ------------------------------------------------------------------------------------------------ names --
 
   /** Where a name's figure is kept; a new one is looked for among the joints, the chambers, the parts, then the design's own figures. */

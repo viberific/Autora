@@ -53,7 +53,7 @@ const LATER: Array<[string, ReactNode]> = [["View", <IconEye key="v" size={15} /
 const SETTINGS: Array<[string, ReactNode, string[]]> = [
   ["Shape", <IconShapes key="sh" size={15} />, ["size", "props", "ready", "matter", "face", "edges", "sculpt"]],
   ["Surface", <IconRoller key="su" size={15} />, ["material", "texture", "hair"]],
-  ["Model", <IconBoxes key="mo" size={15} />, ["parts", "try", "apart", "strength", "heat", "scan", "section", "checks", "joints", "circuit", "versions", "comments", "drawing", "library", "light", "graphics", "rig"]],
+  ["Model", <IconBoxes key="mo" size={15} />, ["parts", "try", "apart", "strength", "heat", "scan", "section", "checks", "make", "joints", "circuit", "versions", "comments", "drawing", "library", "light", "graphics", "rig"]],
 ];
 /** The settings group a panel is in. */
 const settingsOf = (panel: string) => SETTINGS.find(([, , ids]) => ids.includes(panel))?.[0];

@@ -8,6 +8,7 @@ import type { Doc } from '../core/doc';
 import { AgentError } from '../core/errors';
 import { answer, bringDrawing, comment, commentsOf, goBackTo, runDesign, saveAs, scenesIn, testsIn, titleOf, versionsOf, type Ran, type RunKind } from '../project/desk';
 import type { VersionEntry } from '../project/versions';
+import type { MakeOptions } from '../project/making';
 import type { Comment } from '../project/comments';
 
 /** The model as a design, for the menu: what can be run and what came of it, its versions, its comments (project/desk.ts does the work). */
@@ -22,6 +23,9 @@ export interface Desk {
   ran: Ran[] | null;
   running: boolean;
   run: (what: RunKind[], only?: string) => void;
+  /** The sheet and the length there is to make it from. */
+  stock: MakeOptions;
+  setStock: (stock: MakeOptions) => void;
   save: (name: string) => void;
   restore: (name: string) => void;
   leave: (text: string, at: [number, number, number], bodyId?: string) => void;
@@ -33,6 +37,7 @@ export interface Desk {
 export function useDesk(doc: Doc, read: () => Doc, commit: (doc: Doc) => void, notify: (text: string) => void): Desk {
   const [ran, setRan] = useState<{ of: Doc; list: Ran[] } | null>(null);
   const [running, setRunning] = useState(false);
+  const [stock, setStock] = useState<MakeOptions>({});
   const turn = useRef(0);
   /** Does it, and says in the window's own way what went wrong if it did not work. */
   const attempt = useCallback((work: () => void) => {
@@ -46,10 +51,10 @@ export function useDesk(doc: Doc, read: () => Doc, commit: (doc: Doc) => void, n
     const of = read();
     const mine = ++turn.current;
     setRunning(true);
-    void runDesign(of, what, only)
+    void runDesign(of, what, only, undefined, stock)
       .then((list) => { if (mine === turn.current) setRan({ of, list }); }, (e: unknown) => notify(e instanceof Error ? e.message : String(e)))
       .finally(() => { if (mine === turn.current) setRunning(false); });
-  }, [read, notify]);
+  }, [read, notify, stock]);
 
   const files = doc.design?.files ?? {};
   const titled = (list: string[]) => list.map((file) => ({ file, title: titleOf(files, file) }));
@@ -64,6 +69,8 @@ export function useDesk(doc: Doc, read: () => Doc, commit: (doc: Doc) => void, n
     ran: still ? ran.list : null,
     running,
     run,
+    stock,
+    setStock: (next) => { setStock(next); setRan(null); },
     save: (name) => attempt(() => { commit(saveAs(read(), name)); notify(`Kept as “${name.trim()}”.`); }),
     restore: (name) => attempt(() => { commit(goBackTo(read(), name)); notify(`Back to “${name}”.`); }),
     leave: (text, at, bodyId) => attempt(() => { commit(comment(read(), text, at, { bodyId }).doc); notify('Comment left.'); }),

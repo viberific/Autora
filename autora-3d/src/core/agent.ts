@@ -18,6 +18,8 @@ import { loadTest, type LoadArgs } from '../physics/loadtest';
 import { checkWorks, faultLines, faultsOf, mended } from '../physics/workings';
 import { tryOut, type TryArgs } from '../physics/tryout';
 import { make3mf } from '../project/threemf';
+import { cutCSV, cutFiles, cutList } from '../project/making';
+import { stockOf } from './designRun';
 import { dropWaiting, runDesignTool } from './designRun';
 
 /** What a tool call needs from whoever holds the model: the headless Engine, or the live app. */
@@ -213,7 +215,17 @@ function runOne(host: AgentHost, doc: Doc, ids: IdGen, name: string, args: unkno
         if (!bytes) throw new AgentError('Nothing visible to export.');
         return { doc, result: { format: 'glb', filename: 'craft3d.glb', encoding: 'base64', bytes: bytes.length, data: toBase64(bytes), ...(rig ? { rig: { bones: rig.bones.length, shapes: Object.keys(rig.bind ?? {}).length } } : {}) }, changed: false };
       }
-      throw new AgentError('format must be "stl", "3mf", "glb", "obj" or "json".');
+      if (a.format === 'csv') {
+        const items = cutList(doc);
+        if (!items.length) throw new AgentError('Nothing visible to make.');
+        return { doc, result: { format: 'csv', filename: 'cut-list.csv', text: cutCSV(items) }, changed: false };
+      }
+      if (a.format === 'svg' || a.format === 'dxf') {
+        const made = cutFiles(doc, a.format, stockOf(a));
+        if (!made) throw new AgentError('Nothing in the model is flat enough to cut from a sheet, or none of it fits the sheet.', 'design_run with what ["make"] says what each part is made from.');
+        return { doc, result: { format: made.filename.endsWith('.zip') ? 'zip' : a.format, filename: made.filename, encoding: 'base64', bytes: made.data.length, data: toBase64(made.data), sheets: made.sheets, ...(made.tooBig.length ? { tooBig: made.tooBig } : {}) }, changed: false };
+      }
+      throw new AgentError('format must be "stl", "3mf", "glb", "obj", "svg", "dxf", "csv" or "json".');
     }
     default: {
       const out = runDocTool({ doc, ids }, name, args);

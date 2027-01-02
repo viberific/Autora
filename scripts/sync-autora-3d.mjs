@@ -97,7 +97,7 @@ written.find((t) => t.name === "cad_batch").description += " Inside commands, na
 
 /* The physics tools are a file of their own, so neither grows past what a file here may hold (tests/sizes.test.ts). */
 const physics = (t) => /^cad_(physics|joint|circuit|rig)_/.test(t.name);
-const design = (t) => /^cad_design_/.test(t.name);
+const design = (t) => /^cad_(design_|export$)/.test(t.name);
 const sculpt = (t) => /^cad_(sculpt|mesh|hair)_/.test(t.name);
 /** The calls that only read, for planning (server/modes.ts): all the modeller says read, but for the two that keep a file for the person. */
 const looks = TOOL_SPECS.filter((t) => t.readOnly && !["export", "render"].includes(t.name)).map((t) => `cad_${t.name}`).filter((n) => written.some((t) => t.name === n));
@@ -116,7 +116,7 @@ export const ${name}: ToolSpec[] = ${lines(tools).replace(/\n\]$/, `${more}\n]`)
 ${after}`;
 const specsDir = path.join(root, "server", "specs");
 writeFileSync(path.join(specsDir, "cadphysics.ts"), file("Autora 3D's tools for what a model does: what its parts are made of, how they are joined, circuits, skeletons, and trying it.", "", "cadPhysicsSPECS", written.filter(physics)));
-writeFileSync(path.join(specsDir, "caddesign.ts"), file("Autora 3D's tools for a model as a design: its files, checks, saved tests, versions, comments and drawings.", "", "cadDesignSPECS", written.filter(design)));
+writeFileSync(path.join(specsDir, "caddesign.ts"), file("Autora 3D's tools for a model as a design: its files, checks, saved tests, versions, comments, drawings and the files it leaves as.", "", "cadDesignSPECS", written.filter(design)));
 writeFileSync(path.join(specsDir, "cadsculpt.ts"), file("Autora 3D's tools for forms that are not made to size: blends, lofts, meshes, their style and skin, hair.", "", "cadSculptSPECS", written.filter(sculpt)));
 writeFileSync(path.join(specsDir, "cad.ts"), file(
   "Autora 3D's tools, as the agent sees them: one `cad_*` tool for every call the modeller declares.\n * (`export` is not here: it is `cad_export`, in server/caddesk.ts, because only the server can put the file somewhere.)",

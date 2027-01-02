@@ -63,7 +63,7 @@ pressure times sweep, the balance against 2π√(I/k), the climb against Newton.
    train is driven.
 5. **What bearings carry** from gas needs `faces` (where the chamber pushes); without them only the turning effort is right.
 6. **A part keeps its weight** through a scene: a rocket's climb as its tanks empty is `over_time`, not a scene. Scenes last at most 120 s.
-7. **Belts, chains, rope, cloth, soft parts** are sums or a `ratio`, not things that move. Liquids are pressure and weight, they do not slosh.
+7. **Belts and chains** are a `ratio`, not things that move, and a thick soft part (a foam block, a tyre's wall) is stiff. Cloth, rope and drawn springs bend since 0.9.559 (`docs/MODULES.md`, Cloth, rope and springs). Liquids are pressure and weight, they do not slosh.
 8. **Air flow round a shape** is by coefficients (wing sections, bluff bodies, speed of sound). No flow is computed over the drawn shape.
 9. **The four-stroke example with cams and valves** still takes about 13 s to run: its cams, followers and valves truly touch.
 10. **Electronics** now have boards, sensors, drivers and a program that runs with the machine. Simplified: a brushless motor is a plain one, a

@@ -757,8 +757,8 @@ export const TOOL_SPECS: ToolSpec[] = [
   { name: 'history_redo', description: 'Redo the last undone change.', inputSchema: obj({}) },
   {
     name: 'export',
-    description: 'Export the visible shapes. format "stl" (binary, Z-up, returned as base64), "3mf" (for printing: millimetres, each part an object of its own with its name, returned as base64), "glb" (binary glTF for game engines: metres, Y-up, keeps colours, materials, textures and hair, returned as base64), "obj" (text) or "json" (the document). glb options: scale (output metres per scene mm, default 0.001), pivot ("scene" as placed, "asset" centred on the ground, "shape" one pivot per shape at the centre of its base), rig (true writes the skeleton: one skin, bone nodes and weights for the shapes rig_bind tied to it, in the rest pose; shapes with stale weights are refused until bound again) and hair (false leaves hair and fur out; with it each shape\'s hair is thinned to a size an engine takes). STL and OBJ never carry hair.',
-    inputSchema: obj({ format: { type: 'string', enum: ['stl', '3mf', 'glb', 'obj', 'json'] }, scale: { type: 'number' }, pivot: { type: 'string', enum: ['scene', 'asset', 'shape'] }, hair: { type: 'boolean' }, rig: { type: 'boolean' } }, ['format']),
+    description: 'Export the visible shapes. format "stl" (binary, Z-up, returned as base64), "3mf" (for printing: millimetres, each part an object of its own with its name, returned as base64), "glb" (binary glTF for game engines: metres, Y-up, keeps colours, materials, textures and hair, returned as base64), "obj" (text), "svg" or "dxf" (cut files at true size for a laser, knife or router: everything flat laid out on sheets by material and thickness, one file a sheet, in a zip when there are several; sheet sets the sheet, cut the room between parts), "csv" (the cut list, for a spreadsheet) or "json" (the document). glb options: scale (output metres per scene mm, default 0.001), pivot ("scene" as placed, "asset" centred on the ground, "shape" one pivot per shape at the centre of its base), rig (true writes the skeleton: one skin, bone nodes and weights for the shapes rig_bind tied to it, in the rest pose; shapes with stale weights are refused until bound again) and hair (false leaves hair and fur out; with it each shape\'s hair is thinned to a size an engine takes). STL and OBJ never carry hair.',
+    inputSchema: obj({ format: { type: 'string', enum: ['stl', '3mf', 'glb', 'obj', 'svg', 'dxf', 'csv', 'json'] }, sheet: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: 'mm' }, cut: { type: 'number', description: 'mm' }, scale: { type: 'number' }, pivot: { type: 'string', enum: ['scene', 'asset', 'shape'] }, hair: { type: 'boolean' }, rig: { type: 'boolean' } }, ['format']),
     readOnly: true,
   },
   {
@@ -791,6 +791,8 @@ export const TOOL_SPECS: ToolSpec[] = [
       person: { type: 'string', enum: ['adult', 'child', 'none'], description: 'Puts somebody in its seat (beside it when it has none), and says how they fit.' },
       eyes: { type: 'boolean', description: 'Looks through their eyes.' },
       wind: { type: 'number', description: 'Wind on cloth and rope, m/s, from the left: 0 to 20.' },
+      scene: { type: 'string', description: 'Plays this one of the design\'s scenes, by its title.' },
+      graph: { type: 'string', description: 'Follows one of the reply\'s graphs in the menu, by its id or label; "" follows none.' },
     }),
     uiOnly: true,
   },

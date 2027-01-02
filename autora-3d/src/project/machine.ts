@@ -95,6 +95,8 @@ export class Machine {
     });
   }
 
+  /** What each cylinder's gas is pressed at now, Pa. */
+  pressures = () => this.pots.map((p, i) => ({ name: this.pots.length > 1 ? `cylinder ${i + 1}` : 'the cylinder', read: () => p.gas.p }));
   private read = (j: Joint) => (j.start ?? 0) + (this.world.joint(j.id) ?? 0);
   /** How far a valve is off its seat, mm. It opens away from its stop at 0; what it is pressed into its seat by is no opening. */
   private lift(j: Joint): number {

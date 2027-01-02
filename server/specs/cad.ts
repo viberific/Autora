@@ -1450,32 +1450,6 @@ export const cadSPECS: ToolSpec[] = [
     }
   },
   {
-    "name": "cad_export",
-    "group": "files",
-    "description": "Export the visible shapes. format \"stl\" (binary, Z-up), \"3mf\" (for printing: millimetres, each part an object of its own with its name), \"glb\" (binary glTF for game engines: metres, Y-up, keeps colours, materials, textures and hair), \"obj\" (text) or \"json\" (the document). glb options: scale (output metres per scene mm, default 0.001), pivot (\"scene\" as placed, \"asset\" centred on the ground, \"shape\" one pivot per shape at the centre of its base), rig (true writes the skeleton: one skin, bone nodes and weights for the shapes cad_rig_bind tied to it, in the rest pose; shapes with stale weights are refused until bound again) and hair (false leaves hair and fur out; with it each shape's hair is thinned to a size an engine takes). STL and OBJ never carry hair. The file is saved as an artifact the person can download from the thread, and the reply names it; pass name to choose the file name.",
-    "parameters": {
-      "type": "object",
-      "properties": {
-        "format": {
-          "type": "string",
-          "enum": ["stl", "3mf", "glb", "obj", "json"]
-        },
-        "scale": { "type": "number" },
-        "pivot": {
-          "type": "string",
-          "enum": ["scene", "asset", "shape"]
-        },
-        "hair": { "type": "boolean" },
-        "rig": { "type": "boolean" },
-        "name": {
-          "type": "string",
-          "description": "File name, without or with the extension."
-        }
-      },
-      "required": ["format"]
-    }
-  },
-  {
     "name": "cad_render",
     "group": "files",
     "description": "A shaded PNG picture of the model that comes back to you as a picture: LOOK at it to judge the form -- shape, silhouette, proportions, what is missing -- rather than reading only the text view. width and height in pixels (default 720 x 540). views renders several angles in one call, one picture each in the same reply: front, back, left, right, top, corner (three-quarter, the default). from is a single camera direction instead ([x, y, z] from the model to the eye). It is also saved as an artifact for the person to open from the thread.",

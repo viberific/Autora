@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { clamp, roundTo } from "../../lib/num";
 import { useScrub } from "../../lib/useScrub";
+import { MenuGraph, type GraphControl } from "./MenuGraph";
 import { Typefaces } from "./Typefaces";
 
 /**
@@ -22,13 +23,14 @@ export type MenuControl =
   | { kind: "typeface"; id: string; label: string; value: string }
   | { kind: "file"; id: string; label: string; accept: string }
   | { kind: "list"; id: string; label: string; items: MenuListItem[] }
+  | GraphControl
   | { kind: "note"; text: string }
   | { kind: "heading"; text: string };
 export interface MenuListItem { value: string; label: string; detail?: string; thumb?: string;
   /** A run of colours drawn before the name: a gradient. */ colours?: string[];
   on?: boolean; depth?: number; actions?: { id: string; label: string; on?: boolean; danger?: boolean }[] }
 
-const KINDS = new Set(["slider", "number", "choice", "swatches", "colour", "toggle", "button", "text", "typeface", "file", "list", "note", "heading"]);
+const KINDS = new Set(["slider", "number", "choice", "swatches", "colour", "toggle", "button", "text", "typeface", "file", "list", "graph", "note", "heading"]);
 /** What a frame sent, kept only where it has the shape this draws (a frame's message is data from another document). */
 export function menuControls(raw: unknown): MenuControl[] {
   if (!Array.isArray(raw)) return [];
@@ -191,6 +193,7 @@ export function MenuControls({ controls, set }: { controls: MenuControl[]; set: 
           case "colour": return <Colour key={c.id} c={c} set={(v) => set(c.id, v)} />;
           case "file": return <FilePick key={c.id} c={c} set={(v) => set(c.id, v)} />;
           case "list": return <List key={c.id} c={c} set={(v) => set(c.id, v)} />;
+          case "graph": return <MenuGraph key={c.id} c={c} />;
           case "toggle": return (
             <div key={c.id} className="pa-field pa-toggle-row" data-control={c.id} title={c.hint}>
               <span className="pa-cap">{c.label}</span>

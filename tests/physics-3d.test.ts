@@ -363,7 +363,7 @@ await test("a try says what it takes as stiffer or tougher than it is", async ()
     await e.execute("physics_set", { ids: [(made.result as any).id], madeOf });
   }
   const { notes } = (await e.execute("physics_try", { seconds: 0.5, drop: 200 })).result as any;
-  assert.match(notes.join("\n"), /Mat is soft, but a try takes everything as stiff/);
+  assert.match(notes.join("\n"), /Mat is soft, and taken as stiff here: a thin sheet or a long thin thing of it bends when it is set to/);
   assert.match(notes.join("\n"), /Vase is brittle, and whether a fall or a knock breaks it is not worked out/);
   assert.doesNotMatch(notes.join("\n"), /Peg/);
 });

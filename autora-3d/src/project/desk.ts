@@ -16,6 +16,7 @@ import { sketches } from './sketch';
 import { review, reviewText } from './review';
 import { runTest, testText } from './stress';
 import { bedText, layOut } from './threemf';
+import { cutList, makingText, type MakeOptions } from './making';
 import { compareVersions, diffText, listVersions, restoreVersion, saveVersion, type VersionEntry } from './versions';
 
 /**
@@ -155,7 +156,7 @@ export function bringDrawing(doc: Doc, file: string, text: string, height = 6, c
   return { doc: settle(compile(files).doc), part: name, lines: drawingText(drawing).map((l) => l.trim()) };
 }
 
-export type RunKind = 'plan' | 'electronics' | 'review' | 'checks' | 'tests' | 'scenes' | 'build';
+export type RunKind = 'plan' | 'electronics' | 'review' | 'checks' | 'tests' | 'scenes' | 'build' | 'make';
 export interface Ran { what: RunKind; name: string; pass: boolean | null; lines: string[] }
 
 /** The files of the design that are saved strength tests, and those with scenes to try. */
@@ -181,7 +182,7 @@ export function programsOf(doc: Doc): Record<string, string> {
   return e ? sketches(d, e, titleOf(d.design!.files, 'design.json') || 'This machine') : {};
 }
 
-export async function runDesign(given: Doc, what: RunKind[], only?: string, bed?: [number, number, number]): Promise<Ran[]> {
+export async function runDesign(given: Doc, what: RunKind[], only?: string, bed?: [number, number, number], stock: MakeOptions = {}): Promise<Ran[]> {
   const doc = asDesign(given);
   const files = doc.design!.files;
   const out: Ran[] = [];
@@ -212,6 +213,10 @@ export async function runDesign(given: Doc, what: RunKind[], only?: string, bed?
     const r = layOut(doc, bed);
     const list = Object.keys(files).find((f) => f.endsWith('build.tab.json'));
     return { pass: r.tooBig.length === 0, lines: [...(list ? buildLines(files[list]) : []), ...bedText(r)] };
+  });
+  if (what.includes('make')) await one('make', 'Make it', async () => {
+    const lines = makingText(doc, stock);
+    return { pass: cutList(doc).length ? !lines.some((l) => /^ +TOO (?:LONG|BIG)/.test(l)) : null, lines };
   });
   return out;
 }

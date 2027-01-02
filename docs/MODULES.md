@@ -587,6 +587,17 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   `physics/use.ts` `useOf(plan, about, who)` is what a person does with a thing, worked out from its parts and never from what it is called as a whole:
   add a way of moving there, not a rule for one vehicle. `physics/water.ts` floats a hull by the water it pushes away. A world somebody uses must be kept
   awake (`wake` each step) or it falls asleep as it slows. In the window a quick drag pulls a loose thing along (`World.grabAlong`), held first it is picked up.
+- **Cloth, rope and springs** (`autora-3d/src/physics/soft.ts`, `coils.ts`, the flex in `world.ts`, `components/softSkin.ts`; `tests/soft-3d.test.ts`,
+  `tests/ui-3d-soft.test.ts`). A shape with `physical.soft` becomes a net of at most about 120 points or a line of 40, a MuJoCo flex; its own faces are tied
+  to those points and redrawn. Only plans made with `planOf(doc, { bends: true })` bend: strength, checks and export take it stiff. What it is drawn into holds
+  it. Traps: light points under a heavy load shake apart, so a loaded rope gets extra inertia, a tendon over its whole length and a shorter step (`loadOn`, `stepOf`);
+  a closed loop is refused with a reason.
+- **Which scene plays, and the graph** (`project/live.ts`, `components/tryTrail.ts`; `tests/ui-3d-plays.test.ts`). `scenesOf` lists those the window can play;
+  the choice is a try option, never saved in the model. Everything that can be followed is noted 30 times a second for 12 s, so a graph has its past when it is asked for.
+  The menu's `graph` control is `src/components/panacea/MenuGraph.tsx`.
+- **Making it** (`project/making.ts`; `tests/making-3d.test.ts`). Worked out from the solid, not from how it was drawn: a shape is a sheet, board or bar when one
+  outline pushed straight through fills it, whichever way it lies. The cut files are R12 DXF and millimetre SVG, one a sheet, a zip when there are several.
+  `parseDXF` reads them back (and other programs' old polylines, which it used to skip).
 - **When it goes wrong** (`autora-3d/src/core/sound.ts`, `server/cadworker.ts`; `tests/robust-3d.test.ts`, `tests/ui-3d-graphics.test.ts`).
   `soundArgs` holds every call to its own schema before the tool sees it: what is plainly meant is taken (a number as text, one for a list),
   the rest refused in words. `soundChange` refuses a change that leaves a shape undrawable or over a kilometre away. `parseDoc` mends or

@@ -52,7 +52,7 @@ try {
   const post = await add({ kind: "box", width: 20, depth: 20, height: 400, x: 360, name: "Post", color: "#555555" });
   const arm = await add({ kind: "box", width: 120, depth: 20, height: 20, x: 420, elevation: 380, name: "Arm", color: "#555555" });
   const rope = await add({ kind: "cylinder", width: 8, depth: 8, height: 230, x: 470, elevation: 160, name: "Rope", color: "#d9c08a" });
-  const weight = await add({ kind: "sphere", width: 60, depth: 60, height: 60, x: 470, elevation: 105, name: "Weight", color: "#2c7be5" });
+  await add({ kind: "sphere", width: 60, depth: 60, height: 60, x: 470, elevation: 105, name: "Weight", color: "#2c7be5" });
   const base = await add({ kind: "box", width: 80, depth: 80, height: 10, x: -360, name: "Base", color: "#555555" });
   const coil = await add({ kind: "cylinder", width: 30, depth: 30, height: 100, x: -360, elevation: 10, name: "Spring", color: "#9aa4ad" });
   const pan = await add({ kind: "box", width: 90, depth: 90, height: 20, x: -360, elevation: 112, name: "Pan", color: "#27ae60" });

@@ -16,24 +16,40 @@ import { Player, isTryTab, parseTab, prepare, type Prepared, type TabFile } from
  */
 export interface Live { prepared: Prepared; untouched: [number, number][]; world: Pick<WorldOptions, 'drives' | 'untouched' | 'fine'> }
 
-/** The tab with scenes that comes first, without what the window has nothing to draw for. */
-function firstTab(doc: Doc): TabFile | null {
+/** One of the design's own scenes: what the window calls it by, and its title. */
+export interface SceneChoice { id: string; title: string }
+
+/** The tabs with scenes, the one it runs by itself first. */
+function tabs(doc: Doc): { name: string; tab: TabFile }[] {
   const files = doc.design?.files ?? {};
-  for (const name of Object.keys(files).filter((f) => f.endsWith('.tab.json')).sort((a, b) => Number(b === 'run.tab.json') - Number(a === 'run.tab.json') || a.localeCompare(b))) {
+  return Object.keys(files).filter((f) => f.endsWith('.tab.json')).sort((a, b) => Number(b === 'run.tab.json') - Number(a === 'run.tab.json') || a.localeCompare(b)).flatMap((name) => {
     try {
       const tab = parseTab(files[name], name);
-      if (isTryTab(tab)) return tab;
-    } catch { /* A tab that does not read is told where it is written, not here. */ }
-  }
-  return null;
+      return isTryTab(tab) ? [{ name, tab }] : [];
+    } catch { return []; /* A tab that does not read is told where it is written, not here. */ }
+  });
+}
+/** What the window has nothing to draw for: things a scene puts beside the model. */
+const bare = (tab: TabFile) => !Object.keys(tab.props ?? {}).length;
+
+/** The scenes that can be played in the window. */
+export const scenesOf = (doc: Doc): SceneChoice[] => tabs(doc).flatMap(({ name, tab }) => (bare(tab) ? (tab.scenes ?? []).map((s, i) => ({ id: `${name}#${i}`, title: s.title })) : []));
+
+/** The scene that was chosen, or the first. */
+function pick(doc: Doc, chosen: string | null): { tab: TabFile; at: number } | null {
+  const all = tabs(doc);
+  const [file, at] = chosen?.split('#') ?? [];
+  const found = all.find((t) => t.name === file);
+  if (found && found.tab.scenes?.[Number(at)]) return { tab: found.tab, at: Number(at) };
+  return all.length ? { tab: all[0].tab, at: 0 } : null;
 }
 
-/** How the design runs, or null: it has no scene, its first one cannot be played, or it needs things the window does not draw. */
-export function liveOf(doc: Doc): Live | null {
-  const tab = firstTab(doc);
-  if (!tab || Object.keys(tab.props ?? {}).length) return null;
+/** How the design runs, or null: it has no scene, the one chosen cannot be played, or it needs things the window does not draw. */
+export function liveOf(doc: Doc, chosen: string | null = null): Live | null {
+  const it = pick(doc, chosen);
+  if (!it || !bare(it.tab)) return null;
   try {
-    const prepared = prepare(doc, tab, 0);
+    const prepared = prepare(doc, it.tab, it.at);
     const untouched = tied(prepared.plan);
     return { prepared, untouched, world: { drives: prepared.drives, untouched, fine: prepared.step ?? !!(prepared.scene.engine || prepared.scene.chambers?.length) } };
   } catch {
@@ -42,8 +58,9 @@ export function liveOf(doc: Doc): Live | null {
 }
 
 /** Whether somebody rides or works it in that scene: one who weighs on it, or forces on something there is a place to be on. */
-export function ridden(doc: Doc): boolean {
-  const scene = firstTab(doc)?.scenes?.[0];
+export function ridden(doc: Doc, chosen: string | null = null): boolean {
+  const it = pick(doc, chosen);
+  const scene = it?.tab.scenes?.[it.at];
   if (Object.values(scene?.actors ?? {}).some((a) => a.weighs !== false)) return true;
   if (!scene?.forces) return false;
   try {

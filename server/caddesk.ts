@@ -347,7 +347,7 @@ const asAgentSees = (text: string) => text.replace(BARE_PATTERN, "cad_$1");
 function exportName(wanted: unknown, format: string, fallback: string): string {
   const base = (typeof wanted === "string" && wanted.trim() ? wanted.trim() : fallback)
     .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "-")
-    .replace(/\.(stl|glb|obj|json|png)$/i, "")
+    .replace(/\.(stl|3mf|glb|obj|json|png|svg|dxf|csv|zip)$/i, "")
     .slice(0, 80);
   return `${base || fallback}.${format}`;
 }
@@ -359,6 +359,10 @@ const EXPORT_MIME: Record<string, string> = {
   glb: "model/gltf-binary",
   obj: "text/plain",
   json: "application/json",
+  svg: "image/svg+xml",
+  dxf: "image/vnd.dxf",
+  csv: "text/csv",
+  zip: "application/zip",
 };
 
 /** The most a tool result may say, in characters: a whole scene can be large and the agent can ask for less. */
@@ -491,20 +495,20 @@ export async function runCadTool(
       return { ok: false, summary: `${asAgentSees(res.error ?? "That did not work.")}${hint}`, preview: stepDone(name) };
     }
     if (exportArgs) {
-      const r = res.result as { format?: string; filename?: string; encoding?: string; data?: string; text?: string };
+      const r = res.result as { format?: string; filename?: string; encoding?: string; data?: string; text?: string; sheets?: number; tooBig?: string[] };
       const format = String(r.format ?? "stl");
       const data = r.encoding === "base64" ? Buffer.from(r.data ?? "", "base64") : Buffer.from(r.text ?? "", "utf8");
       const art = saveArtifact({
         origin: "agent",
         app: "cad",
-        name: exportName(exportArgs.name, format, "model"),
+        name: exportName(exportArgs.name, format, r.filename && ["zip", "svg", "dxf", "csv"].includes(format) ? r.filename : "model"),
         data,
         mime: EXPORT_MIME[format] ?? "application/octet-stream",
         session,
         note: `Exported from 3D as ${format.toUpperCase()}`,
       });
       hooks.showFile?.({ id: art.id, name: art.name, mime: art.mime, size: art.size });
-      return { ok: true, summary: `Exported the model as ${art.name} (${data.length} bytes), saved as artifact ${art.id}. The person can download it from the thread.`, preview: art.name };
+      return { ok: true, summary: `Exported the model as ${art.name} (${data.length} bytes), saved as artifact ${art.id}. The person can download it from the thread.${r.sheets ? ` ${r.sheets} ${r.sheets === 1 ? "sheet" : "sheets"}.` : ""}${r.tooBig?.length ? ` TOO BIG for the sheet, and not in it: ${r.tooBig.join(", ")}.` : ""}`, preview: art.name };
     }
     const yet = res.cannotWorkYet?.length ? asAgentSees(`\n\nIt cannot work yet as the real thing does (cad_physics_check {fix: true} puts right what has one answer):\n- ${res.cannotWorkYet.join("\n- ")}`) : "";
     if (name === "scene_view") return { ok: true, summary: asAgentSees(lookText(res.result as { text?: string; findings?: string[] })) + yet, preview: stepDone(name) };

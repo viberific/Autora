@@ -43,11 +43,11 @@ Machines of other kinds, and the general maths behind all of them: `GAPS-3D-ENGI
 4. **Forces at a pin that closes a loop** are found to about a tenth; two such pins pulling against each other sideways cannot be told apart. Such a pin has no
    bearing of its own to rub, and the rider's weight is all on the seat, none on grips and pedals.
 5. **Springs are drawn stiff.** The coil does not shorten on screen while the joint it stands for moves.
-6. **Belts, chains, rope, soft parts.** Only as sums, or as a `ratio` between joints. Liquids are weight in what holds them: they do not flow, and will not (see `intent/2026-12-31-cad-kernel.md`).
+6. **Belts, chains, thick soft parts.** Only as sums, or as a `ratio` between joints; cloth, rope and drawn springs bend since 0.9.559. Liquids are weight in what holds them: they do not flow, and will not (see `intent/2026-12-31-cad-kernel.md`).
 7. **Touching costs too much**, and what touches has one grip figure whether it slides or not (only bearings tell the two apart). Cams and tappets touch as many-sided shapes, and each corner loses a little. The radial's 20 cam followers and rockers take
    about 13 kW at 1,480 rpm where the usual rule for an engine that size gives about 7 for everything that rubs. Power at the shaft reads low.
 8. **Speed.** The radial takes 26 s to compile and about 50 s for each second of running; the example engine 1 s and about 8 s.
-9. **In the window.** Try it plays a model with its motors, and turns over one that has none, but does not play a scene: a person cannot watch the gas run it, or see a graph of pressure or speed.
+9. **In the window.** DONE: Try it plays the design's scenes (0.9.554), lets the person pick which, and follows a speed, angle or pressure on a graph in its menu (0.9.559). Still not drawn there: props, cameras and sound of a scene.
 10. **Making it.** No bought parts to pick (bearings, plugs, rings by number), no drawings with tolerances, no laser or mill files. 3D Builds makes cut files, build steps and
    costs.
 11. **Electronics and control.** Batteries, switches, lamps, motors and simple parts work (`circuit_*`); no boards, chips or programs.

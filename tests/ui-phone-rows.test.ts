@@ -104,7 +104,7 @@ async function main() {
       await page.context().close();
     });
     // Last: a question waiting brings the app to its chat from any page.
-    app.script.push({ tools: [{ name: "ask_user", args: { question: "Which tents should I order?", choices: ["White canvas", "Green canvas", "Two small ones", "None"] } }] });
+    app.script.push({ tools: [{ name: "ask_user", args: { question: "Which tents should I order?", options: ["White canvas", "Green canvas", "Two small ones", "None"].map((label) => ({ label, detail: "Delivered on Friday, and taken back on Monday." })) } }] });
     await fetch(`${app.base}/api/sessions/${chat}/message`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: "Order the tents" }) });
     await test("a question is shown from its first words", async () => {
       const page = await open(`/?session=${chat}`);

@@ -34,14 +34,15 @@ import { wayOf } from './autora/way';
 import { addClay, addReady, toClay, type ReadyArgs } from './core/starts';
 import { describePiece, isPiece } from './autora/piece';
 import { renderPicture } from './utils/renderPicture';
-import { download, export3MF, exportGLB, exportJSON, exportOBJ, exportSTL } from './utils/exporters';
+import { download, export3MF, exportCutList, exportCuts, exportGLB, exportJSON, exportOBJ, exportSTL } from './utils/exporters';
 import type { AgentHost } from './core/agent';
 import Sidebar from './components/Sidebar';
 import Rail, { type RailProps, usePhone } from './components/Rail';
 import LeftPane, { type PaneTab } from './components/LeftPane';
 import DesignPane from './components/DesignPane';
 import { decompile } from './project/design';
-import { ridden } from './project/live';
+import { ridden, scenesOf } from './project/live';
+import type { Graph, Graphable } from './components/tryTrail';
 import { useDesk } from './autora/useDesk';
 import TopBar, { sculptable } from './components/TopBar';
 import { DEFAULT_BRUSH, type Brush } from './utils/sculpt';
@@ -267,7 +268,7 @@ export default function App() {
 
   /** Try it: the model is alive on the canvas. Nothing of it is kept; how it is tried is remembered while the page is open. */
   const [trying, setTrying] = useState(false);
-  const [tryOptions, setTryOptions] = useState<TryOptions>({ gravity: 'earth', motors: true, slow: false, again: 0, place: 'auto', upright: null, air: false, wind: 0, ambientC: 20, run: {}, person: null, eyes: false });
+  const [tryOptions, setTryOptions] = useState<TryOptions>({ gravity: 'earth', motors: true, slow: false, again: 0, place: 'auto', upright: null, air: false, wind: 0, ambientC: 20, scene: null, graph: null, run: {}, person: null, eyes: false });
   const tryout = useMemo(() => (trying ? tryOptions : null), [trying, tryOptions]);
   /** A strength test: a load on the model, and what came of it. The load starts afresh each time; how it is held is remembered. */
   const [testing, setTesting] = useState(false);
@@ -285,6 +286,17 @@ export default function App() {
     }, 250);
     return () => window.clearInterval(id);
   }, [trying, tryOptions.air]);
+  /** While it is tried: what can be followed on a graph, and the one that is. */
+  const [tryGraphs, setTryGraphs] = useState<{ choices: Graphable[]; graph: Graph | null }>({ choices: [], graph: null });
+  useEffect(() => {
+    if (!trying) { setTryGraphs({ choices: [], graph: null }); return; }
+    const look = () => {
+      const s = viewerApi.current?.tried() as { graphs?: Graphable[]; graph?: Graph | null } | null;
+      if (s?.graphs) setTryGraphs((was) => (s.graph || was.graph || JSON.stringify(was.choices) !== JSON.stringify(s.graphs) ? { choices: s.graphs!, graph: s.graph ?? null } : was));
+    };
+    const id = window.setInterval(look, tryOptions.graph ? 150 : 1000);
+    return () => window.clearInterval(id);
+  }, [trying, tryOptions.graph]);
   /** The ready-made part being set in the menu. */
   const [ready, setReady] = useState<ReadyArgs>({ kind: 'gear' });
   const strength = useMemo(() => (testing ? strengthOptions : null), [testing, strengthOptions]);
@@ -297,6 +309,8 @@ export default function App() {
     if (!trying) return null;
     try { return planOf(doc); } catch { return null; }
   }, [trying, doc]);
+  const designFiles = doc.design?.files;
+  const designScenes = useMemo(() => (designFiles ? scenesOf(docRef.current) : []), [designFiles]);
   const balances = useMemo(() => !!tryPlan && aboutOf(tryPlan, doc.groups).balances, [tryPlan, doc.groups]);
   /** What tapping the picked part can do: run (or stop) it, and be sat on. */
   const runs = useMemo(() => {
@@ -430,6 +444,12 @@ export default function App() {
         else if (args.person === 'none') setTryOptions((o) => ({ ...o, person: null, eyes: false }));
         if (args.eyes !== undefined) setTryOptions((o) => ({ ...o, eyes: !!args.eyes }));
         if (typeof args.wind === 'number') { const wind = Math.min(20, Math.max(0, args.wind)); setTryOptions((o) => ({ ...o, wind })); }
+        if (typeof args.scene === 'string') {
+          const scene = scenesOf(docRef.current).find((s) => s.id === args.scene || s.title.toLowerCase() === String(args.scene).toLowerCase());
+          if (!scene) throw new AgentError(`The design has no scene called "${args.scene}" that plays here.`, `It has: ${scenesOf(docRef.current).map((s) => s.title).join(', ') || 'none'}.`);
+          setTryOptions((o) => ({ ...o, scene: scene.id, again: o.again + 1 }));
+        }
+        if (typeof args.graph === 'string') { const graph = args.graph || null; setTryOptions((o) => ({ ...o, graph })); }
         if (typeof args.run === 'string') {
           const turns = tryPlan && whatRuns(tryPlan, tryPlan.partOf.get(args.run) ?? -1);
           if (!turns) throw new AgentError('That shape has nothing to run: no motor, and no shaft it turns.', 'Start with on: true, and give the id of a shape on a wheel, a crank or a motor.');
@@ -999,7 +1019,7 @@ export default function App() {
     }
     if (!handsOff()) return;
     // What is ridden or worked by somebody, by its own design, has them in it from the start.
-    setTryOptions((o) => ({ ...o, run: {}, person: ridden(docRef.current) ? { shape: null, size: 'adult' } : null, eyes: false }));
+    setTryOptions((o) => ({ ...o, run: {}, person: ridden(docRef.current, o.scene) ? { shape: null, size: 'adult' } : null, eyes: false }));
     setTrying(true);
     if (!told.current) notify(phone ? 'Drag it to pull it along, or hold first to pick it up. Stop, in the menu, puts everything back.' : 'Drag it to pull it along, or hold first to pick it up. Esc puts everything back.');
     told.current = true;
@@ -1382,7 +1402,13 @@ export default function App() {
         .finally(() => { rendering.current = false; });
     },
     onExport: (as) => {
-      const ok = as === 'stl' ? exportSTL(bodies) : as === '3mf' ? export3MF(doc) : as === 'obj' ? exportOBJ(bodies) : as === 'glb' ? exportGLB(bodies, { groups, rig: doc.rig }) : (exportJSON(bodies), true);
+      if (as === 'svg' || as === 'dxf') {
+        const made = exportCuts(doc, as, desk.stock);
+        if (!made) notify('Nothing here is flat enough to cut from that sheet.');
+        else if (made.tooBig.length) notify(`Too big for the sheet, and left out: ${made.tooBig.join(', ')}.`);
+        return;
+      }
+      const ok = as === 'stl' ? exportSTL(bodies) : as === '3mf' ? export3MF(doc) : as === 'obj' ? exportOBJ(bodies) : as === 'glb' ? exportGLB(bodies, { groups, rig: doc.rig }) : as === 'csv' ? exportCutList(doc) : (exportJSON(bodies), true);
       if (ok === false) notify('Nothing visible to export.');
     },
     onSendToGame: sidebarProps.onSendToGame,
@@ -1405,6 +1431,9 @@ export default function App() {
       trying,
       options: tryOptions,
       flying: tryFlying,
+      graphs: tryGraphs,
+      scenes: designScenes,
+      onScene: (scene) => setTryOptions((o) => ({ ...o, scene, run: {}, person: ridden(docRef.current, scene) ? o.person ?? { shape: null, size: 'adult' } : null, again: o.again + 1 })),
       onTry: toggleTry,
       onAgain: tryAgain,
       onOptions: (patch) => setTryOptions((o) => ({ ...o, ...patch, ...(patch.motors !== undefined ? { run: {} } : {}) })),

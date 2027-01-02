@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import type { MakeOptions } from '../project/making';
 import { DesignKept, type Aside, answer, asDesign, bringDrawing, comment, commentsOf, differences, filesOf, goBackTo, programsOf, runDesign, saveAs, scenesIn, testsIn, titleOf, versionsOf, writeDesign, type RunKind } from '../project/desk';
 import { calculate } from '../calc';
 import { EXAMPLES, exampleFiles } from '../project/examples';
@@ -10,7 +11,20 @@ import type { DesignState } from '../types';
 import type { Doc } from './doc';
 import { AgentError } from './errors';
 
-const KINDS: RunKind[] = ['plan', 'electronics', 'review', 'checks', 'tests', 'scenes', 'build'];
+const KINDS: RunKind[] = ['plan', 'electronics', 'review', 'checks', 'tests', 'scenes', 'build', 'make'];
+
+/** The sheet, the length and the cut somebody gave to make it from. */
+export function stockOf(a: { sheet?: unknown; length?: unknown; cut?: unknown }): MakeOptions {
+  const size = (v: unknown, what: string, least = 1) => {
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < least) throw new AgentError(`${what} must be a size in mm.`);
+    return v;
+  };
+  return {
+    ...(Array.isArray(a.sheet) ? { sheet: [size(a.sheet[0], 'Each side of the sheet'), size(a.sheet[1], 'Each side of the sheet')] as [number, number] } : {}),
+    ...(a.length !== undefined ? { length: size(a.length, 'length') } : {}),
+    ...(a.cut !== undefined ? { cut: size(a.cut, 'cut', 0) } : {}),
+  };
+}
 const said = (v: unknown, what: string): string => {
   if (typeof v !== 'string' || !v.trim()) throw new AgentError(`Say ${what}.`);
   return v.trim();
@@ -73,7 +87,7 @@ export async function runDesignTool(doc: Doc, name: string, a: Record<string, an
       const bad = what.find((w: unknown) => !KINDS.includes(w as RunKind));
       if (bad !== undefined || !what.length) throw new AgentError(`what must be some of ${KINDS.join(', ')}.`);
       if (a.bed !== undefined && !(Array.isArray(a.bed) && a.bed.length === 3 && a.bed.every((v: unknown) => typeof v === 'number' && v > 0))) throw new AgentError('bed must be three sizes in mm.');
-      const ran = await runDesign(doc, what, typeof a.only === 'string' ? a.only : undefined, a.bed);
+      const ran = await runDesign(doc, what, typeof a.only === 'string' ? a.only : undefined, a.bed, stockOf(a));
       if (!ran.length) return same({ ran: [], note: typeof a.only === 'string' ? `Nothing saved has "${a.only}" in its name.` : 'The design has none of these yet. Write them with design_set.' });
       return same({ passed: `${ran.filter((r) => r.pass).length} of ${ran.filter((r) => r.pass !== null).length}`, ran });
     }

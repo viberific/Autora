@@ -4,6 +4,7 @@
  */
 
 import type { Doc } from '../core/doc';
+import { cutCSV, cutFiles, cutList, type MakeOptions } from '../project/making';
 import { make3mf } from '../project/threemf';
 import { Body3D } from '../types';
 import { glbBytes, GlbOptions } from './glb';
@@ -35,6 +36,20 @@ export function export3MF(doc: Doc): boolean {
   if (!doc.bodies.some((b) => b.visible)) return false;
   download(make3mf(doc) as BlobPart, `autora-3d-${stamp()}.3mf`, 'model/3mf');
   return true;
+}
+
+/** What a laser, a knife or a saw cuts, at its true size. Says what did not fit; null when nothing is flat. */
+export function exportCuts(doc: Doc, as: 'svg' | 'dxf', o: MakeOptions): { sheets: number; tooBig: string[] } | null {
+  const made = cutFiles(doc, as, o);
+  if (made) download(made.data as BlobPart, made.filename, made.mime);
+  return made;
+}
+
+/** The cut list, for a spreadsheet. */
+export function exportCutList(doc: Doc): boolean {
+  const items = cutList(doc);
+  if (items.length) download(cutCSV(items), `cut-list-${stamp()}.csv`, 'text/csv');
+  return items.length > 0;
 }
 
 export function exportOBJ(bodies: Body3D[]): boolean {
