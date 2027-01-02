@@ -8,9 +8,10 @@ import { glbBytes } from '../utils/glb';
 import { objText, stlBytes, toBase64 } from '../utils/serialize';
 import { initManifold } from '../utils/manifoldBoolean';
 import { runCircuit, type CircuitRunArgs } from '../physics/circuitRun';
-import { Doc, IdGen, emptyDoc, parseDoc, savedDoc, settle } from './doc';
+import { Doc, IdGen, emptyDoc, lostIn, parseDoc, savedDoc, settle } from './doc';
 import type { CommandEntry, Who } from './commands';
 import { AgentError } from './errors';
+import { soundArgs, soundChange } from './sound';
 import { ShapeSummary, summarize } from './inspect';
 import { TOOL_SPECS, mentionedShapes, runDocTool, toolByName } from './tools';
 import { loadTest, type LoadArgs } from '../physics/loadtest';
@@ -68,7 +69,8 @@ const READ_ONLY = new Set(TOOL_SPECS.filter((t) => t.readOnly).map((t) => t.name
 export async function execute(host: AgentHost, name: string, args: unknown = {}, options: ExecuteOptions = {}): Promise<ToolResponse> {
   const fail = (e: unknown): ToolResponse => {
     if (e instanceof AgentError) return { ok: false, error: e.message, hint: e.hint, changed: false, revision: host.revision() };
-    return { ok: false, error: e instanceof Error ? `Internal error: ${e.message}` : String(e), changed: false, revision: host.revision() };
+    // The solid engine throws a bare number when it gives up.
+    return { ok: false, error: e instanceof Error ? `Internal error: ${e.message}` : 'The solid engine could not work that shape out.', changed: false, revision: host.revision() };
   };
   try {
     // The exact geometry engine starts once, on the first call (a no-op after that).
@@ -81,6 +83,7 @@ export async function execute(host: AgentHost, name: string, args: unknown = {},
 
     if (personsOwn(name) && options.who !== 'person') throw refusal(name);
 
+    args = soundArgs(spec.inputSchema, args);
     if (name === 'batch') {
       const made = await runBatch(host, args as any, options.who);
       return made.ok && made.changed ? { ...made, ...stillWrong(host.getDoc()) } : made;
@@ -155,6 +158,8 @@ function runOne(host: AgentHost, doc: Doc, ids: IdGen, name: string, args: unkno
       return { doc, result: savedDoc(doc), changed: false };
     case 'doc_set': {
       const next = parseDoc(a.doc);
+      const lost = lostIn(a.doc);
+      if (lost) throw new AgentError(`${lost} of the shapes in doc cannot be drawn.`, 'Each needs points (three or more {x, y}, mm) and an extrusionHeight above 0.');
       if (!next) throw new AgentError('doc must be a document from doc_get: { bodies: [...], groups: [...], repeats: [...], library: [...] }.');
       return { doc: next, result: { shapes: next.bodies.filter((b) => !b.repeatOf).length }, changed: true };
     }
@@ -212,7 +217,9 @@ function runOne(host: AgentHost, doc: Doc, ids: IdGen, name: string, args: unkno
     }
     default: {
       const out = runDocTool({ doc, ids }, name, args);
-      return { doc: settle(out.doc), result: out.result, changed: out.doc !== doc };
+      const made = out.doc === doc ? doc : settle(out.doc);
+      if (made !== doc) soundChange(doc, made);
+      return { doc: made, result: out.result, changed: out.doc !== doc };
     }
   }
 }
@@ -228,6 +235,7 @@ async function runBatch(host: AgentHost, a: { commands?: { tool: string; args?: 
   let changed = false;
   for (let i = 0; i < commands.length; i++) {
     const c = commands[i];
+    if (typeof c?.tool !== 'string') throw new AgentError(`Command ${i} must be { tool, args }. Nothing was changed.`);
     const spec = toolByName(c.tool);
     if (spec && personsOwn(c.tool) && who !== 'person') {
       if (atomic) throw new AgentError(`Command ${i} (${c.tool}): ${refusal(c.tool).message} Nothing was changed.`);
@@ -243,7 +251,7 @@ async function runBatch(host: AgentHost, a: { commands?: { tool: string; args?: 
     try {
       // Each command sees the model as the commands before it left it (ids returned earlier are valid here).
       const shim: AgentHost = { ...host, getDoc: () => doc };
-      const one = runOne(shim, doc, ids, c.tool, c.args);
+      const one = runOne(shim, doc, ids, c.tool, soundArgs(spec.inputSchema, c.args));
       doc = one.doc;
       changed = changed || one.changed;
       results.push({ ok: true, result: one.result });

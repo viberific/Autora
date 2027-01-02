@@ -744,6 +744,13 @@ await test("the Music manual says an instrument is chosen in the track's menu an
   }
 });
 
+await test("the Games manual says the person controls a game that plays, and what makes one worth playing", () => {
+  const game = manualText("game");
+  for (const needle of ["hands it the keys at once", "buttons under the thumbs", "Stop (Esc", "Feel is sliders", "changes the game being played as it runs", "starts again by itself", "Controls (game_template controls)", "game_template player-3d", "no light or camera", "which keys the game listened for"]) {
+    assert.ok(game.includes(needle), `the Games manual lacks "${needle}"`);
+  }
+  assert.ok(!/a box with Restart/.test(game), "no bar over a game that plays");
+});
 await test("the Games manual says Panacea's Game panels drive the game, with an Object list", () => {
   const game = manualText("game");
   for (const needle of ["Panacea's Game panels drive this same game", "Object list", "panacea_set", "no panels for camera"]) {

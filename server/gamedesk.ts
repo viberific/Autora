@@ -34,12 +34,14 @@ import { artifactPath, getArtifact, type Artifact } from "./artifacts";
 import { keepBefore, pieceName, savePiece, startOver } from "./piecefile";
 import { chatTitle } from "./folders";
 import { playPreview, parseSteps, type Played } from "./gameplay";
+import { CONTROLS_VARIABLE, FEEL_VARIABLE, JS_EVENT, PLAYER_3D_EVENT, TEMPLATE_NOTES } from "./game-rules";
+import { playability } from "./game-playable";
 import type { ChatImage } from "./llm";
 import { PdfRenderError } from "./pdfrender";
 import { stateDir } from "./state";
 import { readDoc, saveDoc } from "./store";
 import { editorMissing, staticDir } from "./staticfiles";
-import { GAME_OBJECT, isGameBind, writeGame } from "../src/lib/panacea/apps/game";
+import { feelOf, GAME_OBJECT, isFeelBind, isGameBind, liveChange, writeFeel, writeGame } from "../src/lib/panacea/apps/game";
 import { PHYSICS3D, objectNameFor, physicsOf, placeModel, readPhysics, type Physics } from "../src/lib/gamephysics";
 import { cadAvailable, modelForGame, onModelChange } from "./caddesk";
 import type { Value } from "../src/lib/panacea/atoms";
@@ -328,17 +330,17 @@ export function gameState(session: string): GameState {
  * window takes the new version. Used by the page (`who` "person": without moving the camera) and by the agent
  * (`panacea_set`). Refuses, with the reason, rather than half-doing it.
  */
-export function gamePanel(session: string, bind: string, value: unknown, object: unknown, who: "agent" | "person"): { ok: true; did: string } | { ok: false; error: string } {
+export function gamePanel(session: string, bind: string, value: unknown, object: unknown, who: "agent" | "person"): { ok: true; did: string; live?: unknown } | { ok: false; error: string } {
   if (!isSessionId(session)) return { ok: false, error: "Autora Games needs a chat to work in." };
-  if (!isGameBind(bind) || bind === GAME_OBJECT) return { ok: false, error: `nothing in the game answers to ${bind}` };
+  if (!(isGameBind(bind) || isFeelBind(bind)) || bind === GAME_OBJECT) return { ok: false, error: `nothing in the game answers to ${bind}` };
   const next: Json = JSON.parse(JSON.stringify(projectOf(session)));
-  const done = writeGame(next, bind, value as Value, object);
+  const done = isFeelBind(bind) ? writeFeel(next, bind, value as Value) : writeGame(next, bind, value as Value, object);
   if ("error" in done) return { ok: false, error: done.error };
   const entry = entryFor(session);
   setOpen(session, true);
   if (who === "person") entry.quiet = nextRev(entry);
   commit(session, next, "agent");
-  return { ok: true, did: done.did };
+  return { ok: true, did: done.did, live: typeof value === "number" ? liveChange(next, bind, value, object) : null };
 }
 
 /** The game as it is now if the chat has one, for what the agent reads off the canvas. */
@@ -1002,6 +1004,10 @@ const EVENT_TEMPLATES: Record<string, Json> = {
     ],
   },
   action: { type: { value: "TypeFromGameCatalog" }, parameters: ["", "..."], subInstructions: [] },
+  js: JS_EVENT,
+  "player-3d": PLAYER_3D_EVENT,
+  feel: FEEL_VARIABLE,
+  controls: CONTROLS_VARIABLE,
   variable: { name: "Score", type: "number", value: 0 },
   "variable-structure": { name: "Player", type: "structure", children: [{ name: "Health", type: "number", value: 100 }] },
   "object-group": { name: "Enemies", objects: [{ name: "Enemy1" }, { name: "Enemy2" }] },
@@ -1049,7 +1055,7 @@ function templateFor(args: Record<string, any>): { ok: boolean; text: string } {
     default: {
       const found = EVENT_TEMPLATES[kind];
       if (!found) return { ok: false, text: `kind is one of: scene, layer, instance, object, animation, behavior, resource, ${Object.keys(EVENT_TEMPLATES).join(", ")}.` };
-      const extra = kind === "camera-3d" ? " A 3D camera behind the action looking at a point: x, y, z of the camera, then of the point it looks at. Keep it as an event with no condition, so it runs every frame (placing the camera, then aiming it, in this order: aimed once at the start it points the wrong way). Give the base layer lights too (game_from_model adds them). Make the values the scene's." : kind === "condition" ? " Take type and the parameter list from game_catalog; parameters are strings, in order from 0. A key, a mouse button, a layer or a scene is an expression: write it quoted, like [\"\", \"\\\"Left\\\"\"] for KeyFromTextPressed." : kind === "event" ? " Conditions all hold for the actions to run; with none the actions run every frame. Nested events run when their parent's conditions hold." : kind === "action" ? " Take type and the parameter list from game_catalog; parameters are strings, in order from 0 (slot 0 is internal, \"\", when the visible ones start at 1)." : "";
+      const extra = TEMPLATE_NOTES[kind] ?? (kind === "camera-3d" ? " A 3D camera behind the action looking at a point: x, y, z of the camera, then of the point it looks at. Keep it as an event with no condition, so it runs every frame (placing the camera, then aiming it, in this order: aimed once at the start it points the wrong way). Give the base layer lights too (game_from_model adds them). Make the values the scene's." : kind === "condition" ? " Take type and the parameter list from game_catalog; parameters are strings, in order from 0. A key, a mouse button, a layer or a scene is an expression: write it quoted, like [\"\", \"\\\"Left\\\"\"] for KeyFromTextPressed." : kind === "event" ? " Conditions all hold for the actions to run; with none the actions run every frame. Nested events run when their parent's conditions hold." : kind === "action" ? " Take type and the parameter list from game_catalog; parameters are strings, in order from 0 (slot 0 is internal, \"\", when the visible ones start at 1)." : "");
       return { ok: true, text: `${kind}:${extra}\n${json(found)}` };
     }
   }
@@ -1483,7 +1489,7 @@ export async function runGameTool(session: string, name: string, args: Record<st
 
       case "game_check": {
         const project = projectOf(session);
-        const warnings = audit(project);
+        const warnings = [...audit(project), ...playability(project)];
         return { ok: true, summary: warnings.length ? `${warnings.length} thing${warnings.length === 1 ? "" : "s"} to look at:\n- ${warnings.join("\n- ")}` : "Nothing looks wrong: every instruction exists with the right number of parameters, every instance has its object, every picture is in the resources.", preview: warnings.length ? `${warnings.length} to look at` : "all clear" };
       }
 
@@ -1562,6 +1568,7 @@ export async function runGameTool(session: string, name: string, args: Record<st
           `Played the game for ${played.seconds} s: ${played.shots.length} picture${played.shots.length === 1 ? "" : "s"} (${played.shots.map((x) => x.label).join(", ")}), in this result and shown in the conversation.${how}${stale}`,
           played.frames < 10 ? `Only ${played.frames} frames were drawn: the game did not start, or it froze.` : `${played.frames} frames were drawn.`,
           played.shots.length > 1 ? (played.changed ? "The screen was different in the last picture than in the first." : "The screen was the same in the first and last pictures: nothing visible happened. If you pressed keys, the game may not be listening to them, or the player is not where you think.") : "",
+          !played.keys ? "" : played.keys.length ? `It listens for: ${played.keys.join(", ")}${played.pointer ? ", and the mouse or a touch" : ""}.` : played.pointer ? "It listens for the mouse or a touch, and no keys." : "It listened for no key, mouse or touch in the scenes that were played: the person has nothing to control it with.",
           played.problems.length ? `The game reported ${played.problems.length} problem${played.problems.length === 1 ? "" : "s"}:\n${played.problems.map((x) => `- ${x}`).join("\n")}` : "The game reported no errors.",
           "You cannot hear it, and a picture cannot show how it feels to play: ask the person how it plays before you say it is right.",
         ].filter(Boolean);
@@ -1634,7 +1641,15 @@ export function gameRoutes(app: Express, opts: { exists: (session: string) => bo
     const bind = typeof req.body?.bind === "string" ? req.body.bind : "";
     const done = gamePanel(id, bind, req.body?.value, req.body?.object, "person");
     if (!done.ok) return res.status(400).json({ error: done.error });
-    res.json({ rev: entryFor(id).rev, did: done.did });
+    res.json({ rev: entryFor(id).rev, did: done.did, live: done.live });
+  });
+
+  /* What a person can tune by hand now (the menu's Feel): the game's own numbers, and the settings of the object picked. */
+  app.get("/api/game/:session/feel", (req, res) => {
+    const id = known(req, res);
+    if (!id) return;
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ feel: feelOf(projectOf(id), typeof req.query.object === "string" ? req.query.object : undefined) });
   });
 
   /* The person sent shapes from the 3D window to the game (its Export & file card): the same bridge the agent's

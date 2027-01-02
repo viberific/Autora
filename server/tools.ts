@@ -3053,7 +3053,10 @@ const otherTool: ToolHandler = async (spec, args, ctx) => {
   // Autora 3D: one tool for each call the modeller declares (server/specs/cad.ts), run on the chat's model.
   if (spec.name.startsWith("cad_")) {
     if (ctx.memory.incognito) return { ok: false, summary: "An incognito chat keeps nothing, so it has no 3D window. Model in a normal chat." };
-    return await runCadTool(ctx.session, spec.name, args, { showFile: ctx.showFile, cwd: terminalDir(), mayGenerate: ctx.mayGenerate });
+    const stop = new AbortController();
+    if (ctx.cancelled?.()) stop.abort();
+    ctx.onCancel?.(() => stop.abort());
+    return await runCadTool(ctx.session, spec.name, args, { showFile: ctx.showFile, cwd: terminalDir(), mayGenerate: ctx.mayGenerate, signal: stop.signal });
   }
   const custom = spec.name.startsWith(CUSTOM_PREFIX) ? getCustomTool(spec.name) : undefined;
   if (custom) {

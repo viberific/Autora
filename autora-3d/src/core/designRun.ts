@@ -6,6 +6,7 @@
 import { DesignKept, type Aside, answer, asDesign, bringDrawing, comment, commentsOf, differences, filesOf, goBackTo, programsOf, runDesign, saveAs, scenesIn, testsIn, titleOf, versionsOf, writeDesign, type RunKind } from '../project/desk';
 import { calculate } from '../calc';
 import { EXAMPLES, exampleFiles } from '../project/examples';
+import type { DesignState } from '../types';
 import type { Doc } from './doc';
 import { AgentError } from './errors';
 
@@ -21,6 +22,10 @@ const ASIDE = new WeakMap<object, Aside>();
 /** Forgets what is waiting: the model is another one now. */
 export const dropWaiting = (owner: object) => void ASIDE.delete(owner);
 
+/** What is waiting, to go along to another thread and back (engine.ts). */
+export const waitingOf = (owner: object): Aside | undefined => ASIDE.get(owner);
+export const keepWaiting = (owner: object, aside: Aside) => void ASIDE.set(owner, aside);
+
 /** One `design_*` tool against `doc`. Gives the model back when it changed. */
 export async function runDesignTool(doc: Doc, name: string, a: Record<string, any>, owner: object = {}): Promise<{ doc: Doc; result: unknown }> {
   const same = (result: unknown) => ({ doc, result });
@@ -28,7 +33,8 @@ export async function runDesignTool(doc: Doc, name: string, a: Record<string, an
     case 'design_get': {
       if (a.example !== undefined) return same({ example: a.example, about: EXAMPLES[String(a.example)]?.about, files: exampleFiles(String(a.example)) });
       const waits = ASIDE.get(owner)?.given;
-      const d = asDesign(doc).design!;
+      // The first design there is did not compile: there is no model to write out yet, and what was sent is still to be had.
+      const d: Pick<DesignState, 'files' | 'parts' | 'joints' | 'params'> = waits && !doc.bodies.length && !doc.design ? { files: {}, parts: [], joints: {}, params: {} } : asDesign(doc).design!;
       if (a.file !== undefined) {
         const made = d.files['electronics.json'] !== undefined && /\.(ino|py)$/.test(String(a.file)) ? programsOf(doc) : {};
         const text = d.files[String(a.file)] ?? made[String(a.file)];

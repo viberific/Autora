@@ -831,6 +831,13 @@ export default function ModelViewer3D({
     };
     applyLookRef.current = applyLook;
     applyLook(live.current.look);
+    // The system took the graphics away (a phone does, from an app in the background) and gave them back: the shapes are sent
+    // again by themselves, the light and the shadows, which were only ever on the graphics card, are made again.
+    renderer.domElement.addEventListener('webglcontextrestored', () => {
+      lit = '';
+      applyLook(live.current.look);
+      invalidateRef.current(true);
+    });
     key.castShadow = true;
     // Soft-edged shadows: hair and glass read better without hard pixel steps.
     key.shadow.radius = 3;

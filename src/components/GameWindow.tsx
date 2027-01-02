@@ -11,6 +11,8 @@ import { onPieceAction, pieceAction, pieceStatusOf, setPieceStatus } from "../li
 import { usePieceName } from "../lib/pieceName";
 import { autoraGroup, fileGroup, lastIcons } from "./panacea/pieceMenu";
 import { useWrites } from "../lib/useWrites";
+import { MenuControls } from "./panacea/MenuControls";
+import type { Feel } from "../lib/panacea/apps/game";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
 import { UNSENT, sendWords } from "../lib/sendWords";
 import { IconArrowLeft, IconCode, IconCube, IconDownload, IconEye, IconImage, IconList, IconPlay, IconPlus, IconSlides, IconSliders, IconStop, IconTrash, IconZap, IconGrid, IconLayers, IconMaximize, IconReload, IconSearch, IconGear, IconGame, IconWrench } from "./Icons";
@@ -37,7 +39,26 @@ type GameRailState = {
   covered?: boolean;
 };
 
-/** Where a chat's game piece keeps the name the person gave it on its handle, when they gave it one. */
+/** A key the game being played listens to, and what it says on the button a touch screen gets for it. */
+type GameKey = { key: string; says: string };
+
+/** Keys whose name for the engine is not what is printed on them. */
+const KEY_NAMES: Record<string, string> = { Left: "Left arrow", Right: "Right arrow", Up: "Up arrow", Down: "Down arrow", Return: "Enter", LShift: "Shift", LControl: "Ctrl", LAlt: "Alt" };
+
+/** What the keys of a game do, a line each: those the game has a word for first, then the ones that say it themselves. */
+function controlLines(keys: GameKey[]): string[] {
+  const name = (k: string) => KEY_NAMES[k] ?? k.replace(/^[a-z]$/, (c) => c.toUpperCase());
+  const has = (...all: string[]) => all.every((a) => keys.some((k) => k.key === a));
+  // A key the game gives no word for comes with its own name or arrow for one.
+  const said = (k: GameKey) => k.says !== name(k.key) && !/^[◀▶▲▼]$/.test(k.says);
+  const arrows = has("Left", "Right", "Up", "Down"), wasd = has("w", "a", "s", "d");
+  const rest = keys.filter((k) => !said(k) && !(arrows && ["Left", "Right", "Up", "Down"].includes(k.key)) && !(wasd && "wasd".includes(k.key)));
+  return [
+    ...(arrows || wasd ? [[arrows && "Arrow keys", wasd && "W A S D"].filter(Boolean).join(" or ") + ": move"] : []),
+    ...keys.filter(said).map((k) => `${name(k.key)}: ${k.says}`),
+    ...rest.map((k) => name(k.key)),
+  ];
+}
 
 /** The colours Autora sends the editor: the custom properties its own pages are drawn from (the editor's theme maps them). */
 const THEME_TOKENS = ["--bg", "--s1", "--s2", "--s4", "--text", "--text-2", "--text-3", "--accent", "--accent-light"];
@@ -67,7 +88,9 @@ function themeNow(): string {
  * It is a piece with no title bar and no tool bar (S-W1), on a phone too: the game floats on the board, its name is on the
  * handle, and every tool is in its menu, the shared one (BoardMenu), opened by a right-click on the scene or the menu key inside
  * the frame (rail.js), or a right-click on the handle outside it. The entries are what the editor says now (`rail`): what has
- * nothing to act on is left out (S-M6), so Abilities is there once an object is picked and Delete once one is placed.
+ * nothing to act on is left out (S-M6), so Abilities is there once an object is picked and Delete once one is placed. While the game
+ * plays it has the piece to itself and the keys: the menu is what is done to a game being played (Stop, Restart, Full screen, and how
+ * it feels, changed in it as it runs), and Stop shows at its top when the pointer goes there. Escape stops it too, in a game that has no use for Escape.
  *
  * The frame's address is fixed for as long as the piece is up: changing it reloads the editor.
  */
@@ -85,6 +108,11 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
   const [full, setFull] = useWindowFull();
   const [menu, setMenu] = useState<{ x: number; y: number; at: { x: number; y: number } } | null>(null);
   const writes = useWrites(sessionId, "games", menu);
+  /** The game being played: the keys it listens to, and whether the pointer is at its top, where Stop is. */
+  const [keys, setKeys] = useState<GameKey[]>([]);
+  const [near, setNear] = useState(false);
+  /** What can be tuned by hand (server: feelOf), read as the menu opens and as the pick changes under it. */
+  const [feel, setFeel] = useState<Feel[]>([]);
   const [loadNonce, setLoadNonce] = useState(0);
   const [keeping, setKeeping] = useState(false);
   const [name, rename] = usePieceName("game", sessionId, game.name);
@@ -115,13 +143,19 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       if (!frame.current || e.source !== frame.current.contentWindow || e.origin !== window.location.origin) return;
-      const msg = e.data as { autoraGame?: boolean; ready?: boolean; problem?: string; away?: boolean; kept?: boolean; overtaken?: boolean; saved?: boolean; rail?: GameRailState; playing?: boolean; menu?: { x?: unknown; y?: unknown } } | null;
+      const msg = e.data as { autoraGame?: boolean; ready?: boolean; problem?: string; away?: boolean; kept?: boolean; overtaken?: boolean; saved?: boolean; rail?: GameRailState; playing?: boolean; near?: boolean; keys?: GameKey[]; menu?: { x?: unknown; y?: unknown } } | null;
       if (!msg || typeof msg !== "object" || !msg.autoraGame) return;
       if (msg.rail && typeof msg.rail === "object") {
         setRail(msg.rail);
       } else if (typeof msg.playing === "boolean") {
         // A game started or stopped in the window: the menu's Play follows at once, not at the editor's next report.
         setRail((cur) => (cur ? { ...cur, playing: msg.playing as boolean } : cur));
+        setNear(false);
+        setKeys([]);
+      } else if (typeof msg.near === "boolean") {
+        setNear(msg.near);
+      } else if (Array.isArray(msg.keys)) {
+        setKeys(msg.keys);
       } else if (msg.menu && typeof msg.menu === "object") {
         // A right-click on the scene (frame pixels): the menu there, on the board.
         const f = frame.current;
@@ -158,7 +192,8 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
         if (!now.open || now.rev === undefined || !ready.current) return;
         if (madeElsewhere(now) && now.rev > known.current) {
           known.current = now.rev;
-          post({ autoraGameCmd: "reload" });
+          // A setting the person moved is in the game being played already; anything else starts it again.
+          post({ autoraGameCmd: "reload", quiet: now.quiet === now.rev });
         } else {
           known.current = Math.max(known.current, now.rev);
         }
@@ -220,6 +255,51 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
     }
   }, [up, post]);
 
+  const picked = rail?.picked ?? "", opened = menu !== null, rev = game.rev;
+  /* How far each slider goes is set as the menu opens: worked out again from each new value, it would run away from under the pointer. */
+  const reach = useRef(new Map<string, { min: number; max: number; step: number }>());
+  useEffect(() => { reach.current.clear(); }, [opened]);
+  useEffect(() => {
+    if (!opened) return;
+    let gone = false;
+    void fetch(`/api/game/${encodeURIComponent(sessionId)}/feel?object=${encodeURIComponent(picked)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((got: { feel?: Feel[] } | null) => { if (!gone) setFeel((got?.feel ?? []).map((f) => ({ ...f, settings: f.settings.map((c) => {
+        const key = `${f.of ?? ""} ${c.bind}`, was = reach.current.get(key);
+        if (was && c.value >= was.min && c.value <= was.max) return { ...c, ...was };
+        reach.current.set(key, { min: c.min, max: c.max, step: c.step });
+        return c;
+      }) }))); }, () => undefined);
+    return () => { gone = true; };
+  }, [opened, picked, rev, sessionId]);
+
+  /** A setting moved: kept in the game, and told to the one being played. One is sent at a time, and the newest is never dropped. */
+  const moving = useRef(new Map<string, number>());
+  const sending = useRef(false);
+  const tune = useCallback((of: string | undefined, bind: string, value: number) => {
+    moving.current.set(JSON.stringify([bind, of ?? ""]), value);
+    if (sending.current) return;
+    sending.current = true;
+    void (async () => {
+      try {
+        for (let next = moving.current.entries().next(); !next.done; next = moving.current.entries().next()) {
+          const [key, v] = next.value;
+          moving.current.delete(key);
+          const [b, object] = JSON.parse(key) as [string, string];
+          const r = await fetch(`/api/game/${encodeURIComponent(sessionId)}/panel`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bind: b, value: v, object }) });
+          const got = (await r.json()) as { error?: string; live?: unknown };
+          if (!r.ok) throw new Error(got.error ?? `HTTP ${r.status}`);
+          if (got.live) post({ autoraGameCmd: "live", what: got.live });
+        }
+      } catch (err) {
+        moving.current.clear();
+        setTrouble(`That setting was not changed: ${err instanceof Error ? err.message : String(err)}`);
+      } finally {
+        sending.current = false;
+      }
+    })();
+  }, [post, sessionId]);
+
   /** An entry of the menu, picked: the editor runs it. */
   const run = useCallback((id: string) => post({ autoraGameCmd: "run", id }), [post]);
   const closeMenu = useCallback(() => {
@@ -260,13 +340,29 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
     const go = (id: string) => () => runRef.current(id);
     const icons: BoardMenuIcon[] = [];
     const items: BoardMenuItem[] = [];
-    if (r) {
+    const feels: BoardMenuItem[] = feel.length ? [{ label: "Feel", icon: <IconSliders size={15} />,
+      ...(feel.length > 1 ? { sections: feel.map((f) => f.of ?? "This game") } : {}),
+      controls: () => <>{feel.map((f) => (
+        <section key={f.of ?? ""} data-menu-section={f.of ?? "This game"}>
+          <MenuControls controls={[...(feel.length > 1 || f.of ? [{ kind: "heading" as const, text: f.of ?? "This game" }] : []), ...f.settings.map((c) => ({ kind: "slider" as const, id: c.bind, label: c.label, value: c.value, min: c.min, max: c.max, step: c.step, unit: c.unit }))]}
+            set={(id, value) => { if (typeof value === "number") tune(f.of, id, value); }} />
+        </section>))}</> }] : [];
+    if (r?.playing) {
+      const why = "A default for games";
+      icons.push({ label: "Stop", icon: <IconStop size={16} />, act: go("play"), why, keys: keys.some((k) => k.key === "Escape") ? undefined : "Esc" });
+      icons.push({ label: "Restart", icon: <IconReload size={16} />, act: go("restart"), why });
+      if (document.fullscreenEnabled) icons.push({ label: "Full screen", icon: <IconMaximize size={16} />, act: go("fullScreen"), why });
+      if (feels.length) icons.push({ label: "Feel", icon: <IconSliders size={16} />, act: () => undefined, opens: "Feel", why });
+      icons.push(...lastIcons({ why, save: saveNow }));
+      items.push(...feels);
+      if (keys.length) items.push({ label: "Controls", icon: <IconGame size={15} />, controls: () => <MenuControls set={() => undefined}
+        controls={controlLines(keys).map((text) => ({ kind: "note" as const, text }))} /> });
+    } else if (r) {
       const scene = r.on === "scene";
       const show = (on: boolean, what: string) => `${on ? "Hide" : "Show"} ${what}`;
       // The row's defaults, always in this order (S-M2a): one that cannot be used now is passed over; Save, Undo and Redo last.
       const why = "A default for games";
-      icons.push({ label: r.playing ? "Stop" : "Play", icon: r.playing ? <IconStop size={16} /> : <IconPlay size={16} />, on: r.playing, act: go("play"), why });
-      if (r.playing) icons.push({ label: "Restart", icon: <IconReload size={16} />, act: go("restart"), why });
+      icons.push({ label: "Play", icon: <IconPlay size={16} />, act: go("play"), why });
       icons.push({ label: "Add object", icon: <IconPlus size={16} />, act: go("addObject"), why });
       icons.push({ label: "Objects", icon: <IconCube size={16} />, on: r.panels.objects, act: go("objects"), why });
       if (r.picked) icons.push({ label: "Abilities", icon: <IconZap size={16} />, act: go("abilities"), why });
@@ -274,7 +370,7 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
       icons.push({ label: "Rules", icon: <IconCode size={16} />, on: r.on === "events", act: go("rules"), why });
       if (r.instances > 0) icons.push({ label: "Delete", icon: <IconTrash size={16} />, act: go("delete"), why });
       // A phone's bar has seven places (S-F2b): with an object picked, what is done to it comes before what adds another.
-      if (phone && r.picked) { const own = ["Play", "Stop", "Delete", "Properties", "Abilities"], at = (i: BoardMenuIcon) => (own.indexOf(i.label) + 1 || own.length + 1); icons.sort((a, b) => at(a) - at(b)); }
+      if (phone && r.picked) { const own = ["Play", "Delete", "Properties", "Abilities"], at = (i: BoardMenuIcon) => (own.indexOf(i.label) + 1 || own.length + 1); icons.sort((a, b) => at(a) - at(b)); }
       icons.push(...lastIcons({ why, save: saveNow, undo: { act: go("undo"), off: scene && !r.canUndo }, redo: { act: go("redo"), off: scene && !r.canRedo } }));
 
       items.push({ label: "Build", icon: <IconWrench size={15} />, items: [
@@ -286,6 +382,7 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
         { label: show(r.panels.groups, "object groups"), icon: <IconGrid size={15} />, act: go("groups") },
         ...(r.instances > 0 ? [{ label: "Delete", icon: <IconTrash size={15} />, act: go("delete"), keys: "Delete" }] : []),
       ] });
+      items.push(...feels);
       items.push({ label: "Make it do things", icon: <IconWand size={15} />, items: [
         ...(r.picked ? [{ label: `Abilities of ${r.picked.slice(0, 40)}`, icon: <IconZap size={15} />, act: go("abilities") }] : []),
         { label: r.on === "events" ? "Back to the scene" : "Rules", icon: <IconCode size={15} />, act: go("rules") },
@@ -319,7 +416,7 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
     if (ag) items.push(ag);
     // BoardMenu closes itself before an entry runs: put the keys back in the editor too.
     const told = (it: BoardMenuItem): BoardMenuItem => ("items" in it ? { ...it, items: it.items.map((e) => ({ ...e, act: () => { closeMenu(); e.act(); } })) } : "act" in it ? { ...it, act: () => { closeMenu(); it.act(); } } : it);
-    return { icons: phone ? icons : icons.map((i) => ({ ...i, act: () => { closeMenu(); i.act(); } })), items: items.map(told) };
+    return { icons: icons.map((i) => (phone || i.opens ? i : { ...i, act: () => { closeMenu(); i.act(); } })), items: items.map(told) };
   };
 
   return (
@@ -338,7 +435,11 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
            game through Autora's routes. A game the person is making does not run here: previews are served apart (see previews). */
         allow="fullscreen; autoplay; gamepad"
       />
-      {up && rail && rail.on !== "scene" && !rail.covered && (
+      {up && rail?.playing ? (
+        <button type="button" className={`gm-back gm-stop${near ? " is-near" : ""}`} onClick={() => { run("play"); frame.current?.focus(); }}>
+          <IconStop size={13} /> Stop
+        </button>
+      ) : up && rail && rail.on !== "scene" && !rail.covered && (
         <button type="button" className="gm-back" onClick={() => { run("back"); frame.current?.focus(); }}>
           <IconArrowLeft size={13} /> Back to the scene
         </button>
@@ -347,7 +448,7 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
       {menu && (() => {
         const { icons, items } = buildMenu(up ? rail : null);
         const host = menuHost();
-        const m = <BoardMenu x={menu.x} y={menu.y} at={menu.at} label={rail?.picked ? `${shown}: ${rail.picked}` : shown} icons={icons} items={items} pins="game" live
+        const m = <BoardMenu x={menu.x} y={menu.y} at={menu.at} label={rail?.picked && !rail.playing ? `${shown}: ${rail.picked}` : shown} icons={icons} items={items} pins="game" live
           onClose={closeMenu} ask={ask} />;
         return host && host !== root.current ? createPortal(m, host) : m;
       })()}

@@ -6,7 +6,10 @@
 import { AgentHost, ExecuteOptions, ToolResponse, execute } from './agent';
 import { CommandEntry, CommandRecord, MAX_LOG, Who, describeEdit, summarizeArgs } from './commands';
 import { Doc, IdGen, counterIds, emptyDoc, savedDoc, settle } from './doc';
+import { dropWaiting, keepWaiting, waitingOf } from './designRun';
 import { TOOL_SPECS, ToolSpec } from './tools';
+import type { Aside } from '../project/desk';
+import type { Body3D } from '../types';
 
 /**
  * The whole modeller without a screen: a model, undo history and every tool an agent can call.
@@ -31,6 +34,46 @@ function sameModel(a: Doc, b: Doc): boolean {
   }) && [...new Set([...Object.keys(restA), ...Object.keys(restB)])].every((k) => same(restA[k as keyof typeof restA], restB[k as keyof typeof restB]));
 }
 
+/** A call as it goes to another thread: the model it is for and everything the call stands on, as plain data. */
+export interface Job {
+  doc: Doc;
+  revision: number;
+  name: string;
+  args: unknown;
+  who?: Who;
+  /** What the last design_set sent and could not use. */
+  waiting?: Aside;
+}
+/** What comes back. Of the model only what the call changed: a shape it left alone is its number in the job's list. */
+export interface JobDone {
+  res: ToolResponse;
+  doc?: Omit<Doc, 'bodies'> & { bodies: (Body3D | number)[] };
+  waiting?: Aside;
+}
+
+/** Runs a job on a model of its own: what the other thread does (server/cadworker.ts). */
+export async function doJob(job: Job): Promise<JobDone> {
+  const engine = new Engine(job.doc, job.revision);
+  if (job.waiting) keepWaiting(engine, job.waiting);
+  const start = engine.getDoc();
+  const at = new Map(job.doc.bodies.map((b, i) => [b, i]));
+  const res = await engine.execute(job.name, job.args, { who: job.who });
+  const doc = engine.getDoc();
+  return { res, waiting: waitingOf(engine), ...(doc === start ? {} : { doc: { ...doc, bodies: doc.bodies.map((b) => at.get(b) ?? b) } }) };
+}
+
+interface RunOptions extends ExecuteOptions {
+  /** Stops a call that is worked out elsewhere. */
+  signal?: AbortSignal;
+  /** Work it out on this thread, now: not behind the calls waiting for the other one. */
+  here?: boolean;
+}
+
+/** What stays with the model it is about: its history, and the calls that are over before a message could be sent. */
+const HERE = /^(history_|doc_get$|scene_get$|shape_get$|library_list$|library_share$)/;
+/** How often a change is made again because somebody else changed the model meanwhile. */
+const TRIES = 3;
+
 export class Engine implements AgentHost {
   private doc: Doc;
   private past: Doc[] = [];
@@ -42,9 +85,15 @@ export class Engine implements AgentHost {
   private count = 0;
   private watchers = new Set<(entry: CommandEntry) => void>();
 
-  constructor(doc: Doc = emptyDoc()) {
+  /** Where calls are worked out, when it is not here: on a thread of its own, so that a long one holds nothing else up. */
+  elsewhere?: (job: Job, signal?: AbortSignal) => Promise<JobDone>;
+  /** The calls that wait their turn: each starts from the model the one before it left. */
+  private line: Promise<unknown> = Promise.resolve();
+
+  constructor(doc: Doc = emptyDoc(), revision = 0) {
     this.doc = settle(doc);
-    this.ids = counterIds(this.doc);
+    this.rev = revision;
+    this.ids = counterIds(this.doc, revision + 1);
   }
 
   /** The tools an agent may call, as JSON-Schema specs (for MCP, or an LLM's tool list). */
@@ -93,22 +142,63 @@ export class Engine implements AgentHost {
   };
 
   /** Runs a tool. Never throws: errors come back as { ok: false, error, hint }. */
-  async execute(name: string, args: unknown = {}, options?: ExecuteOptions): Promise<ToolResponse> {
+  async execute(name: string, args: unknown = {}, options?: RunOptions): Promise<ToolResponse> {
+    if (this.elsewhere && !options?.here && options?.ifRevision === undefined) {
+      const turn = this.line.then(() => (HERE.test(name) ? this.now(name, args, options) : this.away(name, args, options)));
+      this.line = turn.catch(() => undefined);
+      return turn;
+    }
+    return this.now(name, args, options);
+  }
+
+  private async now(name: string, args: unknown, options?: RunOptions): Promise<ToolResponse> {
     const before = this.doc;
     const res = await execute(this, name, args, options);
+    this.note(name, args, options?.who, res, before);
+    return res;
+  }
+
+  /** One call worked out on the other thread, and what it changed put into this model. */
+  private async away(name: string, args: unknown, options?: RunOptions): Promise<ToolResponse> {
+    for (let n = 1; ; n++) {
+      const before = this.doc;
+      const from = this.rev;
+      let done: JobDone;
+      try {
+        done = await this.elsewhere!({ doc: before, revision: from, name, args, who: options?.who, waiting: waitingOf(this) }, options?.signal);
+      } catch (e) {
+        done = { res: { ok: false, error: e instanceof Error ? e.message : String(e), changed: false, revision: this.rev } };
+        this.note(name, args, options?.who, done.res, before);
+        return done.res;
+      }
+      // Somebody else's edit meanwhile is not written over: the call is worked out again on the model as it is now.
+      if (done.doc && this.rev !== from) {
+        if (n < TRIES) continue;
+        const res: ToolResponse = { ok: false, error: 'The model changed while this was being worked out.', hint: 'Call it again.', changed: false, revision: this.rev };
+        this.note(name, args, options?.who, res, this.doc);
+        return res;
+      }
+      if (done.waiting) keepWaiting(this, done.waiting); else dropWaiting(this);
+      if (done.doc) this.setDoc({ ...done.doc, bodies: done.doc.bodies.map((b) => (typeof b === 'number' ? before.bodies[b] : b)) });
+      const res = { ...done.res, revision: this.rev };
+      this.note(name, args, options?.who, res, before);
+      return res;
+    }
+  }
+
+  private note(name: string, args: unknown, who: Who | undefined, res: ToolResponse, before: Doc): void {
     // Reading is not a command; history_undo and history_redo are recorded too, so the log says how the model got where it is.
     const readOnly = Engine.tools.find((t) => t.name === name)?.readOnly || TOOL_SPECS.find((t) => t.name === name)?.readOnly;
     if (!readOnly) {
       this.record({
         name,
-        who: options?.who ?? 'agent',
+        who: who ?? 'agent',
         ok: res.ok,
         changed: res.changed || this.doc !== before,
         summary: res.ok ? summarizeArgs(name, args) : `${summarizeArgs(name, args)}: ${res.error ?? 'failed'}`.slice(0, 160),
         ...(this.doc !== before ? { before, after: this.doc } : {}),
       });
     }
-    return res;
   }
 
   /** The commands made so far, oldest first, without the models they carry. */

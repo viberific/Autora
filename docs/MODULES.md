@@ -586,6 +586,17 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   `physics/use.ts` `useOf(plan, about, who)` is what a person does with a thing, worked out from its parts and never from what it is called as a whole:
   add a way of moving there, not a rule for one vehicle. `physics/water.ts` floats a hull by the water it pushes away. A world somebody uses must be kept
   awake (`wake` each step) or it falls asleep as it slows. In the window a quick drag pulls a loose thing along (`World.grabAlong`), held first it is picked up.
+- **When it goes wrong** (`autora-3d/src/core/sound.ts`, `server/cadworker.ts`; `tests/robust-3d.test.ts`, `tests/ui-3d-graphics.test.ts`).
+  `soundArgs` holds every call to its own schema before the tool sees it: what is plainly meant is taken (a number as text, one for a list),
+  the rest refused in words. `soundChange` refuses a change that leaves a shape undrawable or over a kilometre away. `parseDoc` mends or
+  drops the damaged parts of a file, `lostIn` counts the shapes dropped, and `engineOf` puts the file as it was in Artifacts before
+  anything is saved over it. **The server never works a call out on its own thread**: `Engine.elsewhere` sends it, model and all, to one of two
+  worker threads (`doJob`), one call at a time for each model; only reading, history and the person's own controls (`here`) stay. A change
+  the person made meanwhile wins: the call is worked out again on the new model, three times at most. Stop, 15 minutes or running out of
+  memory ends the thread, not the server, and the model is as it was. Traps: what goes across must be plain data, so state a call needs beside
+  the model (the files of a design that did not compile, `waiting`) goes along in the `Job`; a new tool over in a moment need not be in `HERE`.
+  In the page, `Stopped.tsx` stands where the modeller was if it cannot go on, and light and shadows are made again when the system gives
+  the graphics back.
 - **Organic forms, with nothing kept ready.** No figures are in the repo, on purpose (the person, 2026-12-31): the agent works each one out.
   `form/style.ts` has the styles and skins (`sculpt_style`, `sculpt_detail`), `form/mesh.ts` what they stand on (decimate, refine, a solid grid).
   `utils/creases.ts` finds the sharp edges of any surface, so the corner tool is there on joined, cut and wall shapes too (`Body3D.rounded`).
@@ -1151,7 +1162,19 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   (`GDI18nProvider`, wired by `patches.mjs`), so a sentence is never edited where it stands; `tests/game-words.test.ts` reads all of them.
   GDevelop's tab strip, toolbar and project button are hidden
   by `autora.css` under `html.autora-rail-ui`. Play runs in the window: the overlay `BrowserPreviewWindow.js`
-  returns an iframe's window as the preview window. The Asset Store is gone from the Add object dialog, the effects
+  returns an iframe's window as the preview window.
+  **A game being played is the person's.** The box holds the game and nothing else; Stop, Restart, Full screen, Feel and Controls are in the piece's
+  menu (`buildMenu` while `rail.playing`), and a Stop chip (`.gm-stop`) shows when the pointer nears the top. `overlay/GDJS/Runtime/autora-play.js`
+  is written into the game's own page by `patches.mjs` (so an exported game has it): it notes which keys the game asks the engine about, draws
+  them as buttons on a touch screen (named by the game's `Controls` variable), and says `{autoraPlay:{menu|stop|near|keys}}` to the editor's page, which
+  checks it and passes it to Autora as `{autoraGame:true, ...}`. **Feel** (`feelOf`/`writeFeel`/`liveChange` in `src/lib/panacea/apps/game.ts`): every number of a
+  structure variable called `Feel`, bound as `feel.<Name>`, and the movers' and bodies' settings; `POST /panel` keeps one and returns `live`, which goes to the
+  running game as `autoraGameCmd:"live"` so it need not start again. Any other change made elsewhere restarts a playing game 1.5 s after the last one
+  (`playAsChanged` in `rail.js`). `game_check` adds `playability()` in `server/game-playable.ts` (nothing answers the person, no light or camera in 3D, code with no Feel);
+  `server/game-rules.ts` is the 3D player the agent copies (`game_template player-3d`). Example: `docs/examples/skate-3d/`. Test: `tests/ui-game-play.test.ts`.
+  **Trap:** `focus()` on a frame that is already its page's active element does nothing, even when the page itself has lost the keys (GDevelop's preview dialog
+  holds them and lets go of them as it closes), so a game started that heard no key: `giveKeysToGame` waits for the dialog, then focuses the window first. It
+  does nothing while the person is writing in the chat. The Asset Store is gone from the Add object dialog, the effects
   dialog and the resource picker (patches), since it cannot load offline.
   **From Autora 3D, with physics** (`src/lib/gamephysics.ts`, pure; `modelToGame` in `server/gamedesk.ts`; `modelForGame` in
   `server/caddesk.ts`): `game_from_model` (and the 3D window's Export & file → Send to the game, `POST /api/game/:s/from-model`, which the

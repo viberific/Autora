@@ -11,6 +11,7 @@
  *   window -> editor   {autoraGameCmd: 'run', id}    an entry was picked (ids are in `run` below)
  *   editor -> window   {autoraGame: true, rail}      what the entries should say now (see `stateOf`)
  *                      {autoraGame: true, playing}   a game started or stopped playing in the window
+ *                      {autoraGame: true, near | keys}   what the game being played says (BrowserPreviewWindow.js)
  *                      {autoraGame: true, menu: {x, y}}  a right-click on the scene, or the menu key: open the menu there
  *
  * The state is read from the editor every few hundred milliseconds and sent only when it changed.
@@ -20,6 +21,7 @@ import newNameGenerator from '../Utils/NewNameGenerator';
 import { addDefaultLightToAllLayers } from '../ProjectCreation/CreateProject';
 import {
   isPlaying,
+  playFullScreen,
   stopPlaying,
 } from '../ExportAndShare/BrowserExporters/BrowserPreview/BrowserPreviewWindow';
 import { tellAutora } from './session';
@@ -173,6 +175,28 @@ const addScene = (): ?string => {
   return name;
 };
 
+/** When a game was last started: one that began after a change has it already. */
+let startedAt = 0;
+const playAgain = async () => {
+  const h = hands();
+  if (!h) return;
+  startedAt = Date.now();
+  stopPlaying();
+  await h.launchNewPreview();
+};
+
+/** The game was changed by someone else while it plays here: it starts again as it is now, once the changes have stopped coming. */
+const AGAIN_MS = 1500;
+let again: ?TimeoutID = null;
+export const playAsChanged = () => {
+  const changedAt = Date.now();
+  if (again) clearTimeout(again);
+  again = setTimeout(() => {
+    again = null;
+    if (isPlaying() && startedAt < changedAt) playAgain().catch(err => console.warn('[autora rail] play again', err));
+  }, AGAIN_MS);
+};
+
 /** Press a tool. Anything it cannot do right now (nothing picked, no scene) is quietly nothing. */
 export const run = async (id: string): Promise<void> => {
   // A menu entry is the person's next step: any menu of the editor's own still open would lie over what it opens.
@@ -185,14 +209,16 @@ export const run = async (id: string): Promise<void> => {
 
   if (id === 'play') {
     if (isPlaying()) stopPlaying();
-    else await h.launchNewPreview();
+    else await playAgain();
     return;
   }
   if (id === 'restart') {
-    stopPlaying();
-    await h.launchNewPreview();
+    await playAgain();
     return;
   }
+  if (id === 'fullScreen') return playFullScreen();
+  // Anything else is done to the game being made: it is what shows next.
+  if (isPlaying()) stopPlaying();
   if (id === 'rules') {
     const scene = name || scenesOf(e.project)[0];
     if (!scene) return;
@@ -384,6 +410,14 @@ export const startAutoraRail = () => {
       ? `${scene.clientWidth}x${scene.clientHeight}`
       : `${window.innerWidth}x${window.innerHeight}`;
   };
+  /* A 3D world is not laid out inside the game's screen (its camera goes about in it), so what comes up is all of it. */
+  const isWorld = (shown: any) => {
+    const layout = shown.props && shown.props.layout;
+    const objects = layout && layout.getObjects && layout.getObjects();
+    for (let i = 0; objects && i < objects.getObjectsCount(); i++)
+      if (objects.getObjectAt(i).getType().startsWith('Scene3D::')) return true;
+    return false;
+  };
   const fitScene = () => {
     const shown = hands() ? sceneEditorOf(hands().activeTab()) : null;
     if (!shown || !shown.editorDisplay || !shown.state) return;
@@ -406,7 +440,8 @@ export const startAutoraRail = () => {
     if (theirs) return;
     setTimeout(() => {
       if (!shown.editorDisplay) return;
-      shown.zoomToInitialPosition();
+      if (isWorld(shown)) shown.zoomToFitContent();
+      else shown.zoomToInitialPosition();
       setTimeout(() => {
         fit.zoom = zoom();
         fit.x = at().viewX;

@@ -232,3 +232,19 @@ export function mergeShapes(
     return shapes.map((s) => ({ points: s.points, holes: s.holes || [] }));
   }
 }
+
+/** Two sides of an outline that run through each other (by the corner each starts at), or null. Sides that only meet at a corner do not. */
+export function crossing(ring: Point2D[]): [number, number] | null {
+  const n = ring.length;
+  const side = (a: Point2D, b: Point2D, p: Point2D) => (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+  for (let i = 0; i < n; i++) {
+    const [a, b] = [ring[i], ring[(i + 1) % n]];
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      const [c, d] = [ring[j], ring[(j + 1) % n]];
+      if (Math.max(a.x, b.x) < Math.min(c.x, d.x) || Math.max(c.x, d.x) < Math.min(a.x, b.x) || Math.max(a.y, b.y) < Math.min(c.y, d.y) || Math.max(c.y, d.y) < Math.min(a.y, b.y)) continue;
+      if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return [i, j];
+    }
+  }
+  return null;
+}

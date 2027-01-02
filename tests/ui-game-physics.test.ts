@@ -142,7 +142,7 @@ async function main() {
         console.log("      project: depth " + proj.content.depth + " res " + (await project()).resources.resources.filter((r: Json) => /Barrel/.test(r.name)).map((r: Json) => r.file).join(","));
       }
       if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-${Date.now()}.png` });
-      await editor().getByRole("button", { name: "Stop" }).click();
+      await page.locator(".gm-stop").click();
       await waitFor("the game to stop", async () => (await editor().locator("#autora-play").count()) === 0);
       return heights;
     };

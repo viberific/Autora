@@ -11,6 +11,7 @@
     "tests/finish-3d.test.ts",
     "tests/looks-3d.test.ts",
     "tests/play-3d.test.ts",
+    "tests/round-3d.test.ts",
     "tests/forces-3d.test.ts",
     "tests/hold-3d.test.ts",
     "tests/way-3d.test.ts",

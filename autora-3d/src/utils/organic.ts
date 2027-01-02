@@ -168,14 +168,20 @@ export function blendMesh(parts: BlendPart[], opts: { smooth: number; detail: nu
   const pad = Math.max(k, ...parts.map((p) => p.smooth ?? 0)) + 1;
   const lo = { x: Math.min(...boxes.map((b) => b.lo.x)) - pad, y: Math.min(...boxes.map((b) => b.lo.y)) - pad, z: Math.min(...boxes.map((b) => b.lo.z)) - pad };
   const hi = { x: Math.max(...boxes.map((b) => b.hi.x)) + pad, y: Math.max(...boxes.map((b) => b.hi.y)) + pad, z: Math.max(...boxes.map((b) => b.hi.z)) + pad };
-  const longest = Math.max(hi.x - lo.x, hi.y - lo.y, hi.z - lo.z);
+  let longest = Math.max(hi.x - lo.x, hi.y - lo.y, hi.z - lo.z);
   if (!(longest > 0) || !Number.isFinite(longest)) bad('The parts have no size.');
   let detail = Math.max(8, Math.min(MAX_DETAIL, Math.round(opts.detail)));
+  // A surface in the grid's outermost cells is not closed there (a ball would have a hole at each pole): keep a cell and a half clear of it all round.
+  const clearOf = (1.5 * longest) / (detail - 3);
+  if (clearOf > 1) {
+    for (const axis of ['x', 'y', 'z'] as const) { lo[axis] -= clearOf; hi[axis] += clearOf; }
+    longest += 2 * clearOf;
+  }
   const points = (d: number) => {
     const c = longest / d;
     return (Math.ceil((hi.x - lo.x) / c) + 1) * (Math.ceil((hi.y - lo.y) / c) + 1) * (Math.ceil((hi.z - lo.z) / c) + 1);
   };
-  while (detail > 8 && points(detail) * parts.length > BUDGET) detail = Math.floor(detail * 0.9);
+  while (detail > 8 && points(detail) * parts.length > BUDGET) detail = Math.max(8, Math.floor(detail * 0.9));
   const cell = longest / detail;
   const nx = Math.ceil((hi.x - lo.x) / cell) + 1;
   const ny = Math.ceil((hi.y - lo.y) / cell) + 1;

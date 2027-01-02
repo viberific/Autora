@@ -5,7 +5,7 @@
 
 import { fine } from './fine';
 import { Body3D, DrawSession, Frame, Point2D } from '../types';
-import { getPolygonSignedArea } from './geometry';
+import { getPolygonSignedArea, crossing } from './geometry';
 import { withOutline } from './outline';
 
 /** Smallest outline worth keeping, in mm. */
@@ -104,7 +104,8 @@ export function shapeOutline(s: Pick<DrawSession, 'points' | 'bends'>, least = M
   if (s.points.length < 3) return null;
   const flat = sketchOutline(s.points, s.bends, true);
   const area = getPolygonSignedArea(flat);
-  if (Math.abs(area) < least * least) return null;
+  // Sides that run through each other have no one inside to fill.
+  if (Math.abs(area) < least * least || crossing(flat)) return null;
   return { name: 'Sketch', basePoints: area < 0 ? flat.slice().reverse() : flat };
 }
 

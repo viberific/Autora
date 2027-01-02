@@ -2,6 +2,7 @@ import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import App from './App.tsx';
+import { Stopped } from './components/Stopped';
 import {initManifold} from './utils/manifoldBoolean';
 import './index.css';
 
@@ -23,7 +24,9 @@ initManifold(wasmUrl)
   .finally(() => {
     createRoot(document.getElementById('root')!).render(
       <StrictMode>
-        <App />
+        <Stopped>
+          <App />
+        </Stopped>
       </StrictMode>,
     );
   });

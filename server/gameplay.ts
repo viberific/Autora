@@ -91,6 +91,10 @@ export interface Played {
   /** Frames the page drew during the run, so a frozen game is told from a still one. */
   frames: number;
   seconds: number;
+  /** The keys the game asked about while it ran (overlay/GDJS/Runtime/autora-play.js), null when its page cannot say. */
+  keys: string[] | null;
+  /** Whether it reads the mouse or a touch. */
+  pointer: boolean;
 }
 
 const sha = (b: Buffer) => createHash("sha1").update(b).digest("hex");
@@ -171,6 +175,8 @@ export async function playPreview(
     }
     const frames = Number(await page.evaluate("globalThis.__frames").catch(() => 0)) || 0;
     const changed = shots.length > 1 && sha(shots[0]!.png) !== sha(shots[shots.length - 1]!.png);
-    return { shots, problems, changed, frames, seconds: Math.round((Date.now() - started) / 100) / 10 };
+    const heard = (await page.evaluate("globalThis.autoraPlayKeys ? globalThis.autoraPlayKeys() : null").catch(() => null)) as { keys: Array<{ key: string; says?: string }>; fingers: boolean } | null;
+    const keyNames = heard ? heard.keys.map((k) => (k.says ? `${k.key} (${k.says})` : k.key).slice(0, 40)).slice(0, 40) : null;
+    return { shots, problems, changed, frames, keys: keyNames, pointer: Boolean(heard?.fingers), seconds: Math.round((Date.now() - started) / 100) / 10 };
   }, { cancelled: options.cancelled, onCancel: options.onCancel }, { viewport: { width, height } });
 }
