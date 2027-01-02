@@ -233,6 +233,32 @@ async function main() {
       assert.equal(await page.evaluate(() => document.querySelector(".pa-board")!.scrollTop), 0, "the canvas never scrolls out from under its chrome");
     });
 
+    await test("several panels picked with Shift share one menu, with no bar over the canvas: group them, put them all away (CH-3, S-C5a)", async () => {
+      await page.locator(".pa-board").press("/");
+      await page.fill(".pa-summon-q", "slider");
+      await page.locator(".pa-summon [data-recipe]").first().click();
+      await until("a second panel", async () => (await page.locator(".pa-panel").count()) >= 2);
+      await page.getByRole("button", { name: "Show all work" }).first().click();
+      await sleep(600);
+      const panels = page.locator(".pa-panel"), first = panels.nth(0), second = panels.nth(1);
+      for (const p of [first, second]) { await p.hover(); await p.locator(".pa-title").click({ modifiers: ["Shift"] }); }
+      assert.equal(await page.getByRole("toolbar", { name: "Picked panels" }).count(), 0);
+      const ids = [await first.getAttribute("data-panel"), await second.getAttribute("data-panel")];
+      const menu = page.getByRole("menu", { name: "2 panels" });
+      await second.locator(".pa-title").click({ button: "right" });
+      await menu.getByRole("menuitem", { name: "Group", exact: true }).click();
+      await until("grouped", async () => { const g = (await doc()).panels.filter((p: any) => ids.includes(p.id)).map((p: any) => p.group); return g.length === 2 && !!g[0] && g[0] === g[1]; });
+      await first.locator(".pa-title").click({ button: "right" });
+      await menu.getByRole("menuitem", { name: "Put away 2 panels" }).click();
+      await until("both away", async () => (await doc()).panels.filter((p: any) => ids.includes(p.id)).length === 0);
+      for (let i = 0; i < 2; i += 1) {
+        const at = await emptySpot(page);
+        await page.mouse.click(at.x, at.y, { button: "right" });
+        await page.getByRole("menu", { name: "Board", exact: true }).getByRole("menuitem", { name: /^Put away/ }).hover();
+        await page.getByRole("menu", { name: /^Put away/ }).getByRole("menuitem").first().click();
+      }
+    });
+
     await test("a photo's own menu undoes its step and redoes it, naming it; the board's menu has no Undo (decision 3)", async () => {
       assert.equal(await page.locator(".pa-history").count(), 0, "no bar of its own");
       const exp = async () => Number((await doc()).surfaces.find((x: { id: string }) => x.id === photoId).params.exposure);

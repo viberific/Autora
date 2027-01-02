@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { keptAs } from "./SaveButton";
+import { showHistory } from "../lib/pieceHistory";
+import { keptAs, makeCopy } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
 import { useWindowFull } from "../lib/fullscreen";
 import { beforeLeaving } from "../lib/leaving";
@@ -409,7 +410,8 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
     const maxed = pieceStatusOf("game").maxed;
     items.push(fileGroup({ key: "game",
       save: { act: saveNow, off: !r }, open: () => setLoadNonce((n) => n + 1),
-      undo: { act: go("undo"), off: !r || (r.on === "scene" && !r.canUndo) }, redo: { act: go("redo"), off: !r || (r.on === "scene" && !r.canRedo) },
+      ...(r ? { duplicate: () => void makeCopy("game", sessionId, written).catch((err: unknown) => setTrouble(`No copy was made: ${err instanceof Error ? err.message : String(err)}`)) } : {}),
+      undo: { act: go("undo"), off: !r || (r.on === "scene" && !r.canUndo) }, redo: { act: go("redo"), off: !r || (r.on === "scene" && !r.canRedo) }, history: () => showHistory({ session: sessionId, mode: "game" }),
       max: { act: () => { if (!pieceAction("game", "max")) setFull(!full); }, maxed: !!maxed || (phone && full) },
       out: r ? [{ label: "Export web game…", icon: <IconDownload size={15} />, act: go("export") }] : [] }));
     const ag = autoraGroup({ writes });

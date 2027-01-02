@@ -21,16 +21,16 @@
   /* In a tool the bars keep their height, so from far out a button would swell past its own. There one is gone to, not pressed. */
   .pw-engine-body { --tap: min(calc(44px / var(--pa-z, 1)), 56px); }
   :is(.pa-head-acts button, .pa-list-acts button, .pa-tick, .pa-more,
-    .pa-brd-acts button, .pa-selbar button, .st-icon, .st-link, .st-ms, .nb-entry-acts button) { position: relative; }
+    .pa-brd-acts button, .st-icon, .st-link, .st-ms, .nb-entry-acts button) { position: relative; }
   :is(.pa-head-acts button, .pa-list-acts button, .pa-tick, .pa-more,
-    .pa-brd-acts button, .pa-selbar button, .st-icon, .st-link, .st-ms, .nb-entry-acts button)::after {
+    .pa-brd-acts button, .st-icon, .st-link, .st-ms, .nb-entry-acts button)::after {
     content: ""; position: absolute; inset: calc(-11px / var(--pa-z, 1));
   }
   .pa-tick { width: calc(20px / var(--pa-z, 1)); height: calc(20px / var(--pa-z, 1)); }
   .pa-list li { padding-block: 6px; }
   .pa-list-acts button { font-size: var(--fs-sm); padding: 0 6px; }
 
-  .pa-select-btn, .pa-selbar button { min-height: calc(40px / var(--pa-z, 1)); }
+  .pa-select-btn { min-height: calc(40px / var(--pa-z, 1)); }
 
   /* Music and the other studio windows. */
   .st-icon, .st-tool, .win-save, .st-window .pdf-full-btn, .st-window.is-phone .st-icon { min-width: var(--tap, 44px); min-height: var(--tap, 44px); }

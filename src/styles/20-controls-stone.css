@@ -190,7 +190,7 @@ body::before {
 .composer::before { background: none; }
 
 /* What floats over the work or the words: solid panes now, never frosted. */
-.shot-picker, .slash-menu, .mode-menu, .mode-sel-sheet, .pane-follow, .gm-back, .shot-menu, .pa-summon, .pa-selbar,
+.shot-picker, .slash-menu, .mode-menu, .mode-sel-sheet, .pane-follow, .gm-back, .shot-menu, .pa-summon,
 .pa-toast, .pa-panel, .todo-dock, .jump-pill, .notice {
   background: var(--s1);
   border-color: var(--border-strong);

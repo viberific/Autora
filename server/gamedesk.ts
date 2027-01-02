@@ -31,7 +31,10 @@ import { keptRev, moveOn, nextRev, pageOf, revToKeep, sign, signedBy, type KeptR
 import catalogJson from "./game-catalog.json";
 import starterJson from "./game-starter.json";
 import { artifactPath, getArtifact, type Artifact } from "./artifacts";
-import { keepBefore, pieceName, savePiece, startOver } from "./piecefile";
+import { addCommand, openPersonRun, type OfficeCommand } from "./commandlog";
+import { describeGameChange } from "./gamelog";
+import { historyRows, keepsHistory, wentBack } from "./piecehistory";
+import { copyPiece, keepBefore, pieceName, savePiece, startOver } from "./piecefile";
 import { chatTitle } from "./folders";
 import { playPreview, parseSteps, type Played } from "./gameplay";
 import { CONTROLS_VARIABLE, FEEL_VARIABLE, JS_EVENT, PLAYER_3D_EVENT, TEMPLATE_NOTES } from "./game-rules";
@@ -122,6 +125,13 @@ interface Entry extends Signed {
   changedAt: number;
   /** Objects made from the 3D model that follow it (object name: what it was made of). */
   models: Record<string, ModelLink>;
+  /** Every change to the game as a command (who, what), oldest first: its History (commandlog.ts). Kept on disk beside the game. */
+  log: OfficeCommand[];
+  lseq: number;
+  /** The game just before each of the newest commands, by number and packed: what going back goes to. Not kept on disk. */
+  before: Map<number, Buffer>;
+  /** Files the game let go of, and the command that did: deleted once nothing that can be gone back to has them. */
+  letGo: Array<{ n: number; file: string }>;
 }
 
 /** A game object made from part of the chat's 3D model, which is made again whenever those shapes change. */
@@ -151,6 +161,7 @@ const entries = new Map<string, Entry>();
 const listeners = new Set<(session: string) => void>();
 
 const savedName = (session: string) => `game-${session}`;
+const logName = (session: string) => `game-${session}-log`;
 
 /** The editor, built into this server (npm run build): without it the tools are not offered. */
 /** The shapes a placeholder picture can be (game_import placeholder.shape). */
@@ -254,6 +265,7 @@ function entryFor(session: string): Entry {
   let entry = entries.get(session);
   if (!entry) {
     const saved = isSessionId(session) ? readDoc<Saved>(savedName(session)) : null;
+    const log = isSessionId(session) ? readDoc<{ log: OfficeCommand[]; lseq: number }>(logName(session)) : null;
     entry = {
       project: saved?.project ?? null,
       open: Boolean(saved?.open),
@@ -261,6 +273,7 @@ function entryFor(session: string): Entry {
       ...(saved ? keptRev(saved) : { rev: 0, by: "agent" as const }),
       changedAt: 0,
       models: saved?.models ?? {},
+      log: log && Array.isArray(log.log) ? log.log : [], lseq: Number(log?.lseq) || 0, before: new Map(), letGo: [],
     };
     entries.set(session, entry);
     // Objects made from the model follow it from the moment the game is known again (after a restart too).
@@ -287,10 +300,50 @@ function changed(session: string) {
   for (const fn of listeners) fn(session);
 }
 
-/** A new version of the game, from the agent or the person: kept, saved, announced. */
-function commit(session: string, project: Json, by: "agent" | "person") {
+/** How many versions can be gone back to, and how long the person's run of changes counts as one. */
+const KEPT_BEFORE = 30, RUN_MS = 30_000;
+const pack = (project: Json) => zlib.deflateSync(Buffer.from(JSON.stringify(project), "utf8"), { level: 1 });
+const unpack = (data: Buffer): Json => JSON.parse(zlib.inflateSync(data).toString("utf8"));
+
+/** One command in the game's History, or more of the person's run of changes (the same one, said again from where it began). */
+function logCommand(session: string, entry: Entry, next: Json, who: "agent" | "person", said: { name?: OfficeCommand["name"]; line?: string; plain?: string }) {
+  if (!entry.project) return;
+  const name = said.name ?? (who === "person" ? "person_edit" : "agent_edit");
+  const last = entry.log[entry.log.length - 1], at = Date.now(), rev = nextRev(entry);
+  const run = name === "person_edit" && last && at - last.at < RUN_MS ? openPersonRun(entry.log, true) : null;
+  const start = run ? entry.before.get(run.n) : undefined;
+  const line = said.line ?? describeGameChange(start ? unpack(start) : entry.project, next).join("; ");
+  if (run && start) Object.assign(run, { summary: (line || run.summary).slice(0, 400), at, rev });
+  else if (line) {
+    const cmd = addCommand(entry.log, ++entry.lseq, { who, name, at, rev, before: entry.lseq, summary: line, ...(said.plain ? { plain: said.plain } : {}) });
+    entry.before.set(cmd.n, pack(entry.project));
+    while (entry.before.size > KEPT_BEFORE) entry.before.delete(entry.before.keys().next().value as number);
+    const oldest = entry.before.keys().next().value as number;
+    for (const f of entry.letGo.filter((x) => x.n < oldest)) fs.rmSync(path.join(assetsDir(session), f.file), { force: true });
+    entry.letGo = entry.letGo.filter((x) => x.n >= oldest);
+  } else return;
+  saveDoc(logName(session), () => ({ log: entry.log, lseq: entry.lseq }));
+}
+
+/** The person goes back to just before command n, from History: a new change on top, so it can be taken back too. */
+function revertGame(session: string, n: number): string | null {
+  const entry = entryFor(session), cmd = entry.log.find((c) => c.n === n), prior = entry.before.get(n);
+  if (!cmd) return "That change is not in the history.";
+  if (!prior) return "The game from before that change is no longer kept (only the last 30 are, and none survive a restart).";
+  // Reaches the window as the agent's, or the person's own window would not load it.
+  commit(session, unpack(prior), "agent", { who: "person", name: "revert", line: `went back to before command ${n} (${cmd.summary.slice(0, 80)})`, plain: wentBack(cmd) });
+  // What follows the 3D model is made from it as it is now.
+  for (const m of Object.values(entry.models)) delete m.made;
+  void refreshFromModel(session).catch(() => undefined);
+  return null;
+}
+
+/** A new version of the game, from the agent or the person: kept, saved, announced. `said`: what History says of it, when it is not
+    for the two versions to tell. */
+function commit(session: string, project: Json, by: "agent" | "person", said: { who?: "agent" | "person"; name?: OfficeCommand["name"]; line?: string; plain?: string } = {}) {
   const entry = entryFor(session);
   normalize(project);
+  logCommand(session, entry, project, said.who ?? by, said);
   entry.project = project;
   moveOn(entry);
   entry.by = by;
@@ -339,7 +392,7 @@ export function gamePanel(session: string, bind: string, value: unknown, object:
   const entry = entryFor(session);
   setOpen(session, true);
   if (who === "person") entry.quiet = nextRev(entry);
-  commit(session, next, "agent");
+  commit(session, next, "agent", { who });
   return { ok: true, did: done.did, live: typeof value === "number" ? liveChange(next, bind, value, object) : null };
 }
 
@@ -360,7 +413,7 @@ export function dropGame(session: string) {
   entries.delete(session);
   previews.delete(session);
   if (!isSessionId(session)) return;
-  fs.rmSync(path.join(stateDir(), `${savedName(session)}.json`), { force: true });
+  for (const name of [savedName(session), logName(session)]) fs.rmSync(path.join(stateDir(), `${name}.json`), { force: true });
   fs.rmSync(assetsDir(session), { recursive: true, force: true });
 }
 
@@ -411,7 +464,7 @@ export function loadGame(session: string, data: Buffer): { ok: boolean; error?: 
   const entry = entryFor(session);
   setOpen(session, true);
   entry.by = "agent";
-  commit(session, project, "agent");
+  commit(session, project, "agent", { who: "person", name: "open", line: "opened a game from Artifacts" });
   return { ok: true };
 }
 
@@ -431,7 +484,7 @@ function newGame(session: string): Artifact | null {
   const kept = keepBefore(gameFile(session, entry.project, "Kept before a new game was started"));
   startOver(session, "game");
   entry.models = {}; // those objects followed the model in the game that is gone
-  commit(session, starter(), "agent");
+  commit(session, starter(), "agent", { who: "person", name: "open", line: "started a new game" });
   return kept;
 }
 
@@ -1260,7 +1313,7 @@ async function refreshFromModel(session: string): Promise<void> {
     changedAny = true;
   }
   persist(session);
-  if (changedAny) commit(session, project, "agent");
+  if (changedAny) commit(session, project, "agent", { name: "linked", line: "brought what is made from the 3D model up to date" });
 }
 
 const contentKey = (bytes: Buffer) => createHash("sha1").update(bytes).digest("hex").slice(0, 12);
@@ -1271,17 +1324,20 @@ const contentKey = (bytes: Buffer) => createHash("sha1").update(bytes).digest("h
  */
 function keepModel(session: string, base: string, glb: Buffer): { file: string; url: string; kind: string } {
   const file = assetName(`${base}-${contentKey(glb)}.glb`);
+  const entry = entryFor(session);
+  entry.letGo = entry.letGo.filter((x) => x.file !== file); // in use again
   if (fs.existsSync(path.join(assetsDir(session), file))) return { file, url: `/api/game/${session}/assets/${encodeURIComponent(file)}`, kind: "model3D" };
   return keepAsset(session, file, glb);
 }
 
-/** Removes a file this game kept, given its address, when it is one of its own. */
+/** Lets go of a file this game kept, given its address, when it is one of its own: it is deleted once no version in History that can be gone back to has it. */
 function dropOwnAsset(session: string, url: string): void {
   const prefix = `/api/game/${session}/assets/`;
   if (!url.startsWith(prefix)) return;
   const file = decodeURIComponent(url.slice(prefix.length));
   if (file.includes("/") || file.includes("..")) return;
-  fs.rmSync(path.join(assetsDir(session), file), { force: true });
+  const entry = entryFor(session);
+  entry.letGo.push({ n: entry.lseq + 1, file });
 }
 
 /**
@@ -1621,6 +1677,8 @@ export function gameRoutes(app: Express, opts: { exists: (session: string) => bo
     return id;
   };
 
+  keepsHistory("game", { rows: (session) => historyRows(entryFor(session).log, (c) => entryFor(session).before.has(c.n)), back: revertGame });
+
   app.get("/api/game/:session", (req, res) => {
     const id = known(req, res);
     if (id) res.json(gameState(id));
@@ -1698,7 +1756,7 @@ export function gameRoutes(app: Express, opts: { exists: (session: string) => bo
     const project = projectOf(id);
     if (!looksLikeGame(project)) return res.status(404).json({ error: "There is no game yet." });
     try {
-      const art = savePiece(gameFile(id, project, "Saved from Games (a GDevelop project)"));
+      const art = (req.query.copy !== undefined ? copyPiece : savePiece)(gameFile(id, project, "Saved from Games (a GDevelop project)"));
       res.json({ artifact: art.id, name: art.name });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });

@@ -28,6 +28,7 @@ export function fileGroup(p: {
   undo?: Step;
   redo?: Step;
   history?: Act;
+  /** A copy of the file. Ctrl+D is the canvas's own pieces' only: in a hosted one it copies what is picked there. */
   duplicate?: Act;
   /** Block ③'s own extras ("Clear", a phone's "Page view"). */
   piece?: BoardMenuEntry[];
@@ -60,7 +61,7 @@ export function fileGroup(p: {
     ],
     [
       { label: FILE_WORDS.rename, icon: <IconEdit size={15} />, act: w(p.rename ?? board("rename")), keys: shortcut("rename") },
-      ...(p.duplicate ? [{ label: FILE_WORDS.duplicate, icon: <IconCopy size={15} />, act: w(p.duplicate), keys: shortcut("duplicate") }] : []),
+      ...(p.duplicate ? [{ label: FILE_WORDS.duplicate, icon: <IconCopy size={15} />, act: w(p.duplicate), ...(p.key ? {} : { keys: shortcut("duplicate") }) }] : []),
       ...(p.link || s.links ? [{ label: FILE_WORDS.linkto, icon: <IconLink size={15} />, act: w(p.link ?? board("linkto")) }] : []),
       { label: maxed ? FILE_WORDS.restore : FILE_WORDS.max, icon: maxed ? <IconMinimize size={15} /> : <IconMaximize size={15} />, act: w(p.max?.act ?? board("max")) },
       ...(p.piece ?? []),

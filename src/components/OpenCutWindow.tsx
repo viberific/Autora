@@ -1,3 +1,4 @@
+import { sayOnCanvas } from "../lib/panaceaBridge";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useBootWatch } from "../lib/bootWatch";
@@ -442,6 +443,9 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
     const undo = own("undo"), redo = own("redo");
     items.push(fileGroup({ key: "video", wrap: run,
       save: { act: saveNow, off: !desk.name }, open: () => setLoadNonce((n) => n + 1),
+      // The editor's own copy of the project, listed with the others under Projects.
+      ...(desk.projectId && desk.name ? { duplicate: () => void toFrame("save", {}).then(() => toFrame("project_duplicate", { projectId: desk.projectId }))
+        .then(() => sayOnCanvas(`Made a copy of ${desk.name}, listed under Projects`), (err: unknown) => setTrouble(`No copy was made: ${err instanceof Error ? err.message : String(err)}`)) } : {}),
       undo: { act: tool("undo"), off: !undo }, redo: { act: tool("redo"), off: !redo }, history: () => showHistory({ session: sessionId, mode: "video" }), out }));
     const ag = autoraGroup({ wrap: run, writes, control: { mine, act: () => void holdSurface(sessionId, "video", !mine) } });
     if (ag) items.push(ag);

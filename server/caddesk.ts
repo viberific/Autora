@@ -24,7 +24,7 @@ import { keptRev, moveOn, nextRev, pageOf, refused, revToKeep, sign, signedBy, s
 import { pictureForAgent } from "./cadpicture";
 import { runCadJob } from "./cadworker";
 import { saveArtifact, type Artifact } from "./artifacts";
-import { keepBefore, pieceName, savePiece, startOver } from "./piecefile";
+import { copyPiece, keepBefore, pieceName, savePiece, startOver } from "./piecefile";
 import { FileRefError, readFileRef } from "./fileref";
 import { picturesOf, restorePictures } from "../src/lib/cadPictures";
 import { chatTitle } from "./folders";
@@ -723,6 +723,8 @@ export function cadRoutes(app: Express, opts: {
     if (opts.off()) return res.status(403).json({ error: "Autora 3D is switched off on the Tools page." });
     try {
       const engine = await engineOf(id);
+      // The model itself, which opens again as it is.
+      if (req.query.copy !== undefined) return res.json({ name: copyPiece(modelFile(id, engine, "")).name });
       // A model of its own to export: the person's Save does not wait behind what the agent is having worked out.
       const out = await awayFrom(new (await loadCore()).Engine(engine.getDoc())).execute("export", { format: "glb" });
       if (!out.ok) return res.status(400).json({ error: asAgentSees(out.error ?? "There is nothing to save.") });

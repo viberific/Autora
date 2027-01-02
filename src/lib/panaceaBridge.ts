@@ -25,6 +25,10 @@ export function announceLoaded(result: LoadResult) {
   window.dispatchEvent(new CustomEvent<LoadResult>(PANACEA_LOADED, { detail: result }));
 }
 
+export const CANVAS_SAYS = "autora:canvas-says";
+/** A line said on the canvas for a moment ("Made a copy, …"), from a piece with no place of its own for one. */
+export const sayOnCanvas = (text: string) => void window.dispatchEvent(new CustomEvent<string>(CANVAS_SAYS, { detail: text }));
+
 /** Save the canvas to Artifacts, as the window's own Save does; what it was kept as. */
 export function keepCanvas(): Promise<string> {
   return keeper ? keeper() : Promise.reject(new Error("There is no canvas work to save yet."));

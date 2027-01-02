@@ -7,7 +7,7 @@ import { asPage, madeElsewhere, overtaken } from "../lib/page";
 import { AWAY, useAway } from "../lib/away";
 import { together } from "../lib/together";
 import { useFrameFlush } from "../lib/frameFlush";
-import { keptAs, settle } from "./SaveButton";
+import { keptAs, makeCopy, settle } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
 import { cadStateNow, onCadState, useCadState } from "../lib/caddesk";
 import { onPieceAction, setPieceStatus } from "../lib/pieceBus";
@@ -452,6 +452,7 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
     const clear = byId.get("clear");
     items.push(fileGroup({ key: "cad",
       save: { act: saveNow, off: shapes === 0 }, open: () => setLoadNonce((n) => n + 1),
+      ...(shapes > 0 ? { duplicate: () => void makeCopy("cad", sessionId, written).catch((err: unknown) => setTrouble(`No copy was made: ${err instanceof Error ? err.message : String(err)}`)) } : {}),
       undo: { act: tool("undo"), off: !byId.has("undo") }, redo: { act: tool("redo"), off: !byId.has("redo") }, history: () => showHistory({ session: sessionId, mode: "cad" }),
       piece: clear && clear.group === "File" ? [{ ...entry(clear), icon: <IconTrash size={15} /> }] : [],
       out: m.entries.filter((e) => e.group === "File" && e.id.startsWith("export:")).map((e) => ({ ...entry(e), icon: <IconDownload size={15} /> })) }));

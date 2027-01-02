@@ -18,7 +18,7 @@ import { beforeLeaving } from "../lib/leaving";
 import { asPage, madeElsewhere, overtaken } from "../lib/page";
 import { AWAY, useAway } from "../lib/away";
 import { useFrameFlush } from "../lib/frameFlush";
-import { keptAs, settle } from "./SaveButton";
+import { keptAs, makeCopy, settle } from "./SaveButton";
 import { LoadButton } from "./LoadButton";
 import { UNSENT, sendWords } from "../lib/sendWords";
 import { showHistory } from "../lib/pieceHistory";
@@ -399,6 +399,7 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
     // The one File group (S-W3); who makes the picture (S-G1) in Autora.
     items.push(fileGroup({ key: "photo",
       save: { act: saveNow, off: !picture }, open: () => setLoadNonce((n) => n + 1),
+      ...(picture ? { duplicate: () => void makeCopy("photo", sessionId, written).catch((err: unknown) => setTrouble(`No copy was made: ${err instanceof Error ? err.message : String(err)}`)) } : {}),
       undo: { act: go("c:edit.undo"), off: !d?.canUndo }, redo: { act: go("c:edit.redo"), off: !d?.canRedo }, history: () => showHistory({ session: sessionId, mode: "photo" }),
       max: { act: () => { if (!pieceAction("photo", "max")) setFull(!full); }, maxed: !!maxed || (phone && full) },
       out: downloads }));

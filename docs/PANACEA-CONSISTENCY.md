@@ -37,7 +37,7 @@ Still open:
 - **FG-5:** Duplicate for the media apps (Music, Video, Images, Games, 3D) needs a server route to copy each. Their File groups
   leave it out until then. (New is there since 0.9.513; History is one list for every piece that keeps a log, CH-8. A game keeps
   none, so it has no History.)
-- **CH-3:** the "N picked · Group · Put away" bar for several panels is kept for now (selection chrome, S-C2).
+- **CH-3:** the "N picked · Group · Put away" bar for several panels is gone since 0.9.559: its entries are in the menu of any of the picked panels.
 - **CH-4 and PH-1:** the "⋯" on a picked panel or board card is still a finger's way into the menu; long press there is
   not built.
 - **CH-7 and PH-4:** not looked at in a browser by a person or on a real phone. (CH-6 was, 2026-12-23: nothing of GDevelop's own

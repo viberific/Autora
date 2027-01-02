@@ -130,7 +130,7 @@ const takenInside = (e: WheelEvent) => !!(e.target as HTMLElement).closest(".pa-
  * right-click for the canvas menu (New, with a Control… under Think & data, or press /), Shift+drag to pick several, drop a
  * file or paste a table to add a piece. Every piece has a handle above it, not a title bar (docs/PANACEA-SPEC.md, S-W2).
  */
-export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes, actions, selected, setSelected, onPick, onFocus, onFiles, onLink, onJoined, onPaste, onPasteHere, onRemoveSurface, onDuplicateSurface, onCopySurfaces, onSay, onSurfaceSize, onMoved, handle, children,
+export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes, actions, selected, setSelected, onPick, onFocus, onFiles, onLink, onJoined, onPaste, onPasteHere, onRemoveSurface, onDuplicateSurface, onCopySurfaces, onPanels, onSay, onSurfaceSize, onMoved, handle, children,
   hosted = [], ready = true, followTarget, onJumpWork, onCloseWork, navigationHost, onNewFile, onNewWork, onOpenFile, onSaveCanvas, onEndJoin, following = false, followWaiting = false, lit, onFollow, hintFirstPiece = false, onHinted, history, putAway = [] }: {
   canvas: Canvas;
   fresh: ReadonlySet<string>;
@@ -161,6 +161,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   onCopySurfaces?: (ids: readonly string[], cut: boolean) => void;
   /** A line shown to the person for a moment: the answer to something they just did ("Those cannot be linked: …"). */
   onSay?: (text: string) => void;
+  /** Several picked panels (Shift+click), from the menu of any of them: put in a group or out of one, and put away. */
+  onPanels?: { grouped: boolean; group: () => void; putAway: () => void };
   onSurfaceSize: (s: Surface, px: { w: number; h: number }) => void;
   onMoved: (panel: Panel, box: { x: number; y: number; w: number }) => void;
   handle: MutableRefObject<BoardHandle | null>;
@@ -2073,6 +2075,13 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       {panelMenu && (() => {
         const p = canvas.panels.find((x) => x.id === panelMenu.id);
         if (!p) return null;
+        // On one of several picked panels the menu is for all of them, as it is for pieces (S-C5a).
+        if (onPanels && selected.size > 1 && selected.has(p.id)) {
+          return <BoardMenu x={panelMenu.x} y={panelMenu.y} label={`${selected.size} panels`} onClose={() => setPanelMenu(null)} items={[
+            { label: onPanels.grouped ? "Ungroup" : "Group", icon: <IconGrid size={15} />, act: onPanels.group },
+            { label: `Put away ${selected.size} panels`, icon: <IconX size={15} />, act: onPanels.putAway },
+          ]} />;
+        }
         const items: BoardMenuItem[] = [
           { label: "Why it's here", icon: <IconInfo size={15} />, controls: () => (
             <div className="pa-why">

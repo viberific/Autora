@@ -30,7 +30,7 @@ import {
   type BassStyle, type Chord, type ChordStyle, type Clip, type DrumStyle, type MelodyContour, type MelodyDensity, type InstrumentId, type Note, type Project, type Track,
 } from "../src/lib/studio/model";
 import { MAX_ARTIFACT_BYTES, freeArtifactName, saveArtifact, type Artifact } from "./artifacts";
-import { keepBefore, savePiece, startOver } from "./piecefile";
+import { copyPiece, keepBefore, savePiece, startOver } from "./piecefile";
 import { chatTitle } from "./folders";
 import { stateDir } from "./state";
 import { addCommand, logText, openPersonRun, type OfficeCommand } from "./commandlog";
@@ -952,7 +952,7 @@ export function studioRoutes(app: Express, opts: {
     const e = entryFor(id);
     if (!e.project) return res.status(404).json({ error: "There is no song yet." });
     try {
-      const art = savePiece(songFile(id, e.project, "Saved from Music"));
+      const art = (req.query.copy !== undefined ? copyPiece : savePiece)(songFile(id, e.project, "Saved from Music"));
       res.json({ artifact: art.id, name: art.name });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });

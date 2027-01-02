@@ -69,6 +69,11 @@ export function savePiece(k: Kept): Artifact {
   return art;
 }
 
+/** Duplicate (S-W3): the piece as it is now, as a file of its own called "… copy". The one on the canvas stays the one it was. */
+export function copyPiece(k: Kept): Artifact {
+  return saveArtifact({ origin: "user", name: freeArtifactName(`${titled(k)} copy`, k.ext, k.session), data: k.data, mime: k.mime, session: k.session, note: `A copy of ${titled(k)}`, app: k.app });
+}
+
 /** A piece about to make way for a new one, kept beside whatever was saved of it: the file it is in, which may be there already. */
 export function keepBefore(k: Kept): Artifact {
   const same = listArtifacts().find((a) => a.session === k.session && a.app === k.app && a.size === k.data.byteLength

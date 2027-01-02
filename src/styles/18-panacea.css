@@ -762,12 +762,9 @@ input.is-sliding { border-color: var(--accent-light); color: var(--accent-light)
 .pa-canvas-bar:is(:hover, :focus-within) .st-song-name.is-same { display: revert; }
 .pa-canvas-bar .st-song-name { max-width: 200px; }
 @media (max-width: 1240px) { .pa-canvas-bar .pdf-bar-note { display: none; } }
-/* Both stand at the top of the room for work, in its middle: clear of the dock, of the pieces' handles and of the conversation
+/* At the top of the room for work, in its middle: clear of the dock, of the pieces' handles and of the conversation
    beside them. (translate, not transform: arriving animates transform.) */
-.pa-selbar, .pa-toast { position: absolute; top: 12px; left: 50%; translate: -50% 0; z-index: 6; }
-.pa-selbar { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 12px; background: var(--s1); border: 1px solid var(--border-strong); border-radius: var(--r-pill); box-shadow: var(--shadow); font-size: var(--fs-xs); color: var(--text-2); animation: paArrive var(--dur-2) var(--ease) both; }
-.pa-selbar button { border: 0; background: var(--s3); color: var(--text); font: 500 var(--fs-xs) var(--sans); padding: 5px 10px; border-radius: var(--r-pill); cursor: pointer; }
-.pa-selbar button:hover { background: var(--s4); }
+.pa-toast { position: absolute; top: 12px; left: 50%; translate: -50% 0; z-index: 6; }
 .pa-toast { width: max-content; max-width: min(460px, calc(100% - 160px)); box-sizing: border-box; padding: 8px 16px; background: var(--s2); border: 1px solid var(--border-strong); border-radius: var(--r-xl); box-shadow: var(--shadow); font-size: var(--fs-sm); line-height: 1.4; color: var(--text); text-align: center; animation: paArrive var(--dur-2) var(--ease) both; }
 @media (--phone) { .pa-toast { left: 12px; translate: none; max-width: calc(100% - 76px); } }
 @media (prefers-reduced-motion: reduce) {

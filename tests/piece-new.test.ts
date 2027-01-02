@@ -87,6 +87,17 @@ async function main() {
         assert.deepEqual(await names(s), []);
       });
 
+      await test(`${k.label}: Duplicate keeps a copy in Artifacts that opens as the work itself, and leaves the piece as it was (S-W3)`, async () => {
+        const d = await app.newSession("Copied", "build");
+        await api("POST", `/api/${k.app}/${d}/open?new=1`);
+        await k.work(d);
+        const first = await api("POST", `/api/${k.app}/${d}/keep?copy=1`);
+        assert.match(first.name, new RegExp(` copy\\.${k.kept.replace(/\./g, "\\.")}$`));
+        assert.deepEqual(await names(d), [first.name]);
+        assert.notEqual((await api("POST", `/api/${k.app}/${d}/keep?copy=1`)).name, first.name, "a second copy has a name of its own");
+        assert.ok(await k.has(d));
+      });
+
       await test(`${k.label}: a name given to the piece is the server's, and Save uses it`, async () => {
         await k.work(s);
         assert.ok(await k.has(s));

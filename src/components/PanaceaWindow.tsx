@@ -46,7 +46,7 @@ import { blankTable, retable } from "../lib/panacea/tableEdit";
 import { writeIn } from "./panacea/DataView";
 import { openRoute, startSentence, type NewEntry } from "../lib/panacea/newWork";
 import { windowTitle } from "../lib/panacea/windows";
-import { PANACEA_LOADED, offerKeep } from "../lib/panaceaBridge";
+import { CANVAS_SAYS, PANACEA_LOADED, offerKeep } from "../lib/panaceaBridge";
 import { IconX } from "./Icons";
 import { usePhone } from "../lib/screen";
 import type { HostedWork } from "../lib/workspaceScene";
@@ -722,6 +722,11 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, follo
     window.addEventListener(PANACEA_LOADED, onLoaded);
     return () => window.removeEventListener(PANACEA_LOADED, onLoaded);
   }, [loaded]);
+  useEffect(() => {
+    const onSays = (e: Event) => flash((e as CustomEvent<string>).detail);
+    window.addEventListener(CANVAS_SAYS, onSays);
+    return () => window.removeEventListener(CANVAS_SAYS, onSays);
+  }, [flash]);
   useEffect(() => offerKeep(nativeOpen && doc.ready ? keep : null), [keep, nativeOpen, doc.ready]);
 
   /* Where the canvas's controls are shown: the slot in the app's header. */
@@ -802,14 +807,8 @@ export function PanaceaWindow({ sessionId, hosted = [], nativeOpen = true, follo
           followWaiting={followWaiting}
           lit={doc.fresh}
           onFollow={onFollow}
+          onPanels={{ grouped: selectionGrouped, group, putAway: putAwaySelected }}
         >
-          {selected.size > 1 && (
-            <div className="pa-selbar pa-chrome" role="toolbar" aria-label="Picked panels">
-              <span>{selected.size} picked</span>
-              <button type="button" onClick={group}>{selectionGrouped ? "Ungroup" : "Group"}</button>
-              <button type="button" onClick={putAwaySelected}>Put away</button>
-            </div>
-          )}
           {toast && <div className="pa-toast pa-chrome" role="status">{toast}</div>}
         </Board>
         {opening && (

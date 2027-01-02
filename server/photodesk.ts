@@ -28,7 +28,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { keptRev, moveOn, pageOf, refused, revToKeep, sign, signedBy, stale, type KeptRev, type Signed } from "./frompage";
 import { saveArtifact, type Artifact } from "./artifacts";
-import { keepBefore, pieceName, savePiece, startOver } from "./piecefile";
+import { copyPiece, keepBefore, pieceName, savePiece, startOver } from "./piecefile";
 import { addCommand, logText, openPersonRun, type OfficeCommand } from "./commandlog";
 import { historyRows, keepsHistory, wentBack } from "./piecehistory";
 import { describePhotoChange, photoStepsPlainly } from "./photolog";
@@ -483,6 +483,11 @@ async function newPicture(session: string, params: { width: number; height: numb
 /** The white picture a new Image starts on. */
 const BLANK = { width: 1600, height: 1200, mode: "rgb", depth: 8, background: "white" };
 
+/** The chat's picture as its layered file, which opens again as it is. */
+const layered = (session: string, note: string) => ({
+  session, app: "photo" as const, title: chatTitle(session), fallback: "Picture", ext: "pcraft", data: fs.readFileSync(workFile(session)), note,
+});
+
 /** New > Image: a blank picture. The one that was there is kept in Artifacts first, layers and all; one nothing was done to is
     new already. Called with the chat's turn in the line held (`inLine`). */
 async function startPicture(session: string): Promise<Artifact | null> {
@@ -492,9 +497,7 @@ async function startPicture(session: string): Promise<Artifact | null> {
     return null;
   }
   if (!last || (last.who === "person" && last.name === "open")) return null;
-  const kept = keepBefore({
-    session, app: "photo", title: chatTitle(session), fallback: "Picture", ext: "pcraft", data: fs.readFileSync(workFile(session)), note: "Kept before a new picture was started (with its layers)",
-  });
+  const kept = keepBefore(layered(session, "Kept before a new picture was started (with its layers)"));
   startOver(session, "photo");
   // The window takes it as the agent's change, or the person's own window would not load it (as going back does).
   noteChange(session, "agent", await newPicture(session, BLANK), { who: "person", name: "open", line: "started a new picture" });
@@ -819,6 +822,9 @@ export function photoRoutes(app: Express, opts: {
     if (!id) return;
     if (opts.off()) return res.status(403).json({ error: "Autora Photo is switched off on the Tools page." });
     if (!fs.existsSync(workFile(id))) return res.status(404).json({ error: "There is no picture yet." });
+    if (req.query.copy !== undefined) {
+      try { return res.json({ name: copyPiece(layered(id, "")).name }); } catch (err) { return res.status(500).json({ error: err instanceof Error ? err.message : String(err) }); }
+    }
     if (!cliFile()) return res.status(503).json({ error: "Autora Photo's command line is not built into this server." });
     const out = `keep-${crypto.randomBytes(4).toString("hex")}.png`;
     try {
