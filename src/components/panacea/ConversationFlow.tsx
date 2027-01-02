@@ -16,6 +16,8 @@ interface ConversationFlowProps {
   conversationLabel?: string;
   /** Nothing has been said yet: a phone's sheet is only as tall as its message box, with no empty glass above it. */
   empty?: boolean;
+  /** Nothing has been said, though there is something to read (how to connect a model): the canvas keeps its usual share. */
+  unsaid?: boolean;
   /** A phone's sheet is retracted to its entry strip (Canvas only). On a desktop the conversation is never retracted. */
   collapsed?: boolean;
   /** A phone: opens or retracts the sheet. */
@@ -61,6 +63,7 @@ export function ConversationFlow({
   onPutAway,
   phone = false,
   empty = false,
+  unsaid = false,
   locked = false,
   preview,
   hiddenSteps = 0,
@@ -94,7 +97,7 @@ export function ConversationFlow({
      it was the stop the sheet got caught at between retracted and half. */
   /* With nothing on the canvas yet it is at full, until the person lowers it or work arrives (S-F1a): half a screen of empty canvas is
      of no use to anyone. What they chose over their work is kept for when there is some. */
-  const bare = useCanvasBare() && !empty;
+  const bare = useCanvasBare() && !empty && !unsaid;
   const [lowered, setLowered] = useState(false);
   useEffect(() => { if (!bare) setLowered(false); }, [bare]);
   const level = shut ? 0 : Math.max(locked ? 1 : 0, (bare ? !lowered : stored === "full") ? FULL : 1);

@@ -2286,7 +2286,7 @@ export function App() {
             it and coming back keeps your place in the thread. */}
         <div className="chat-view pw-full-workspace" role="main" hidden={page !== "chat"}>
           <ConversationFlow collapsed={chatShut} onToggle={toggleChat}
-            phone={phoneLayout} empty={chatEmpty && !needsSetup} preview={chatPreview} hiddenSteps={hiddenSteps}
+            phone={phoneLayout} empty={chatEmpty && !needsSetup} unsaid={chatEmpty} preview={chatPreview} hiddenSteps={hiddenSteps}
           conversation={<>
           <Thread
             workspaceHosted
