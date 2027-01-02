@@ -1,5 +1,5 @@
-import { useEffect, useId, useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
-import { useAtFoot, useFoldedNow, useSheetAskedNow, useSheetHeight, type PreviewLine, type Sheet } from "./chatLayout";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useAtFoot, useCanvasBare, useFoldedNow, useSheetAskedNow, useSheetHeight, type PreviewLine, type Sheet } from "./chatLayout";
 import { CHAT, CHAT_FOOT, setChatHeight, setChatWidth, usePane } from "../../lib/panes";
 import { AutoraMark } from "../AutoraMark";
 import { IconUser } from "../Icons";
@@ -92,7 +92,12 @@ export function ConversationFlow({
   const [stored, setStored] = useSheetHeight();
   /* The sheet has three heights now: canvas only (retracted), half and full. "A little" (a third of the screen) is gone:
      it was the stop the sheet got caught at between retracted and half. */
-  const level = shut ? 0 : Math.max(locked ? 1 : 0, stored === "full" ? FULL : 1);
+  /* With nothing on the canvas yet it is at full, until the person lowers it or work arrives (S-F1a): half a screen of empty canvas is
+     of no use to anyone. What they chose over their work is kept for when there is some. */
+  const bare = useCanvasBare() && !empty;
+  const [lowered, setLowered] = useState(false);
+  useEffect(() => { if (!bare) setLowered(false); }, [bare]);
+  const level = shut ? 0 : Math.max(locked ? 1 : 0, (bare ? !lowered : stored === "full") ? FULL : 1);
   const shownSheet: Sheet = level === FULL ? "full" : "half";
   /** On a phone on its side the open conversation is a column at the left, whatever height its sheet was pulled to, and its right edge
       puts it away; folded, or with nothing said yet, it is the message box along the foot (S-F1a). */
@@ -125,7 +130,8 @@ export function ConversationFlow({
     if (next === level) return;
     if (next === 0) { onToggle?.(); return; }
     if (shut) onToggle?.();
-    setStored(next === FULL ? "full" : "half");
+    if (bare) setLowered(next !== FULL);
+    else setStored(next === FULL ? "full" : "half");
   };
   // Written in the render, before any effect: the change of level it answers is a layout effect's.
   host.current = { level, locked, empty, setLevel };
@@ -215,7 +221,7 @@ export function ConversationFlow({
     <>
     <div
       ref={rootRef}
-      className={`conversation-flow${shut ? " is-collapsed" : ""}${empty ? " is-empty" : ""}${phone ? " is-sheet" : " is-docked"}${phone && !shut ? ` is-${shownSheet}` : ""}${!phone && atFoot ? " is-at-foot" : ""}${onPutAway ? " has-grip" : ""}${beside ? " is-beside" : ""}`}
+      className={`conversation-flow${shut ? " is-collapsed" : ""}${empty ? " is-empty" : ""}${phone ? " is-sheet" : " is-docked"}${phone && !shut ? ` is-${shownSheet}` : ""}${!phone && atFoot ? " is-at-foot" : ""}${onPutAway ? " has-grip" : ""}${beside ? " is-beside" : ""}${bare ? " is-roomy" : ""}`}
       style={chosen === null ? undefined : { "--flow-size": `${chosen}px` } as CSSProperties}
     >
       {phone && beside && (

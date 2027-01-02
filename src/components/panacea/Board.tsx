@@ -8,7 +8,7 @@ import type { Recipe } from "../../lib/panacea/library";
 import { IconEye, IconFolder, IconSave, IconImage, IconOrg, IconPlus, IconTable, IconX, IconFrame, IconTidy, IconGrid, IconRotateCcw, IconCopy, IconPaste, IconSliders, IconArrowRight } from "../Icons";
 import { PanelMenu, type PanelsTogether } from "./PanelMenu";
 import { PanelCard, type PanelActions } from "./PanelCard";
-import { SHEET_MOVED } from "./chatLayout";
+import { SHEET_MOVED, setCanvasBare } from "./chatLayout";
 import { FarCovers } from "./FarCovers";
 import { usePhoneRoom } from "./usePhoneRoom";
 import { SurfaceView } from "./Surfaces";
@@ -349,6 +349,9 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
    *  at the pointer, and for a held finger where it is. */
   const [boardMenu, setBoardMenu] = useState<{ sx: number; sy: number; x: number; y: number; at: { x: number; y: number } } | null>(null);
   const closeBoardMenu = useCallback(() => setBoardMenu(null), []);
+  /* With nothing on the canvas the conversation has the room (S-C3d, S-F1a). A layout effect: both are laid out anew in one frame. */
+  const bare = loaded && ready && !hosted.length && !canvas.surfaces.length && !canvas.panels.length;
+  useLayoutEffect(() => { setCanvasBare(bare); return () => setCanvasBare(false); }, [bare]);
   const panacea = usePanacea();
   // Ask Autora, at the top of the board's menu: said in the chat, about the board.
   const askBoard = useCallback((text: string) => panacea.ask(`${text}\n\n(Asked from the board's menu.)`,

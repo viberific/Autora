@@ -11,6 +11,7 @@
  * `__autoraPieceMenu`. It imports only what stands beside it.
  */
 import { BAR, barOf } from "./bar";
+import { besideOf, clearOf } from "./clear";
 import { hunt, isUse, showMe } from "./hunt";
 import { scrubField } from "./scrub";
 import { meanings, means } from "./words";
@@ -314,27 +315,18 @@ function dockPanels(panels: readonly HTMLElement[], v: ReturnType<typeof view>, 
   if (words?.height && words.bottom > top) toSight(about!, words.bottom - top + 24);
   return whole;
 }
-/** A level beside the row that opened it: at the right, or the left, or over the menu a little in when there is no room. */
-function putBeside(pn: HTMLElement, b: HTMLElement, parent: HTMLElement, s: number): void {
-  const v = view(), right = v.left + v.width - 8, bottom = v.top + v.height - 8;
-  pn.style.maxHeight = `${Math.round(Math.min(560, (v.height - 16) / s))}px`;
-  const w = pn.offsetWidth * s, h = pn.offsetHeight * s, r = b.getBoundingClientRect(), p = parent.getBoundingClientRect();
-  let left = p.right + 4;
-  if (left + w > right) left = p.left - w - 4;
-  if (left < v.left + 8) left = Math.max(v.left + 8, right - w);
-  pn.style.left = `${Math.round(left)}px`;
-  pn.style.top = `${Math.round(Math.max(v.top + 8, Math.min(r.top - 5 * s, bottom - h)))}px`;
+const roomNow = () => { const v = view(); return { left: v.left + 8, top: v.top + 8, right: v.left + v.width - 8, bottom: v.top + v.height - 8 }; };
+const stand = (el: HTMLElement, at: { left: number; top: number }) => { el.style.left = `${Math.round(at.left)}px`; el.style.top = `${Math.round(at.top)}px`; };
+/** Where the picked words are; null when nothing is picked. */
+const wordsAt = (about: Range | null | undefined) => { const r = about && !about.collapsed ? about.getBoundingClientRect() : null; return r?.height ? r : null; };
+/** A level beside the row that opened it. */
+function putBeside(pn: HTMLElement, b: HTMLElement, parent: HTMLElement, s: number, about: Range | null | undefined): void {
+  pn.style.maxHeight = `${Math.round(Math.min(560, (view().height - 16) / s))}px`;
+  stand(pn, besideOf({ w: pn.offsetWidth * s, h: pn.offsetHeight * s }, { top: b.getBoundingClientRect().top - 5 * s }, parent.getBoundingClientRect(), roomNow(), wordsAt(about)));
 }
-/** The first level at the pointer, clear of the words it is about. */
+/** The first level at the pointer, clear of the words it is about (clear.ts). */
 function putAt(main: HTMLElement, x: number, y: number, s: number, about: Range | null | undefined): void {
-  const v = view(), right = v.left + v.width - 8, bottom = v.top + v.height - 8;
-  const w = main.offsetWidth * s, h = main.offsetHeight * s;
-  const r = about && !about.collapsed ? about.getBoundingClientRect() : null;
-  let top = y + 2 + h <= bottom ? y + 2 : y - 2 - h;
-  if (r && r.height && top < r.bottom && top + h > r.top && y > r.top) top = r.bottom + 6;
-  const left = x + 2 + w <= right ? x + 2 : x - 2 - w;
-  main.style.left = `${Math.round(Math.max(v.left + 8, Math.min(left, right - w)))}px`;
-  main.style.top = `${Math.round(Math.max(v.top + 8, Math.min(top, bottom - h)))}px`;
+  stand(main, clearOf({ w: main.offsetWidth * s, h: main.offsetHeight * s }, { x, y }, roomNow(), wordsAt(about)));
 }
 
 /* ---------------------------------------------------------------- the menu */
@@ -533,7 +525,7 @@ export function pieceMenu(host: MenuHost) {
     };
     const set = (pn: HTMLElement, b: HTMLElement, depth: number) => {
       if (docked) { place(); return; }
-      putBeside(pn, b, panels[depth], scale());
+      putBeside(pn, b, panels[depth], scale(), open?.words?.range ?? words?.range);
       edges(pn);
     };
     /** Whether a row's panel is up already; `focus` goes into it. */

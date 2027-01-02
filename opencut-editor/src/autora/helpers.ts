@@ -1,6 +1,8 @@
 import type { EditorCore } from "@/core";
 import type { SceneTracks, TimelineElement } from "@/timeline";
 import { mediaTimeFromSeconds, mediaTimeToSeconds } from "@/wasm";
+import { ADJUST } from "./adjust";
+import { endsOf } from "./transitions";
 
 /** Shared by the typed commands: seconds in and out, argument checks, and the project as the agent reads it. */
 
@@ -33,6 +35,9 @@ export function findElement(editor: EditorCore, elementId: string) {
   throw new Error(`No clip with id ${elementId}. Ask for the project state to see the ids.`);
 }
 
+/** Light and colour that is not at rest. */
+const changed = (params: Record<string, unknown>) => Object.fromEntries(Object.entries(params).filter(([, v]) => typeof v === "number" && v !== 0));
+
 export function describe(element: TimelineElement) {
   const base = {
     id: element.id,
@@ -50,7 +55,9 @@ export function describe(element: TimelineElement) {
     const { fontFamily, fontSize, color, textAlign, fontWeight } = element.params as Record<string, unknown>;
     extra.style = { fontFamily, fontSize, color, textAlign, fontWeight };
   }
-  if ("effects" in element && element.effects?.length) extra.effects = element.effects.map((e) => ({ id: e.id, type: e.type, enabled: e.enabled }));
+  if ("effects" in element && element.effects?.length) extra.effects = element.effects.map((e) => ({ id: e.id, type: e.type, enabled: e.enabled, ...(e.type === ADJUST ? { params: changed(e.params) } : {}) }));
+  // A layer of it, the same way: its own id stands for the effect's.
+  if (element.type === "effect" && element.effectType === ADJUST) extra.effects = [{ id: element.id, type: ADJUST, enabled: true, params: changed(element.params) }];
   if ("masks" in element && element.masks?.length) extra.mask = { id: element.masks[0].id, type: element.masks[0].type };
   if (element.animations) {
     const keyed = Object.entries(element.animations as Record<string, { keys?: Array<{ id: string; time: number }> } | undefined>)
@@ -65,6 +72,8 @@ export function describe(element: TimelineElement) {
     for (const key of ["opacity", "volume", "muted", "transform.scaleX", "transform.scaleY", "color"]) if (p[key] !== undefined) keep[key] = p[key];
     if (Object.keys(keep).length) extra.params = keep;
   }
+  const ends = endsOf(element.params as Record<string, unknown>);
+  if (ends) extra.transition = ends;
   if ("retime" in element && element.retime) extra.speed = element.retime.rate;
   if ("hidden" in element && element.hidden) extra.hidden = true;
   if ("muted" in element && element.muted) extra.muted = true;

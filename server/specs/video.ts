@@ -115,7 +115,9 @@ export const videoSPECS: ToolSpec[] = [
       "How a clip looks, sounds and moves: its effects, mask, keyframes and speed. Every step is the editor's own " +
       "and can be undone, and the clip is picked in the editor as it is done. `action` (all take elementId from video_look):\n" +
       "- effect_add: effectType (video_catalog effects), optional params. Returns the effectId. effect_set: effectId, params. " +
-      "effect_toggle / effect_remove: effectId. effect_reorder: from, to (positions).\n" +
+      "effect_toggle / effect_remove: effectId. effect_reorder: from, to (positions). The effect adjustment is light and colour.\n" +
+      "- transition: how the clip comes in (end in, the default; over the clip before when they touch) or goes out (end out, for a clip with nothing " +
+      "after it). kind (none takes it off), side (push, cover, wipe: where it comes from, or goes to), seconds (0.1 to 3). Nothing moves on the timeline.\n" +
       "- mask_add: maskType (video_catalog masks), optional params. mask_set: params (e.g. feather, width). mask_invert. mask_remove.\n" +
       "- keyframe_set: animate a property. property (transform.positionX, transform.positionY, transform.scaleX, transform.scaleY, " +
       "transform.rotate, opacity, volume, color...) or effectId + param for an effect's parameter; at (seconds from the clip's start); " +
@@ -126,8 +128,12 @@ export const videoSPECS: ToolSpec[] = [
     parameters: {
       type: "object",
       properties: {
-        action: { type: "string", enum: ["effect_add", "effect_set", "effect_toggle", "effect_remove", "effect_reorder", "mask_add", "mask_set", "mask_invert", "mask_remove", "keyframe_set", "keyframe_remove", "keyframe_move", "keyframes", "retime", "separate_audio"] },
+        action: { type: "string", enum: ["transition", "effect_add", "effect_set", "effect_toggle", "effect_remove", "effect_reorder", "mask_add", "mask_set", "mask_invert", "mask_remove", "keyframe_set", "keyframe_remove", "keyframe_move", "keyframes", "retime", "separate_audio"] },
         elementId: { type: "string", description: "The clip (from video_look)." },
+        end: { type: "string", enum: ["in", "out"], description: "transition." },
+        kind: { type: "string", enum: ["none", "dissolve", "fade", "push", "cover", "wipe", "circle", "zoom", "blur"], description: "transition." },
+        side: { type: "string", enum: ["left", "right", "top", "bottom"], description: "transition." },
+        seconds: { type: "number", description: "transition." },
         effectType: { type: "string" },
         effectId: { type: "string" },
         maskType: { type: "string" },

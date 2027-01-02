@@ -71,6 +71,14 @@ const MARKS: Array<{
     from: 'type: "sceneEffect",\n\t\t\teffectPassGroups: [node.resolved.passes],',
     to: 'type: "sceneEffect",\n\t\t\teffectPassGroups: [node.resolved.passes],\n\t\t\teffect_pass_groups: [node.resolved.passes],',
   },
+  // Clips coming in and going out (src/autora/plain/dress.ts), a blurred background with them; and light and colour among the effects.
+  { file: "/src/web/services/renderer/scene-builder.ts", from: "\t\tfor (const element of elements) {\n\t\t\tif (element.type === \"effect\") {", to: "\t\tfor (const element of dressed(elements, nodes)) {\n\t\t\tif (element.type === \"effect\") {" },
+  { file: "/src/web/services/renderer/scene-builder.ts", from: "\tfor (const element of elements) {\n\t\tif (element.type !== \"video\"", to: "\tfor (const element of dressed(elements, nodes)) {\n\t\tif (element.type !== \"video\"" },
+  { file: "/src/web/services/renderer/scene-builder.ts", from: "const PREVIEW_MAX_IMAGE_SIZE = 2048;", to: 'import { dressed } from "../../../autora/plain/dress";\nconst PREVIEW_MAX_IMAGE_SIZE = 2048;' },
+  { file: "/src/web/effects/definitions/index.ts", from: "const defaultEffects = [blurEffectDefinition];", to: 'import { adjustDefinition } from "../../../autora/adjust";\nconst defaultEffects = [blurEffectDefinition, adjustDefinition];' },
+  // The halves of a clip cut in two do not go out and come in again at the cut.
+  { file: "/src/web/commands/timeline/element/split-elements.ts", from: "\t\t\t\treturn splitResult;", to: '\t\t\t\treturn this.retainSide === "both" ? halves(splitResult) : splitResult;' },
+  { file: "/src/web/commands/timeline/element/split-elements.ts", from: "export class SplitElementsCommand", to: 'import { halves } from "../../../../autora/transitions";\nexport class SplitElementsCommand' },
   // A browser that can draw with neither WebGPU nor WebGL: the preview asked for its canvas, which threw, and the whole editor went blank.
   // It says so in the picture's place, and everything else works.
   {

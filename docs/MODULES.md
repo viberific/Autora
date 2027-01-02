@@ -1074,6 +1074,14 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   editor's own is loaded with `crossOrigin="anonymous"` (`sticker-node.ts` in `MARKS`; the server allows it): without that a flag on the
   timeline stopped the wasm renderer for good. With no WebGPU everything drawn by that renderer shares one canvas, the video's preview, so
   nothing else on the page may use it (the background's blur tiles are plain CSS now; OpenCut's drew their stock photo over the video).
+  **Transitions, light and colour.** The wasm compositor draws layers, moves, fades, masks and blurs them, and knows no other shader, so what
+  Autora adds is made between the scene and it (`src/autora/plain/dress.ts`, called in the overlay's `canvas-renderer.ts` for the preview, a
+  frame and an export alike). A transition is kept in the clip's own params (`transition.in`, `.from`, `.seconds`, and `out`;
+  `transitions.ts` is the arithmetic): the scene is built with the clip before made longer by that much, and the two layers are moved, faded,
+  masked or blurred. Light and colour is an effect (`adjust.ts`) whose pass names no shader of the engine's: it is drawn on the layer's picture
+  first by a small WebGL 2 program (`plain/grade.ts`), and for a layer over everything the engine draws up to there, its canvas is graded and
+  goes back in under the rest. An effect at rest must leave no pass group behind: the engine throws on an empty one. Two moments of one file in
+  one picture have a reader each (`plain/lanes.ts`). The menu's controls are `looks.ts`.
   A file of the project has its own entries (`media:add`, `media:remove` in `piece.tsx`), asked for on its tile (`data-media-id`).
   Delete project (`deleteProject` in the overlay's `editor-header.tsx`) leaves the open project first: with it gone from under them the parts crashed.
   **Sounds** (`server/sounds.ts`): searched on Openverse (Freesound's effects, CC0, public domain or credit only), each file fetched from

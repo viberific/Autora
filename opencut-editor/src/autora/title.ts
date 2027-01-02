@@ -41,6 +41,12 @@ export function titleControls(editor: EditorCore): unknown[] | undefined {
 }
 
 let last = { key: "", at: 0 };
+/** The same thing changed again at once (a slider on its way) is one step to undo. */
+export function sameChange(key: string): boolean {
+  const now = Date.now(), same = last.key === key && now - last.at < SAME_MS;
+  last = { key, at: now };
+  return same;
+}
 /** One of them changed in the menu. Throws a sentence for the person when a typeface cannot be had. */
 export async function setTitle(editor: EditorCore, id: string, value: unknown): Promise<void> {
   const patch: Params = {};
@@ -53,8 +59,7 @@ export async function setTitle(editor: EditorCore, id: string, value: unknown): 
   else return;
   const at = pickedTitle(editor);
   if (!at) return;
-  const key = `${at.element.id} ${id}`, now = Date.now(), same = last.key === key && now - last.at < SAME_MS;
-  last = { key, at: now };
+  const same = sameChange(`${at.element.id} ${id}`);
   editor.timeline.updateElements({
     updates: [{ trackId: at.trackId, elementId: at.element.id, patch: { params: { ...at.params, ...patch } as never } }],
     pushHistory: !same,
@@ -72,7 +77,7 @@ export function typesTitles(fn: (what: Typing) => void): () => void {
 }
 
 /** Put something on the timeline, from the playhead, and pick it. */
-function putAndPick(editor: EditorCore, element: Parameters<EditorCore["timeline"]["insertElement"]>[0]["element"]) {
+export function putAndPick(editor: EditorCore, element: Parameters<EditorCore["timeline"]["insertElement"]>[0]["element"]) {
   if (editor.playback.getIsPlaying()) editor.playback.pause();
   const all = () => allTracks(editor.scenes.getActiveScene().tracks).flatMap((track) => track.elements.map((e) => ({ trackId: track.id, elementId: e.id, element: e })));
   const before = new Set(all().map((e) => e.elementId));

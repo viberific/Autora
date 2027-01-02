@@ -8,8 +8,9 @@ import { plural } from "./text";
 export interface LogClip {
   id: string; type: string; name: string; start: number; duration: number; trimStart: number; trimEnd: number;
   text?: string; speed?: number; hidden?: boolean; muted?: boolean;
-  effects?: Array<{ id: string; type: string; enabled: boolean }>; mask?: { id: string; type: string } | null;
+  effects?: Array<{ id: string; type: string; enabled: boolean; params?: Record<string, number> }>; mask?: { id: string; type: string } | null;
   keyframes?: Array<{ property: string; keys: Array<{ id: string; at: number }> }>;
+  transition?: { in?: unknown; out?: unknown };
 }
 export interface LogSnap {
   project: { id: string; name: string };
@@ -67,7 +68,8 @@ export function describeVideoChange(before: LogSnap, after: LogSnap): string[] {
     if ((w.speed ?? 1) !== (c.speed ?? 1)) said.push(`set the speed to ${c.speed ?? 1}x`);
     if (!!w.hidden !== !!c.hidden) said.push(c.hidden ? "hid it" : "showed it");
     if (!!w.muted !== !!c.muted) said.push(c.muted ? "muted it" : "unmuted it");
-    if (JSON.stringify(w.effects ?? []) !== JSON.stringify(c.effects ?? [])) said.push("changed its effects");
+    if (JSON.stringify(w.effects ?? []) !== JSON.stringify(c.effects ?? [])) said.push((c.effects ?? w.effects ?? []).every((e) => e.type === "adjustment") ? "changed its light and colour" : "changed its effects");
+    if (JSON.stringify(w.transition ?? null) !== JSON.stringify(c.transition ?? null)) said.push("changed how it comes in or goes out");
     if (JSON.stringify(w.mask ?? null) !== JSON.stringify(c.mask ?? null)) said.push("changed its mask");
     if (JSON.stringify(w.keyframes ?? []) !== JSON.stringify(c.keyframes ?? [])) said.push("changed its keyframes");
     if (said.length) lines.push(`${label(c)}: ${said.join(", ")}`);

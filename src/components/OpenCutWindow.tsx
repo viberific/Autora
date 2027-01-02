@@ -19,7 +19,7 @@ import { UNSENT, sendWords } from "../lib/sendWords";
 import { showHistory } from "../lib/pieceHistory";
 import {
   IconCopy, IconCutLeft, IconCutRight, IconDownload, IconFolder, IconImage, IconPause, IconPlay, IconRotateCcw, IconRotateCw,
-  IconScenes, IconScissors, IconTimeline, IconTitle, IconPlus, IconTrash } from "./Icons";
+  IconScenes, IconScissors, IconTimeline, IconTitle, IconTransition, IconContrast, IconPlus, IconTrash } from "./Icons";
 
 /**
  * The video window: OpenCut's editor, beside the conversation.
@@ -47,6 +47,13 @@ import {
 
 /** One of the frame's entries (opencut-editor/src/autora/piece.tsx, MenuEntry). */
 interface FrameEntry { id: string; label: string; group: string; on?: boolean; keys?: string }
+/** Controls for what is picked, under a name of their own (opencut-editor/src/autora/looks.ts). */
+interface Look { label: string; controls: MenuControl[] }
+const menuLooks = (said: unknown): Look[] => (Array.isArray(said) ? said as Array<Partial<Look> | null> : []).flatMap((l) => {
+  const controls = menuControls(l?.controls);
+  return typeof l?.label === "string" && controls.length ? [{ label: l.label, controls }] : [];
+}).slice(0, 4);
+
 /** The menu's groups, in order (docs/MEDIA-MENUS.md, Video); File is last and adds the window's own entries. */
 const GROUPS: Array<[string, ReactNode]> = [
   ["Media file", <IconImage key="m" size={15} />],
@@ -117,7 +124,7 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
   /** A piece with no title bar, on a phone as well (MD-4, PC-1): its menu holds what the bar did. */
   const windowless = true;
   const root = useRef<HTMLDivElement>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; at: { x: number; y: number }; entries: FrameEntry[]; title: MenuControl[] } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; at: { x: number; y: number }; entries: FrameEntry[]; title: MenuControl[]; looks: Look[] } | null>(null);
   const writes = useWrites(sessionId, "video", menu);
   const [loadNonce, setLoadNonce] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -269,11 +276,11 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
           const hr = host.getBoundingClientRect(), hk = host === root.current && host.offsetWidth ? hr.width / host.offsetWidth : 1;
           const x = (fr.left + Number(msg.x) * k - hr.left) / hk, y = (fr.top + Number(msg.y) * k - hr.top) / hk;
           const entries = (msg.entries as unknown[]).filter((e): e is FrameEntry => !!e && typeof (e as FrameEntry).id === "string" && typeof (e as FrameEntry).label === "string").slice(0, 120);
-          setMenu({ x, y, at: { x, y }, entries, title: menuControls(msg.title) });
+          setMenu({ x, y, at: { x, y }, entries, title: menuControls(msg.title), looks: menuLooks(msg.looks) });
           break;
         }
         case "autora:opencut:menu-title":
-          setMenu((m) => (m ? { ...m, title: menuControls(msg.title) } : m));
+          setMenu((m) => (m ? { ...m, title: menuControls(msg.title), looks: menuLooks(msg.looks) } : m));
           break;
         case "autora:opencut:changed":
           send("changed", {});
@@ -409,7 +416,7 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
   useEffect(() => { if (windowless) setPieceStatus("video", { saving, unsaved, name: desk.name ?? "" }); }, [windowless, saving, unsaved, desk.name]);
 
   /** The menu, built from what the frame holds now and the window's own entries (S-M6: what does not apply is left out). */
-  const buildMenu = ({ entries, title }: { entries: FrameEntry[]; title: MenuControl[] }): { icons: BoardMenuIcon[]; items: BoardMenuItem[] } => {
+  const buildMenu = ({ entries, title, looks }: { entries: FrameEntry[]; title: MenuControl[]; looks: Look[] }): { icons: BoardMenuIcon[]; items: BoardMenuItem[] } => {
     const close = () => setMenu(null);
     const tool = (id: string) => () => { post({ type: "autora:opencut:tool", id }); };
     const entry = (e: FrameEntry) => ({ label: e.label, ...(SWITCHES.has(e.id) || e.id.startsWith("scene:") ? { on: !!e.on } : {}), keys: e.keys, act: () => { tool(e.id)(); if (e.id !== "play") close(); } });
@@ -429,6 +436,8 @@ export function OpenCutWindow({ sessionId, phone }: { sessionId: string; phone: 
     });
     // The picked title's look is set in the menu itself (S-M3), first, since it is what is being worked on.
     const setTitle = (id: string, value: unknown) => post({ type: "autora:opencut:title", id, value });
+    // Then how the picked clips come in and go out, and their light and colour.
+    items.unshift(...looks.map(({ label, controls }) => ({ label, icon: label === "Transition" ? <IconTransition size={15} /> : <IconContrast size={15} />, controls: () => <MenuControls controls={controls} set={setTitle} /> })));
     if (title.length) items.unshift({ label: "Text", icon: <IconTitle size={15} />, controls: () => <MenuControls controls={title} set={setTitle} /> });
     const run = (fn: () => void) => () => { close(); fn(); };
     // The one File group (S-W3), and Take control and who writes in Autora (S-W6). The editor's own Settings and Shortcuts

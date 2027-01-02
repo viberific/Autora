@@ -543,6 +543,22 @@ export const IconZap = ({ size = 16, className }: Props) => (
   </svg>
 );
 
+/** One picture going over into the next. */
+export const IconTransition = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}>
+    <rect x="3" y="6" width="18" height="12" rx="2" />
+    <path d="M9 18 15 6" />
+  </svg>
+);
+
+/** Light and colour: half a disc in the light. */
+export const IconContrast = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor" />
+  </svg>
+);
+
 export const IconScissors = ({ size = 16, className }: Props) => (
   <svg {...base(size)} className={ic(className)}>
     <circle cx="6" cy="6" r="3" />

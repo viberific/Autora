@@ -126,7 +126,7 @@ Phase 1 was tested in Chromium in a container, with a scripted model. Everything
 | Id | Mark | What |
 |---|---|---|
 | P2-C30 | **DONE** (0.9.559: each has a small picture beside its name) | Shapes and patterns are listed by name only; show them |
-| P2-C31 | **DECIDE** (the menu opens at the pointer by S-M1 and S-M2, so on the words it covers them; moving it aside would change the spec) | The menu can cover the very words being styled |
+| P2-C31 | **DONE 0.9.559** (decided 2027-01-02: it keeps off them; `src/frames/clear.ts`) | The menu can cover the very words being styled |
 | P2-C32 | **DONE** (0.9.559: blend, name, lock, order and what is in a group had been lost; all are in Layers, All layers) | Layers shows names, show and hide, opacity, New layer and Delete. Has anything the old panel could do been lost (S-P7)? |
 | P2-C33 | **DONE** (0.9.559: the editor draws no sheets; the layers are in the menu) | The editor draws its own sheets and their titles and Close: do they look like the rest (CH-7, S-W9)? |
 | P2-C34 | **DONE** (0.9.559: removed, with the agent's hand that Visible work left behind) | Dead code for a bar that no longer shows, in `photo/overlay/` |
@@ -162,17 +162,17 @@ Built in phase 1 on my judgement, because nobody had said. Each stays as it is u
 
 | Id | Mark | Question | As it is now |
 |---|---|---|---|
-| P2-E1 | **DECIDE** | Maximise on a phone | The work fills the screen; Autora is a small tab low on the right edge |
-| P2-E2 | **DECIDE** | A phone on its side | The work has the full width, the message box is one row along the foot, the open conversation is a column beside it |
-| P2-E3 | **DECIDE** | A tablet held upright | The conversation stands along the foot |
-| P2-E4 | **DECIDE** | A new Autora on a phone, with no model yet | The conversation opens by itself until it is folded |
-| P2-E5 | **DECIDE** | New over work that is there | Nothing is asked; the old work is kept in Artifacts and a short line says where |
-| P2-E6 | **DECIDE** | Leaving a document or sheet without a mouse | Escape twice, then Tab |
-| P2-E7 | **DECIDE** | The widgets in the corner (Settings › Appearance) | Removed: picking one squeezed the conversation to nothing |
-| P2-E8 | **DECIDE** | The Games and Images menus, as built | Waiting for the person's look (D-6 in `docs/PANACEA-CONSISTENCY.md`) |
-| P2-E9 | **DECIDE** | Word files out of a PDF | Not offered: it needs LibreOffice, 560 MB more in the image |
-| P2-E10 | **DECIDE** | Press colour profiles (CMYK, PDF/X) in the PDF editor | Off: a person has to accept their licence |
-| P2-E11 | **DECIDE** | An app from the first idea to something running, all in Panacea | Planned in `docs/PANACEA-NEXT.md`, not started, and not part of this polish unless the person wants it |
+| P2-E1 | **DECIDED 2027-01-02: as it is** | Maximise on a phone | The work fills the screen; Autora is a small tab low on the right edge |
+| P2-E2 | **DECIDED 2027-01-02: as it is** | A phone on its side | The work has the full width, the message box is one row along the foot, the open conversation is a column beside it |
+| P2-E3 | **DECIDED 2027-01-02: as it is** | A tablet held upright | The conversation stands along the foot |
+| P2-E4 | **DECIDED 2027-01-02: as it is** | A new Autora on a phone, with no model yet | The conversation opens by itself until it is folded |
+| P2-E5 | **DECIDED 2027-01-02: as it is** | New over work that is there | Nothing is asked; the old work is kept in Artifacts and a short line says where |
+| P2-E6 | **DECIDED 2027-01-02: as it is** | Leaving a document or sheet without a mouse | Escape twice, then Tab |
+| P2-E7 | **DECIDED 2027-01-02: as it is** | The widgets in the corner (Settings › Appearance) | Removed: picking one squeezed the conversation to nothing |
+| P2-E8 | **DECIDED 2027-01-02: as it is** | The Games and Images menus, as built | Waiting for the person's look (D-6 in `docs/PANACEA-CONSISTENCY.md`) |
+| P2-E9 | **DECIDED 2027-01-02: as it is** | Word files out of a PDF | Not offered: it needs LibreOffice, 560 MB more in the image |
+| P2-E10 | **DECIDED 2027-01-02: as it is** | Press colour profiles (CMYK, PDF/X) in the PDF editor | Off: a person has to accept their licence |
+| P2-E11 | **DECIDED 2027-01-02: as it is** | An app from the first idea to something running, all in Panacea | Planned in `docs/PANACEA-NEXT.md`, not started, and not part of this polish unless the person wants it |
 
 ---
 

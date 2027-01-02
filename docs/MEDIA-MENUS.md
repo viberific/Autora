@@ -45,7 +45,8 @@ Cut left, Cut right, Duplicate, Copy, Paste, Extract audio, Mute, Show/hide, Sel
 Ripple, Bookmark, Zoom; History; Export) and OpenCut's own clip menus (MD-4).
 
 - Quick icons: Play/Pause, Split, Cut left, Cut right, Delete, Duplicate, Add media, Add text, Undo, Export.
-- **Add**: Media, Text, Stickers, Effects, Transitions, Sound.
+- **Transition** and **Light and colour** (picked clips only): how they come in and go out, and the picture's own values, set in the menu.
+- **Add**: Media, Text, Stickers, Blur, Adjustment, Sound.
 - **Clip**: Split, Cut left, Cut right, Duplicate, Copy, Paste, Extract audio, Mute, Show/hide, Properties, Delete.
 - **Timeline**: Snapping, Ripple, Bookmark, Select all. Zoom is Ctrl+wheel, Ctrl+= and Ctrl+-, and two fingers (S-M10).
 - **Playback**: Play/Pause, To the start, To the end.

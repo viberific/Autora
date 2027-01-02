@@ -19,9 +19,11 @@ import { buildScene } from "@/services/renderer/scene-builder";
 import { buildEffectElement, buildGraphicElement, buildStickerElement } from "@/timeline/element-utils";
 import type { ElementType, MaskableElement, TimelineElement } from "@/timeline";
 import { findElement, need, num, sec, state, str, toSec } from "./helpers";
+import { putTransition } from "./looks";
 import { clipFrames } from "./plain/frames";
+import { KINDS, SIDES } from "./transitions";
 
-/** The panels there are: Text and Blur are put on the video by their entries, and Transitions and Adjustment have nothing in them. */
+/** The panels there are: Text, Blur and Adjustment are put on the video by their entries, and a transition by its clip's menu. */
 const PANELS = ["media", "sounds", "stickers", "captions", "settings"] as const;
 
 /** Said on the window when the agent opens a panel, so a piece that hides its side panels shows it (page.tsx listens). */
@@ -240,6 +242,15 @@ export async function feature(name: string, args: Record<string, unknown>): Prom
     case "effect_set": {
       const { trackId, elementId } = refOf(editor, args);
       editor.timeline.updateClipEffectParams({ trackId, elementId, effectId: need(str(args, "effectId"), "effectId"), params: params(args), pushHistory: args.history !== false });
+      return state(editor);
+    }
+    case "transition": {
+      const { trackId, elementId } = refOf(editor, args), { element } = findElement(editor, elementId);
+      const kind = str(args, "kind"), from = str(args, "side");
+      if (kind && !KINDS.some((k) => k.value === kind)) throw new Error(`kind is one of ${KINDS.map((k) => k.value).join(", ")}`);
+      if (from && !SIDES.some((x) => x.value === from)) throw new Error(`side is one of ${SIDES.map((x) => x.value).join(", ")}`);
+      if (element.type === "audio" || element.type === "effect") throw new Error("Only something seen in the picture has a transition");
+      putTransition(editor, [{ trackId, element }], args.end === "out" ? "out" : "in", { kind, from, seconds: num(args, "seconds") });
       return state(editor);
     }
     case "effect_toggle":

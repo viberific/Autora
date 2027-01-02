@@ -4,6 +4,8 @@ import {
 	initializeGpu,
 } from "opencut-wasm";
 import type { EffectPass, EffectUniformValue } from "@/effects/types";
+import { ADJUST_PASS, type Grade } from "../../../autora/adjust";
+import { drawGraded } from "../../../autora/plain/grade";
 
 /** The engine that draws the picture is up, with WebGPU or with WebGL. */
 let gpuAvailable = false;
@@ -95,11 +97,25 @@ export const gpuRenderer = {
 			return source;
 		}
 
+		/* Autora: light and colour are not the engine's to draw (src/autora/adjust.ts). */
+		const grades = passes.filter((pass) => pass.shader === ADJUST_PASS);
+		let from = source;
+		if (grades.length > 0) {
+			from = new OffscreenCanvas(width, height);
+			drawGraded(
+				from,
+				source,
+				grades.map((pass) => pass.uniforms as unknown as Grade),
+			);
+		}
+		const rest = passes.filter((pass) => pass.shader !== ADJUST_PASS);
+		if (rest.length === 0) return from;
+
 		return applyEffectPasses({
-			source,
+			source: from,
 			width,
 			height,
-			passes: serializeEffectPasses(passes),
+			passes: serializeEffectPasses(rest),
 		});
 	},
 

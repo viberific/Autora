@@ -195,8 +195,8 @@ async function main() {
       const autora = await under("Autora");
       for (const l of ["You write", "Take control"]) assert.ok(has(autora, l), `${l} in Autora: ${autora.join(", ")}`);
       const add = await under("Add");
-      for (const l of ["Media", "Text"]) assert.ok(has(add, l), `${l} in Add: ${add.join(", ")}`);
-      for (const l of ["Transitions", "Adjustment"]) assert.ok(!has(add, l), `${l} has nothing in it yet, so it is left out: ${add.join(", ")}`);
+      for (const l of ["Media", "Text", "Adjustment"]) assert.ok(has(add, l), `${l} in Add: ${add.join(", ")}`);
+      assert.ok(!has(add, "Transitions"), `a transition is a picked clip's, in its own menu: ${add.join(", ")}`);
       await shut();
     });
 

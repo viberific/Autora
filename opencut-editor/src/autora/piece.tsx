@@ -22,6 +22,7 @@ import { toast } from "sonner";
 import { useVideoTools, type Sheet, type Tool } from "./rail";
 import { HOLD_MS, HOLD_SLOP } from "./hold";
 import { setMenuItems, type MenuItem } from "./menu";
+import { lookControls, setLook } from "./looks";
 import { setTitle, titleControls } from "./title";
 import { addFiles } from "./commands";
 
@@ -118,7 +119,7 @@ export function VideoPiece({ phone, sheet, setSheet }: { phone: boolean; sheet: 
     if (!inWindow) return;
     const entries = (): MenuEntry[] => now.current.filter((i) => i.needed !== false).map(({ id, label, group, on, keys }) => ({ id, label, group, on, keys }));
     /** The menu, asked for at this point of the frame. A beat later, so a clip picked just now is in what it lists. */
-    const open = (x: number, y: number) => { setAsked({ x, y }); window.setTimeout(() => window.parent.postMessage({ type: "autora:opencut:menu", x, y, entries: entries(), title: titleControls(editor) }, location.origin), 40); };;
+    const open = (x: number, y: number) => { setAsked({ x, y }); window.setTimeout(() => window.parent.postMessage({ type: "autora:opencut:menu", x, y, entries: entries(), title: titleControls(editor), looks: lookControls(editor) }, location.origin), 40); };
     /** A right-click or a hold on a clip picks it, as a click would (keeping a picked group picked). */
     const pick = (target: EventTarget | null) => {
       const file = target instanceof Element ? target.closest<HTMLElement>("[data-media-id]") : null;
@@ -175,8 +176,8 @@ export function VideoPiece({ phone, sheet, setSheet }: { phone: boolean; sheet: 
       const msg = e.data as { type?: unknown; id?: unknown; value?: unknown; x?: unknown; y?: unknown } | null;
       if (msg?.type === "autora:opencut:tool" && typeof msg.id === "string") now.current.find((i) => i.id === msg.id)?.run();
       else if (msg?.type === "autora:opencut:title" && typeof msg.id === "string") {
-        void setTitle(editor, msg.id, msg.value).catch((err: unknown) => toast.error(err instanceof Error ? err.message : String(err)))
-          .then(() => window.parent.postMessage({ type: "autora:opencut:menu-title", title: titleControls(editor) }, location.origin));
+        void (async () => { if (!setLook(editor, String(msg.id), msg.value)) await setTitle(editor, String(msg.id), msg.value); })().catch((err: unknown) => toast.error(err instanceof Error ? err.message : String(err)))
+          .then(() => window.parent.postMessage({ type: "autora:opencut:menu-title", title: titleControls(editor), looks: lookControls(editor) }, location.origin));
       }
       else if (msg?.type === "autora:opencut:menu-at") { pick(null); open(Number(msg.x) || 16, Number(msg.y) || 16); }
     };

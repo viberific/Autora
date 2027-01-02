@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from "react";
 
 /** Sent to the window when a phone's sheet has settled at a new height. The sheet lies over the canvas, so the board
     does not change size when it moves: this is how it learns the room above the sheet has. */
@@ -144,6 +144,18 @@ export function useSheetAskedNow(): boolean {
   }, []);
   return now;
 }
+
+/* Whether the canvas has nothing on it, said by the board (Board.tsx) and heard by the conversation alone: with no work to look at,
+   the conversation has the room (docs/PANACEA-SPEC.md, S-C3d, S-F1a). */
+let bare = false;
+const bareWatchers = new Set<() => void>();
+export function setCanvasBare(next: boolean): void {
+  if (next === bare) return;
+  bare = next;
+  for (const tell of bareWatchers) tell();
+}
+const watchBare = (tell: () => void) => { bareWatchers.add(tell); return () => { bareWatchers.delete(tell); }; };
+export const useCanvasBare = (): boolean => useSyncExternalStore(watchBare, () => bare, () => false);
 
 const FOLDED_KEY = "autora.chat.folded";
 

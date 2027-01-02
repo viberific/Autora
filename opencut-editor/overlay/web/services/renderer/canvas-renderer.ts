@@ -4,6 +4,7 @@ import { createCanvasSurface } from "./canvas-utils";
 import { buildFrameDescriptor } from "./compositor/frame-descriptor";
 import { wasmCompositor } from "./compositor/wasm-compositor";
 import { resolveRenderTree } from "./resolve";
+import { dress, drawSteps, type Dressed } from "../../../autora/plain/dress";
 import { pictureIn } from "../../../autora/plain/pictures";
 import {
 	measureSpanAsync,
@@ -21,7 +22,7 @@ const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
 	line = next.catch(() => undefined);
 	return next;
 };
-type Built = Awaited<ReturnType<typeof buildFrameDescriptor>>;
+type Built = Dressed;
 /** `pictures`: what each texture held then, since its canvas may be drawn on again. */
 type Drawn = Built & { pictures: object[] };
 const picturesOf = ({ textures }: Built): object[] =>
@@ -110,10 +111,15 @@ export class CanvasRenderer {
 			name: "resolve",
 			fn: () => resolveRenderTree({ node, renderer: this, time }),
 		});
-		const built = await measureSpanAsync({
-			name: "buildFrame",
-			fn: () => buildFrameDescriptor({ node, renderer: this }),
-		});
+		/* Autora: with its transitions, and its light and colour. */
+		const built = dress(
+			await measureSpanAsync({
+				name: "buildFrame",
+				fn: () => buildFrameDescriptor({ node, renderer: this }),
+			}),
+			node,
+			time,
+		);
 		this.put(built);
 		return { ...built, pictures: picturesOf(built) };
 	}
@@ -126,18 +132,14 @@ export class CanvasRenderer {
 	}
 
 	/** Has the compositor draw what was built for it, at once. */
-	private put({ frame, textures }: Built) {
+	private put(built: Built) {
 		wasmCompositor.ensureInitialized({
 			width: this.width,
 			height: this.height,
 		});
 		measureSpanSync({
-			name: "syncTextures",
-			fn: () => wasmCompositor.syncTextures(textures),
-		});
-		measureSpanSync({
 			name: "renderFrame",
-			fn: () => wasmCompositor.render(frame),
+			fn: () => drawSteps(built, wasmCompositor),
 		});
 	}
 

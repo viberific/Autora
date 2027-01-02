@@ -77,6 +77,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { uppercase } from "@/utils/string";
+import { endsOf } from "../../../autora/transitions";
 import { useMemo, type ComponentProps, type ReactNode } from "react";
 import type { SelectedKeyframeRef, ElementKeyframe } from "@/animation/types";
 import { cn } from "@/utils/ui";
@@ -603,6 +604,7 @@ function ElementInner({
 						</div>
 						{expandedContent}
 					</button>
+					<TransitionWedges element={visibleElement} height={baseTrackHeight} />
 				</div>
 			</div>
 
@@ -624,6 +626,42 @@ function ElementInner({
 			)}
 		</div>
 	);
+}
+
+/** Autora: how long a clip takes to come in and to go out, drawn on its corners. */
+function TransitionWedges({
+	element,
+	height,
+}: {
+	element: TimelineElementType;
+	height: number;
+}) {
+	const pixelsPerSecond = useContext(PixelsPerSecondContext) ?? 0;
+	const ends = endsOf(element.params);
+	if (!ends) return null;
+	return (["in", "out"] as const).map((end) => {
+		const transition = ends[end];
+		if (!transition) return null;
+		return (
+			<span
+				key={end}
+				aria-hidden="true"
+				data-transition={end}
+				className={cn(
+					"pointer-events-none absolute top-0 max-w-full bg-black/45",
+					end === "in" ? "left-0" : "right-0",
+				)}
+				style={{
+					height,
+					width: Math.max(6, transition.seconds * pixelsPerSecond),
+					clipPath:
+						end === "in"
+							? "polygon(0 0, 100% 0, 0 100%)"
+							: "polygon(0 0, 100% 0, 100% 100%)",
+				}}
+			/>
+		);
+	});
 }
 
 function ResizeHandle({

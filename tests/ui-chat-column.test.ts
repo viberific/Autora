@@ -68,17 +68,21 @@ async function main() {
       stored: { "autora.chat.float": JSON.stringify({ x: 300, y: 200, w: 340, h: 280, snap: null, sized: true }) },
     });
 
-    await test("it stands at the left from the header to the foot at its own width, said nothing or a lot, and cannot be moved", async () => {
+    await test("it stands at the left from the header to the foot, and cannot be moved; with something said and nothing on the canvas it has half the page, until there is work", async () => {
       await setLeft(page, 360);
       app.script.push({ text: "A short reply." });
       await app.turn(empty, "hello", 60_000);
       await page.locator(".conversation-flow .msg.agent", { hasText: "A short reply." }).waitFor();
-      await setLeft(page, 360);
+      const half = (1440 - (await box(page, "header.top")).x) / 2;
+      await setLeft(page, Math.min(720, half));
       // What was said is by the message box, at the foot.
       const said = await box(page, ".conversation-flow .msg.agent"), entry = await box(page, ".conversation-flow__entry");
       assert.ok(entry.y - said.bottom < 120, `the reply (${said.bottom}) is by the message box (${entry.y})`);
       assert.equal(await page.getByRole("button", { name: "Move conversation" }).count(), 0, "nothing to move it with");
       assert.equal(await page.locator(".conversation-flow__size").count(), 0, "and no corners to pull it into a block by");
+      assert.equal((await app.api("POST", `/api/studio/${empty}/open`)).status, 200);
+      await page.waitForSelector('.pw-engine[data-work="engine:studio"] .st-window');
+      await setLeft(page, 360);
     });
 
     await test("only its right edge is pulled: wider and narrower within limits, by keyboard too, back with a double click, and kept", async () => {

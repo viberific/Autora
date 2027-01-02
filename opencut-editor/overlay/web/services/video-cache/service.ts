@@ -6,6 +6,7 @@ import {
 	type WrappedCanvas,
 } from "mediabunny";
 import { canDecodeVideo, clipFrames } from "../../../autora/plain/frames";
+import { Lanes } from "../../../autora/plain/lanes";
 import { holds } from "../../../autora/plain/pictures";
 
 interface VideoSinkData {
@@ -23,8 +24,31 @@ export class VideoCache {
 	private sinks = new Map<string, VideoSinkData>();
 	private initPromises = new Map<string, Promise<void>>();
 	private frameChain = new Map<string, Promise<unknown>>();
+	private lanes = new Lanes();
 
+	/* Autora: a clip that is in the picture at two moments is read by two readers (autora/plain/lanes.ts). */
 	async getFrameAt({
+		mediaId,
+		file,
+		time,
+	}: {
+		mediaId: string;
+		file: File;
+		time: number;
+	}): Promise<Pick<WrappedCanvas, "canvas"> | null> {
+		const { lane, done } = this.lanes.take(mediaId, time);
+		try {
+			return await this.frameFrom({
+				mediaId: Lanes.key(mediaId, lane),
+				file,
+				time,
+			});
+		} finally {
+			done();
+		}
+	}
+
+	private async frameFrom({
 		mediaId,
 		file,
 		time,
@@ -135,6 +159,9 @@ export class VideoCache {
 				} else {
 					const { value: frame, done } = await sinkData.iterator.next();
 
+					/* Autora: past the end its last picture stays (a clip going over into the next), without looking for it again each time. */
+					if (done && (sinkData.currentFrame?.timestamp ?? Infinity) <= targetTime)
+						return sinkData.currentFrame;
 					if (done || !frame) break;
 
 					sinkData.currentFrame = frame;
@@ -302,6 +329,10 @@ export class VideoCache {
 	}
 
 	clearVideo({ mediaId }: { mediaId: string }): void {
+		for (const key of this.lanes.forget(mediaId)) this.clearReader(key);
+	}
+
+	private clearReader(mediaId: string): void {
 		clipFrames.clear(mediaId);
 		const sinkData = this.sinks.get(mediaId);
 		if (sinkData) {
@@ -318,9 +349,10 @@ export class VideoCache {
 	}
 
 	clearAll(): void {
+		this.lanes = new Lanes();
 		clipFrames.clearAll();
 		for (const [mediaId] of this.sinks) {
-			this.clearVideo({ mediaId });
+			this.clearReader(mediaId);
 		}
 	}
 

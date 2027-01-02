@@ -68,7 +68,9 @@ Decided on 2026-12-01 unless a rule says otherwise.
   outwards or back, within limits. The canvas is everything to its right, so that is what a maximised piece fills (S-W4). The
   person, 2026-12-22: "just be set into the left on desktop. And yes, expandable from the right side outwards but it should
   have a default … when you maximize a page on the right side it fills up that area". (Until then it was a window that
-  floated over the canvas.) On a phone it is a sheet that retracts to its entry strip (S-F1). It does not hide while the
+  floated over the canvas.) **While the canvas is empty** and something has been said, it has half the page, and its own width again
+  when the first piece arrives; a width the person pulled it to stays (the person, 2027-01-02).
+  On a phone it is a sheet that retracts to its entry strip (S-F1). It does not hide while the
   person works. A tablet held upright has no room for two columns: there it stands along the foot, pulled by its top edge
   (the agent's choice, for the person to confirm).
 - **S-C4. The camera is the person's.** Follow is on by default: the camera glides to the agent's work (a new piece, or an
@@ -237,7 +239,8 @@ menu"), and replaces every floating bar, "All tools" grid and settings panel.
 - **S-M1. Opening.** Right-click on any piece of work opens that work's menu at the pointer, for what is under the pointer
   or selected (a word, a cell, a clip, a photo, a card). On a phone, **long-press opens it** (this replaces the earlier rule
   that a long press only selects and a "⋯" opens the menu). The keyboard's menu key and Shift+F10 open it at the selection.
-  A plain click or press never opens it.
+  A plain click or press never opens it. **It does not lie on the words it is about**: with words picked it opens under them, over
+  them or beside them, whichever is nearest and fits, and so do its groups (the person, 2027-01-02).
 - **S-M2. Shape.** A small floating menu at the pointer, never a sheet on a desktop and never dimming the page (stated by
   the person on 2026-12-02). At the very top, **Ask Autora** (S-M9); under it **two fixed rows of five icons** (S-M2a,
   decided 2026-12-10), then **All commands**, under which the kind's groups nest (e.g. Text, Paragraph, Insert, Page,
@@ -376,7 +379,8 @@ grid or panels must be in one of these groups (S-P7). Lists marked *(draft)* sti
   side to side, with nothing of the canvas behind or beside it, and its handle stands in the header. The next piece opened,
   made or gone to in the dock has the room in its place, and one that is closed leaves it to the other. **Show all work**
   gives the canvas, with every piece where it stands on a larger screen, and a tap on a piece there goes to it; so does a panel
-  put beside a piece, which needs the canvas until it is put away. With the keyboard up for the piece it ends above the message
+  put beside a piece, which needs the canvas until it is put away. **While the canvas is empty** there is no work to give the room to:
+  the conversation opens at its full height, until the person lowers it or a piece arrives (the person, 2027-01-02). With the keyboard up for the piece it ends above the message
   box; writing to Autora does not change it. The person, 2026-12-23: "Do you see how some of your mobile images have the grid?
   Like the canvas grid? Behind some of the tools, or you could call them apps if you want to. On mobile? So that needs to be
   fixed because otherwise we're not using the real estate as much as we could."
@@ -588,3 +592,7 @@ Each step updates `server/handbook.ts` and its test (S-G4) and keeps the spec's 
 - 2026-12-31, later: on a phone the menu is a bar over a chat that moves down for it (S-F2a, S-F2b), and numbers slide (S-F2c), from
   the person's words that day (quoted there). It replaces the card of named icons and groups of that morning. Seven tools and More, which
   seven, the × at the end, and Undo's place are Autora's choice, for the person to change.
+- 2027-01-02: the person answered the open questions of the review of January 2027. The conversation has the room while the canvas is
+  empty (S-C3d, S-F1a); a menu keeps off the words it is about (S-M1). How much room (half a desktop's page, a phone's full sheet),
+  and that it waits until something has been said, are Autora's choice, for the person to change. What P2-E1 to E11 in `Phase2.md` say
+  was built suits them as it is.

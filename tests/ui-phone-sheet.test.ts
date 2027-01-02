@@ -65,6 +65,8 @@ async function main() {
   const errors: string[] = [];
   try {
     const s = await app.newSession("Sheet", "build");
+    // Work on the canvas: with none the sheet opens at full (the last test).
+    await app.api("POST", `/api/studio/${s}/open`);
     for (let i = 0; i < 4; i++) {
       app.script.push({ text: LONG });
       await app.turn(s, `Question ${i + 1}`, 30_000);
@@ -527,6 +529,28 @@ async function main() {
       assert.ok((strip.text ?? 0) > 0, "the preview says something");
       await sleep(400);
       await page.evaluate(() => { try { localStorage.removeItem("autora.chat.folded"); } catch { /* none */ } });
+    });
+
+    await test("with nothing on the canvas the conversation has the whole sheet, until it is lowered or work arrives (S-F1a)", async () => {
+      const bare = await app.newSession("Nothing made yet", "build");
+      app.script.push({ text: LONG });
+      await app.turn(bare, "What can you do?", 30_000);
+      await page.evaluate(() => { localStorage.setItem("autora.chat.sheet", "half"); });
+      await page.goto(`${app.base}/?session=${bare}`);
+      await page.locator(".conversation-flow.is-sheet.is-full .thread .msg").first().waitFor({ timeout: 20_000 });
+      await sleep(600);
+      const size = page.getByRole("slider", { name: "Conversation size" }), level = () => size.getAttribute("aria-valuetext");
+      await size.press("ArrowDown");
+      await sleep(700);
+      assert.equal(await level(), "Half", "lowered by hand, it stays there");
+      await size.press("ArrowUp");
+      await sleep(700);
+      assert.equal(await level(), "Full");
+      await app.api("POST", `/api/studio/${bare}/open`);
+      await page.waitForSelector(".st-window");
+      await sleep(900);
+      assert.notEqual(await level(), "Full", "the work has the room, and the height kept for it is as it was");
+      assert.equal(await page.evaluate(() => localStorage.getItem("autora.chat.sheet")), "half");
     });
 
     assert.deepEqual(errors, []);

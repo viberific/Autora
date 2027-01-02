@@ -815,10 +815,14 @@ type VideoContext = {
 
 type VideoOutcome = { ok: boolean; summary: string; preview?: string; held?: boolean; images?: ChatImage[] };
 
+/** How a clip comes in or goes out (opencut-editor/src/autora/transitions.ts). */
+type Ends = { kind: string; from: string; seconds: number };
+const ends = (t: Clip["transition"]) => (["in", "out"] as const).map((end) => { const e = t?.[end]; return e ? ` [${end}: ${e.kind} ${e.seconds}s]` : ""; }).join("");
+
 type Clip = {
   id: string; type: string; name: string; start: number; duration: number; trimStart: number; trimEnd: number; mediaId?: string; text?: string;
-  effects?: Array<{ id: string; type: string; enabled: boolean }>; mask?: { id: string; type: string };
-  keyframes?: Array<{ property: string; keys: Array<{ id: string; at: number }> }>; speed?: number; hidden?: boolean; muted?: boolean;
+  effects?: Array<{ id: string; type: string; enabled: boolean; params?: Record<string, number> }>; mask?: { id: string; type: string };
+  keyframes?: Array<{ property: string; keys: Array<{ id: string; at: number }> }>; speed?: number; hidden?: boolean; muted?: boolean; transition?: { in?: Ends; out?: Ends };
 };
 type Snapshot = {
   project: { id: string; name: string };
@@ -861,8 +865,8 @@ function describe(s: Snapshot): string {
     lines.push(`Track ${t.id} (${t.type}${t.name ? `, "${t.name}"` : ""}):`);
     for (const c of t.clips) {
       const extra = c.type === "text" ? ` text "${String(c.text ?? "").slice(0, 80)}"` : c.mediaId ? ` of ${c.mediaId}` : "";
-      lines.push(`  ${c.id}  ${c.type} "${c.name}"${extra}  ${fmt(c.start)} to ${fmt(c.start + c.duration)}${c.trimStart || c.trimEnd ? ` (source in ${fmt(c.trimStart)}, out-trim ${fmt(c.trimEnd)})` : ""}${c.hidden ? " [hidden]" : ""}${c.muted ? " [muted]" : ""}${c.speed ? ` [speed ${c.speed}x]` : ""}`);
-      for (const e of c.effects ?? []) lines.push(`      effect ${e.id} ${e.type}${e.enabled ? "" : " (off)"}`);
+      lines.push(`  ${c.id}  ${c.type} "${c.name}"${extra}  ${fmt(c.start)} to ${fmt(c.start + c.duration)}${c.trimStart || c.trimEnd ? ` (source in ${fmt(c.trimStart)}, out-trim ${fmt(c.trimEnd)})` : ""}${c.hidden ? " [hidden]" : ""}${c.muted ? " [muted]" : ""}${c.speed ? ` [speed ${c.speed}x]` : ""}${ends(c.transition)}`);
+      for (const e of c.effects ?? []) lines.push(`      effect ${e.id} ${e.type}${e.params ? ` ${JSON.stringify(e.params)}` : ""}${e.enabled ? "" : " (off)"}`);
       if (c.mask) lines.push(`      mask ${c.mask.id} ${c.mask.type}`);
       for (const k of c.keyframes ?? []) lines.push(`      keyframes ${k.property}: ${k.keys.map((x) => `${x.id} at ${fmt(x.at)}`).join(", ")}`);
     }
@@ -888,7 +892,7 @@ const EDIT_ACTIONS = [
 ] as const;
 const STYLE_ACTIONS = [
   "effect_add", "effect_set", "effect_toggle", "effect_remove", "effect_reorder", "mask_add", "mask_set", "mask_invert", "mask_remove",
-  "keyframe_set", "keyframe_remove", "keyframe_move", "keyframes", "retime", "separate_audio",
+  "keyframe_set", "keyframe_remove", "keyframe_move", "keyframes", "retime", "separate_audio", "transition",
 ] as const;
 const PROJECT_ACTIONS = [
   "track_add", "track_remove", "track_mute", "track_hide", "scene_list", "scene_create", "scene_rename", "scene_switch", "scene_delete",
