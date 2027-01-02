@@ -128,7 +128,7 @@ export function NotifyCard() {
   }
 
   return (
-    <section className="set-card notify-card">
+    <section className="set-card">
       <h3>Phone notifications</h3>
       <p className="jf-hint">
         Get told when Autora needs you, a schedule runs, it notices something, or a long task finishes while you are

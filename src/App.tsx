@@ -1963,16 +1963,6 @@ export function App() {
     sessionId, sessions, pickSession, newSession, refreshSessions,
   });
 
-  const handlePermissionDecide = useCallback(async (requestId: string, approved: boolean, response?: string) => {
-    // A refused or unreachable answer left the card sitting there as if the click had not happened: say so.
-    const res = await fetch(`/api/policy/${requestId}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ approved, response, who: "user" }),
-    }).catch(() => null);
-    if (!res || !res.ok) setNotice(`Your answer did not reach Autora${res ? ` (${res.status})` : ""}. Try again.`);
-  }, []);
-
   return (
     <PhoneChatProvider value={chatRows}>
     <div
@@ -2270,7 +2260,6 @@ export function App() {
             liveBrowserSeq={view.liveBrowserSeq}
             browserOpen={browser?.open === true}
             live={live}
-            onPermissionDecide={handlePermissionDecide}
             onSuggest={suggestFromThread}
             onSpeakReply={canSpeak ? speakReply : undefined}
             speakingReply={readingReply}
@@ -2728,7 +2717,7 @@ export function App() {
                           exclude={new Set([...attached, ...attachedBooks].map((f) => f.id))}
                           open={phoneLayout ? canvasOpen : undefined}
                           extra={phoneLayout && canKeepCanvas() ? (
-                            <button type="button" className="lib-row lib-keep" onClick={keepFromSheet}>
+                            <button type="button" className="lib-row" onClick={keepFromSheet}>
                               <span className="lib-tick" aria-hidden="true" />
                               <span className="lib-icon"><IconSave size={16} /></span>
                               <span className="lib-main"><b>Save this canvas to Artifacts</b><em>Kept as a .panacea.json file</em></span>

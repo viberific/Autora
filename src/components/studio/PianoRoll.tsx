@@ -373,7 +373,7 @@ function DrumGrid({ project, track, clip, edit, hold, preview, api, onMenu }: Pr
     clear: () => onClip((c) => { c.notes = []; }),
   };
   return (
-    <div className="st-roll st-drums" onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); onMenu?.(e); }}>
+    <div className="st-roll" onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); onMenu?.(e); }}>
       <div className="st-roll-scroll">
         <div className="st-drum-body">
           {DRUMS.map((d) => (

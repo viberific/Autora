@@ -18,7 +18,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "autora-mute-"));
 process.env.AUTORA_STATE_DIR = dir;
 
 const { mergeTools, state } = await import("../server/state");
-const { availableTools, groupStates, needsApproval, renderCall } = await import("../server/tools");
+const { availableTools, groupStates, renderCall } = await import("../server/tools");
 
 let passed = 0;
 function test(name: string, fn: () => void | Promise<void>) {
@@ -42,9 +42,8 @@ function settings() {
   return state.tools;
 }
 
-await test("voice_mute is offered, and is not a group that can be gated", () => {
+await test("voice_mute says what it does, on the card and in the thread", () => {
   const spec = { name: "voice_mute", group: "voice", description: "", parameters: { type: "object", properties: {} } } as any;
-  assert.equal(needsApproval(spec), false, "muting must never wait on an approval card");
   assert.equal(
     renderCall(spec, { muted: true }),
     "mute the voice: stop saying things out loud",

@@ -628,24 +628,9 @@ span.learned-open { cursor: default; }
   .health-row em { flex-basis: 100%; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 }
 
-/* Scheduled tasks: watchers and run history. */
-.job-watch { color: var(--text-2); }
 .job-live { color: var(--live); font-weight: 600; }
-.job-runs { margin-top: 8px; font-size: var(--fs-sm); color: var(--text-3); }
-.job-runs summary, .mind-shape summary { cursor: pointer; width: fit-content; }
+.mind-shape summary { cursor: pointer; width: fit-content; }
 .mind-shape summary { padding: 10px 0; font-size: var(--fs-sm); color: var(--text-2); }
-.job-run {
-  display: flex; align-items: baseline; gap: 8px; width: 100%; margin-top: 4px; padding: 3px 0;
-  background: none; border: 0; font: inherit; color: var(--text-2); text-align: left; cursor: pointer;
-}
-.job-run:disabled { cursor: default; }
-.job-run-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); transform: translateY(-1px); }
-.job-run.is-ok .job-run-dot { background: var(--live); }
-.job-run.is-bad .job-run-dot { background: var(--danger); }
-.job-run.is-live .job-run-dot { background: var(--warn); }
-.job-run-when { flex: none; color: var(--text-3); min-width: 110px; }
-.job-run-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.job-run:hover:not(:disabled) .job-run-what { color: var(--text); }
 
 /* Standing agreements: what the guard no longer asks about, a card in Settings. */
 .agree-top { display: flex; align-items: center; gap: 9px; }

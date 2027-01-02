@@ -119,7 +119,7 @@ export function MindHero({ agent, lead, current, choices, onPick, recent }: {
   const traits = agent?.traits;
   const phone = usePhone();
   return (
-    <section className="set-card mind-hero" aria-label={`${name}'s mind`}>
+    <section className="set-card" aria-label={`${name}'s mind`}>
       <div className="mind-hero-body">
         <div className="mind-hero-about">
           <div className="agent-profile-head">

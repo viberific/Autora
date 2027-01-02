@@ -401,7 +401,7 @@ export function CodePage({ topSlot, onAskChat }: {
           {projects.map((p) => <option key={p.name} value={p.name}>{p.name === "." ? "The work folder" : p.name}</option>)}
         </select>
       )}
-      <button className="btn primary top-action" onClick={() => setMaking(true)}>
+      <button className="btn primary" onClick={() => setMaking(true)}>
         <IconPlus size={13} /> <span className="top-action-word">New project</span>
       </button>
     </div>,
@@ -491,7 +491,7 @@ export function CodePage({ topSlot, onAskChat }: {
           ) : <div className="cp-english" />}
         </div>
         {info && info.site !== null && (
-          <div className="cp-pane cp-pane-app" hidden={!shows("app")}>
+          <div className="cp-pane" hidden={!shows("app")}>
             <SitePane project={info.name} reload={siteReload} onPicked={(p) => void onPicked(p)} />
           </div>
         )}

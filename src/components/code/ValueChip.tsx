@@ -99,7 +99,7 @@ function NumberChip({ v, onSet, title }: ChipProps) {
         if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setTyping(v.raw); }
       }}
     >
-      <span className="cp-val-num">{v.raw}</span>
+      <span>{v.raw}</span>
     </button>
   );
 }

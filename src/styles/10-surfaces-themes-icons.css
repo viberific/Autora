@@ -211,7 +211,6 @@ html[data-theme="sandstone"] {
   --border: rgba(var(--line-rgb), 0.10);
   --border-strong: rgba(var(--line-rgb), 0.19);
   --wash: rgba(var(--line-rgb), 0.05);
-  --wash-strong: rgba(var(--line-rgb), 0.09);
 
   --text: #1c1b1a;
   --text-2: #4a4744;

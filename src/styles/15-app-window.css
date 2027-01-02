@@ -36,11 +36,7 @@
 .pw-bar > svg { color: var(--accent-light); flex-shrink: 0; }
 .pw-bar > b { font-size: var(--fs-base); }
 .pw-bar .pane-follow, .pw-bar .stage-follow, .pw-bar .stage-expand, .pw-bar .stage-fold { margin: 0; position: static; }
-.pw-context { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--s1); }
-.pw-context[hidden], .pw-surfaces[hidden] { display: none; }
-.pw-mode { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; font-size: var(--fs-xs); color: var(--text-3); }
-.pw-mode select { max-width: 200px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--s2); color: var(--text); font: inherit; font-size: var(--fs-sm); }
-.pw-context p { flex: 1; min-width: 0; margin: 0; color: var(--text-3); font-size: var(--fs-xs); line-height: 1.4; }
+.pw-surfaces[hidden] { display: none; }
 .pw-surfaces { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .pw-engine {
   position: absolute; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden;
@@ -223,14 +219,8 @@
 .pw-jump-dock.is-phone.is-open > button:not(.pw-jump-toggle) { animation: paArrive var(--dur-2) var(--ease) both; }
 .pw-full-workspace .conversation-flow__entry .composer { width: 100%; max-width: none; margin: 0; }
 .conversation-flow .cell-note { width: fit-content; max-width: 100%; pointer-events: none; }
-/* "New" sits inside its tile's right end, so every tile in the grid is the same height. */
-.tool-new { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: var(--text-3); }
 .stage.is-expanded .panacea-workspace, .stage.is-expanded .pw-surfaces { flex: 1; min-height: 0; }
 .panacea-workspace.is-phone .pw-bar { gap: 6px; padding: 6px 8px; flex-wrap: wrap; }
-.panacea-workspace.is-phone .pw-context { padding: 6px 8px; }
-.panacea-workspace.is-phone .pw-context p, .panacea-workspace.is-phone .pw-mode > span { display: none; }
-.panacea-workspace.is-phone .pw-mode { flex: 1; }
-.panacea-workspace.is-phone .pw-mode select { width: 100%; max-width: none; }
 .panacea-workspace.is-phone .pa-window { height: 65dvh; min-height: min(280px, 100%); }
 .panacea-workspace.is-phone .pa-window > .pdf-bar { flex-wrap: wrap; gap: 6px; }
 .panacea-workspace.is-phone .pa-window > .pdf-bar .pdf-bar-note { display: none; }
@@ -242,7 +232,7 @@
   background: var(--bg); border: 1px solid var(--glass-line); border-radius: var(--r-xl); overflow: hidden;
   box-shadow: var(--glass-shadow), var(--glass-shine);
 }
-.thread-wrap.is-immersive .panacea-workspace, .thread-wrap.is-immersive .stage-body { flex: 1; min-height: 0; max-height: none; display: flex; flex-direction: column; }
+.thread-wrap.is-immersive .panacea-workspace { flex: 1; min-height: 0; max-height: none; display: flex; flex-direction: column; }
 .thread-wrap.is-immersive .stage-pane:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .thread-wrap.is-immersive .stage-pane > * { flex: 1; min-height: 0; }
 .thread-wrap.is-immersive .pw-bar { padding-right: 56px; }
@@ -253,37 +243,8 @@
   position: relative; inset: auto; z-index: auto; padding: 0; height: auto;
 }
 .thread-wrap.is-immersive .pa-window { height: auto; min-height: 0; }
-.pane-pick {
-  display: flex; align-items: flex-end; gap: 3px; height: 38px; padding: 0 10px; overflow-x: auto; scrollbar-width: none;
-  border-left: 1px solid var(--border-strong); border-bottom: 1px solid var(--border-strong); background: var(--s1);
-}
-.pane-pick::-webkit-scrollbar { display: none; }
 /* A window that is open but not chosen: kept mounted (so it is never a reload) and out of the way. */
 .app-pane[hidden] { display: none; }
-/* Folder tabs: the chosen one is the window's own colour and runs into it; the others sit back behind it. */
-.pane-pick-tab {
-  position: relative; flex: 0 0 auto;
-  max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font: inherit; font-size: var(--fs-base); font-weight: 550; height: 30px; padding: 0 16px;
-  border-radius: var(--r-md) var(--r-md) 0 0; cursor: pointer;
-  border: 1px solid var(--border); border-bottom: 0; background: var(--s2); color: var(--text-3);
-}
-.pane-pick-tab:hover { color: var(--text); background: var(--s3); }
-/* The × to close a window sits on its tab, at the right, so it is the tab that goes. */
-.pane-pick-item { position: relative; display: flex; align-items: flex-end; flex: 0 0 auto; }
-.pane-pick-tab.has-close { padding-right: 30px; }
-.pane-pick-x {
-  position: absolute; right: 6px; bottom: 0; height: 30px; width: 20px; z-index: 2;
-  display: inline-flex; align-items: center; justify-content: center;
-  border: 0; background: transparent; color: var(--text-3); cursor: pointer; border-radius: var(--r-xs); padding: 0;
-}
-.pane-pick-item.is-on .pane-pick-x { height: 34px; }
-.pane-pick-x:hover { color: var(--text); background: var(--s3); }
-.pane-pick-tab.is-on {
-  height: 34px; margin-bottom: -1px; z-index: 1; font-weight: 600;
-  color: var(--text); background: var(--bg); border-color: var(--border-strong);
-  box-shadow: 0 2px 0 -1px var(--accent-line) inset;
-}
 /* Follow, at the top right: the same pill as on a phone. On, the screen goes where the agent works. */
 .pane-follow {
   flex: 0 0 auto; margin: 0 0 5px auto; position: sticky; right: 0;
@@ -295,9 +256,6 @@
 .pane-follow:hover { color: var(--text); }
 .pane-follow.is-on { color: var(--live); border-color: rgba(var(--live-rgb), 0.45); background: rgba(var(--live-rgb), 0.1); }
 .pane-follow:not(.is-on) .watch-dot { opacity: 0.35; animation: none; }
-/* Follow, at the right of the tab strip. */
-.pane-acts { flex: 0 0 auto; margin: 0 0 5px auto; position: sticky; right: 0; display: flex; align-items: center; gap: 6px; }
-.pane-acts .pane-follow { margin: 0; position: static; }
 /* On a phone the open page's address would take the room Follow and the eye need; the browser card has its own close. */
 @media (--phone) { header.top .badge.browsing { display: none; } }
 @keyframes appPaneIn { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
@@ -533,9 +491,6 @@ button.app-url:hover { border-color: var(--border-strong); color: var(--text); }
 /* The marker the thread keeps where the window opened. */
 .app-note-cell { display: block; }
 
-/* Phone: the window is a tab in the pinned view, and is taller than the other
-   tabs: a page you cannot see is not a preview. */
-.stage-body[data-active="app"], .stage-body[data-active="studio"] { max-height: none; overflow: visible; }
 .app-window.is-phone .app-area { padding: 8px; }
 /* The page is the shape of the room it has: it is the window, edge to edge. */
 .app-pane[data-pane="browser"] .cell.shot .shot-stage.is-fitted { padding: 0; }

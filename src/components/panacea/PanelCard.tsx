@@ -92,7 +92,7 @@ export const PanelCard = memo(function PanelCard({ panel, selected, fresh, offse
       </header>
       {/* A panel from before its app was connected (lib/panacea/wiring.ts): said, rather than left to look like it works. */}
       {!treeLive(panel.tree) && (
-        <div className="pa-offer is-top pa-unwired">
+        <div className="pa-offer is-top">
           <span>Not connected to its app yet: these controls change nothing. Put it away, or use the app's own window.</span>
           <span className="pa-offer-acts"><button type="button" className="pa-btn" data-act="close" onClick={() => actions.close(panel)}>Put away</button></span>
         </div>

@@ -257,9 +257,6 @@ export type PermissionRequestPayload = {
   tool: string;
   rendered: string;
   reason: string;
-  inputType?: "boolean" | "text" | "choice";
-  choices?: string[];
-  placeholder?: string;
   /** Whether the card may offer "do not ask again" (false on the irreversible tier). */
   remember?: boolean;
   settled?: boolean;

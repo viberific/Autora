@@ -14,42 +14,8 @@
   border-bottom: 1px solid var(--border);
   box-shadow: var(--shadow);
 }
-.stage-bar {
-  display: flex; align-items: flex-end; gap: 3px;
-  padding: 6px 8px 1px;
-  /* The line under the tabs is drawn here, in the bar, because the tabs scroll and clip: the tab that is up
-     reaches down over it, so the line breaks under that tab's name and the name reads as the panel's tab. */
-  background: linear-gradient(var(--border), var(--border)) bottom / 100% 1px no-repeat;
-}
-/* The tabs scroll sideways on their own; Visible, Follow, expand and fold stay put at the right of them. The 1px
-   of padding and margin lets the tab that is up reach over the bar's line without being clipped. */
-.stage-tabs {
-  flex: 1 1 auto; min-width: 0; display: flex; align-items: flex-end; gap: 3px;
-  padding-bottom: 1px; margin-bottom: -1px;
-  overflow-x: auto; scrollbar-width: none;
-}
-.stage-tabs::-webkit-scrollbar { display: none; }
-
-/* Folder tabs: each is a tab on the edge of the panel below, and the one that is up is the panel's own colour and
-   joins it, so the panel reads as that tab's page. */
-.stage-tab {
-  flex: 0 0 auto; position: relative;
-  display: inline-flex; align-items: center; gap: 6px;
-  height: 34px; padding: 0 13px;
-  border-radius: var(--r) var(--r) 0 0; border: 1px solid var(--border); border-bottom: 0;
-  background: var(--s2); color: var(--text-3);
-  font: inherit; font-size: var(--fs-sm); font-weight: 600;
-  white-space: nowrap; cursor: pointer; touch-action: manipulation;
-}
-.stage-tab svg { flex: 0 0 auto; }
-.stage-tab.is-on {
-  color: var(--text); border-color: var(--border-strong); background: var(--s1); z-index: 1;
-  height: 36px; margin-bottom: -1px; padding-bottom: 1px; box-shadow: 0 -2px 0 -1px var(--accent-line) inset;
-}
 /* Only the tab that is up says more than its name: three long tabs would not
    share the width. */
-/* Three tabs and the follow button do not fit beside their glyphs. */
-.stage.is-tight .stage-tab svg { display: none; }
 .stage-follow {
   flex: 0 0 auto; margin-left: auto;
   display: inline-flex; align-items: center; gap: 6px;
@@ -61,12 +27,6 @@
 .stage-follow.is-on { color: var(--live); border-color: rgba(var(--live-rgb), 0.45); background: rgba(var(--live-rgb), 0.1); }
 .stage-follow:not(.is-on) .watch-dot { opacity: 0.35; animation: none; }
 .stage-follow + .stage-fold { margin-left: 0; }
-.stage-live {
-  flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%;
-  background: var(--live, var(--live));
-  box-shadow: 0 0 7px var(--live, var(--live));
-  animation: pulseSkills 1.6s infinite;
-}
 .stage-fold {
   margin-left: auto; flex: 0 0 auto;
   width: 36px; height: 30px; margin-bottom: 2px;
@@ -82,17 +42,12 @@
   background: none; color: var(--text-3); cursor: pointer; touch-action: manipulation;
 }
 .stage-expand[aria-pressed="true"] { color: var(--accent-light); }
-.stage-follow + .stage-expand, .stage-tab + .stage-expand { margin-left: 0; }
+.stage-follow + .stage-expand { margin-left: 0; }
 .stage-expand ~ .stage-fold { margin-left: 0; }
 .stage-fold svg { transform: rotate(-90deg); transition: transform var(--dur-2) var(--ease); }
 .stage.is-collapsed .stage-fold svg { transform: rotate(90deg); }
 
-/* Tall enough to use, short enough that the conversation is still on screen. */
-.stage-body {
-  max-height: min(46dvh, 440px);
-  overflow-y: auto; overscroll-behavior: contain;
-}
-.stage-body[hidden], .stage-pane[hidden] { display: none; }
+.stage-pane[hidden] { display: none; }
 .stage-pane > .cell, .stage-pane > .todo-cell {
   border: 0; border-radius: 0; box-shadow: none; animation: none;
 }
@@ -100,7 +55,6 @@
 /* Expanded: the tools area takes the screen's height; the conversation keeps a
    strip under it so the last reply and the message box stay in reach. */
 .thread-wrap.has-expanded-stage > .stage.is-expanded { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
-.stage.is-expanded .stage-body { flex: 1 1 0; min-height: 0; max-height: none; display: flex; flex-direction: column; overflow: auto; }
 .stage.is-expanded .stage-pane:not([hidden]) { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
 .stage.is-expanded .stage-pane > * { flex: 1 1 auto; min-height: 0; }
 .stage.is-expanded .pdf-window.is-phone, .stage.is-expanded .pdf-window.is-phone.is-pages,

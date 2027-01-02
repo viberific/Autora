@@ -133,7 +133,7 @@ export function KnowledgeWeb({
         </div>
         <div className="spacer" />
         {onClose && !embedded && (
-          <button className="web-toggle kweb-close" onClick={onClose} aria-label="Close memory">
+          <button className="kweb-close" onClick={onClose} aria-label="Close memory">
             <IconX size={15} />
           </button>
         )}
@@ -609,7 +609,7 @@ function Graph({
         <rect width="100%" height="100%" fill="url(#kweb-dots)" />
         <g ref={worldRef} transform={`translate(${size.w / 2 + view.x}, ${size.h / 2 + view.y}) `
                     + `scale(${view.k})`}>
-          <g className="kedges">
+          <g>
             {edges.map((edge, i) => {
               const a = index.get(edge.a), b = index.get(edge.b);
               if (!a || !b) return null;

@@ -86,7 +86,7 @@ export function TaskCosts() {
       </p>
 
       {(summary.builds?.length ?? 0) > 1 && (
-        <p className="jf-hint task-pace" title="Your own tasks only (not schedules or watchers), on every model: whether an update made the work cheaper.">
+        <p className="jf-hint" title="Your own tasks only (not schedules or watchers), on every model: whether an update made the work cheaper.">
           An average task by build:{" "}
           {summary.builds!.slice(-4).map((b, i) => (
             <span key={b.version}>

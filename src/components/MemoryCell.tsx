@@ -269,7 +269,7 @@ export function MemoryCell({
         {/* Keyed on seq so a merged recall pulses again when it grows. */}
         <span className="mem-pulse-dot" key={cell.seq} aria-hidden="true" />
         <span className="mem-pulse-verb">{verb}</span>
-        <span className="mem-pulse-count">
+        <span>
           {count} {count === 1 ? "memory" : "memories"}
         </span>
         <IconChevron size={11} className="mem-pulse-caret" />

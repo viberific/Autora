@@ -65,7 +65,7 @@ export function Typefaces({ label, value, set }: { label: string; value: string;
         <Name name={value} at={places[value]} /><IconChevron size={14} />
       </button>
       {open && (
-        <div className="pa-face-all">
+        <div>
           <label className="pa-face-find"><IconSearch size={14} />
             <input className="pa-input" autoFocus value={find} placeholder="Find a typeface" aria-label="Find a typeface" onKeyDown={keys}
               onChange={(e) => { setFind(e.target.value); setAt(-1); setTop(0); if (list.current) list.current.scrollTop = 0; }} />

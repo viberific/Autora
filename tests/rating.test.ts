@@ -42,7 +42,13 @@ async function logOnDisk(app: App, session: string, wantRatings = 0, wantClears 
 }
 
 async function main() {
-  const { cleanReason, ratingCall, ratingsFrom, MAX_REASON } = await import("../server/rating");
+  const { cleanReason, ratingCall, foldRating, turnRating, MAX_REASON } = await import("../server/rating");
+  /** What stands in each turn when the log is read back, as the usage digest reads it. */
+  const ratingsFrom = (events: readonly { kind: string; payload?: Record<string, any> }[]) => {
+    const standing: Parameters<typeof foldRating>[0] = new Map();
+    for (const e of events) foldRating(standing, e.kind, e.payload ?? {});
+    return new Map([...standing].map(([turn, replies]) => [turn, turnRating(replies)] as const));
+  };
 
   console.log("what a rating call is");
   await test("a reason is one short line, whatever was typed", () => {
@@ -169,12 +175,12 @@ async function main() {
 
     await test("the second thumb replaces the first in what is read back", async () => {
       await app.api("POST", `/api/sessions/${session}/rating`, { turn, up: true });
-      const got = await app.api("GET", `/api/sessions/${session}/ratings`);
-      assert.equal(got.status, 200);
-      assert.deepEqual(got.body.ratings[String(turn)], { up: true });
+      let logged = await logOnDisk(app, session, 3);
+      for (let i = 0; i < 40 && !ratingsFrom(logged).get(turn)?.up; i += 1) { await new Promise((r) => setTimeout(r, 50)); logged = await logOnDisk(app, session, 3); }
+      assert.deepEqual(ratingsFrom(logged).get(turn), { up: true });
       /* Every click is still in the log -- the record is the history, and the
          reading of it is the state. */
-      assert.ok((await logOnDisk(app, session)).filter((e) => e.kind === "turn.rating").length >= 3);
+      assert.ok(logged.filter((e) => e.kind === "turn.rating").length >= 3);
     });
 
     await test("clicking the lit thumb again clears it, and a clear is not a down-vote", async () => {
@@ -186,8 +192,7 @@ async function main() {
       assert.equal(clears.length, 1);
       assert.equal(clears[0].payload.turn, turn);
       assert.equal(clears[0].payload.up, undefined, "a clear must not look like a thumb down");
-      const got = await app.api("GET", `/api/sessions/${session}/ratings`);
-      assert.equal(got.body.ratings[String(turn)], undefined);
+      assert.equal(ratingsFrom(logged).get(turn), undefined);
       /* The digest's own reading: ups and downs only, clears counted as neither. */
       const counted = logged.filter((e) => e.kind === "turn.rating");
       const stillUp = counted.filter((e) => e.payload.up === true).length;

@@ -20,31 +20,8 @@
   .top-rail-acts .btn.icon { width: 30px; height: 30px; }
 }
 
-/* The room's light. Two soft blooms of the theme's own colours, drifting very
-   slowly; the mood only changes their colour and strength. */
 .page { position: relative; isolation: isolate; }
-.page > :not(.mood-light) { position: relative; z-index: 1; }
-.mood-light {
-  position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
-  opacity: 0.6; transition: opacity 1.6s var(--ease);
-}
-.mood-light::before, .mood-light::after {
-  content: ""; position: absolute; width: 70%; aspect-ratio: 1; border-radius: 50%;
-  filter: blur(90px); transition: background 1.8s var(--ease), opacity 1.8s var(--ease);
-  animation: moodDrift 38s ease-in-out infinite alternate;
-}
-.mood-light::before { left: -20%; top: 10%; background: rgba(var(--accent-rgb), 0.045); }
-.mood-light::after  { right: -25%; bottom: -10%; background: rgba(var(--accent2-rgb), 0.03); animation-delay: -19s; }
-.mood-light.is-working { opacity: 1; }
-.mood-light.is-working::before { background: rgba(var(--glow-rgb), 0.07); }
-.mood-light.is-working::after  { background: rgba(var(--accent2-rgb), 0.045); }
-.mood-light.is-waiting { opacity: 1; }
-.mood-light.is-waiting::before { background: rgba(var(--warn-rgb), 0.055); }
-.mood-light.is-error::before { background: rgba(var(--danger-rgb), 0.05); }
-@keyframes moodDrift {
-  from { transform: translate(0, 0) scale(1); }
-  to   { transform: translate(12%, -8%) scale(1.15); }
-}
+.page > * { position: relative; z-index: 1; }
 
 /* A spark in flight (lib/presence.ts positions and flies it). */
 .fly-spark {
@@ -85,11 +62,9 @@
 .starter.is-thread.is-warn::before { background: var(--warn); }
 
 /* Nothing ambient runs where nobody is watching. */
-:root.is-away .mood-light::before, :root.is-away .mood-light::after,
 :root.is-away .amark-wash, :root.is-away .amark-shape { animation-play-state: paused !important; }
 
 @media (prefers-reduced-motion: reduce) {
-  .mood-light::before, .mood-light::after,
   .rail-nav-item.is-bloom, .rail-nav-item.is-bloom svg,
   .starters h3, .starters p, .starter { animation: none !important; }
 }
@@ -451,33 +426,6 @@
 .top-action-slot:empty { display: none; }
 
 /* ------------------------------------------------------------------ triggers -- */
-/* A trigger's row is a URL and a secret, so it needs one thing a rule does
-   not: somewhere to show the secret, once, with the command that uses it. */
-.trig-secret {
-  margin: 10px 0 12px; padding: 10px 12px; border-radius: var(--r-md);
-  border: 1px solid var(--accent-line); background: var(--accent-soft);
-  display: flex; flex-direction: column; gap: 8px;
-}
-.trig-secret p { margin: 0; font-size: var(--fs-sm); color: var(--text-2); line-height: 1.5; }
-.trig-secret code {
-  display: block; padding: 9px 10px; border-radius: var(--r-sm); background: var(--sink);
-  border: 1px solid var(--border); color: var(--text);
-  font-family: var(--mono); font-size: var(--fs-xs); line-height: 1.6;
-  white-space: pre-wrap; word-break: break-all;
-}
-.trig-secret-acts { display: flex; gap: 8px; flex-wrap: wrap; }
-.trig-form {
-  display: flex; flex-direction: column; gap: 8px;
-  padding: 10px 11px; margin-bottom: 9px;
-  background: var(--s2); border: 1px solid var(--accent-line); border-radius: var(--r-md);
-}
-.trig-input, .trig-prompt {
-  width: 100%; padding: 8px 10px; border-radius: var(--r-sm);
-  border: 1px solid var(--border); background: var(--s1); color: var(--text);
-  font: inherit; font-size: var(--fs-sm);
-}
-.trig-prompt { resize: vertical; min-height: 62px; line-height: 1.5; }
-.trig-form-acts { display: flex; gap: 8px; flex-wrap: wrap; }
 
 /* ------------------------------------------------------- suggested servers -- */
 .mcp-suggest-row {

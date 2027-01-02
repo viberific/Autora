@@ -779,18 +779,6 @@ export function deskRoutes(app: Express, opts: { exists: (session: string) => bo
     if (id) res.json(deskState(id));
   });
 
-  app.get("/api/pdfdesk/:session/base", (req, res) => {
-    const id = known(req, res);
-    if (!id) return;
-    const base = deskBase(id);
-    if (!base) return res.status(404).json({ error: "There is no PDF open in the window." });
-    res.setHeader("Content-Type", "application/pdf");
-    res.setHeader("Cache-Control", "no-store");
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Content-Security-Policy", "sandbox");
-    res.send(base);
-  });
-
   app.post("/api/pdfdesk/:session/changes", bigJson, (req, res) => {
     const id = known(req, res);
     if (!id) return;
@@ -832,26 +820,6 @@ export function deskRoutes(app: Express, opts: { exists: (session: string) => bo
     if (!id) return;
     const desk = load(id);
     if (desk?.open) desk.pick = rememberPick(req.body?.text);
-    res.json({ ok: true });
-  });
-
-  app.post("/api/pdfdesk/:session/pages", bigJson, (req, res) => {
-    const id = known(req, res);
-    if (!id) return;
-    const body = bodyOf(req);
-    const data = typeof body?.bytes === "string" ? Buffer.from(body.bytes, "base64") : Buffer.alloc(0);
-    const problem = personBase(id, data, Array.isArray(body?.items) ? body.items : [], opts.cwd());
-    if (problem) return res.status(400).json({ error: problem });
-    res.json({ ok: true });
-  });
-
-  app.post("/api/pdfdesk/:session/review", express.json({ limit: "10kb" }), (req, res) => {
-    const id = known(req, res);
-    if (!id) return;
-    const action = String(req.body?.action ?? "");
-    const mark = req.body?.all === true ? "all" : String(req.body?.id ?? "");
-    const ok = action === "accept" ? acceptMarks(id, mark) : action === "deny" ? denyMarks(id, mark, opts.cwd()) : false;
-    if (!ok) return res.status(400).json({ error: "Nothing to review there." });
     res.json({ ok: true });
   });
 
@@ -907,12 +875,5 @@ export function deskRoutes(app: Express, opts: { exists: (session: string) => bo
     const done = renamePdf(id, req.body?.name);
     if ("error" in done) return res.status(400).json(done);
     res.json({ ok: true, ...done });
-  });
-
-  app.post("/api/pdfdesk/:session/close", (req, res) => {
-    const id = known(req, res);
-    if (!id) return;
-    closeDesk(id);
-    res.json({ ok: true });
   });
 }

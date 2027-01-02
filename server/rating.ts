@@ -88,23 +88,6 @@ export function foldRating(into: Map<number, Map<number, Rating>>, kind: string,
 export const turnRating = (standing: Map<number, Rating>): Rating | undefined => [...standing.values()].at(-1);
 
 /**
- * Every turn's rating, last word winning, a clear removing it. Read from the
- * log in order, which is why a replacement needed no rewriting of anything.
- */
-export function ratingsFrom(
-  events: readonly { kind: string; payload?: Record<string, any> }[],
-): Map<number, Rating> {
-  const standing = new Map<number, Map<number, Rating>>();
-  for (const e of events) foldRating(standing, e.kind, e.payload ?? {});
-  const out = new Map<number, Rating>();
-  for (const [turn, replies] of standing) {
-    const rating = turnRating(replies);
-    if (rating) out.set(turn, rating);
-  }
-  return out;
-}
-
-/**
  * The decision the route makes, kept apart from the route so it can be tested
  * without a server: what to write down, or why nothing is written.
  */
@@ -178,16 +161,5 @@ export function ratingRoutes(app: Express, deps: {
     }
     const rating = call.clear ? null : call.reason ? { up: call.up, reason: call.reason } : { up: call.up };
     res.json({ ok: true, turn: call.turn, ...(call.reply === undefined ? {} : { reply: call.reply }), rating });
-  });
-
-  /* GET /api/sessions/:id/ratings -- every rated turn in the chat, for a page
-     that opened without the log (a session opened fresh sends its events, so
-     this is for readers that only want the ratings). */
-  app.get("/api/sessions/:id/ratings", (req: Request, res: Response) => {
-    const session = sessions.get(req.params.id);
-    if (!session) return res.status(404).json({ error: "Session not found" });
-    const out: Record<string, Rating> = {};
-    for (const [turn, rating] of ratingsFrom(session.events)) out[String(turn)] = rating;
-    res.json({ ratings: out });
   });
 }

@@ -281,7 +281,7 @@ export function FlowEditor({
               <div key={r.id} className={`flow-run${r.id === shownRun ? " on" : ""}`}>
                 <button type="button" className="flow-run-head" onClick={() => setShownRun(r.id === shownRun ? null : r.id)}>
                   <span className={`flow-run-dot ${r.ok ? "is-ok" : "is-bad"}`} aria-hidden="true">{r.ok ? <IconCheck size={10} /> : <IconX size={10} />}</span>
-                  <span className="flow-run-when">{ago(r.at)}</span>
+                  <span>{ago(r.at)}</span>
                   <span className="flow-run-why">{REASONS[r.reason]}{r.spent > 0 ? ` · $${r.spent.toFixed(3)}` : ""}</span>
                 </button>
                 {r.id === shownRun && (

@@ -131,7 +131,7 @@ function CanvasTools() {
         {unread && <Unread what="The tools" again={again} />}
         {state === null && !unread && <p className="jf-hint">Loading…</p>}
         {state && (
-          <div className="tw-grid pw-capability-settings">
+          <div className="tw-grid">
             {WINDOWS.map((w) => {
               const on = state.config[w.key]?.enabled !== false;
               const missing = state.installed?.[w.key] === false;

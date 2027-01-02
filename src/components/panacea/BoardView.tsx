@@ -350,7 +350,6 @@ export function BoardView({ surface }: { surface: Surface }) {
                 {c.live && <span className="pa-brd-tag is-live" title={`Live from ${c.text}, whole: double-click to go to it`}>Live · {c.text}</span>}
                 {c.live && !open ? <LiveBody live={c.live} /> : open ? (
                   <textarea
-                    className="jf-field"
                     autoFocus
                     value={editing.text}
                     maxLength={400}

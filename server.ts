@@ -1732,7 +1732,6 @@ function askPermission(
     tool: what.tool,
     rendered: what.rendered,
     reason: what.reason,
-    inputType: "boolean",
     /* Whether the card may offer "do not ask again". True on the ordinary
        approval tier, false on the irreversible one: that is asked about every
        time, by design. */

@@ -29,22 +29,10 @@
   animation: paArrive var(--dur-3) var(--ease-spring) both;
 }
 .pa-surface.is-focus { border-color: var(--accent-line); box-shadow: var(--shadow), 0 0 0 3px rgba(var(--accent-rgb), 0.12); }
-.pa-surface-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 14px; border-bottom: 1px solid var(--border); }
 .pa-surface-meta { font-size: var(--fs-xs); color: var(--text-3); margin-left: auto; }
 .pa-surface.is-picked .pa-surface-meta { margin-left: 0; }
-.pa-surface.is-picked .pa-surface-x, .pa-surface.is-picked .pa-surface-max { opacity: 1; }
-.pa-surface-x { display: grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--text-3); cursor: pointer; opacity: 0; transition: opacity var(--dur-1) var(--ease); }
-.pa-surface:hover .pa-surface-x, .pa-surface-x:focus-visible { opacity: 1; }
-.pa-surface-x:hover { background: var(--s3); color: var(--text); }
-/* Moving and sizing tiles (Board.tsx): the title bar drags it, the corner sizes it, with a mouse or a finger; Maximise fills
-   the screen there is for work. The title bar and the corner take the gesture whole, so a finger never scrolls the page. */
-.pa-surface-head { touch-action: none; cursor: grab; user-select: none; }
+/* Moving and sizing pieces (Board.tsx): the handle drags it, the corner sizes it, with a mouse or a finger. */
 .pa-surface.is-moving { transition: none; box-shadow: var(--shadow-lg); z-index: 3; }
-.pa-surface-max { display: grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--text-3); cursor: pointer; }
-.pa-surface-max:hover, .pa-surface-max[aria-pressed="true"] { background: var(--s3); color: var(--text); }
-.pa-surface-max, .pa-surface-head .pa-link-dot { opacity: 0; transition: opacity var(--dur-1) var(--ease); }
-.pa-surface:is(:hover, :focus-within, .is-max) :is(.pa-surface-max, .pa-surface-head .pa-link-dot), .pa-surface-max:focus-visible { opacity: 1; }
-.pa-surface:focus-within .pa-surface-x { opacity: 1; }
 /* A photo, a table or a board with no title bar (Board.tsx, SurfaceHandle): its handle sits outside its top-left corner, so
    the card lets it out and the body keeps the rounded clip. */
 .pa-surface.is-windowless { overflow: visible; }
@@ -428,7 +416,7 @@ a.history-act { padding: 0; }
   max-width: 80%; padding: 8px 14px; border: 1px solid var(--live); border-radius: var(--r); background: var(--s1);
   color: var(--text); font: 600 var(--fs-sm) var(--sans); text-align: center; box-shadow: var(--shadow-lg);
 }
-@media (pointer: coarse) { .pa-resize { width: calc(32px / var(--pa-z, 1)); height: calc(32px / var(--pa-z, 1)); } .pa-surface-x { opacity: 1; } }
+@media (pointer: coarse) { .pa-resize { width: calc(32px / var(--pa-z, 1)); height: calc(32px / var(--pa-z, 1)); } }
 .pa-surface-body { flex: 1; min-height: 0; display: flex; }
 .pa-image { position: relative; flex: 1; min-width: 0; display: grid; place-items: center; background: var(--sink); }
 .pa-image-frame { position: relative; display: grid; place-items: center; line-height: 0; }
@@ -445,10 +433,6 @@ a.history-act { padding: 0; }
 
 /* --- document surface --- */
 .pa-surface.is-doc .pa-surface-body { overflow: hidden; }
-.pa-doc-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 12px; border-bottom: 1px solid var(--border); font-size: var(--fs-xs); color: var(--text-3); }
-.pa-doc-mode { border: 1px solid var(--border-strong); background: var(--s2); color: var(--text-2); border-radius: var(--r-pill); padding: 2px 10px; font-size: var(--fs-xs); cursor: pointer; transition: background var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease); }
-.pa-doc-mode:hover { color: var(--text); }
-.pa-doc-mode[aria-pressed="true"] { border-color: var(--accent-line); background: var(--accent-soft); color: var(--text); }
 /* A board: cards anywhere, links between them (BoardView.tsx). */
 .pa-surface.is-board .pa-surface-body { overflow: hidden; }
 .pa-brd-wrap { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--sink); }
@@ -763,12 +747,6 @@ input.is-sliding { border-color: var(--accent-light); color: var(--accent-light)
 .pa-summon-list button span { font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .pa-summon-list button.is-on { background: var(--s3); }
 .pa-summon .pa-note { padding: 8px; }
-
-.pa-ask { flex: 1; max-width: 520px; margin: 0 auto; display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 14px; background: var(--s1); border: 1px solid var(--border-strong); border-radius: var(--r-pill); box-shadow: var(--shadow); }
-.pa-ask:focus-within { border-color: var(--accent-line); box-shadow: var(--shadow), 0 0 0 3px rgba(var(--accent-rgb), 0.14); }
-.pa-ask input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: var(--fs-base) var(--sans); outline: none; padding: 6px 0; }
-.pa-ask button { width: 30px; height: 30px; border: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: var(--fs-md); cursor: pointer; flex: none; transition: opacity var(--dur-1) var(--ease); }
-.pa-ask button:disabled { opacity: 0.35; cursor: default; }
 /* The canvas's controls live in the app's header (App.tsx's slot): its name, whether it is saved, Load and Save, in
    line with the header's own pills. With no native work they are not there at all, so they cost the header no room. */
 .top-canvas-slot { display: contents; }

@@ -79,9 +79,6 @@ export type PermissionPrompt = {
   tool: string;
   rendered: string;
   reason: string;
-  inputType?: "boolean" | "text" | "choice";
-  choices?: string[];
-  placeholder?: string;
   settled: boolean;
   approved?: boolean;
   response?: string;
@@ -953,9 +950,6 @@ export function derive(events: AutoraEvent[]): Derived {
             tool: toolName,
             rendered: renderedText,
             reason: reasonText,
-            inputType: e.payload.inputType || "boolean",
-            choices: e.payload.choices,
-            placeholder: e.payload.placeholder,
             settled: false,
           },
         });

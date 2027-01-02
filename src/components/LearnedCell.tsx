@@ -136,7 +136,7 @@ export function LearnedCell({
         );
       })}
       {changes.map((c) => (
-        <div key={`${c.id}-${c.change}`} className="learned-item is-change">
+        <div key={`${c.id}-${c.change}`} className="learned-item">
           <span className="learned-open" title={CHANGE_WORDS[c.change] ?? c.change}>
             <span className="learned-dot" aria-hidden="true" />
             {c.title}

@@ -668,22 +668,10 @@ html[data-theme="sandstone"] .live-bar:not(.has-view) .live-bar-exit {
 }
 :is(.opt-check, .mind-learning, .org-check, .set-switch, .set-card > .set-check) > input[type="checkbox"]:checked { background: var(--accent-soft); border-color: var(--accent-line); }
 :is(.opt-check, .mind-learning, .org-check, .set-switch, .set-card > .set-check) > input[type="checkbox"]:checked::before { transform: translateX(14px); background: var(--accent); }
-
-.job-when { display: flex; align-items: center; gap: 9px; margin-top: 9px; flex-wrap: wrap; }
-.job-when code {
-  font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-2);
-  background: var(--s2); border: 1px solid var(--border);
-  border-radius: var(--r-sm); padding: 2px 7px;
-}
-.job-when span { font-size: var(--fs-xs); color: var(--text-3); }
 /* A watcher's target is a shell command, and a command has long unbreakable
    runs in it. Without min-width: 0 on the flex row and its items, the card is
    as wide as its longest word and the whole list scrolls sideways on a phone. */
-.job, .job-when { min-width: 0; }
-.job-when > * { min-width: 0; overflow-wrap: anywhere; }
-.job-when code { white-space: pre-wrap; overflow-wrap: anywhere; }
-.job-runs { min-width: 0; }
-.job-run { min-width: 0; }
+.job { min-width: 0; }
 .job-prompt {
   margin: 9px 0 0; font-size: var(--fs-sm); line-height: 1.55; color: var(--text-2);
   overflow-wrap: anywhere;
@@ -699,12 +687,6 @@ html[data-theme="sandstone"] .live-bar:not(.has-view) .live-bar-exit {
   color: var(--accent-2);
 }
 .job-link:hover { text-decoration: underline; }
-
-.jobform {
-  padding: 14px; border-radius: var(--r); background: var(--s1);
-  border: 1px solid var(--accent-line); animation: rise var(--dur-2) var(--ease) both;
-  display: flex; flex-direction: column; gap: 11px;
-}
 .jf-row { display: flex; flex-direction: column; gap: 5px; }
 .jf-row > span { font-size: var(--fs-xs); color: var(--text-3); font-weight: 600;
                  letter-spacing: 0.04em; text-transform: uppercase; }
@@ -731,23 +713,6 @@ h3 + .jf-hint,
 h4 + .jf-hint,
 p + .jf-hint,
 label + .jf-hint { margin-top: -5px; }
-.jf-presets { display: flex; flex-wrap: wrap; gap: 6px; }
-/* The recurrence, once a shape has been chosen: the day and the time, side by
-   side, because they are one answer to one question. */
-.jf-recur { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px; margin-top: 10px; }
-.jf-bit { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.jf-bit > span {
-  font-size: var(--fs-xs); color: var(--text-3); font-weight: 600;
-  letter-spacing: 0.04em; text-transform: uppercase;
-}
-.jf-bit input, .jf-bit select {
-  padding: 8px 10px; border-radius: var(--r-sm); background: var(--s2);
-  border: 1px solid var(--border); color: var(--text);
-  font-family: inherit; font-size: var(--fs-base);
-}
-.jf-bit input[type="time"] { font-variant-numeric: tabular-nums; }
-/* The day chips sit in the same row, and their labels are not shouted. */
-.jf-bit .jf-presets { gap: 5px; }
 .jf-hint code { font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-2); }
 .jf-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 2px; }
 

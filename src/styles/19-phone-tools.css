@@ -20,7 +20,6 @@
   .pdf-window.is-phone input, .pdf-window.is-phone select, .pdf-window.is-phone textarea,
   .app-window.is-phone input, .app-window.is-phone select, .app-window.is-phone textarea { font-size: 16px; }
   .st-window.is-phone { max-width: 100vw; overflow-x: hidden; }
-  .stage-tab { height: 38px; }
   .stage-fold, .stage-expand { width: 40px; height: 34px; }
   .stage-follow { height: 32px; }
 }
@@ -96,8 +95,6 @@
   .is-phone .pdf-bar .spacer { display: none; }
   /* The name of a song is a field, and reads like the other windows' names. */
   .is-phone .pdf-bar .st-song-name { flex: 1 1 auto; min-width: 0; height: var(--pt-hit); font-size: var(--fs-md); font-weight: 600; background: transparent; border-color: transparent; padding: 0 6px; }
-  /* A document's name is read and renamed here, so it keeps room for a few words (the bar scrolls sideways before this gives up its width). */
-  .is-phone .pdf-bar .st-song-name.office-title { flex: 1 1 7em; min-width: 7em; border-color: var(--border); }
 
   /* Buttons: one size, one shape. */
   .is-phone .pdf-bar .btn.icon, .is-phone .pdf-bar .st-tool, .is-phone .pdf-bar .pdf-pill,
@@ -114,7 +111,6 @@
     width: auto; padding: 0 14px; font-size: var(--fs-base); font-weight: 600; display: inline-flex; align-items: center;
     background: var(--s2, var(--s1)); border: 1px solid var(--border);
   }
-  .is-phone .pdf-bar .st-tool.st-export { width: var(--pt-hit); padding: 0; justify-content: center; }
   .is-phone .app-bar .app-errs { height: var(--pt-hit); border-radius: var(--pt-r); }
 
   /* The address of the app window and the browser: one field, the same height as the buttons. */
@@ -150,7 +146,6 @@
 /* Music on a phone: play, the clock and undo on one row, the three song settings on the next. Skip-back, loop and the
    click track are the desktop's (and the agent's): they were three more buttons on a screen with none to spare. */
 @media (--phone) {
-  .st-window.is-phone .st-group button[aria-label="Back to the start"],
   .st-window.is-phone .st-stepper button { width: 30px; min-height: 34px; }
   .st-window.is-phone .st-stepper input { width: 2.4em; }
   .st-window.is-phone .st-trow { flex-wrap: nowrap; gap: 8px; }
@@ -198,7 +193,7 @@
   .msg-tool { width: 38px; height: 38px; }
   .page-search, .art-find, .art-select select, .art-find input { min-height: 40px; font-size: 16px; }
   .art-find { padding-top: 0; padding-bottom: 0; }
-  .seg button, .tabs-seg button, .page-tabs button, .set-tabs button, [role="tablist"] button { min-height: 40px; }
+  .seg button, [role="tablist"] button { min-height: 40px; }
   .btn.tiny, .cell-act, .setup-more, .bill-row { min-height: 40px; }
   .task-mark { width: 36px; height: 36px; }
   /* 31px is a comfortable mouse target and a poor thumb one. Grow the controls that are tapped rather than every
@@ -331,7 +326,6 @@
 .org-card-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .org-card-main b { font-size: var(--fs-base); font-weight: 600; }
 .org-role { font-size: var(--fs-sm); color: var(--text-2); }
-.org-next { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: var(--fs-xs); color: var(--text-3); }
 .org-chip {
   display: inline-block; padding: 1px 8px; border-radius: var(--r-pill); background: var(--s3);
   border: 1px solid var(--border); font-size: var(--fs-xs); color: var(--text-2);
@@ -352,8 +346,6 @@
 .org-model-row select { width: auto; flex: 0 1 auto; }
 .org-model-row .mp-open { flex: 1 1 180px; min-width: 0; }
 .org-check { display: flex; align-items: center; gap: 8px; font-size: var(--fs-base); }
-.org-seq { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.org-seq li { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: var(--r-sm); background: var(--s1); border: 1px solid var(--border); }
 
 /* ---- Threads: the agents' forum ---- */
 .th-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -506,7 +498,6 @@
 .skill-md { font-family: var(--mono); font-size: var(--fs-sm); line-height: 1.55; min-height: 320px; resize: vertical; }
 .skill-ok { color: var(--live); margin: 0; }
 .skill-files, .skill-versions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.skill-file { flex: 1 1 100%; max-height: 320px; overflow: auto; }
 /* One row of a skill's files, and the small box a new file's name is typed in. */
 .skill-file-row { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .skill-file-row .page-search { flex: 1 1 220px; }
@@ -562,19 +553,12 @@
 
 /* A GIF an agent added to a post or comment. */
 .th-gif { display: block; max-width: min(280px, 100%); max-height: 240px; margin-top: 6px; border-radius: var(--r); background: var(--s3); }
-
-
-.st-dock-title { font-size: var(--fs-sm); font-weight: 550; color: var(--text-2); }
 /* With no clip open the piano roll has nothing to show: a one-line hint, so the song gets the room. */
 .st-dock.is-idle, .st-window.is-phone .st-dock.is-idle { height: auto; }
 .st-dock.is-idle .st-dock-body { flex: none; }
 .st-unit { display: none; }
 /* Tempo, key and bars on one line in a phone's tray: shorter controls, the unit small beside the number. */
 .st-song { display: contents; }
-
-.dock-card-body { display: flex; flex-direction: column; gap: 4px; }
-/* The agent's pointer takes the theme's accent, as its label does. */
-.office-cursor-arrow path, .agent-pointer .cursor-pop > svg path { fill: var(--agent-accent); }
 
 /* Artifacts: a folder's head carries its rename and remove beside the fold. */
 .art-head-row { display: flex; align-items: center; gap: 4px; }
@@ -622,7 +606,6 @@ header.top .badge.mode-pill.is-dot { width: var(--top-pill-h); }
 .vendor-handoff {
   font-size: var(--fs-xs); color: var(--text-3); overflow-wrap: anywhere;
 }
-.vendor-handoff-who { font-weight: 650; color: var(--text-2); letter-spacing: 0.01em; }
 
 .vendor-bubble {
   --v: 150 150 160;

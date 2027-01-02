@@ -65,40 +65,6 @@
 }
 .office-boot-page i { display: block; height: 8px; border-radius: var(--r-xs); background: var(--s3); }
 .office-boot-line { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-sm); color: var(--text-2); }
-.office-cursor-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 5; }
-.office-cursor { position: absolute; left: 0; top: 0; will-change: transform; }
-/* Every agent cursor comes and goes the same way: it pops into being where it starts work, out of a blur and a little
-   past full size, and when it is done it swells a touch and dissolves. Never a cut. The tip of the arrow stays put. */
-.cursor-pop { display: block; position: relative; transform-origin: 1px 1px; }
-.office-cursor .cursor-pop { animation: cursorIn var(--dur-3) var(--ease-spring) both; }
-.office-cursor.is-gone .cursor-pop { animation: cursorOut var(--dur-3) var(--ease) both; }
-@keyframes cursorIn {
-  0% { opacity: 0; transform: scale(0.25); filter: blur(4px); }
-  55% { opacity: 1; filter: none; }
-  100% { opacity: 1; transform: none; filter: none; }
-}
-@keyframes cursorOut {
-  0% { opacity: 1; transform: none; filter: none; }
-  35% { opacity: 1; transform: scale(1.18); filter: none; }
-  100% { opacity: 0; transform: scale(0.2); filter: blur(5px); }
-}
-.office-cursor-name, .agent-pointer-name {
-  position: absolute; left: 14px; top: 14px; display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 6px;
-  border-radius: var(--r-pill); background: var(--agent-accent); color: #fff;
-  font: 600 10.5px/15px Inter, system-ui, sans-serif; white-space: nowrap;
-}
-.cursor-glyph { width: 10px; height: 10px; flex: none; fill: currentColor; }
-.office-cursor-arrow { transform-origin: 1px 1px; transition: transform var(--dur-1) var(--ease); }
-.office-cursor.is-press .office-cursor-arrow { transform: scale(0.82); }
-.office-cursor.is-type .office-cursor-name, .agent-pointer.is-typing .agent-pointer-name { background: color-mix(in srgb, var(--agent-accent) 78%, black); }
-.office-cursor.is-type .office-cursor-name::after, .agent-pointer.is-typing .agent-pointer-name::after {
-  content: ""; display: inline-block; width: 0; height: 10px; margin-left: 4px; vertical-align: -1px;
-  border-right: 2px solid #fff; animation: office-blink 0.7s steps(1) infinite;
-}
-.office-click { position: absolute; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--agent-accent); animation: office-click var(--dur-3) var(--ease) forwards; }
-@keyframes office-blink { 50% { opacity: 0; } }
-@keyframes office-click { from { transform: scale(0.4); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .office-click { animation: none; } }
 .game-stage { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .game-stage > .pdf-frame { transition: opacity var(--dur-2) var(--ease); }
 .game-stage > .pdf-frame.is-starting { opacity: 0; }
@@ -180,32 +146,9 @@
 .immersive-close { background: rgba(var(--line-rgb), 0.1); }
 @media (--phone) { .pdf-bar-note { display: none; } }
 
-/* A document full screen on a phone (S-F6), and any other tool there: what is said passes over the work and fades, Autora's at the bottom left
-   and the person's at the bottom right. The bubbles take no touches. */
-.doc-bubbles {
-  position: fixed; left: 0; right: 0; pointer-events: none; z-index: var(--z-float);
-  display: flex; flex-direction: column; gap: 8px; padding: 0 12px calc(env(safe-area-inset-bottom, 0px) + 14px);
-}
-.doc-bubble {
-  margin: 0; max-width: min(300px, 78%); padding: 8px 12px; border-radius: var(--r-lg);
-  font-size: var(--fs-base); line-height: 1.35; color: var(--text); box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35);
-  opacity: 0; transform: translateY(6px);
-  transition: opacity var(--dur-3) var(--ease), transform var(--dur-3) var(--ease);
-}
-.doc-bubble.is-on { opacity: 1; transform: none; transition-duration: var(--dur-1); }
-.doc-bubble.is-autora {
-  align-self: flex-start; background: rgba(var(--s1-rgb), 0.92); border: 1px solid rgba(var(--accent-rgb), 0.45);
-  border-bottom-left-radius: var(--r-sm);
-}
-.doc-bubble.is-you {
-  align-self: flex-end; background: rgba(var(--accent-rgb), 0.88); border: 1px solid rgba(var(--accent-rgb), 0.9);
-  border-bottom-right-radius: var(--r-sm);
-}
-
 /* Code written out in the thread: the card's header says so, and a small
    cursor with the agent's name rides the end of the line being typed. */
 @keyframes diff-pulse { 50% { opacity: .45; } }
-@keyframes diff-blink { 50% { opacity: 0; } }
 
 /* The switch for the agent's cursor in the app window's bar. */
 

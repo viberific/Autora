@@ -71,10 +71,6 @@ body::before {
   opacity: 1;
 }
 
-/* The stone is the only light: the drifting blooms that used to lie over the
-   background would smear it, so they are off. */
-.mood-light { display: none; }
-
 .shell { background: transparent; }
 
 /* The rail and the header are raised bands over the work: the stone's own colour with its grain faintly
@@ -119,7 +115,6 @@ body::before {
 /* The pages' cards: solid panes on the stone, lifted by a soft shadow. */
 .set-card,
 .stat-card,
-.tool-tile,
 .org-card,
 .nb-card,
 .art-card,
@@ -166,7 +161,6 @@ body::before {
 
 /* Menus and docks that open over the work: solid, with a soft shadow. */
 .pa-menu,
-.pa-gone-list,
 .pw-jump-dock,
 .app-pop {
   background: var(--s1);

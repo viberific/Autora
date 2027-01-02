@@ -259,7 +259,7 @@ export function Billing({
             what the total is built on -- and whose money each line is, because
             one vendor's balance is never anybody else's. */}
         {usage.vendors?.map((vendor) => (
-        <p className="jf-hint bill-real" key={vendor.provider}>
+        <p className="jf-hint" key={vendor.provider}>
           {vendor.spent_known
             ? vendor.headline
               ? `All time is ${vendor.label}'s own figure: `

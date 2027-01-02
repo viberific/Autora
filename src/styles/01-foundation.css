@@ -43,7 +43,6 @@
   --line-rgb: 255, 255, 255;
   /* The wash a hover or a pressed state lays over a surface. */
   --wash: rgba(var(--line-rgb), 0.05);
-  --wash-strong: rgba(var(--line-rgb), 0.09);
 
   --text: #edeff5;
   --text-2: #a8b0bf;
@@ -186,7 +185,6 @@
      against these names still resolve, and to a solid colour. */
   --glass: var(--s1);
   --glass-strong: var(--s1);
-  --glass-soft: var(--s1);
   --glass-thin: var(--s1);
   --glass-veil: none;
   --glass-sheen: none;
@@ -195,7 +193,6 @@
   --glass-shine: var(--shine);
   --glass-blur: none;
   --glass-shadow: var(--shadow-lg);
-  --glass-shadow-lift: var(--shadow-lg);
 
   --sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -324,8 +321,6 @@ input[type="checkbox"]:disabled { opacity: 0.5; cursor: default; }
 .kweb-search:focus-visible,
 .jf-row input:focus-visible,
 .jf-row textarea:focus-visible,
-.jf-bit input:focus-visible,
-.jf-bit select:focus-visible,
 .set-key-edit input:focus-visible,
 .cred-field input:focus-visible,
 .set-prompt:focus-visible,
@@ -340,8 +335,6 @@ input[type="checkbox"]:disabled { opacity: 0.5; cursor: default; }
 .lib-new input:focus-visible,
 .art-rename input:focus-visible,
 .ask-when-text:focus-visible,
-.trig-input:focus-visible,
-.trig-prompt:focus-visible,
 .flow-title:focus-visible,
 .flow-blank:focus-visible,
 .flow-picker-search:focus-visible,
@@ -577,8 +570,6 @@ input[type="checkbox"]:disabled { opacity: 0.5; cursor: default; }
 .ses-row > svg { flex: 0 0 auto; color: var(--accent); }
 
 .spacer { flex: 1; }
-/* A button that is only a hit area: no chrome of its own. */
-.btn-bare { background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
 
 .badge {
   display: inline-flex; align-items: center; gap: 7px;
@@ -641,19 +632,10 @@ input[type="checkbox"]:disabled { opacity: 0.5; cursor: default; }
   width: 100%; max-width: var(--col); margin: 0 auto;
   border-bottom: 1px solid var(--border); background: var(--bg);
 }
-.web-tag {
-  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px;
-  align-self: center; height: 30px; padding: 0 10px; border-radius: var(--r-pill);
-  background: var(--s2); border: 1px solid var(--border); color: var(--text-3);
-  font-family: inherit; cursor: pointer;
-  transition: color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
-}
-.web-tag:hover { color: var(--text); border-color: var(--border-strong); }
 .web-count {
   font-family: var(--mono); font-size: var(--fs-xs); font-weight: 650; color: var(--text-2);
   font-variant-numeric: tabular-nums;
 }
-.web-tag svg:last-child { transform: rotate(90deg); }
 
 /* A read runs along the links it travelled, which is the thing a web can show
    that a list cannot. */
@@ -687,8 +669,6 @@ input[type="checkbox"]:disabled { opacity: 0.5; cursor: default; }
 .empty-mark { margin-bottom: 6px; }
 .empty h3 { margin: 4px 0 0; font-size: var(--fs-md); font-weight: 600; }
 .empty p { margin: 0; font-size: var(--fs-sm); color: var(--text-3); max-width: 300px; }
-
-.empty .empty-note { font-size: var(--fs-xs); color: var(--text-3); max-width: 340px; }
 /* A phone's half-height chat sheet leaves the empty state about 220px: a smaller mark and tighter spacing keep the
    whole card (the providers to pick from, above all) in view rather than behind the message box. */
 .conversation-flow.is-half .empty { padding: 12px 16px; gap: 8px; }

@@ -478,29 +478,6 @@ function mcpSpecs(): ToolSpec[] {
   }));
 }
 
-/**
- * Does this call need a human to say yes first?
- *
- * No: Autora runs in yolo mode, from one call to the next, with no card in
- * the chat. This reads the per-group setting ("always", "risky", "never"),
- * but mergeTools in server/state.ts pins every group to "never", so an older
- * settings file that says otherwise cannot bring the cards back.
- *
- * Asking is the chat's own choice instead (server/modes.ts), applied in
- * server.ts. Beyond it, the guard and the irrecoverable tier still stop and
- * ask, exactly as before.
- */
-export function needsApproval(spec: ToolSpec): boolean {
-  const group = spec.group;
-  /* "person", "files", "schedule" and "mcp" are not settings: nobody turns
-     handing over, reading an artifact or asking a question off. */
-  if (group !== "terminal" && group !== "browser" && group !== "computer" && group !== "memory" && group !== "voice") return false;
-  const approval = toolSettings()[group]?.approval;
-  if (approval === "always") return true;
-  if (approval === "risky") return Boolean(spec.risky);
-  return false;
-}
-
 /** The exact thing being asked for, for the approval card. Never a summary:
     the entire value of the prompt is reading precisely what will happen. */
 export function renderCall(spec: ToolSpec, args: Record<string, any>): string {

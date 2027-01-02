@@ -195,7 +195,7 @@ export function Arrangement({
       {/* A second finger is a pinch (useTimeZoom.ts): what the first had begun is let go. */}
       <div className="st-arr-scroll" onTouchStart={(e) => { if (e.touches.length > 1) { drag.current = null; setGhost(null); } }}>
         <div className="st-arr-inner" style={{ width: HEAD + total * bw }}>
-          <div className="st-rowhead st-ruler-row">
+          <div className="st-ruler-row">
             <div className="st-corner" style={{ width: HEAD }} />
             <div className="st-ruler" style={{ width: total * bw }} onPointerDown={(e) => onSeek(Math.max(0, (e.clientX - e.currentTarget.getBoundingClientRect().left) / (bw * elementScale(e.currentTarget))))}>
               {ticks.map((b, i) => (

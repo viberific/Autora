@@ -16,7 +16,7 @@ export function Trouble() {
   }, [said]);
   if (!said) return null;
   return (
-    <div className="toast trouble-toast" role="alert">
+    <div className="toast" role="alert">
       <span>{said}</span>
       <button className="toast-act" onClick={() => setSaid(null)}>OK</button>
     </div>

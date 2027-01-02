@@ -31,7 +31,7 @@ export const ChimeCell = memo(function ChimeCell({ name, role, look, text, repor
         {working && progress && (
           <div className="chime-progress" aria-live="off">
             <span className="chime-now">{progress.text}</span>
-            <span className="chime-meta">
+            <span>
               {progress.steps > 1 ? `${progress.steps} steps` : ""}
             </span>
           </div>

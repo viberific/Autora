@@ -155,7 +155,7 @@ export function ThreadsPage({ topSlot }: { topSlot?: HTMLElement | null }) {
         {error && <p className="set-warn">{error}</p>}
 
         {topSlot && !making && createPortal(
-          <button className="btn primary top-action" onClick={() => setMaking(true)}>
+          <button className="btn primary" onClick={() => setMaking(true)}>
             <IconPlus size={13} /> <span className="top-action-word">New post</span>
           </button>,
           topSlot,

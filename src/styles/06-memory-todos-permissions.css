@@ -4,13 +4,6 @@
    Neural Memory Ribbon & Synaptic Tracer Animations
    ============================================================================ */
 
-/* What each node colour means, across the top of the map. */
-
-@keyframes pulseSkills {
-  0%, 100% { opacity: 0.6; transform: scale(0.9); }
-  50% { opacity: 1; transform: scale(1.2); }
-}
-
 /* ============================================================================
    The to-do list
    ============================================================================ */

@@ -239,7 +239,7 @@ export function OfficePages({ sessionId, kind, slot = 1, name, rev, onEdit, onMe
       <div className="office-pages-float" aria-live="polite">
         {showZoom ? <span className="office-pages-chip office-pages-zoomfig">{Math.round(pageZoom * 100)}%</span>
           : updating ? <span className="office-pages-chip office-pages-updating">Updating…</span>
-          : pointed ? <span className="office-pages-chip office-pages-hint">Now tell Autora what to change.</span> : null}
+          : pointed ? <span className="office-pages-chip">Now tell Autora what to change.</span> : null}
       </div>
       <div className="office-pages-scroll" ref={scroller}>
         {!shown && reply?.status !== "failed" && (

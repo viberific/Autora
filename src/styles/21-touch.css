@@ -12,7 +12,6 @@
    3. What stands alone (header pills, play, save) is as tall as a thumb, not a cursor.
    ============================================================================ */
 @media (hover: none) {
-  .pa-surface-max, .pa-surface-x, .pa-surface-head .pa-link-dot,
   .pa-head-acts button, .pa-list-acts, .pa-brd-dot { opacity: 1; }
   .pa-panel > .pa-resize::after { opacity: 1; }
 }
@@ -21,21 +20,17 @@
   .pa-world { --tap: calc(44px / var(--pa-z, 1)); }
   /* In a tool the bars keep their height, so from far out a button would swell past its own. There one is gone to, not pressed. */
   .pw-engine-body { --tap: min(calc(44px / var(--pa-z, 1)), 56px); }
-  :is(.pa-surface-max, .pa-surface-x, .pa-head-acts button, .pa-list-acts button, .pa-tick, .pa-more, .pa-doc-mode,
-    .pa-brd-acts button, .pa-selbar button, .pa-doc-bar button, .st-icon, .st-link, .st-ms, .nb-entry-acts button) { position: relative; }
-  :is(.pa-surface-max, .pa-surface-x, .pa-head-acts button, .pa-list-acts button, .pa-tick, .pa-more, .pa-doc-mode,
-    .pa-brd-acts button, .pa-selbar button, .pa-doc-bar button, .st-icon, .st-link, .st-ms, .nb-entry-acts button)::after {
+  :is(.pa-head-acts button, .pa-list-acts button, .pa-tick, .pa-more,
+    .pa-brd-acts button, .pa-selbar button, .st-icon, .st-link, .st-ms, .nb-entry-acts button) { position: relative; }
+  :is(.pa-head-acts button, .pa-list-acts button, .pa-tick, .pa-more,
+    .pa-brd-acts button, .pa-selbar button, .st-icon, .st-link, .st-ms, .nb-entry-acts button)::after {
     content: ""; position: absolute; inset: calc(-11px / var(--pa-z, 1));
   }
-  /* The surface's close and maximise sat 22px apart edge to edge; their grown areas meet instead of overlapping. */
-  .pa-surface-head { gap: 14px; }
-  .pa-surface-max, .pa-surface-x { width: calc(30px / var(--pa-z, 1)); height: calc(30px / var(--pa-z, 1)); }
   .pa-tick { width: calc(20px / var(--pa-z, 1)); height: calc(20px / var(--pa-z, 1)); }
   .pa-list li { padding-block: 6px; }
   .pa-list-acts button { font-size: var(--fs-sm); padding: 0 6px; }
 
-  .pa-select-btn, .pa-doc-bar button, .pa-selbar button { min-height: calc(40px / var(--pa-z, 1)); }
-  .pa-doc-mode { padding-inline: 14px; }
+  .pa-select-btn, .pa-selbar button { min-height: calc(40px / var(--pa-z, 1)); }
 
   /* Music and the other studio windows. */
   .st-icon, .st-tool, .win-save, .st-window .pdf-full-btn, .st-window.is-phone .st-icon { min-width: var(--tap, 44px); min-height: var(--tap, 44px); }
@@ -64,10 +59,6 @@
   .st-clip-size { width: 24px; }
   .st-step { min-width: 32px; }
 
-  /* Its tools are one row that slides sideways. Wrapped, they were three rows and took the whole window: on a phone the
-     piano roll beneath them had no height, so no note could be placed at all. */
-  .st-roll-tools::-webkit-scrollbar { display: none; }
-  .st-roll-tools > * { flex: 0 0 auto; }
   .st-roll-scroll { min-height: 140px; }
 
   /* The editor dock gets most of a phone's window once a clip is picked (the song above it is a few rows), and it has

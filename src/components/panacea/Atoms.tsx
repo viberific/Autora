@@ -94,7 +94,7 @@ export function Atom({ node, panel }: AtomProps): ReactNode {
       const lo = Number(node.props?.min ?? 0);
       const hi = Number(node.props?.max ?? 100);
       const f = clamp(((typeof value === "number" ? value : 0) - lo) / ((hi - lo) || 1), 0, 1);
-      return <div className="pa-meter" {...attrs}><div className="pa-row-between"><span className="pa-cap">{label}</span><span className="pa-val">{typeof value === "number" ? value.toLocaleString() : "–"}</span></div><div className="pa-meter-track"><i style={{ width: `${f * 100}%` }} /></div></div>;
+      return <div {...attrs}><div className="pa-row-between"><span className="pa-cap">{label}</span><span className="pa-val">{typeof value === "number" ? value.toLocaleString() : "–"}</span></div><div className="pa-meter-track"><i style={{ width: `${f * 100}%` }} /></div></div>;
     }
     case "badge": return <span className={`pa-badge is-${String(node.props?.tone ?? "plain")}`} {...attrs}>{label ? `${label}: ` : ""}{String(value ?? "")}</span>;
     case "slider": return <Slider node={node} panel={panel} value={typeof value === "number" ? value : 0} param={p} label={label} set={set} />;
@@ -396,7 +396,7 @@ function RangeField({ node, value, param, label, set }: { node: Node; panel: Pan
   });
   const f = (v: number) => clamp((v - lo) / ((hi - lo) || 1), 0, 1);
   return (
-    <div className="pa-field pa-range" data-atom="range" data-bind={node.bind} data-min={lo} data-max={hi}>
+    <div className="pa-field" data-atom="range" data-bind={node.bind} data-min={lo} data-max={hi}>
       <div className="pa-row-between"><span className="pa-cap">{label}</span><span className="pa-val">{fmt(a, step)} – {fmt(b, step)}{node.props?.unit ? <small> {String(node.props.unit)}</small> : null}</span></div>
       <div className="pa-track is-range" role="group" aria-label={label} onPointerDown={down} onDoubleClick={() => set([lo, hi])} style={{ ["--a" as string]: f(a), ["--b" as string]: f(b) }}>
         <i className="pa-fill" /><b className="pa-thumb is-a" data-thumb="a" /><b className="pa-thumb is-b" data-thumb="b" />
@@ -543,7 +543,7 @@ function Pads({ node, label, value, set }: { node: Node; label: string; value: n
     set(next, `${label}: step`);
   };
   return (
-    <div className="pa-field pa-pads" data-atom="pads" data-bind={node.bind}>
+    <div className="pa-field" data-atom="pads" data-bind={node.bind}>
       <span className="pa-cap">{label}</span>
       <div className="pa-pads-grid" style={{ gridTemplateColumns: `minmax(40px, auto) repeat(${cols}, 1fr)` }}>
         {Array.from({ length: rows }, (_, r) => [
@@ -587,7 +587,7 @@ function Lanes({ node, label, value, set }: { node: Node; label: string; value: 
   };
   const ticks = Array.from({ length: 5 }, (_, i) => (i * length) / 4);
   return (
-    <div className="pa-field pa-lanes" data-atom="lanes" data-bind={node.bind} data-length={length}>
+    <div className="pa-field" data-atom="lanes" data-bind={node.bind} data-length={length}>
       <span className="pa-cap">{label}</span>
       <div className="pa-lanes-body">
         <div className="pa-lanes-ruler">{ticks.map((t) => <span key={t} style={{ left: `${(t / length) * 100}%` }}>{Math.round(t)}{unit}</span>)}</div>

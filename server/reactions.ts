@@ -147,15 +147,6 @@ export function reactionRoutes(app: Express, deps: {
     const reaction = call.clear ? null : { by: call.by, face: call.face };
     res.json({ ok: true, turn: call.turn, ...(call.reply === undefined ? {} : { reply: call.reply }), reaction });
   });
-
-  /* GET /api/sessions/:id/reactions -- every reaction standing in the chat, keyed `turn:reply`. */
-  app.get("/api/sessions/:id/reactions", (req: Request, res: Response) => {
-    const session = sessions.get(req.params.id);
-    if (!session) return res.status(404).json({ error: "Session not found" });
-    const out: Record<string, Reaction[]> = {};
-    for (const [key, list] of reactionsFrom(session.events)) out[key] = list;
-    res.json({ reactions: out });
-  });
 }
 
 /**

@@ -33,14 +33,6 @@
   border-bottom: 1px solid var(--border);
 }
 
-.rail-act {
-  display: flex; align-items: center; gap: 9px; padding: 8px 10px;
-  border: 0; border-radius: var(--r-sm); background: none; color: var(--text-3);
-  font-family: inherit; font-size: var(--fs-sm); font-weight: 550; cursor: pointer;
-  transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
-}
-.rail-act:hover { background: var(--s2); color: var(--text); }
-
 /* ============================================================================
    Width
 

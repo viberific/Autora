@@ -171,8 +171,9 @@ non-creative work completely. Ask of every feature: is there creativity in this?
 
 ## Standing product decisions
 
-- Yolo is the default: no tool call waits for approval in chat, and
-  `needsApproval` in `server/tools.ts` returns false. Approval is opt-in, per
+- Yolo is the default: no ordinary tool call waits for approval in chat. Two kinds stop and ask in every mode: a command
+  that cannot be undone (`irreversible` in `server/guard.ts`), and one the guard holds as destructive and not asked for
+  (`modelGuard`). Anything more is opt-in, per
   chat, by the person: the header's Yolo / Ask selector (`permissions`, with
   `ask_when` for when to ask, in `server/modes.ts`). Don't make Ask the
   default or add approval prompts anywhere else unless asked.

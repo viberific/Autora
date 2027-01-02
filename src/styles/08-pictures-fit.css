@@ -138,12 +138,10 @@
   .cell-line-top { padding: 9px 8px; }
   .term-more, .shot-acts-toggle { padding: 11px 12px; font-size: var(--fs-sm); }
   .reason-toggle { padding: 8px 0; font-size: var(--fs-sm); }
-  .web-tag { height: 34px; }
   .jump-pill { height: 36px; padding: 0 16px; font-size: var(--fs-sm); }
   .badge-x { --x: 28px; }
   .shot-tool, .shot-corner { width: 40px; height: 40px; margin: -8px 0; }
   input.shot-where { height: 40px; margin: -8px 0; }
-  .rail-act { padding: 11px 10px; }
   .ses-row { padding: 13px 12px; }
   .mp-row { padding: 13px 12px; }
   .ses-act { min-width: 40px; height: 40px; }
@@ -294,5 +292,4 @@
 
   /* Slim: the work window on the right gets the room. */
   .rail-slot { flex-basis: clamp(160px, 10.5vw, 172px); }
-  .rail-act { font-size: var(--fs-base); }
 }

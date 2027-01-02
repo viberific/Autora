@@ -36,7 +36,7 @@ function Steps({ item }: { item: TodoItem }) {
   return (
     <details className="todo-steps">
       <summary className="todo-steps-head">
-        <span className="todo-steps-count">
+        <span>
           {steps.length} step{steps.length === 1 ? "" : "s"}
           {done > 0 && ` · ${done === steps.length ? "all done" : `${done} done`}`}
         </span>

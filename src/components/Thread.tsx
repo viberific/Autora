@@ -97,7 +97,6 @@ export const Thread = memo(function Thread({
   liveBrowserSeq,
   browserOpen = false,
   live,
-  onPermissionDecide,
   onSuggest,
   placeholder,
   dockedPlanKey = "",
@@ -143,7 +142,6 @@ export const Thread = memo(function Thread({
   /** A page is open in the session's browser right now. */
   browserOpen?: boolean;
   live: boolean;
-  onPermissionDecide?: (requestId: string, approved: boolean, response?: string) => void;
 } & WorkState) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -536,7 +534,6 @@ export const Thread = memo(function Thread({
               phase={phase}
               active={false}
               turnSeq={-1}
-              onPermissionDecide={onPermissionDecide}
               {...work}
             />
           )}
@@ -560,14 +557,13 @@ export const Thread = memo(function Thread({
             live={live}
             docked={docked}
             chatOnly={chatOnly}
-            onPermissionDecide={onPermissionDecide}
             onOpenWidget={onOpenWidget}
             {...work}
             phase={phase}
           />
         ))}
         {outbox.length > 0 && (
-          <article className="turn is-outgoing">
+          <article className="turn">
             {outbox.map((m) => <UserMessage key={m.id} text={m.text} receipt="sent" />)}
           </article>
         )}
@@ -794,7 +790,6 @@ const TurnBucket = memo(function TurnBucket({
   docked,
   onOpenWidget,
   phase,
-  onPermissionDecide,
   ...work
 }: {
   bucket: Bucket;
@@ -807,7 +802,6 @@ const TurnBucket = memo(function TurnBucket({
   phase: MarkPhase;
   /** The widget shown in its own window, whose card here is only a stand-in. */
   onOpenWidget?: () => void;
-  onPermissionDecide?: (requestId: string, approved: boolean, response?: string) => void;
 } & WorkState) {
   // The agent's mark animates on its current utterance for as long as the turn
   // runs. Keyed to the last *reply* rather than the last cell: a tool card
@@ -838,7 +832,6 @@ const TurnBucket = memo(function TurnBucket({
           open={bucket.open}
           phase={phase}
           turnSeq={bucket.seq}
-          onPermissionDecide={onPermissionDecide}
           onOpenWidget={onOpenWidget}
           {...work}
         />
@@ -945,7 +938,6 @@ type CellContext = {
   onOpenWidget?: () => void;
   /** Which of the mark's two busy states suits what it is doing. */
   phase: MarkPhase;
-  onPermissionDecide?: (requestId: string, approved: boolean, response?: string) => void;
   /** The turn these cells belong to: the seq of its own `turn.user` event,
       which is what a rating is filed under. -1 before any prompt. */
   turnSeq: number;
@@ -1178,7 +1170,6 @@ const CellView = memo(function CellView({
   stage = false,
   phase,
   active,
-  onPermissionDecide,
   driving,
   browserHandedOver,
   onStop,
@@ -1203,7 +1194,6 @@ const CellView = memo(function CellView({
   stage?: boolean;
   phase: MarkPhase;
   active: boolean;
-  onPermissionDecide?: (requestId: string, approved: boolean, response?: string) => void;
   /** Which turn this cell belongs to, for the thumb under a reply. */
   turnSeq: number;
   /** Brings the widget's own window up, where the card here stands in for it. */
@@ -1265,7 +1255,6 @@ const CellView = memo(function CellView({
           showing={showing}
           phase={phase}
           turnSeq={turnSeq}
-          onPermissionDecide={onPermissionDecide}
           driving={driving}
           browserHandedOver={browserHandedOver}
           onStop={onStop}
@@ -1355,17 +1344,7 @@ const CellView = memo(function CellView({
       return <TodoCell items={cell.items} />;
     }
     case "permission":
-      return (
-        <PermissionCell
-          prompt={cell.prompt}
-          readOnly={!live}
-          onDecide={(reqId, approved, resp) => {
-            if (onPermissionDecide) {
-              onPermissionDecide(reqId, approved, resp);
-            }
-          }}
-        />
-      );
+      return <PermissionCell prompt={cell.prompt} />;
     case "pdf":
       return stage ? <Suspense fallback={null}><SpectraWindow sessionId={sessionId} phone /></Suspense> : null;
     case "video":

@@ -33,7 +33,7 @@ function test(name: string, fn: () => void) {
 
 function draw(prompt: PermissionPrompt): string {
   return renderToStaticMarkup(
-    createElement(PermissionCell, { prompt, onDecide: () => {}, readOnly: false }),
+    createElement(PermissionCell, { prompt }),
   );
 }
 
@@ -44,8 +44,6 @@ const asked = (over: Partial<PermissionPrompt> = {}): PermissionPrompt => ({
   rendered: over.rendered ?? "rm -rf build",
   reason: over.reason ?? "This chat is in Ask mode: looking is free, and anything that changes something waits for you.",
   settled: over.settled ?? false,
-  ...(over.inputType ? { inputType: over.inputType } : {}),
-  ...(over.choices ? { choices: over.choices } : {}),
   ...(over.approved === undefined ? {} : { approved: over.approved }),
   ...(over.response === undefined ? {} : { response: over.response }),
 });
@@ -69,17 +67,6 @@ test("it still shows what was asked, and points at the card that answers it", ()
 test("the reason is kept, so the record reads on its own", () => {
   const html = draw(asked({ reason: "This is irreversible. Nothing else in this console waits for an answer." }));
   assert.ok(html.includes("Nothing else in this console waits for an answer."));
-});
-
-test("a prompt that wants a value is still answered in the thread", () => {
-  // The strip has Deny and Run it and nowhere to type, so this kind stays here.
-  const text = draw(asked({ inputType: "text" }));
-  assert.ok(text.includes("<button"), "a text prompt keeps its own controls");
-  assert.ok(text.includes("<input"));
-
-  const choice = draw(asked({ inputType: "choice", choices: ["yes", "no"] }));
-  assert.ok(choice.includes("<button"));
-  assert.ok(choice.includes("yes"));
 });
 
 test("once answered it is the outcome, and only the outcome", () => {

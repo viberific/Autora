@@ -167,7 +167,7 @@ export function OrganizationPage({ topSlot }: { topSlot?: HTMLElement | null }) 
         {error && <p className="set-warn">{error}</p>}
 
         {topSlot && createPortal(
-          <button className="btn primary top-action" onClick={() => { dirty.current = false; setSelected("new"); }}>
+          <button className="btn primary" onClick={() => { dirty.current = false; setSelected("new"); }}>
             <IconPlus size={13} /> <span className="top-action-word">New agent</span>
           </button>,
           topSlot,

@@ -239,16 +239,6 @@ body.is-resizing iframe { pointer-events: none; }
   .composer-hint { display: none; }
 }
 
-/* What the agent looks at and does, beside the conversation (WorkFeed). */
-.work-feed { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; padding: 14px 18px 28px; display: flex; flex-direction: column; gap: 14px; background: var(--bg); }
-.work-feed-turn { display: flex; flex-direction: column; gap: 10px; }
-.work-feed-prompt {
-  margin: 0; font-size: var(--fs-sm); font-weight: 600; letter-spacing: 0.02em; color: var(--text-3);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-
-.work-feed-empty { margin: 40px auto; max-width: 280px; text-align: center; font-size: var(--fs-base); color: var(--text-3); }
-
 /* Desktop menu, slimmest: the widgets stack, and say their words at the size the menu's own options do. */
 .rail:not(.is-drawer) { --rail-fs: var(--fs-base); }
 /* Rows close together, so the whole list and its widgets fit a laptop's height with no scrolling; narrow side padding, so the
@@ -397,7 +387,6 @@ body.is-resizing .rail .rail-nav-item, body.is-resizing .rail .rail-nav-item > s
   display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-sm); background: transparent; border: 1px solid transparent;
 }
 .st-icon.is-on { color: var(--accent-light); background: var(--accent-soft); border-color: var(--accent-line); }
-.st-metro { font-size: 17px; line-height: 1; }
 .st-play {
   display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: 0;
   background: var(--accent); color: var(--on-accent); box-shadow: 0 2px 12px -2px rgba(var(--accent-rgb), 0.7);
@@ -413,13 +402,10 @@ body.is-resizing .rail .rail-nav-item, body.is-resizing .rail .rail-nav-item > s
 /* In a problem note: the note's own colour, a little quieter until pointed at. */
 .st-x { --x: 20px; margin-left: 8px; vertical-align: middle; color: inherit; opacity: 0.7; }
 .st-x:hover:not(:disabled) { color: inherit; opacity: 1; background: rgba(var(--warn-rgb), 0.14); }
-.st-hint { font-size: var(--fs-xs); color: var(--text-3); }
-.st-sep { width: 1px; align-self: stretch; margin: 3px 2px; background: var(--border); }
 
 /* transport */
 .st-transport { display: grid; gap: 7px; padding: 8px 12px; background: var(--s1); border-bottom: 1px solid var(--border); }
 .st-trow { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; min-width: 0; }
-.st-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .st-clock {
   font: 500 var(--fs-sm) var(--mono); color: var(--text-2); background: var(--sink); border: 1px solid var(--border);
   padding: 6px 10px; border-radius: var(--r-sm); min-width: 11.5em; text-align: center; font-variant-numeric: tabular-nums;
@@ -439,7 +425,6 @@ body.is-resizing .rail .rail-nav-item, body.is-resizing .rail .rail-nav-item > s
 .st-keypick select:last-child { max-width: 9.5em; }
 .st-meter-h { width: 54px; height: 6px; border-radius: var(--r-2xs); background: var(--sink); overflow: hidden; border: 1px solid var(--border); }
 .st-meter-h i { display: block; height: 100%; width: calc(var(--lvl) * 100%); background: linear-gradient(90deg, var(--live), var(--warn) 78%, var(--danger)); }
-.st-export { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent-light); }
 
 /* arrangement */
 .st-arr { flex: 1 1 0; min-height: 120px; display: flex; min-width: 0; }
@@ -613,7 +598,7 @@ body.is-resizing .rail .rail-nav-item, body.is-resizing .rail .rail-nav-item > s
 
 /* asking Autora */
 
-.st-window.is-phone .st-export-text, .st-window.is-phone .st-meter-h, .st-window.is-phone .st-zoom { display: none; }
+.st-window.is-phone .st-meter-h { display: none; }
 .st-window.is-phone .st-field { flex-direction: column; align-items: flex-start; gap: 1px; }
 .st-window.is-phone .st-label { font-size: 10px; }
 .st-window.is-phone .st-transport { padding: 6px 8px; gap: 5px; }
@@ -637,29 +622,4 @@ body.is-resizing .rail .rail-nav-item, body.is-resizing .rail .rail-nav-item > s
   .st-field { font-size: 10px; }
 }
 @media (prefers-reduced-motion: reduce) { .st-clip.is-flash, .st-clip.is-flash::after { animation: none; } .st-clip.is-flash { outline: 2px solid var(--accent-light); } }
-
-/* The agent's pointer in the windows that are part of this page (lib/pointer.ts): over everything, touching nothing. */
-.agent-pointer-layer { position: fixed; inset: 0; pointer-events: none; z-index: 2147483000; overflow: hidden; }
-.agent-pointer { position: absolute; left: 0; top: 0; opacity: 0; will-change: transform; }
-.agent-pointer-layer.is-on .agent-pointer, .agent-pointer-layer.is-off .agent-pointer { opacity: 1; }
-.agent-pointer-layer.is-on .cursor-pop { animation: cursorIn var(--dur-3) var(--ease-spring) both; }
-.agent-pointer-layer.is-off .cursor-pop { animation: cursorOut var(--dur-3) var(--ease) both; }
-.agent-pointer .cursor-pop > svg { display: block; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.4)); }
-/* What it types beside the pointer ends in a caret, so it reads as typing rather than a label. */
-.agent-pointer-typed::after {
-  content: ""; display: inline-block; width: 0; height: 1em; margin-left: 2px; vertical-align: -2px;
-  border-right: 2px solid #fff; animation: office-blink 0.7s steps(1) infinite;
-}
-
-.agent-pointer-typed {
-  position: absolute; left: 14px; top: 36px; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  padding: 2px 8px; border-radius: var(--r-sm); background: rgba(20, 22, 34, 0.92); color: #fff; font: 500 12px/1.5 system-ui, sans-serif;
-  border: 1px solid rgba(var(--agent-accent-rgb), 0.6);
-}
-.agent-pointer-typed:empty { display: none; }
-.agent-pointer-ring {
-  position: absolute; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--agent-accent);
-  animation: agentRing var(--dur-3) var(--ease) both;
-}
-@keyframes agentRing { from { transform: scale(0.4); opacity: 0.95; } to { transform: scale(1.6); opacity: 0; } }
 .is-agent-pressed { box-shadow: 0 0 0 3px rgba(var(--agent-accent-rgb), 0.7) !important; transition: box-shadow var(--dur-2) var(--ease); }

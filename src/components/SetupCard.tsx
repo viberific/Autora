@@ -411,7 +411,7 @@ export function Welcome({
         ))}
         {offer && answered === null && (
           <div className="starter is-offer" style={delay()}>
-            <span className="offer-q">{offer.text}</span>
+            <span>{offer.text}</span>
             <span className="offer-why">{offer.why} It reports and changes nothing; you can edit or stop it on the Automations page.</span>
             <span className="offer-acts">
               <button type="button" className="btn tiny primary" onClick={() => void answer(offer.key, true)}>Set it up</button>

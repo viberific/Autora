@@ -188,7 +188,7 @@ export const SpendBar = memo(function SpendBar({
                 : `${view.label}: ${figures}, ${money(month)} this month`;
               return (
                 <div key={view.provider} className={`spend-row ${rowTone}`.trim()} title={said}>
-                  <VendorLogo provider={view.provider} size={14} className="spend-row-logo" />
+                  <VendorLogo provider={view.provider} size={14} />
                   <span className="spend-row-name">{view.label}</span>
                   <span className="spend-track" aria-hidden="true">
                     <i

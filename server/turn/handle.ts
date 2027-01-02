@@ -6,7 +6,6 @@
  */
 import path from "node:path";
 import { checkArgs } from "../argcheck";
-import { addRule, matchText } from "../autonomy";
 import { capabilityOf } from "../capabilities";
 import { stripAnsi } from "../context";
 import { FAILED_NOTE, holdsBack, repeatRefusal, standingFailure } from "../failedcalls";
@@ -316,53 +315,6 @@ async function allowed(run: TurnRun, spec: ToolSpec, use: ToolUse, span: string,
           "for and why.",
       );
       return false;
-    }
-  }
-
-  if (needsApproval(spec)) {
-    const decision = await host.askPermission(session, {
-      tool: spec.name,
-      rendered: renderCall(spec, use.args),
-      remember: true,
-      reason: said.trim()
-        // The model's own words for why, when it gave any: far more
-        // use on the card than a fixed sentence about elevation.
-        ? said.trim().slice(0, 300)
-        : `${spec.name} needs your approval before it runs.`,
-    });
-    if (!decision.approved) {
-      run.emit("tool.error", "agent", {
-        denied: true, reason: "The person declined this.",
-      }, span);
-      reply(
-        false,
-        "The person declined this. Do not retry it. Either find " +
-          "another way, or tell them what you needed it for and why.",
-      );
-      return false;
-    }
-    if (decision.response) {
-      run.emit("context.note", "user", {
-        text: `You answered the approval with: ${decision.response}`,
-      });
-    }
-
-    /* The person said "do not ask again". Written down as their own
-       standing agreement, so the next call of this shape goes straight
-       through -- and listed in Scheduled tasks, where it can be taken
-       back. Only ever offered on this tier. */
-    if (decision.remember) {
-      const made = addRule({
-        tool: spec.name,
-        match: matchText(spec.name, use.args) ?? "",
-        note: `allowed on the card: ${renderCall(spec, use.args).slice(0, 140)}`,
-        by: "person",
-      });
-      run.emit("context.note", "system", {
-        text: made.rule
-          ? `Standing agreement saved: ${spec.name} calls like "${made.rule.match}" now run without asking. It is listed under Standing agreements in Settings, where it can be revoked.`
-          : `That could not be saved as a standing agreement (${made.error ?? "unknown reason"}). This call still ran.`,
-      });
     }
   }
 

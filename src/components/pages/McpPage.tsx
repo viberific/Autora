@@ -162,7 +162,7 @@ export function McpPage({ topSlot }: {
           )}
         </div>
         {!draft && topSlot && createPortal(
-          <button className="btn primary top-action" onClick={() => setDraft({ ...blank })}>
+          <button className="btn primary" onClick={() => setDraft({ ...blank })}>
             <IconPlus size={13} /> <span className="top-action-word">Add server</span>
           </button>,
           topSlot,
@@ -174,7 +174,7 @@ export function McpPage({ topSlot }: {
             page looking for a server. Nothing here is a guess -- each card
             carries the reason it is being suggested. */}
         {suggested.length > 0 && (
-          <section className="set-card mcp-suggest">
+          <section className="set-card">
             <h3>Suggested for you</h3>
             <p className="jf-hint">
               Based on a key you have saved or a word you have used. The agent

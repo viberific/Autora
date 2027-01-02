@@ -123,7 +123,7 @@ export function NotebooksPage({
         {/* The button that makes one sits in the header's corner, where
             Schedules and Triggers keep theirs; inline only without a header. */}
         {topSlot && !making && createPortal(
-          <button className="btn primary top-action" onClick={() => setMaking(true)}>
+          <button className="btn primary" onClick={() => setMaking(true)}>
             <IconPlus size={13} /> <span className="top-action-word">New notebook</span>
           </button>,
           topSlot,
@@ -480,7 +480,7 @@ function EntryEditor({
   const isFile = entry?.kind === "artifact";
   const empty = !isFile && !title.trim() && !text.trim();
   return (
-    <form className="nb-new nb-editor" onSubmit={(e) => { e.preventDefault(); if (!empty) onSave({ title: title.trim(), text: text.trim() }); }}>
+    <form className="nb-new" onSubmit={(e) => { e.preventDefault(); if (!empty) onSave({ title: title.trim(), text: text.trim() }); }}>
       <input
         autoFocus
         placeholder={isFile ? "Caption (optional)" : "Heading (optional)"}

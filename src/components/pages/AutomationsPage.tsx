@@ -148,7 +148,7 @@ export function AutomationsPage({
   return (
     <div className="sched is-embedded flows-page">
       {topSlot && createPortal(
-        <button className="btn primary top-action" onClick={() => setChoosing(true)}>
+        <button className="btn primary" onClick={() => setChoosing(true)}>
           <IconPlus size={13} /> <span className="top-action-word">New automation</span>
         </button>,
         topSlot,
