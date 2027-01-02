@@ -22,14 +22,14 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { keptRev, moveOn, nextRev, pageOf, refused, revToKeep, sign, signedBy, stale, type KeptRev, type Signed } from "./frompage";
 import { pictureForAgent } from "./cadpicture";
+import { runCadJob } from "./cadworker";
 import { saveArtifact, type Artifact } from "./artifacts";
 import { keepBefore, pieceName, savePiece, startOver } from "./piecefile";
 import { FileRefError, readFileRef } from "./fileref";
 import { picturesOf, restorePictures } from "../src/lib/cadPictures";
 import { chatTitle } from "./folders";
 import { pickText, rememberPick, type Pick as Picked } from "./picked";
-import { stateDir } from "./state";
-import { readDoc, saveDoc } from "./store";
+import { dropDoc, readDoc, saveDoc } from "./store";
 import { editorMissing, staticDir } from "./staticfiles";
 import { cadSPECS } from "./specs/cad";
 import { MODEL_PART, isModelBind, modelCommands, type ModelDoc } from "../src/lib/panacea/apps/model";
@@ -42,7 +42,9 @@ import type { HistoryRow } from "../src/lib/pieceHistory";
 
 /** What the bundle's `Engine` offers the server (the rest of its API is the tools). */
 interface CadEngine {
-  execute(name: string, args?: unknown, options?: { ifRevision?: number }): Promise<CadResponse>;
+  execute(name: string, args?: unknown, options?: { ifRevision?: number; signal?: AbortSignal; here?: boolean }): Promise<CadResponse>;
+  /** Where its calls are worked out: a thread of their own (cadworker.ts). */
+  elsewhere?: (job: unknown, signal?: AbortSignal) => Promise<never>;
   getDoc(): CadDoc;
   setDoc(doc: CadDoc, who?: "agent" | "person"): void;
   commandLog(): CadCommand[];
@@ -87,6 +89,8 @@ interface CadDoc {
 interface CadCore {
   Engine: new (doc?: CadDoc) => CadEngine;
   parseDoc(raw: unknown): CadDoc | null;
+  /** How many shapes in a file cannot be drawn, which parseDoc leaves out. */
+  lostIn(raw: unknown): number;
   emptyDoc(): CadDoc;
   starterDoc(): CadDoc;
   initManifold(): Promise<void>;
@@ -215,6 +219,13 @@ function changed(session: string) {
   for (const fn of listeners) fn(session);
 }
 
+/** Has an engine work its calls out on another thread, so that the server goes on answering meanwhile. */
+function awayFrom(engine: CadEngine): CadEngine {
+  const file = pathToFileURL(engineFile()!).href;
+  engine.elsewhere = (job, signal) => runCadJob(file, job, signal);
+  return engine;
+}
+
 /** The model of a chat, made from what was kept or empty. Changes to it are saved and announced. */
 async function engineOf(session: string): Promise<CadEngine> {
   const entry = entryFor(session);
@@ -223,14 +234,21 @@ async function engineOf(session: string): Promise<CadEngine> {
   // Another call may have made it while the engine's code was loading.
   if (entry.engine) return entry.engine;
   const saved = readDoc<Saved>(savedName(session));
-  const doc = (saved && c.parseDoc(saved.doc)) || c.emptyDoc();
-  const engine = new c.Engine(doc);
+  const read = saved && c.parseDoc(saved.doc);
+  // What could not be read is kept as it was before the next change is saved over it.
+  if (saved && (!read || c.lostIn(saved.doc))) {
+    keepBefore({ session, app: "cad", title: chatTitle(session), fallback: "Model", ext: "json", mime: "application/json", data: Buffer.from(JSON.stringify(saved.doc), "utf8"), note: "The 3D model as it was kept: part of it could not be read" });
+  }
+  const engine = new c.Engine(read || c.emptyDoc());
+  awayFrom(engine);
   entry.engine = engine;
   entry.shapes = countShapes(engine.getDoc());
   engine.onCommand((cmd) => {
     for (const fn of commandListeners) fn(session, cmd);
   });
   engine.subscribe((next) => {
+    // The chat was deleted while a call was still at work.
+    if (entries.get(session) !== entry) return;
     moveOn(entry);
     entry.shapes = countShapes(next);
     saveDoc(savedName(session), () => ({ doc: engine.toJSON(), open: entry.open, since: entry.since, ...revToKeep(entry) }) satisfies Saved);
@@ -311,7 +329,7 @@ export function cadPlainly(c: Pick<CadCommand, "name" | "summary">): string {
 export function dropCad(session: string) {
   entries.delete(session);
   if (!isSessionId(session)) return;
-  fs.rmSync(path.join(stateDir(), `${savedName(session)}.json`), { force: true });
+  dropDoc(savedName(session));
 }
 
 // ------------------------------------------------------------------- tools --
@@ -372,7 +390,7 @@ export async function loadModel(session: string, data: Buffer, name = ""): Promi
   }
   const c = await loadCore();
   const doc = c.parseDoc(raw);
-  if (!doc) return { ok: false, error: "That file is not an Autora 3D model." };
+  if (!doc) return { ok: false, error: c.lostIn(raw) ? "None of the shapes in that file can be drawn: it is damaged." : "That file is not an Autora 3D model." };
   const engine = await engineOf(session);
   const entry = entryFor(session);
   setOpen(session, true);
@@ -388,6 +406,8 @@ interface CadToolHooks {
   showFile?: (file: { id: string; name: string; mime: string; size: number }) => void;
   /** Whether the person asked for a model to be generated: without it, the tools that make a whole figure are refused. */
   mayGenerate?: () => boolean;
+  /** Stop was pressed: a call still at work is given up. */
+  signal?: AbortSignal;
 }
 
 /** The engine's tools that make a whole figure, which run only when the person asked for one (server/toolload.ts, generate3d). */
@@ -464,7 +484,7 @@ export async function runCadTool(
     const mine = entryFor(session);
     setOpen(session, true);
     mine.by = "agent";
-    const res = await engine.execute(name, given);
+    const res = await engine.execute(name, given, { signal: hooks.signal });
     if (!res.ok) {
       const hint = res.hint ? ` ${asAgentSees(res.hint)}` : "";
       return { ok: false, summary: `${asAgentSees(res.error ?? "That did not work.")}${hint}`, preview: stepDone(name) };
@@ -541,7 +561,8 @@ export async function cadPanel(session: string, bind: string, value: unknown, pa
       // Each call is one change (one revision); the last is the one the window takes quietly.
       entry.by = "agent";
       if (who === "person") entry.quiet = nextRev(entry);
-      const res = await engine.execute(c.tool, c.args);
+      // The person's own hand does not wait in line behind what the agent is having worked out.
+      const res = await engine.execute(c.tool, c.args, { here: who === "person" });
       if (!res.ok) return { ok: false, error: asAgentSees(res.error ?? "that did not work") };
     }
     return { ok: true, did: plan.did };
@@ -680,7 +701,7 @@ export function cadRoutes(app: Express, opts: {
       keepPictures(entry, engine.getDoc());
       const given = req.body?.doc && typeof req.body.doc === "object" ? restorePictures(req.body.doc, entry.pictures ?? new Map()) : null;
       if (given?.missing.length) return res.status(409).json({ error: "Some pictures are not here any more; send them whole.", missing: given.missing });
-      const doc = c.parseDoc(given?.doc);
+      const doc = c.lostIn(given?.doc) ? null : c.parseDoc(given?.doc);
       if (!doc) return res.status(400).json({ error: "That is not an Autora 3D model." });
       keepPictures(entry, doc);
       // Stays "person" until the agent's next tool call says otherwise: that is who made the latest change.
@@ -702,7 +723,8 @@ export function cadRoutes(app: Express, opts: {
     if (opts.off()) return res.status(403).json({ error: "Autora 3D is switched off on the Tools page." });
     try {
       const engine = await engineOf(id);
-      const out = await engine.execute("export", { format: "glb" });
+      // A model of its own to export: the person's Save does not wait behind what the agent is having worked out.
+      const out = await awayFrom(new (await loadCore()).Engine(engine.getDoc())).execute("export", { format: "glb" });
       if (!out.ok) return res.status(400).json({ error: asAgentSees(out.error ?? "There is nothing to save.") });
       const r = out.result as { data?: string };
       const art = savePiece({
@@ -831,7 +853,7 @@ export async function modelForGame(session: string, pick: string[] = [], hair = 
   const ids = new Set(chosen.map((b) => b.id));
   const part = c.parseDoc({ ...doc, bodies: chosen, groups: doc.groups.filter((g) => g.bodyIds.some((id) => ids.has(id))).map((g) => ({ ...g, bodyIds: g.bodyIds.filter((id) => ids.has(id)) })), repeats: [] });
   if (!part) return { error: "That part of the model could not be read." };
-  const res = await new c.Engine(part).execute("export", { format: "glb", pivot: "asset", hair });
+  const res = await awayFrom(new c.Engine(part)).execute("export", { format: "glb", pivot: "asset", hair });
   const out = res.result as { data?: string } | undefined;
   if (!res.ok || !out?.data) return { error: asAgentSees(res.error ?? "The model could not be exported.") };
   const xs = chosen.flatMap((b) => b.points.map((p) => p.x));

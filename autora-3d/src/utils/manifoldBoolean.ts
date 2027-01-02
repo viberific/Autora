@@ -33,6 +33,9 @@ export function initManifold(wasmUrl?: string): Promise<void> {
 
 export const manifoldReady = () => wasm !== null;
 
+/** Why a combine did not happen, said to the person or agent. */
+export class CombineError extends Error {}
+
 // ---- Giving memory back ------------------------------------------------------------------------
 /** A solid lives in the engine's own memory, which the browser never tidies: every one made has to be let go by hand. */
 type Solid = InstanceType<Wasm['Manifold']>;
@@ -60,7 +63,10 @@ function watchSolids(m: Wasm) {
 /** Runs `fn`, and lets go of every solid it made that is not kept. */
 function tidy<T>(fn: () => T): T {
   deep++;
-  try { return fn(); } finally {
+  try { return fn(); } catch (e) {
+    // The engine throws a bare number (where its own words lie in its memory): nothing above could say anything about it.
+    throw typeof e === 'number' ? new CombineError('The solid engine could not work that shape out.') : e;
+  } finally {
     if (--deep === 0) { made.forEach((solid) => solid.delete()); made.clear(); }
   }
 }
@@ -140,9 +146,6 @@ export function extrudeSolid(rings: { x: number; y: number }[][], height: number
     return g;
   });
 }
-
-/** Why a combine did not happen, said to the person or agent. */
-export class CombineError extends Error {}
 
 /**
  * Solids combined: `union` of all of `solids`, or the first with the rest taken out of it (`subtract`). Plain triangle soup in,

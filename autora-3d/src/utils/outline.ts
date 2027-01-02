@@ -270,15 +270,18 @@ const offRing = (p: Point2D, ring: Point2D[]) => Math.min(...ring.map((a, i) => 
 
 /**
  * A shape as older files have it, whose rounds were drawn rougher and up to 2 % too wide: drawn again from its corners and
- * radii, so that a 40 mm shaft is 40 mm. One whose outline was changed since is left alone.
+ * radii, so that a 40 mm shaft is 40 mm. One whose outline was changed since is left alone, and so is one that is round already:
+ * drawn again it would differ by a hair, which to a skeleton bound to it is another shape.
  */
 export function withTrueRounds(body: Body3D): Body3D {
   if (body.mesh) return body;
   const again = (points: Point2D[], base?: Point2D[], radii?: number[]): Point2D[] => {
     if (!base || !radii?.some((r) => r > 0) || base.length !== radii.length) return points;
     const { points: fresh, radii: got } = buildOutline(base, radii);
+    const apart = Math.max(...points.map((p) => offRing(p, fresh)), ...fresh.map((p) => offRing(p, points)));
+    if (apart <= 2 * Math.max(ARC_OFF.mm, ARC_OFF.share * Math.max(...got))) return points;
     const off = Math.max(0.05, 0.03 * Math.max(...got));
-    return points.length <= fresh.length && points.every((p) => offRing(p, fresh) < off) && fresh.every((p) => offRing(p, points) < off) ? fresh : points;
+    return points.length <= fresh.length && apart < off ? fresh : points;
   };
   const points = again(body.points, body.basePoints, body.cornerRadii);
   const holes = body.holes?.map((h, i) => again(h, body.holeBases?.[i], body.holeRadii?.[i]));

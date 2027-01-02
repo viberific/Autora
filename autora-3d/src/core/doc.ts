@@ -13,6 +13,7 @@ import { syncInstances } from '../utils/library';
 import { normalizeGroups } from '../utils/groups';
 import { syncRepeats } from '../utils/repeat';
 import { sharePictures } from '../utils/surface';
+import { isRig, soundBodies, soundGroups, soundLibrary, soundRepeats } from './sound';
 
 /** Everything that is saved: the shapes, how they are grouped, and the live repeats that make some of them. */
 export interface Doc {
@@ -89,20 +90,31 @@ export const starterBodies = (): Body3D[] => {
 
 export const starterDoc = (): Doc => ({ bodies: starterBodies(), groups: [], repeats: [], library: [] });
 
-/** Reads a saved document, tolerating older ones (no repeats) and refusing anything that is not one. */
+/** How many shapes in something read from a file cannot be drawn at all, so that `parseDoc` leaves them out. */
+export const lostIn = (raw: unknown): number => {
+  const bodies = (raw as Partial<Doc> | null)?.bodies;
+  return Array.isArray(bodies) ? soundBodies(bodies).lost : 0;
+};
+
+/**
+ * Reads a saved document, tolerating older ones (no repeats) and refusing anything that is not one. What is wrong in it is put
+ * right or left out (`lostIn` counts the shapes), so that one damaged shape never stops the rest from being drawn and saved.
+ */
 export function parseDoc(raw: unknown): Doc | null {
   if (!raw || typeof raw !== 'object') return null;
   const d = raw as Partial<Doc>;
   if (!Array.isArray(d.bodies) || !Array.isArray(d.groups)) return null;
   const way = d.way === 'form' || d.way === 'machine' ? { way: d.way } : {};
   const look = d.look && typeof d.look === 'object' && typeof d.look.environment === 'string' ? { look: d.look } : {};
-  const rig = d.rig && typeof d.rig === 'object' && Array.isArray(d.rig.bones) ? { rig: d.rig } : {};
+  const { bodies, lost } = soundBodies(d.bodies);
+  if (lost && !bodies.length) return null;
+  const rig = isRig(d.rig) ? { rig: d.rig } : {};
   const joints = Array.isArray(d.joints) && d.joints.length ? { joints: d.joints.filter(isJoint) } : {};
   const frames = Array.isArray(d.frames) && d.frames.length ? { frames: d.frames.filter(isFrame) } : {};
   const wired = Array.isArray(d.circuit) ? d.circuit.filter(isCircuitPart) : [];
   const circuit = wired.length ? { circuit: wired } : {};
   const design = isDesign(d.design) ? { design: d.design } : {};
-  return settle({ bodies: d.bodies.map((b) => withTrueRounds(wearMatter(b))), groups: d.groups, repeats: Array.isArray(d.repeats) ? d.repeats : [], library: Array.isArray(d.library) ? d.library : [], ...look, ...way, ...rig, ...joints, ...frames, ...circuit, ...design });
+  return settle({ bodies: bodies.map((b) => withTrueRounds(wearMatter(b))), groups: soundGroups(d.groups), repeats: soundRepeats(d.repeats), library: soundLibrary(d.library), ...look, ...way, ...rig, ...joints, ...frames, ...circuit, ...design });
 }
 
 /** Whether something read from a file is the design a model was compiled from. */

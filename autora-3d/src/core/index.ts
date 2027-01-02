@@ -4,12 +4,13 @@
  */
 
 // The agent-facing surface of Autora 3D. No React, no DOM: import this from Node or from a browser.
-export { Engine } from './engine';
+export { Engine, doJob } from './engine';
+export type { Job, JobDone } from './engine';
 export { execute } from './agent';
 export type { AgentHost, ExecuteOptions, ToolResponse } from './agent';
 export { TOOL_SPECS, toolByName } from './tools';
 export type { ToolSpec } from './tools';
-export { counterIds, emptyDoc, parseDoc, settle, starterDoc } from './doc';
+export { counterIds, emptyDoc, lostIn, parseDoc, settle, starterDoc } from './doc';
 export type { Doc, IdGen } from './doc';
 export type { CommandEntry, Who } from './commands';
 export { AgentError } from './errors';

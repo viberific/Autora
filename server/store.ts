@@ -63,6 +63,12 @@ export function saveDoc(name: string, get: () => unknown) {
   docTimer.unref?.();
 }
 
+/** Take `<name>.json` away, with any change to it still waiting to be written: that would bring it back. */
+export function dropDoc(name: string) {
+  pendingDocs.delete(name);
+  fs.rmSync(path.join(stateDir(), `${name}.json`), { force: true });
+}
+
 function flushDocs() {
   if (docTimer) clearTimeout(docTimer);
   docTimer = null;

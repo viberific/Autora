@@ -586,6 +586,17 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   `physics/use.ts` `useOf(plan, about, who)` is what a person does with a thing, worked out from its parts and never from what it is called as a whole:
   add a way of moving there, not a rule for one vehicle. `physics/water.ts` floats a hull by the water it pushes away. A world somebody uses must be kept
   awake (`wake` each step) or it falls asleep as it slows. In the window a quick drag pulls a loose thing along (`World.grabAlong`), held first it is picked up.
+- **When it goes wrong** (`autora-3d/src/core/sound.ts`, `server/cadworker.ts`; `tests/robust-3d.test.ts`, `tests/ui-3d-graphics.test.ts`).
+  `soundArgs` holds every call to its own schema before the tool sees it: what is plainly meant is taken (a number as text, one for a list),
+  the rest refused in words. `soundChange` refuses a change that leaves a shape undrawable or over a kilometre away. `parseDoc` mends or
+  drops the damaged parts of a file, `lostIn` counts the shapes dropped, and `engineOf` puts the file as it was in Artifacts before
+  anything is saved over it. **The server never works a call out on its own thread**: `Engine.elsewhere` sends it, model and all, to one of two
+  worker threads (`doJob`), one call at a time for each model; only reading, history and the person's own controls (`here`) stay. A change
+  the person made meanwhile wins: the call is worked out again on the new model, three times at most. Stop, 15 minutes or running out of
+  memory ends the thread, not the server, and the model is as it was. Traps: what goes across must be plain data, so state a call needs beside
+  the model (the files of a design that did not compile, `waiting`) goes along in the `Job`; a new tool over in a moment need not be in `HERE`.
+  In the page, `Stopped.tsx` stands where the modeller was if it cannot go on, and light and shadows are made again when the system gives
+  the graphics back.
 - **Organic forms, with nothing kept ready.** No figures are in the repo, on purpose (the person, 2026-12-31): the agent works each one out.
   `form/style.ts` has the styles and skins (`sculpt_style`, `sculpt_detail`), `form/mesh.ts` what they stand on (decimate, refine, a solid grid).
   `utils/creases.ts` finds the sharp edges of any surface, so the corner tool is there on joined, cut and wall shapes too (`Body3D.rounded`).

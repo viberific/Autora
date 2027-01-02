@@ -14,7 +14,7 @@ import { FigureError, figure, type FigureArgs, type FigurePart } from '../utils/
 import { bounds } from '../form/mesh';
 import { DETAILS as DETAIL_KINDS, STYLES as STYLE_KINDS, detailed, styled, type DetailKind, type StyleKind } from '../form/style';
 import { BlendPart, MAX_DETAIL, OrganicError, Section, Vec, blendMesh, facingOut, loftMesh, mirrored, smoothMesh, subdivide } from '../utils/organic';
-import { cutShape, getPolygonSignedArea } from '../utils/geometry';
+import { crossing, cutShape, getPolygonSignedArea } from '../utils/geometry';
 import { joinBodies } from '../utils/join';
 import { buildBodyGeometry } from '../utils/bodyGeometry';
 import { byCreases, withRoundings } from '../utils/creases';
@@ -354,6 +354,12 @@ export function resolveSurface(doc: Doc, spec: SurfaceSpec | undefined): { eleva
   return fail('surface not understood.');
 }
 
+/** Refuses an outline whose sides run through each other: it has no one inside to fill. */
+function uncrossed(points: Point2D[], what: string): void {
+  const at = crossing(points);
+  if (at) fail(`The sides after ${what}[${at[0]}] and ${what}[${at[1]}] cross each other, so the outline has no one inside.`, 'Give the corners in order, going once round the shape.');
+}
+
 function sketchOutline(a: DrawArgs): DrawnOutline {
   if (a.form === 'rectangle') {
     const o = rectangleOutline(point(a.from, 'from'), point(a.to, 'to'), MIN_GIVEN_SIZE);
@@ -369,8 +375,9 @@ function sketchOutline(a: DrawArgs): DrawnOutline {
   if (!Array.isArray(a.points) || a.points.length < 3) return fail('A polygon needs at least 3 points.');
   const points = a.points.map((p, i) => point(p, `points[${i}]`));
   const bends = (a.bends ?? []).map((b, i) => (b ? point(b, `bends[${i}]`) : null));
+  uncrossed(points, 'points');
   const o = shapeOutline({ points, bends }, MIN_GIVEN_SIZE);
-  return o ?? fail('Those points do not enclose an area (they are in a line, or too small).');
+  return o ?? fail('Those points do not enclose one area (they are in a line, too small, or a curved side runs through another).');
 }
 
 export function drawShape(doc: Doc, ids: IdGen, a: DrawArgs): OpResult<{ id: string; surface: string }> {
@@ -425,11 +432,13 @@ export function setShape(doc: Doc, a: SetArgs): OpResult<{ id: string }> {
   if (a.outline) {
     const pts = (a.outline.points ?? []).map((p, i) => point(p, `outline.points[${i}]`));
     if (pts.length < 3) return fail('outline.points needs at least 3 points.');
+    uncrossed(pts, 'outline.points');
     if (Math.abs(getPolygonSignedArea(pts)) < 4) return fail('outline.points enclose no area.');
     patch = { ...patch, ...withOutline(b, { basePoints: pts, cornerRadii: a.outline.cornerRadii ?? pts.map(() => 0) }), holes: undefined, holeBases: undefined, holeRadii: undefined, edgeBevels: undefined, cornerBevels: undefined };
   }
   if (a.cornerRadius !== undefined) {
-    const r = num(a.cornerRadius, 'cornerRadius');
+    // Never more than the shape can take anyway: what is kept is a size, whatever was asked.
+    const r = Math.min(num(a.cornerRadius, 'cornerRadius'), 1e5);
     if (r < 0) return fail('cornerRadius cannot be negative.');
     const base = (patch.basePoints ?? getBase(b)) as Point2D[];
     patch = { ...patch, ...withOutline({ points: patch.points ?? b.points, basePoints: base, cornerRadii: patch.cornerRadii ?? b.cornerRadii }, { cornerRadii: base.map(() => r) }) };

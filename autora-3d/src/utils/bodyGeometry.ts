@@ -398,8 +398,8 @@ export function buildBodyGeometry(body: Body3D, options: { fast?: boolean; soft?
     console.error(`Could not extrude "${body.name}"`, err);
     return null;
   }
-  // The quick way of filling an outline can skip a point that lies in line with a hole's side, which leaves the lid open there.
-  if ((shape.holes.length || shape.curves.length > 4) && !isClosed(geometry)) {
+  // The quick way of filling an outline can skip a point that lies in line with a hole's side, or a side dragged over another, which leaves the lid open there.
+  if (!isClosed(geometry)) {
     const whole = extrudeSolid([shape, ...shape.holes].map((ring) => ring.getPoints()), height);
     if (whole) { geometry.dispose(); geometry = whole; }
   }
