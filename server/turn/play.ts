@@ -58,6 +58,7 @@ function sayWhenSilent(run: TurnRun): void {
   if (!connected) result.error = active.problem ?? "No model is connected.";
   if (run.streamed !== 0 || run.agentsSpoke) return;
   let reply: string | null;
+  let failed = false;
   const signedOut = !connected && signInCliOf(active.provider) ? signInCliOf(active.provider) : null;
   if (!connected && active.held && active.problem) {
     reply = active.problem;
@@ -92,13 +93,14 @@ function sayWhenSilent(run: TurnRun): void {
        system error naming the vendor and the reason. Repeating it here
        in vaguer words would only bury it. */
     reply = "I couldn't get an answer from the model that turn. The error above says why.";
+    failed = true;
   }
   if (reply !== null) {
     /* `local` keeps this out of the history the model is shown next
        turn -- see historyFor. */
-    // `setup` puts an Open Settings button under the reply.
+    // `setup` puts an Open Settings button under the reply; `failed` is said by the error's own card in the thread, with Try again.
     run.emit("turn.agent.text", "agent", {
-      text: reply, local: true, ...(connected ? {} : { setup: true }),
+      text: reply, local: true, ...(connected ? {} : { setup: true }), ...(failed ? { failed: true } : {}),
     });
   }
 }

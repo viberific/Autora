@@ -263,7 +263,9 @@ export type Cell =
       /** Whose fault the failure was, when the server sorted it. */
       fault?: Fault;
       /** A subscription whose sign-in its vendor refused: the thread offers the sign-in under the line. */
-      signin?: { provider: string; label: string } }
+      signin?: { provider: string; label: string };
+      /** The turn came to nothing because of this: the card offers to send the message again. */
+      again?: boolean }
   /** The person's words sent while the agent worked, added to the turn in flight: drawn as their own message. `read`
       once the agent has taken them in (turn.amend.read). */
   | { kind: "said"; seq: number; text: string; read: boolean;
@@ -397,6 +399,8 @@ export type ContextGauge = {
 };
 
 /** Terminal tools, whose PTY output belongs in the card their call opened. */
+/** What a failed turn said before the server marked it (`failed`), in chats from then. */
+const OLD_FAILED = "I couldn't get an answer from the model that turn. The error above says why.";
 const SHELL_TOOLS = new Set(["bash", "terminal", "shell"]);
 
 /** Tools whose whole story is told by a cell of their own -- the screencast of
@@ -443,6 +447,20 @@ function retractSaid(reply: TranscriptTurn | null, gone: string): void {
   if (reply && gone && reply.text.endsWith(gone)) reply.text = reply.text.slice(0, -gone.length);
 }
 
+/** How full the chat's memory is, as a reading says; `condensed` is how often it had been condensed before it. */
+function gaugeOf(raw: any, condensed: number): ContextGauge | null {
+  const used = Number(raw?.used), limit = Number(raw?.limit);
+  if (!Number.isFinite(used) || !(limit > 0)) return null;
+  const from = String(raw.window_from ?? "");
+  return {
+    used,
+    limit,
+    compactAt: Number(raw.compact_at) || 0.75,
+    condensed: condensed + (raw.condensed ? 1 : 0),
+    windowFrom: from === "model" || from === "vendor" || from === "setting" ? from : "default",
+  };
+}
+
 /**
  * Fold the log into the conversation it records.
  *
@@ -472,6 +490,8 @@ export function derive(events: AutoraEvent[]): Derived {
   /** Thumbs on a whole turn (written before a thumb named its reply), by the turn's seq: placed on its last reply at the end. */
   const turnRatings = new Map<number, { up: boolean; reason?: string }>();
   let openAgentTurn: TranscriptTurn | null = null;
+  /** The failure this turn has told of, if it has. */
+  let lastError: Extract<Cell, { kind: "note" }> | null = null;
   /* A model call ended (usage.turn) while a reply was open: what the next call says is a new paragraph of the same reply,
      not more of its last word -- "make slides?" and "Done." used to read "make slides?Done." */
   let stepEnded = false;
@@ -492,18 +512,8 @@ export function derive(events: AutoraEvent[]): Derived {
   /** The finish line last said in the thread, so a list update that keeps it says nothing new. */
   let finishLine = "";
   const gauge = (raw: any) => {
-    const used = Number(raw?.used);
-    const limit = Number(raw?.limit);
-    if (!Number.isFinite(used) || !(limit > 0)) return;
-    if (raw.condensed) condensed += 1;
-    const from = String(raw.window_from ?? "");
-    context = {
-      used,
-      limit,
-      compactAt: Number(raw.compact_at) || 0.75,
-      condensed,
-      windowFrom: from === "model" || from === "vendor" || from === "setting" ? from : "default",
-    };
+    const now = gaugeOf(raw, condensed);
+    if (now) { context = now; condensed = now.condensed; }
   };
 
   /** The cell still being added to, so consecutive work of one kind stays one
@@ -645,6 +655,7 @@ export function derive(events: AutoraEvent[]): Derived {
         };
         buckets.push(bucket);
         openAgentTurn = null;
+        lastError = null;
         open = null;
         busy = true;
         break;
@@ -737,6 +748,8 @@ export function derive(events: AutoraEvent[]): Derived {
         const p = e.payload;
         /* A vendor that streamed its own failure line as the answer: taken back, so the reply is the next model's alone. */
         if (p.retract) { retractSaid(openAgentTurn, p.text ?? ""); break; }
+        // Nothing was said because the model call failed: the error's card says so, and takes the button.
+        if (lastError && p.local && (p.failed || p.text === OLD_FAILED)) { lastError.again = true; break; }
         // Deltas coalesce into the current reply rather than creating a cell each -- otherwise a streamed sentence becomes 40 cards.
         if (openAgentTurn && current()?.kind === "reply") {
           if (stepEnded && openAgentTurn.text.trim()) openAgentTurn.text = `${openAgentTurn.text.trimEnd()}\n\n`;
@@ -806,6 +819,9 @@ export function derive(events: AutoraEvent[]): Derived {
             output: "", status: "running", exitCode: null, durationMs: null,
           }) as Extract<Cell, { kind: "terminal" }>;
           shells.set(span.id, cell);
+        } else if (name === "ask_user") {
+          // Its card is the question itself, which comes next.
+          open = null;
         } else if (!isStaged(name)) {
           // Everything else gets a quiet one-liner, so nothing the agent did
           // is missing from the transcript -- the screencast and diff cells
@@ -1356,7 +1372,7 @@ export function derive(events: AutoraEvent[]): Derived {
         const lines = [e.payload.error ?? "Something failed."];
         if (e.payload.endpoint) lines.push(`${e.payload.model ?? "?"} @ ${e.payload.endpoint}`);
         if (e.payload.hint) lines.push(e.payload.hint);
-        push({ kind: "note", seq: e.seq, tone: "bad", text: lines.join("\n"), ...signinOf(e.payload) });
+        lastError = push({ kind: "note", seq: e.seq, tone: "bad", text: lines.join("\n"), ...signinOf(e.payload) }) as Extract<Cell, { kind: "note" }>;
         break;
       }
 

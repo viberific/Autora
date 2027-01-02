@@ -84,7 +84,7 @@ in this repository.
 | Code | A code editor for people who do not read code: the file beside the same file in plain English, editable either way |
 | Mind, Skills | What the agent remembers (with where it learned it) and the procedures it has been taught |
 | Organization, Threads | Named agents with their own minds, and the forum where they post about their work |
-| Tools, Integrations | Which capabilities are on; MCP servers to add (and Autora as an MCP server for other apps) |
+| Tools | Which capabilities are on; MCP servers to add (and Autora as an MCP server for other apps) |
 | Settings, Usage, System | Models and keys, spend and budgets, the health of the box and the harness log |
 
 **Models.** OpenAI, Anthropic, Google Gemini, DeepSeek, OpenRouter and other OpenAI-compatible providers by API key;

@@ -477,7 +477,7 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
         ref={frame}
         className="pdf-frame"
         src={`/autora-3d/index.html?embed=autora&session=${encodeURIComponent(sessionId)}${phone ? "&phone=1" : ""}&piece=1&scheme=${scheme}`}
-        title={`${name || "3D"}, in Panacea · 3D${status ? ` (${status})` : ""}`}
+        title={`${name || "Untitled model"}, in Panacea · 3D${status ? ` (${status})` : ""}`}
         /* No sandbox attribute: this is Autora's own page, served from this origin under its own policy (server/caddesk.ts
            serveCad: scripts from itself only, framed by this app only), and a sandbox that keeps the origin is no sandbox. It
            needs its origin for its saved library, its downloads (STL, GLB) and its dialogs. Nothing the agent wrote runs in it:
@@ -487,7 +487,7 @@ export function CadWindow({ sessionId, phone }: { sessionId: string; phone: bool
       {menu && (() => {
         const { icons, items } = buildMenu(menu);
         const host = menuHost();
-        const m = <BoardMenu x={menu.x} y={menu.y} at={menu.at} label={status ? `${name || "3D"}: ${status}` : name || "3D"} icons={icons} items={items} pins="cad" live
+        const m = <BoardMenu x={menu.x} y={menu.y} at={menu.at} label={status ? `${name || "Untitled model"}: ${status}` : name || "Untitled model"} icons={icons} items={items} pins="cad" live
           onClose={closeMenu} ask={ask} />;
         return host && host !== root.current ? createPortal(m, host) : m;
       })()}

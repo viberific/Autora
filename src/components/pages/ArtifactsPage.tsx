@@ -10,6 +10,7 @@ import {
 } from "../Icons";
 import { useHoldToSelect } from "../../lib/touchSelect";
 import { sure } from "../../lib/sure";
+import { moment } from "../../lib/ago";
 import { errorMessage } from "../../lib/errors";
 import { Unread } from "../Unread";
 import { readJson, useRead } from "../../lib/poll";
@@ -19,8 +20,7 @@ const size = (bytes: number) =>
     : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB`
       : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
-const date = (ts: number) =>
-  new Date(ts).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+const date = (ms: number) => moment(ms / 1000);
 
 const NOTEBOOK_TAB: "notebooks"[] = ["notebooks"];
 
@@ -656,12 +656,12 @@ export function ArtifactsPage({
             <button className="art-link" onClick={clearFilters}>Clear the filters</button>.
           </p>
         ) : (
-          groups.map((g) => {
+          <div className="art-sections">{groups.map((g) => {
             const shut = closed.includes(g.key);
             const wide = opened.includes(g.key);
             const list = wide ? g.list : g.list.slice(0, PREVIEW);
             return (
-              <section className="art-section" key={g.key}>
+              <section className={`art-section${g.list.length === 1 && !g.folder && !shut ? " is-one" : ""}`} key={g.key}>
                 {g.title && renaming && g.folder && renaming.id === g.folder.id ? (
                   <form className="art-head art-rename" onSubmit={(e) => { e.preventDefault(); void rename(); }}>
                     <span className="tool-icon">{g.icon}</span>
@@ -719,7 +719,7 @@ export function ArtifactsPage({
                 )}
               </section>
             );
-          })
+          })}</div>
         )}
       </div>
     </div>

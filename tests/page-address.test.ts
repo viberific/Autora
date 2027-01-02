@@ -20,7 +20,7 @@ test("every page opens by its id and by the name it has in the sidebar", () => {
 });
 
 test("old links still land, and anything else is the chat", () => {
-  const old: [string, string][] = [["memory", "mind"], ["keys", "config"], ["status", "system"], ["logs", "system"], ["cron", "automations"], ["triggers", "automations"], ["config&tab=automation", "automations"]];
+  const old: [string, string][] = [["memory", "mind"], ["keys", "config"], ["status", "system"], ["logs", "system"], ["cron", "automations"], ["triggers", "automations"], ["config&tab=automation", "automations"], ["config&tab=tools", "tools"], ["mcp", "tools"], ["integrations", "tools"]];
   for (const [asked, page] of old) assert.equal(pageFromAddress(`?page=${asked}`), page, asked);
   assert.equal(pageFromAddress("?page=nowhere"), "chat");
   assert.equal(pageFromAddress(""), "chat");

@@ -279,6 +279,11 @@ export function BoardView({ surface }: { surface: Surface }) {
         aria-label={`${surface.title}: a board of ${board.cards.length} cards`}
         onKeyDown={key}
         onPointerDown={(e) => { if (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains("pa-brd-space")) { select(undefined); setPicked(null); setMenu(null); } }}
+        onClick={(e) => {
+          // A new board is a clean sheet: a finger's first touch is its first card. After that, and with a mouse, a double-click makes one.
+          const p = board.cards.length || (e.nativeEvent as PointerEvent).pointerType !== "touch" || (e.target as HTMLElement).closest("[data-card]") ? null : at(e);
+          if (p) newCard({ x: p.x - 88, y: p.y - 24 });
+        }}
         onDoubleClick={(e) => {
           e.stopPropagation();
           if ((e.target as HTMLElement).closest("[data-card]")) return;

@@ -37,7 +37,7 @@ export function useSessionTrash(opts: {
     const res = await fetch(`/api/sessions/${id}`, { method: "DELETE" }).catch(() => null);
     if (!res?.ok) {
       const body = await res?.json().catch(() => null);
-      // In the toast, not the composer's notice: the composer is hidden on the Sessions page, where most deletes are made.
+      // In the toast, not the composer's notice: the composer is hidden on the Chats page, where most deletes are made.
       setTrashError(body?.error ?? "Could not delete that session.");
     }
     refreshSessions();
@@ -56,7 +56,7 @@ export function useSessionTrash(opts: {
       if (next) pickSession(next.id);
       else stand = newSession();
     }
-    setTrash({ id: row.id, title: row.title?.trim() || "Untitled session", wasOpen, stand });
+    setTrash({ id: row.id, title: row.title?.trim() || "Untitled chat", wasOpen, stand });
     trashTimer.current = window.setTimeout(() => {
       trashTimer.current = null;
       setTrash(null);

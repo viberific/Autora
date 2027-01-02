@@ -62,7 +62,7 @@ async function main() {
       await late.routeWebSocket(/.*/, (ws) => { if (away) void ws.close(); else ws.connectToServer(); });
       await late.goto(`${app.base}/?session=${s}`);
       await late.getByRole("status").getByText(/not answering/).waitFor({ timeout: 10_000 });
-      assert.equal(await late.getByText("Untitled session").count(), 0, "a chat that has not been read yet is not called untitled");
+      assert.equal(await late.getByText("Untitled chat").count(), 0, "a chat that has not been read yet is not called untitled");
       away = false;
       await late.getByText("louder drums").first().waitFor({ timeout: 20_000 });
       await late.getByText(/not answering/).waitFor({ state: "detached", timeout: 3_000 });

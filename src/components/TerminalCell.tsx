@@ -91,7 +91,7 @@ export function TerminalCell({
           onClick={() => { void copyText(ansiToText(output)).then((ok) => { if (ok) setCopied(true); }); }}
           title="Copy output"
         >
-          {copied ? "copied" : "copy"}
+          {copied ? "Copied" : "Copy"}
         </button>
       </header>
 

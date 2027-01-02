@@ -50,11 +50,11 @@ await test("the blank page is kept, and handed out as a copy each time", async (
 
 // -------------------------------------------------------------- the name --
 
-await test("a new file is Untitled, and finds a free number beside the others", () => {
-  assert.equal(freeName("pdf", []), "Untitled.pdf");
-  assert.equal(freeName("pdf", ["Untitled.pdf"]), "Untitled 2.pdf");
-  assert.equal(freeName("docx", ["Untitled.docx", "Untitled 2.docx", "Untitled 4.docx"]), "Untitled 3.docx");
-  assert.equal(freeName("pdf", ["untitled.PDF"]), "Untitled 2.pdf", "names are compared the way a person reads them");
+await test("a new file is Untitled with its kind, and finds a free number beside the others", () => {
+  assert.equal(freeName("pdf", []), "Untitled PDF.pdf");
+  assert.equal(freeName("pdf", ["Untitled PDF.pdf"]), "Untitled PDF 2.pdf");
+  assert.equal(freeName("docx", ["Untitled document.docx", "Untitled document 2.docx", "Untitled document 4.docx"]), "Untitled document 3.docx");
+  assert.equal(freeName("pdf", ["untitled pdf.PDF"]), "Untitled PDF 2.pdf", "names are compared the way a person reads them");
 });
 
 await test("only a file kind is a kind", () => {

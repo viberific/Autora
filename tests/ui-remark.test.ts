@@ -1,7 +1,7 @@
 /**
  * The agent's passing word, in a real browser: it appears in the thread as a
  * line of its own when the person changes something in a shared window, and the
- * two "working together" switches in Settings change what the server does.
+ * two "working together" switches on Tools change what the server does.
  *
  * Needs the app built (npm run build); skips without a browser.
  *
@@ -56,9 +56,8 @@ async function main() {
 
     await test("the Working together switches in Settings change what the server does", async () => {
       // The menu is a strip of icons at this width, so its labels have no size: the button is found by the page it opens.
-      await page.locator('.rail-nav-item[data-page="config"]').click();
-      // They are under Tools since Settings became a side menu of sections.
-      await page.locator("#set-tab-tools").click();
+      await page.locator('.rail-nav-item[data-page="tools"]').click();
+      await page.locator('.system-tabs button:has-text("Computer & web")').click();
       const remarks = page.getByLabel(/Let Autora say a word about what I do/);
       await remarks.waitFor({ timeout: 10_000 });
       assert.equal(await remarks.isChecked(), true);

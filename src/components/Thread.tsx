@@ -1,11 +1,10 @@
-import { FaultMark } from "./FaultMark";
+import { NoteCell } from "./NoteCell";
 import { TurnClock } from "./TurnClock";
 import { Suspense, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { SubscriptionSignIn } from "./SubscriptionSignIn";
 import type { Bucket, Cell, ChatAgent, MemoryTouch, SpanState } from "../lib/derive";
 import { turnItems } from "../lib/steps";
 import { isPicture, sizeLabel, type Attachment } from "../lib/attachments";
-import { IconAlert, IconArrow, IconArrowDown, IconBrain, IconCheck, IconChevron, IconCopy, IconDownload, IconFile, IconMusic, IconNotebook, IconSpeaker, IconSpeakerOff, IconTerminal, IconThumbDown, IconThumbUp, IconTrash, IconUser, IconVideo, IconWrench } from "./Icons";
+import { IconArrow, IconArrowDown, IconBrain, IconCheck, IconChevron, IconCopy, IconDownload, IconFile, IconMusic, IconNotebook, IconSpeaker, IconSpeakerOff, IconTerminal, IconThumbDown, IconThumbUp, IconTrash, IconUser, IconVideo, IconWrench } from "./Icons";
 import { OPEN_NOTEBOOK } from "../lib/notebooks";
 import { copyText } from "../lib/clipboard";
 import { sameReply } from "../lib/voice";
@@ -340,9 +339,16 @@ export const Thread = memo(function Thread({
   const prevCount = useRef(count);
   const prevTail = useRef(tailLength);
 
+  /** Where a waiting question put the thread: being there is not the reader having scrolled up. */
+  const placed = useRef(-1);
   const toBottom = useCallback((behavior: ScrollBehavior) => {
     const el = scrollerRef.current;
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior });
+    if (!el) return;
+    // A question waiting: from its first words down, where it is taller than the thread. Its end alone was two answers and a text field.
+    const ask = el.querySelector(".ask:not(.is-settled)"), end = el.scrollHeight - el.clientHeight;
+    const top = ask ? Math.min(end, el.scrollTop + ask.getBoundingClientRect().top - el.getBoundingClientRect().top - 8) : end;
+    if (ask) placed.current = top;
+    el.scrollTo({ top, behavior });
   }, []);
 
   /* A message the person has just sent takes the thread to its end, wherever they had scrolled to: they were reading up
@@ -458,7 +464,7 @@ export const Thread = memo(function Thread({
     // through the animation -- then an image decoded, the content grew, and
     // the reader was left a card behind with a New messages pill they never
     // asked for.
-    if (wentUp) setStuck(false);
+    if (wentUp && Math.abs(el.scrollTop - placed.current) > 2) setStuck(false);
   }, [finger]);
 
   // Watch the content, not just the viewport: a screenshot decoding a beat
@@ -1394,18 +1400,7 @@ const CellView = memo(function CellView({
     case "fresh":
       return <FreshChat sessionId={sessionId} text={cell.text} tokens={cell.tokens} first={cell.first} live={live} />;
     case "note":
-      return (
-        <>
-          <div className={`cell-note tone-${cell.tone}`}>
-            {cell.tone !== "plain" && <IconAlert size={13} />}
-            <span>{cell.text}</span>
-          </div>
-          {cell.fault && <div className="cell-line-fault"><FaultMark fault={cell.fault} /></div>}
-          {/* Its subscription's sign-in was refused: signed in again right here, not by finding Settings. Shown only while it
-              is still signed out, so an old line in the thread does not keep asking. */}
-          {cell.signin && <SubscriptionSignIn id={cell.signin.provider} label={cell.signin.label} onlyWhileSignedOut />}
-        </>
-      );
+      return <NoteCell cell={cell} onOpenSettings={onOpenSettings} />;
   }
 });
 

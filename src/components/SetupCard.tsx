@@ -305,7 +305,7 @@ export function Welcome({
   if (last) {
     threads.push({
       key: `s-${last.id}`,
-      text: `Pick up where we left off: “${last.title?.trim() || "Untitled session"}”`,
+      text: `Pick up where we left off: “${last.title?.trim() || "Untitled chat"}”`,
       sub: last.updated_at ? ago(last.updated_at) : undefined,
       go: () => onOpenSession(last.id),
     });

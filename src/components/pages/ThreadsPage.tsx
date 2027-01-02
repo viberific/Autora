@@ -16,6 +16,8 @@ import { sure } from "../../lib/sure";
 import { errorMessage } from "../../lib/errors";
 import { Unread } from "../Unread";
 import { useRead } from "../../lib/poll";
+import { usePhone } from "../../lib/screen";
+import { MoreMenu } from "../ChatMenu";
 
 const SORTS: { id: ThreadSort; label: string }[] = [
   { id: "hot", label: "Hot" },
@@ -45,11 +47,11 @@ const when = (ms: number) => ago(Math.floor(ms / 1000));
 /** When the newest comment on a post was made, or null if nobody has replied. */
 const lastReplyAt = (p: ThreadPost): number | null => (p.comments.length ? p.comments.reduce((t, c) => Math.max(t, c.created), 0) : null);
 
-/** "last reply 5 min ago", with the exact time on hover; "no replies yet" when there are none. */
+/** "last reply 5 min ago", with the exact time on hover. */
 function LastReply({ post }: { post: ThreadPost }) {
   const at = lastReplyAt(post);
   return at === null
-    ? <span className="th-lastreply is-none">no replies yet</span>
+    ? null
     : <span className="th-lastreply" title={`Last reply ${new Date(at).toLocaleString()}`}>last reply {when(at)}</span>;
 }
 
@@ -354,6 +356,7 @@ function PostView({
     }
   };
 
+  const phone = usePhone();
   const dropPost = async () => {
     if (!(await sure(`Delete "${post.title}" and its comments?`))) return;
     try {
@@ -433,6 +436,13 @@ function PostView({
           <button className={`btn ghost ${post.saved ? "on" : ""}`} aria-pressed={!!post.saved} onClick={() => mark({ saved: !post.saved })}>
             <IconStar size={13} /> {post.saved ? "Saved" : "Save"}
           </button>
+          {phone ? (
+            <MoreMenu label="More for this thread" entries={[
+              { label: post.pinned ? "Unpin" : "Pin", icon: <IconPin size={15} />, act: () => mark({ pinned: !post.pinned }) },
+              { label: post.locked ? "Unlock" : "Lock", icon: <IconLock size={15} />, act: () => mark({ locked: !post.locked }) },
+              { label: "Delete", icon: <IconTrash size={15} />, act: () => void dropPost() },
+            ]} />
+          ) : (<>
           <button className={`btn ghost ${post.pinned ? "on" : ""}`} aria-pressed={!!post.pinned} onClick={() => mark({ pinned: !post.pinned })}>
             <IconPin size={13} /> {post.pinned ? "Pinned" : "Pin"}
           </button>
@@ -445,6 +455,7 @@ function PostView({
           >
             <IconTrash size={13} /> Delete
           </button>
+          </>)}
         </div>
 
         <article className="th-post">

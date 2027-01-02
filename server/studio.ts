@@ -99,7 +99,7 @@ function entryFor(session: string): Entry {
   if (!entry) {
     const saved = isSessionId(session) ? readDoc<Saved>(savedName(session)) : null;
     entry = {
-      project: (saved && normalizeProject(saved.project)) || newProject("My song"),
+      project: (saved && normalizeProject(saved.project)) || newProject("Untitled song"),
       open: Boolean(saved?.open),
       since: saved?.since ?? 0,
       ...keptRev(saved),
@@ -300,7 +300,7 @@ function newSong(session: string): Artifact | null {
   startOver(session, "studio");
   e.focus = { trackId: null, clipId: null };
   // A name no song kept here has, so the two are told apart.
-  const next = newProject(freeArtifactName("My song", "song.json", session).replace(/\.song\.json$/, ""));
+  const next = newProject(freeArtifactName("Untitled song", "song.json", session).replace(/\.song\.json$/, ""));
   commit(session, e, next, "agent", { by: "person", name: "open", line: `started a new song ("${e.project.name}" is kept in Artifacts)` });
   return kept;
 }

@@ -56,7 +56,7 @@ const menuState = (frame: Frame) => frame.evaluate(() => {
   return {
     open: !!m, sheet: !!m?.classList.contains("is-sheet"),
     box: r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null, vw: innerWidth, vh: innerHeight,
-    icons: [...(root?.querySelectorAll(".pm-icons button") ?? [])].map((b) => b.getAttribute("aria-label") ?? ""),
+    icons: [...(root?.querySelectorAll(".pm-icons button") ?? [])].map((b) => `${b.getAttribute("aria-label")}. ${b.getAttribute("aria-description")}.`),
     groups: [...(root?.querySelectorAll(".pm-group") ?? [])].map((b) => b.getAttribute("data-group") ?? ""),
     panels: m?.querySelectorAll(".pm-panel:not([hidden])").length ?? 0,
   };

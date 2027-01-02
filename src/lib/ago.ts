@@ -21,6 +21,10 @@ export function day(ts: number): string {
   return then.toLocaleDateString([], { month: "short", day: "numeric", year: then.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
 }
 
+/** "Jan 2, 3:30 AM", as this browser writes times. Every exact time in the app is written by this. */
+export const moment = (ts: number): string =>
+  new Date(ts * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
 /** "5m ago", "2d ago", and the day itself once it is two weeks back. A time slightly in the future (a clock a little ahead)
     reads "just now". */
 export function ago(ts: number): string {

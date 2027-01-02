@@ -15,7 +15,7 @@ import { MenuControls } from "./panacea/MenuControls";
 import type { Feel } from "../lib/panacea/apps/game";
 import { BoardMenu, type BoardMenuIcon, type BoardMenuItem } from "./panacea/BoardMenu";
 import { UNSENT, sendWords } from "../lib/sendWords";
-import { IconArrowLeft, IconCode, IconCube, IconDownload, IconEye, IconImage, IconList, IconPlay, IconPlus, IconSlides, IconSliders, IconStop, IconTrash, IconZap, IconGrid, IconLayers, IconMaximize, IconReload, IconSearch, IconGear, IconGame, IconWrench } from "./Icons";
+import { IconArrowLeft, IconCode, IconCube, IconDownload, IconEye, IconImage, IconList, IconPlay, IconPlus, IconSlides, IconSliders, IconStop, IconTrash, IconZap, IconGrid, IconLayers, IconMaximize, IconReload, IconSearch, IconGear, IconGame, IconOrg, IconShapes, IconWrench } from "./Icons";
 import { IconWand } from "./ToolIcons";
 
 /** What the editor says its entries should say now (gdevelop-editor/overlay/.../Autora/rail.js, `stateOf`). */
@@ -315,7 +315,7 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
       .then((ok) => { if (!ok) setTrouble(UNSENT); });
   }, [closeMenu, name, sessionId]);
 
-  const shown = name || "Your game";
+  const shown = name || "Untitled game";
   useEffect(() => { setPieceStatus("game", { saving: keeping, name: shown, working: up ? undefined : "Starting the engine" }); }, [keeping, shown, up]);
 
   // The board's handle asks for what is this piece's own; the board does Maximise, Close and Rename's field.
@@ -364,10 +364,10 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
       const why = "A default for games";
       icons.push({ label: "Play", icon: <IconPlay size={16} />, act: go("play"), why });
       icons.push({ label: "Add object", icon: <IconPlus size={16} />, act: go("addObject"), why });
-      icons.push({ label: "Objects", icon: <IconCube size={16} />, on: r.panels.objects, act: go("objects"), why });
+      icons.push({ label: "Objects", icon: <IconShapes size={16} />, on: r.panels.objects, act: go("objects"), why });
       if (r.picked) icons.push({ label: "Abilities", icon: <IconZap size={16} />, act: go("abilities"), why });
       if (r.picked || r.panels.properties) icons.push({ label: "Properties", icon: <IconSliders size={16} />, on: r.panels.properties, act: go("properties"), why });
-      icons.push({ label: "Rules", icon: <IconCode size={16} />, on: r.on === "events", act: go("rules"), why });
+      icons.push({ label: "Rules", icon: <IconOrg size={16} />, on: r.on === "events", act: go("rules"), why });
       if (r.instances > 0) icons.push({ label: "Delete", icon: <IconTrash size={16} />, act: go("delete"), why });
       // A phone's bar has seven places (S-F2b): with an object picked, what is done to it comes before what adds another.
       if (phone && r.picked) { const own = ["Play", "Delete", "Properties", "Abilities"], at = (i: BoardMenuIcon) => (own.indexOf(i.label) + 1 || own.length + 1); icons.sort((a, b) => at(a) - at(b)); }
@@ -375,7 +375,7 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
 
       items.push({ label: "Build", icon: <IconWrench size={15} />, items: [
         { label: "Add object", icon: <IconPlus size={15} />, act: go("addObject") },
-        { label: show(r.panels.objects, "objects"), icon: <IconCube size={15} />, act: go("objects") },
+        { label: show(r.panels.objects, "objects"), icon: <IconShapes size={15} />, act: go("objects") },
         { label: show(r.panels.properties, "properties"), icon: <IconSliders size={15} />, act: go("properties") },
         { label: show(r.panels.layers, "layers"), icon: <IconLayers size={15} />, act: go("layers") },
         { label: show(r.panels.instances, "what is on the scene"), icon: <IconList size={15} />, act: go("instances") },
@@ -385,7 +385,7 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
       items.push(...feels);
       items.push({ label: "Make it do things", icon: <IconWand size={15} />, items: [
         ...(r.picked ? [{ label: `Abilities of ${r.picked.slice(0, 40)}`, icon: <IconZap size={15} />, act: go("abilities") }] : []),
-        { label: r.on === "events" ? "Back to the scene" : "Rules", icon: <IconCode size={15} />, act: go("rules") },
+        { label: r.on === "events" ? "Back to the scene" : "Rules", icon: <IconOrg size={15} />, act: go("rules") },
         { label: "Search the rules…", icon: <IconSearch size={15} />, act: go("search") },
       ] });
       items.push({ label: "Scenes", icon: <IconSlides size={15} />, items: [
@@ -426,7 +426,8 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
       <div className="game-stage">
       <iframe
         ref={frame}
-        className="pdf-frame"
+        /* Unseen until it says what it has: before that the editor shows its own tool row for a moment, then ours. */
+        className={`pdf-frame${rail || trouble ? "" : " is-starting"}`}
         src={src}
         title={`${shown}, in Panacea · Games${up ? "" : " (starting the engine)"}`}
         /* No sandbox attribute: this is Autora's own build of GDevelop's editor, served from this origin under its own policy

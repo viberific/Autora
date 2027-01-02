@@ -1,5 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { IconDownload, IconEdit, IconTrash } from "../Icons";
+import { MoreMenu } from "../ChatMenu";
+import { usePhone } from "../../lib/screen";
 import { ago } from "../../lib/ago";
 import { sessionDot } from "../../lib/derive";
 import { Unread } from "../Unread";
@@ -31,6 +33,7 @@ export function SessionsPage({
 }) {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [q, setQ] = useState("");
+  const phone = usePhone();
   const [sort, setSort] = useState<"recent" | "active" | "cost">("recent");
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
@@ -83,20 +86,13 @@ export function SessionsPage({
   return (
     <div className="page-scroll">
       <div className="page-inner">
-        <div className="stat-grid is-compact">
-          <div className="stat-card"><span className="stat-label">Sessions</span><b className="stat-value">{rows?.length ?? "…"}</b></div>
-          <div className="stat-card"><span className="stat-label">Messages</span><b className="stat-value">{totals.turns}</b></div>
-          <div className="stat-card"><span className="stat-label">Tool calls</span><b className="stat-value">{totals.tools}</b></div>
-          <div className="stat-card"><span className="stat-label">Spend</span><b className="stat-value">{money(totals.cost)}</b></div>
-        </div>
-
         <div className="page-toolbar">
           <input
             className="page-search"
-            placeholder="Search sessions…"
+            placeholder="Search chats…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            aria-label="Search sessions"
+            aria-label="Search chats"
           />
           <div className="seg" role="radiogroup" aria-label="Sort">
             {(["recent", "active", "cost"] as const).map((k) => (
@@ -141,6 +137,13 @@ export function SessionsPage({
                 {r.cost > 0 && <span className="ses-cost">{money(r.cost)}</span>}
               </button>
               <div className="ses-acts">
+                  {phone ? (
+                    <MoreMenu label={`More for ${r.title}`} entries={[
+                      { label: "Rename", icon: <IconEdit size={15} />, act: () => { setEditing(r.id); setDraft(r.title); } },
+                      { label: "Export", icon: <IconDownload size={15} />, act: () => void exportSession(r) },
+                      ...(r.busy ? [] : [{ label: "Delete", icon: <IconTrash size={15} />, act: () => onDelete(r) }]),
+                    ]} />
+                  ) : (
                   <>
                     <button className="btn icon ghost" title="Rename" aria-label="Rename"
                             onClick={() => { setEditing(r.id); setDraft(r.title); }}>
@@ -155,10 +158,18 @@ export function SessionsPage({
                       <IconTrash size={14} />
                     </button>
                   </>
+                  )}
               </div>
             </div>
           ))}
-          {rows && shown.length === 0 && <p className="jf-hint">{q ? "No session matches." : "No sessions yet."}</p>}
+          {rows && shown.length === 0 && <p className="jf-hint">{q ? "No chat matches." : "No chats yet."}</p>}
+        </div>
+
+        <div className="stat-grid is-compact">
+          <div className="stat-card"><span className="stat-label">Chats</span><b className="stat-value">{rows?.length ?? "…"}</b></div>
+          <div className="stat-card"><span className="stat-label">Messages</span><b className="stat-value">{totals.turns}</b></div>
+          <div className="stat-card"><span className="stat-label">Tool calls</span><b className="stat-value">{totals.tools}</b></div>
+          <div className="stat-card"><span className="stat-label">Spend</span><b className="stat-value">{money(totals.cost)}</b></div>
         </div>
       </div>
     </div>

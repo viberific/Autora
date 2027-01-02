@@ -237,6 +237,8 @@
   overflow-wrap: anywhere;
 }
 .cell-note > span { min-width: 0; }
+.note-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; pointer-events: auto; }
+.turn:not(:last-of-type) .note-acts { display: none; }
 .cell-note.tone-bad { border-color: rgba(var(--danger-rgb), 0.3); color: var(--danger); }
 .cell-note.tone-warn { border-color: rgba(var(--warn-rgb), 0.3); color: var(--warn); }
 .cell-note svg { flex: 0 0 auto; margin-top: 2px; }

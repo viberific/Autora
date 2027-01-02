@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { IconCoin, IconRepeat, IconTrash } from "./Icons";
-import { day } from "../lib/ago";
+import { day, moment } from "../lib/ago";
 import { creditLeft, money } from "../lib/spend";
 
 type Bucket = {
@@ -123,13 +123,7 @@ function tokens(n: number): string {
   return String(n);
 }
 
-const when = (ts: number) =>
-  new Date(ts * 1000).toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+const when = moment;
 
 /**
  * What the models have cost, and where it went.
@@ -250,12 +244,8 @@ export function Billing({
       </div>
 
       <div className="bill-tiles">
-        <Tile
-          label="Credit left"
-          value={credit ? money(credit.left) : "—"}
-          sub={credit ? `of ${money(credit.paid)} topped up` : "no balance to read"}
-          lead
-        />
+        {/* No balance to read, no tile: a dash was the first and brightest thing on the page. */}
+        {credit && <Tile label="Credit left" value={money(credit.left)} sub={`of ${money(credit.paid)} topped up`} lead />}
         <Tile label="Today" value={money(usage.today.cost)} sub={turns(usage.today.turns)} />
         <Tile
           label="All time"

@@ -210,7 +210,7 @@ function price(model: ModelOption): string {
  * the agent is still talking to something else entirely.
  */
 /** Which part of the settings a page shows. The full panel is all of them. */
-export type SettingsSection = "config" | "keys" | "analytics" | "system";
+export type SettingsSection = "config" | "tools" | "keys" | "analytics" | "system";
 
 export function Settings({
   onClose, section, embedded = false, initialTab = "model", appearance, onAppearance,
@@ -249,14 +249,14 @@ export function Settings({
   /* Which of the sections a card belongs to. Kept apart from shows(),
      which answers the older question of which page this is. A section other
      than Config still shows everything, as the full panel always did. */
-  const inTab = (t: ConfigTab) =>
+  const inTab = (t: ConfigTab | "tools") =>
     section === "config" ? tab === t
-      : section === "keys" ? t === "keys"
+      : section === "keys" || section === "tools" ? t === section
         : !section;
   const title = section === "config" ? "Settings"
     : section === "keys" ? "API Keys"
       : section === "analytics" ? "Usage"
-        : section === "system" ? "System" : "Settings";
+        : section === "system" ? "System" : section === "tools" ? "Tools" : "Settings";
   const [state, setState] = useState<SettingsState | null>(null);
   const serverVersion = useServerVersion();
   const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({});
@@ -1469,7 +1469,7 @@ function HostCard() {
           Autora {mb(host.memory.rss)} · host {mb(used)} of {mb(host.memory.total)}
           <span className="host-meter"><i style={{ width: `${Math.round((used / host.memory.total) * 100)}%` }} /></span>
         </dd>
-        <dt>Sessions</dt><dd>{host.sessions} open · {host.busy} working · {host.browsers} browser{host.browsers === 1 ? "" : "s"}</dd>
+        <dt>Chats</dt><dd>{host.sessions} open · {host.busy} working · {host.browsers} browser{host.browsers === 1 ? "" : "s"}</dd>
         <dt>Settings file</dt><dd><code>{host.state_file}</code></dd>
         <dt>Working dir</dt><dd><code>{host.cwd}</code></dd>
       </dl>

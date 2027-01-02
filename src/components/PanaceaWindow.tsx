@@ -70,7 +70,7 @@ const show = (v: Value | undefined) => {
 const pickOf = (bind: string) => (isModelBind(bind) ? MODEL_PART : isVideoBind(bind) ? VIDEO_CLIP : isGameBind(bind) ? GAME_OBJECT : MUSIC_TRACK);
 
 /** Whether a canvas's name says nothing the header does not already: the chat's own title, or the name a new chat starts with. */
-const sameName = (name: string, chat: string | undefined) => { const n = name.trim(); return !n || n === (chat ?? "").trim() || n === "New Session" || n === "Canvas"; };
+const sameName = (name: string, chat: string | undefined) => { const n = name.trim(); return !n || n === (chat ?? "").trim() || /^New (chat|session)$/i.test(n) || n === "Canvas"; };
 
 /* The canvas shows that the keys are on it (S-Y3) when Tab brought them, and not each time a menu opened with the mouse gives them back:
    the browser's own :focus-visible counts that too, after typing in the menu. */

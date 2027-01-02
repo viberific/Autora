@@ -230,7 +230,7 @@ export function FlowEditor({
             Read it
           </button>
           <button type="button" className={`btn ghost${runsOpen ? " on" : ""}`} onClick={() => setRunsOpen((o) => !o)} aria-pressed={runsOpen}>
-            <IconList size={13} /> <span className="flow-hide-narrow">Runs</span>
+            <IconList size={13} /> <span>Runs</span>
           </button>
           <button type="button" className="btn ghost" disabled={busy !== null || view?.running} onClick={() => void run()}>
             <IconPlay size={12} /> {busy === "run" || view?.running ? "Running…" : "Run"}

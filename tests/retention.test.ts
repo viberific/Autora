@@ -94,7 +94,7 @@ test("the report says what is stored, by area", () => {
 });
 
 test("0 days with a small floor still deletes nothing: the floor is not a cap", () => {
-  // Settings says "Delete sessions after 0 days (0 = never)" and "Always keep
+  // Settings says "Delete chats after 0 days (0 = never)" and "Always keep
   // the newest N". Every session and artifact past that floor used to go when
   // the days were 0, because the age check was skipped and nothing else stopped it.
   const before = store.loadSessionIndex().length;

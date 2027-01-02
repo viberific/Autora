@@ -124,7 +124,7 @@ function Cmd({
         </button>
       )}
       <button className="cell-act" onClick={() => onCopy(shown, id)}>
-        {copied === id ? <><IconCheck size={11} /> copied</> : "copy"}
+        {copied === id ? <><IconCheck size={11} /> Copied</> : "Copy"}
       </button>
     </div>
   );

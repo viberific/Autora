@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { AutoraMark, type MarkState } from "./AutoraMark";
 import {
   IconBrain, IconSkill, IconChart, IconClock, IconFolder, IconList, IconMask, IconMessage,
-  IconMonitor, IconNotebook, IconOrg, IconPlug, IconThreads, IconPlus, IconServer, IconSliders, IconWrench, IconRepeat, IconCode,
+  IconMonitor, IconNotebook, IconOrg, IconThreads, IconPlus, IconServer, IconSliders, IconWrench, IconRepeat, IconCode,
   IconX, IconCheck, IconChevron,
 } from "./Icons";
 import {
@@ -26,14 +26,14 @@ import type { SessionRow } from "./Sessions";
 
 export type PageId =
   | "chat" | "config" | "sessions" | "artifacts" | "notebooks" | "analytics"
-  | "automations" | "code" | "mind" | "skills" | "organization" | "threads" | "tools" | "mcp" | "system";
+  | "automations" | "code" | "mind" | "skills" | "organization" | "threads" | "tools" | "system";
 
 /** The sidebar. Ids stay as they were, so old links (?page=cron) still land;
     the labels are what people call these things rather than how they are
     built. The first group is where work happens, the second is setup. */
 export const PAGES: { id: PageId; label: string; icon: ReactNode; group: "work" | "setup" }[] = [
   { id: "chat", label: "Chat", icon: <IconMessage size={16} />, group: "work" },
-  { id: "sessions", label: "Sessions", icon: <IconList size={16} />, group: "work" },
+  { id: "sessions", label: "Chats", icon: <IconList size={16} />, group: "work" },
   { id: "artifacts", label: "Artifacts", icon: <IconFolder size={16} />, group: "work" },
   { id: "notebooks", label: "Notebooks", icon: <IconNotebook size={16} />, group: "work" },
   { id: "automations", label: "Automations", icon: <IconRepeat size={16} />, group: "work" },
@@ -44,7 +44,6 @@ export const PAGES: { id: PageId; label: string; icon: ReactNode; group: "work" 
   { id: "threads", label: "Threads", icon: <IconThreads size={16} />, group: "work" },
   { id: "tools", label: "Tools", icon: <IconWrench size={16} />, group: "setup" },
   { id: "config", label: "Settings", icon: <IconSliders size={16} />, group: "setup" },
-  { id: "mcp", label: "Integrations", icon: <IconPlug size={16} />, group: "setup" },
   { id: "analytics", label: "Usage", icon: <IconChart size={16} />, group: "setup" },
   { id: "system", label: "System", icon: <IconServer size={16} />, group: "setup" },
 ];
@@ -61,6 +60,8 @@ export function pageFromAddress(search: string): PageId {
   if (asked === "status" || asked === "logs") return "system";
   // Schedules and Triggers are part of Automations now, and so is Settings' Automation tab.
   if (asked === "cron" || asked === "triggers" || (asked === "config" && params.get("tab") === "automation")) return "automations";
+  // Integrations are a section of Tools, and so is what was Settings' Tools tab.
+  if (asked === "mcp" || asked === "integrations" || ((asked === "config" || asked === "settings") && params.get("tab") === "tools")) return "tools";
   return PAGES.find((p) => p.id === asked || p.label.toLowerCase() === asked)?.id ?? "chat";
 }
 
@@ -97,7 +98,7 @@ export function Rail({
   drawer?: boolean;
   onClose?: () => void;
   /** Folded to a strip of icons (a desktop only), and the way to fold it there and back. Folded, the way back and
-      New session are in the header beside the chat's name (App.tsx, .top-rail-acts), not stacked over the icons. */
+      New chat are in the header beside the chat's name (App.tsx, .top-rail-acts), not stacked over the icons. */
   mini?: boolean;
   onMini?: (mini: boolean) => void;
   /** The agent's presence: what the mark at the top is doing. */
@@ -134,6 +135,8 @@ export function Rail({
   /* Only the desktop rail measures: a drawer is always wide enough for the
      words, and a phone never shows this menu at all. */
   useEffect(() => { if (!drawer && need > 0) onNeed?.(need); }, [drawer, need, onNeed]);
+
+  const foot = useFootRoom(drawer || mini);
 
   const item = (p: (typeof PAGES)[number]) => (
     <button
@@ -191,7 +194,7 @@ export function Rail({
         >
           <IconMask size={15} />
         </button>
-        <button className="rail-icon-btn" onClick={onNew} title="New session" aria-label="New session">
+        <button className="rail-icon-btn" onClick={onNew} title="New chat" aria-label="New chat">
           <IconPlus size={15} />
         </button>
         {!drawer && onMini && (
@@ -214,6 +217,8 @@ export function Rail({
       {/* The pages at the top; at the foot, how full this session's context
           is and what is running without you. */}
       <div className="rail-scroll">
+        {/* Its room is kept until the chats have come, so the pages under it do not move when they do. */}
+        {!mini && !drawer && !sessions && <div className="rail-recent" />}
         {!mini && !drawer && sessions && <Recent sessions={sessions} current={sessionId ?? null} onOpen={onOpenSession} />}
         <nav className="rail-nav">
           {PAGES.filter((p) => p.group === "work").map(item)}
@@ -223,7 +228,7 @@ export function Rail({
         {mini && !drawer ? (
           <ContextBar gauge={context} />
         ) : (
-          <div className="rail-foot">
+          <div className="rail-foot" ref={foot}>
             <ContextCard gauge={context} />
             {/* Too tall for a phone: the drawer would scroll. */}
             {!drawer && <MemoryCard onOpen={onOpenMemory} />}
@@ -234,6 +239,30 @@ export function Rail({
       </div>
     </aside>
   );
+}
+
+/** How long the cards at the foot may take to come in, each with its own answer from the server. */
+const FOOT_MS = 3_000;
+/**
+ * The foot is as tall as it was last time until its cards are in: the pages stand on top of it, and each card that came
+ * moved them all up.
+ */
+function useFootRoom(off: boolean) {
+  const box = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || off || typeof ResizeObserver === "undefined") return;
+    const was = Number(localStorage.getItem("autora-rail-foot"));
+    if (was > 0 && was < 420) el.style.minHeight = `${was}px`;
+    let watch: ResizeObserver | null = null;
+    const timer = window.setTimeout(() => {
+      el.style.minHeight = "";
+      watch = new ResizeObserver(() => { try { localStorage.setItem("autora-rail-foot", String(Math.round(el.getBoundingClientRect().height))); } catch { /* private window */ } });
+      watch.observe(el);
+    }, FOOT_MS);
+    return () => { window.clearTimeout(timer); watch?.disconnect(); el.style.minHeight = ""; };
+  }, [off]);
+  return box;
 }
 
 /** The most chats the Recent list will hold, however tall the screen. */
@@ -378,7 +407,7 @@ function ContextCard({ gauge }: { gauge: ContextGauge | null }) {
         <text x="24" y="24" className="rail-ctx-pct">{pct}%</text>
       </svg>
       <div className="rail-ctx-text">
-        <span className="rail-ctx-head">Context</span>
+        <span className="rail-ctx-head">Chat memory</span>
         {gauge ? (
           <>
             <span className="rail-ctx-line" title={`${short(gauge.limit)} tokens, ${windowNote}`}>
@@ -419,6 +448,7 @@ function ContextBar({ gauge }: { gauge: ContextGauge | null }) {
   return (
     <div className={`rail-ctxbar ${share >= mark ? "is-over" : ""}`} role="img" aria-label={title} title={title}>
       <span className="rail-ctxbar-pct">{pct}%</span>
+      <span className="rail-ctxbar-word">Chat</span>
       <span className="rail-ctxbar-track">
         <i className="rail-ctxbar-fill" style={{ height: `${Math.max(share > 0 ? 2 : 0, share * 100)}%` }} />
         <i className="rail-ctxbar-tick" style={{ bottom: `${mark * 100}%` }} />
@@ -653,7 +683,7 @@ function Activity({
             key={job.id}
             className="rail-act-row is-running"
             onClick={() => (session ? onOpenSession(session) : onNavigate("automations"))}
-            title={session ? "Open the session it is running in" : "Open Automations"}
+            title={session ? "Open the chat it is running in" : "Open Automations"}
           >
             <span className="watch-dot" aria-hidden="true" />
             <span className="rail-act-label">Running</span>

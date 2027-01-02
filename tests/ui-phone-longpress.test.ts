@@ -96,6 +96,17 @@ async function main() {
       assert.equal((await state(page)).menu, null, "a tap elsewhere puts it away");
     });
 
+    await test("the menu's rows do what they say", async () => {
+      await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: app.base });
+      await hold(cdp, reply.x + reply.width / 2, reply.y + reply.height - 4, 650);
+      await sleep(300);
+      const copy = (await page.locator(".chat-menu-row", { hasText: "Copy" }).first().boundingBox())!;
+      await tap(cdp, copy.x + copy.width / 2, copy.y + copy.height / 2);
+      await sleep(300);
+      assert.equal((await state(page)).menu, null, "the menu is put away");
+      assert.ok((await page.evaluate(() => navigator.clipboard.readText())).length > 5, "the reply is on the clipboard");
+    });
+
     await test("a plain tap on the blank of the chat focuses the message box (the keyboard comes up)", async () => {
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       assert.equal((await state(page)).focused, "none", "nothing focused before the tap");

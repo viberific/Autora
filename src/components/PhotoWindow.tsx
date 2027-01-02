@@ -334,7 +334,7 @@ export function PhotoWindow({ sessionId, phone }: { sessionId: string; phone: bo
 
   const size = photo.size;
   const layers = photo.layers ?? 0;
-  const shown = name || (size ? `Picture, ${size.w} × ${size.h}` : "Images");
+  const shown = name || (size ? "Untitled picture" : "Images");
   useEffect(() => {
     setPieceStatus("photo", { saving: keeping, name: shown, working: undefined });
   }, [keeping, shown, size]);

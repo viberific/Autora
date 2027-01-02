@@ -213,7 +213,7 @@ export function SpendPeek({
                       "nothing recorded as paid in",
                     ),
               )}
-              {session > 0 && row("This session", money(session))}
+              {session > 0 && row("This chat", money(session))}
             </>
           )}
         </div>

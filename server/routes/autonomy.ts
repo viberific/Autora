@@ -1,6 +1,6 @@
 /**
  * The standing agreements (server/autonomy.ts): what the agent has been told it need not ask about again, as a list
- * the person can read on Settings > Tools and take back, one at a time or all at once. Moved out of server.ts as it was.
+ * the person can read on Tools > Computer & web and take back, one at a time or all at once. Moved out of server.ts as it was.
  */
 
 import type { Express, Request, Response } from "express";

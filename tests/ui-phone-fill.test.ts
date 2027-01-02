@@ -86,7 +86,7 @@ async function main() {
     await test("its name can be read in the header, with Restore and Close beside it", async () => {
       // On a phone the piece with the room IS the card: its header says Restore (give the room back), not Maximise.
       const name = await box(`${BAR} .pw-handle-name`);
-      assert.equal(await page.locator(`${BAR} .pw-handle-name`).innerText(), "My song");
+      assert.equal(await page.locator(`${BAR} .pw-handle-name`).innerText(), "Untitled song");
       assert.ok(await page.locator(`${BAR} .pw-handle-name`).evaluate((e) => e.scrollWidth <= e.clientWidth + 1), `whole: ${JSON.stringify(name)}`);
       for (const word of ["Restore", "Close"]) {
         const b = await page.locator(`${BAR} button[aria-label^="${word}"]`).boundingBox();

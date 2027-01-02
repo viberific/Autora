@@ -40,7 +40,7 @@ async function main() {
 
     await test("a lesson rings the control it names, and using that control moves it to the next step", async () => {
       app.script.push({ tools: [{ name: "learn_show", args: { title: "Switching chats", steps: [
-        { say: "Open the chat list.", target: { label: "Switch session" } },
+        { say: "Open the chat list.", target: { label: "Switch chat" } },
         { say: "Pick the chat you want.", target: { label: "Not a control on this page" } },
         { say: "That is all.", },
       ] } }] });
@@ -75,7 +75,7 @@ async function main() {
     await test("Do this one for me asks the agent; the cross leaves the lesson; switching Learn off clears it", async () => {
       await page.keyboard.press("Escape"); // the chat list the first lesson opened
       await page.waitForFunction(() => !document.querySelector(".scrim"));
-      app.script.push({ tools: [{ name: "learn_show", args: { title: "Again", steps: [{ say: "Open the chat list.", target: { label: "Switch session" } }, { say: "Two." }] } }] });
+      app.script.push({ tools: [{ name: "learn_show", args: { title: "Again", steps: [{ say: "Open the chat list.", target: { label: "Switch chat" } }, { say: "Two." }] } }] });
       app.script.push({ text: "Go." });
       await app.turn(s, "show me how again");
       await card().waitFor();

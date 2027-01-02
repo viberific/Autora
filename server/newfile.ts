@@ -60,14 +60,17 @@ async function blankBytes(kind: NewKind): Promise<Buffer> {
   return kind === "pdf" ? await blankPdf() : await blankOffice(kind);
 }
 
-/** A name of its own: "Untitled.docx", then "Untitled 2.docx" and so on. */
+/** What a new one is called until it is named, as every new piece is: "Untitled song", "Untitled game". */
+const NOUN: Record<NewKind, string> = { pdf: "PDF", docx: "document", xlsx: "sheet", pptx: "slides" };
+
+/** A name of its own: "Untitled document.docx", then "Untitled document 2.docx" and so on. */
 export function freeName(kind: NewKind, names: readonly string[] = listArtifacts().map((a) => a.name)): string {
   const used = new Set(names.map((n) => n.trim().toLowerCase()));
   for (let n = 1; n <= 200; n++) {
-    const name = `Untitled${n === 1 ? "" : ` ${n}`}.${EXT[kind]}`;
+    const name = `Untitled ${NOUN[kind]}${n === 1 ? "" : ` ${n}`}.${EXT[kind]}`;
     if (!used.has(name.toLowerCase())) return name;
   }
-  return `Untitled ${Date.now()}.${EXT[kind]}`;
+  return `Untitled ${NOUN[kind]} ${Date.now()}.${EXT[kind]}`;
 }
 
 type Opened = { name: string; id: string; kind: NewKind; window: "pdf" | "word" };

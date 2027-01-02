@@ -130,7 +130,7 @@ const BlankField = memo(function BlankField({ step, blank, values }: { step: Flo
   return (
     <span className="flow-blank-wrap">
       {blank.kind === "long"
-        ? <textarea {...common} ref={(el) => { field.current = el; }} rows={Math.min(8, Math.max(1, value.split("\n").length))} />
+        ? <textarea {...common} ref={(el) => { field.current = el; }} rows={Math.min(8, value.split("\n").reduce((n, line) => n + 1 + Math.floor(line.length / 48), 0))} />
         : (
           <input
             {...common}

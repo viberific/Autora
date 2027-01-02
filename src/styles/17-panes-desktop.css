@@ -287,10 +287,11 @@ body.is-resizing iframe { pointer-events: none; }
 .rail:not(.is-drawer) .rail-icon-btn { width: 24px; height: 24px; }
 .rail:not(.is-drawer) .rail-brand { margin: -4px -4px -4px -1px; }
 
-/* ---- Desktop: the context ring is the widget; its words are in its tooltip. */
+/* ---- Desktop: the context ring is the widget; what it is a measure of is under it, the rest in its tooltip. */
 .rail:not(.is-drawer):not(.is-mini) .rail-ctx { flex-direction: column; align-items: center; justify-content: center; padding: 6px; }
 .rail:not(.is-drawer):not(.is-mini) .rail-ctx-ring { width: 100%; max-width: 60px; height: auto; aspect-ratio: 1; }
-.rail:not(.is-drawer):not(.is-mini) .rail-ctx-text { display: none; }
+.rail:not(.is-drawer):not(.is-mini) .rail-ctx { gap: 4px; }
+.rail:not(.is-drawer):not(.is-mini) :is(.rail-ctx-line, .rail-ctx-sub) { display: none; }
 .rail:not(.is-drawer) .rail-ctx-pct { font-size: var(--fs-xs); }
 .rail:not(.is-drawer) .rail-ctx-track, .rail:not(.is-drawer) .rail-ctx-fill, .rail:not(.is-drawer) .rail-ctx-tick { stroke-width: 4.5; }
 .rail:not(.is-drawer) .brand-word { display: none; }
@@ -358,6 +359,7 @@ body.is-resizing .rail .rail-nav-item, body.is-resizing .rail .rail-nav-item > s
 .rail.is-mini .rail-divider { margin: 6px 8px; }
 .rail-ctxbar { flex: 1 1 auto; min-height: 60px; margin-top: 10px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .rail-ctxbar-pct { font-size: var(--fs-2xs); font-weight: 650; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.rail-ctxbar-word { margin-top: -6px; font-size: var(--fs-2xs); color: var(--text-3); }
 .rail-ctxbar-track { position: relative; flex: 1 1 auto; width: 10px; border-radius: var(--r-pill); background: var(--border); }
 .rail-ctxbar-fill { position: absolute; left: 0; right: 0; bottom: 0; border-radius: var(--r-pill); background: var(--accent); transition: height 0.6s var(--ease); }
 .rail-ctxbar-tick { position: absolute; left: -2px; right: -2px; height: 2px; margin-bottom: -1px; border-radius: 1px; background: var(--text-3); opacity: 0.8; }

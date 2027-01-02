@@ -92,7 +92,7 @@ function chatRoutes(app: Express, deps: SessionRouteDeps) {
        and the tab that opened one is the only thing holding its id. Nor are the
        sessions an agent run or an automated job made for itself: an agent must
        never make the person a chat, so they are not in their list. They are
-       still there to be asked for with ?all=1, which is what the Sessions page
+       still there to be asked for with ?all=1, which is what the Chats page
        uses when the runs are wanted. */
     const showAll = req.query.all === "1" || req.query.all === "true";
     const list = Array.from(sessions.values())
@@ -303,7 +303,7 @@ function chatRoutes(app: Express, deps: SessionRouteDeps) {
        it out. */
     const incognito = req.body?.incognito === true;
     const session = newSession(
-      (req.body?.title || "").trim() || (incognito ? "Incognito" : "New Session"),
+      (req.body?.title || "").trim() || (incognito ? "Incognito" : "New chat"),
       incognito,
     );
     res.json({ id: session.id, incognito });
@@ -659,7 +659,7 @@ function turnRoutes(app: Express, deps: SessionRouteDeps) {
 
   /** A new, empty chat with another's settings: mode, permissions, thinking, model and project folder. */
   function chatLike(from: Session): Session {
-    const to = newSession("New Session", false);
+    const to = newSession("New chat", false);
     to.mode = from.mode;
     to.permissions = from.permissions;
     if (from.askWhen) to.askWhen = from.askWhen;

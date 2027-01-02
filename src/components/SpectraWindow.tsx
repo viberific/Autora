@@ -276,7 +276,7 @@ export function SpectraWindow({ sessionId, phone }: { sessionId: string; phone: 
         // An entry of the PDF's menu: this window does it, or the board does (see above).
         if (MENU_ACTIONS.has(msg.action as PieceAction)) pieceAction("pdf", msg.action as PieceAction);
       } else if (msg.type === "autora:spectra:ask" && typeof msg.instruction === "string") {
-        /* Ask Autora, from the PDF's menu: a message to this session's chat, with the words picked on the page (and their
+        /* Ask Autora, from the PDF's menu: a message to this chat, with the words picked on the page (and their
            page), as Pages sends its own (OfficeWindow.tsx, "ask-selection"). */
         const instruction = msg.instruction.trim().slice(0, 4000);
         const picked = typeof msg.picked === "string" ? msg.picked.trim().slice(0, 400) : "";

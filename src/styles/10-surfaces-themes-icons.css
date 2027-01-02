@@ -81,8 +81,8 @@
   body:not(:has(.conversation-flow.is-full)) .top:has(.top-piece-slot > .pw-handle) :is(.session-btn, .top-presence) { display: none; }
   body:has(.conversation-flow.is-full) .top-piece-slot { display: none; }
   /* A piece in the header brings its own controls (name, Maximise, Close) and the work menu: the chat's pills give way so
-     the name is never cut to a few letters. They are in the conversation's sheet at the foot. */
-  .top:has(.top-piece-slot > .pw-handle) :is(.mode-pill-wrap, .learn-toggle, .effort-wrap) { display: none; }
+     the name is never cut to a few letters. They are in the ⋯ beside it. Ask always shows. */
+  .top:has(.top-piece-slot > .pw-handle) :is(.mode-pill-wrap:not(:has(.m-ask)), .learn-toggle, .effort-wrap) { display: none; }
 }
 /* No pill is drawn round it there, so the name starts at its dot and its chevron follows it, over the conversation it names. */
 @media (min-width: 1180px) {

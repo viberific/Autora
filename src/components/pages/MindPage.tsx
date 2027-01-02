@@ -488,7 +488,7 @@ export function MindPage({
                         >
                           {/* What pinning does, said on the button: a phone
                               never shows the tooltip this used to be. */}
-                          {r.pinned ? "Used in every session" : "Use in every session"}
+                          {r.pinned ? "Used in every chat" : "Use in every chat"}
                         </button>
                         <button
                           className="btn icon ghost"

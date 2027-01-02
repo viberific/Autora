@@ -66,6 +66,8 @@ async function main() {
       el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.x + r.width / 3, clientY: r.y + r.height / 3, button: 2 }));
     }, where);
     await page.waitForSelector(".pa-board-menu", { timeout: 8_000 });
+    // The piece whose menu is open looks picked, though the press was inside its frame.
+    await page.waitForSelector('.pw-engine[data-engine="video"].is-active', { timeout: 2_000 });
     // On a phone the field is under the bar's More (S-F2b).
     const more = page.locator(".pa-board-menu-bar").getByRole("button", { name: "More" });
     if (await more.count()) await more.click();

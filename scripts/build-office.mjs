@@ -43,7 +43,7 @@ const src = path.join(cache, "genoffice");
 const args = process.argv.slice(2);
 const onlySidecar = args.includes("--only-sidecar");
 const wantSidecar = !args.includes("--no-sidecar");
-const targets = (args.find((a) => a.startsWith("--targets="))?.slice(10) ?? args[args.indexOf("--targets") + 1] ?? "")
+const targets = (args.find((a) => a.startsWith("--targets="))?.slice(10) ?? (args.includes("--targets") ? args[args.indexOf("--targets") + 1] : "") ?? "")
   .split(",").map((t) => t.trim()).filter((t) => /^[a-z0-9_-]+$/.test(t));
 
 /** The editors built as windows; the others (slides, sheets) keep their document in Electron's main process. */

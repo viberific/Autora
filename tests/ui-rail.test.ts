@@ -53,11 +53,11 @@ async function main() {
         const out: string[] = [];
         for (const el of document.querySelectorAll(".rail span")) {
           const r = el.getBoundingClientRect();
-          if (r.width && getComputedStyle(el).visibility === "visible" && /^(Chat|Sessions|Organization|System)$/.test(el.textContent ?? "")) out.push(el.textContent!);
+          if (r.width && getComputedStyle(el).visibility === "visible" && /^(Chat|Chats|Organization|System)$/.test(el.textContent ?? "")) out.push(el.textContent!);
         }
         return out;
       });
-      assert.deepEqual(seen.sort(), ["Chat", "Organization", "Sessions", "System"]);
+      assert.deepEqual(seen.sort(), ["Chat", "Chats", "Organization", "System"]);
     });
 
     await test("there is no Store", async () => {
@@ -113,7 +113,7 @@ async function main() {
       assert.equal(recent.inside, true, "no row is cut at the foot");
       assert.equal(recent.above, true, "at the top of the menu, above the pages");
       const order = ((await app.api("GET", "/api/sessions")).body as { title: string }[]).map((r) => r.title);
-      assert.deepEqual(recent.names, order.slice(0, recent.names.length), "in the Sessions list's order: pinned, then latest");
+      assert.deepEqual(recent.names, order.slice(0, recent.names.length), "in the Chats list's order: pinned, then latest");
       assert.ok((await scrolls(tall)) <= 0, "the tall menu does not scroll");
       const width = await tall.evaluate(() => document.querySelector(".rail")!.getBoundingClientRect().width);
       assert.ok(width <= 172, `a long chat title leaves the menu as wide as its words: ${width}px`);

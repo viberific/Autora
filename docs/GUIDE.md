@@ -385,7 +385,7 @@ a typed one does.
 
 ### Tools
 
-A model decides; tools are what it decides *with*. **Settings -> Tools** lists
+A model decides; tools are what it decides *with*. **Tools -> Computer & web** lists
 the five groups, says whether each can actually be used right now, and turns
 each on or off:
 
@@ -451,7 +451,7 @@ notebook if asked -- so a screenshot can be evidence rather than a glance.
 
 ### Integrations (MCP servers)
 
-**Integrations** in the sidebar connects Model Context Protocol servers; their
+**Tools → Integrations** connects Model Context Protocol servers; their
 tools reach the agent as `mcp__<server>__<tool>` from its next step.
 
 You rarely need to go there first. When a task lives on a service with an API --
@@ -671,7 +671,7 @@ pip install websockets mss pyautogui pillow   # Windows: py -m pip install ...
 python relay.py                               # Windows: py relay.py
 ```
 
-**Settings → Tools → Let Autora use a computer** has those same three commands with your
+**Tools → Computer & web → Let Autora use a computer** has those same three commands with your
 server's own address already in them, says whether a computer is connected, and
 lists what to check when one will not connect.
 
@@ -1231,7 +1231,7 @@ The rail keeps a memory card at its foot: the record the agent most recently
 recalled, with the buttons to keep it or throw it away. Tapping the card opens
 the memory itself; **Open the Mind** in its foot takes you to the graph.
 
-**The per-group setting** — Settings → **Tools**, one approval mode for each of
+**The per-group setting** — **Tools → Computer & web**, one approval mode for each of
 terminal, browser, computer and memory. `never` (the default) asks nothing;
 `risky` asks only about calls that change something; `always` asks about every
 call in the group. Since 0.9.95 this setting is obeyed rather than only stored

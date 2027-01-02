@@ -140,7 +140,7 @@
 }
 
 .tool-opts { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
-.tool-opt { display: grid; gap: 5px; flex: 1 1 200px; }
+.tool-opt { display: grid; align-content: start; gap: 5px; flex: 1 1 200px; }
 .tool-opt.narrow { flex: 0 1 150px; }
 .tool-opt input {
   /* min-width: 0 so the field can shrink with its flex track; an input's

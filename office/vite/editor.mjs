@@ -161,6 +161,9 @@ function singlePage() {
       for (const file of Object.values(bundle)) {
         if (file.type !== "asset" || !file.fileName.endsWith(".css")) continue;
         let css = String(file.source);
+        // The value's old spelling, which the browser warns is going away. One that does not know the new one keeps its
+        // default, which means the same.
+        css = css.replace(/position-visibility:\s*anchors-visible/g, "position-visibility:anchor-visible");
         css = css.replace(/@font-face\s*\{([^}]*)\}/g, (whole, body) => {
           const family = /font-family\s*:\s*["']?([^;"']+)["']?/.exec(body)?.[1]?.trim();
           const url = /url\(\s*["']?([^)"']+)["']?\s*\)/.exec(body)?.[1];

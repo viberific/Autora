@@ -10,7 +10,7 @@ import type { Attachment } from "./attachments";
 import type { NotebookRef } from "./notebooks";
 
 type FolderRef = { id: string; name: string };
-export interface ChatDraft {
+interface ChatDraft {
   text: string;
   files: Attachment[];
   books: NotebookRef[];
@@ -22,12 +22,12 @@ type Change<T> = T | ((now: T) => T);
 
 const KEY = "autora-drafts";
 const KEEP = 30;
-export const NO_DRAFT: ChatDraft = { text: "", files: [], books: [], folders: [] };
+const NO_DRAFT: ChatDraft = { text: "", files: [], books: [], folders: [] };
 
 const blank = (d: ChatDraft) => !d.text && !d.aside && d.files.length + d.books.length + d.folders.length === 0;
 
 /** The box's new words: a command that is over, or was let go of, gives back what it was put in front of. */
-export function withText(d: ChatDraft, text: string): ChatDraft {
+function withText(d: ChatDraft, text: string): ChatDraft {
   if (d.aside === undefined || text.startsWith("/")) return { ...d, text };
   const { aside, ...rest } = d;
   return { ...rest, text: joined(aside, text) };

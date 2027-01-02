@@ -186,7 +186,7 @@ async function main() {
       await editor.waitForSelector("#autora-pmenu .pm-panel[data-depth='0']", { timeout: 5_000 });
       const m = await editor.evaluate(() => ({
         caret: document.activeElement?.classList.contains("pm-launch-in") ?? false,
-        icons: [...document.querySelectorAll("#autora-pmenu .pm-icons [data-entry]")].map((b) => b.getAttribute("aria-label") ?? ""),
+        icons: [...document.querySelectorAll("#autora-pmenu .pm-icons [data-entry]")].map((b) => `${b.getAttribute("aria-label")}. ${b.getAttribute("aria-description")}.`),
         groups: [...document.querySelectorAll("#autora-pmenu .pm-panel[data-depth='0'] .pm-group")].map((b) => b.getAttribute("data-group")),
       }));
       assert.equal(m.caret, true, "the caret waits in the launcher");

@@ -213,7 +213,7 @@ export const SpendBar = memo(function SpendBar({
             })}
             <div className="spend-foot">
               <span className="spend-session">
-                {session > 0 ? `${money(session)} this session` : "nothing spent this session"}
+                {session > 0 ? `${money(session)} in this chat` : "nothing spent in this chat"}
               </span>
               <button type="button" className="spend-more" onClick={() => setOpen(true)}>
                 Details
@@ -274,7 +274,7 @@ export const SpendBar = memo(function SpendBar({
     : view.cap !== null
       ? `${money(ownMonth)} of ${money(view.cap)} this month`
       : `${money(ownMonth)} this month`;
-  const mine = session > 0 ? ` · ${money(session)} this session` : "";
+  const mine = session > 0 ? ` · ${money(session)} in this chat` : "";
   const said = `${consumed}${mine}`;
 
   /* A phone hides .spend-words, and "15.58 30.00" without its words is not a

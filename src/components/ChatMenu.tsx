@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { useRaised } from "../lib/topLayer";
+import { IconMoreH } from "./Icons";
 
 /** How long a finger must rest on a message before its menu opens. */
 const HOLD_MS = 500;
@@ -51,7 +52,7 @@ function ChatMenu({ x, y, label, entries, onClose }: { x: number; y: number; lab
   return createPortal(
     <div ref={box} className="chat-menu pa-chrome" role="menu" aria-label={label}
       style={{ left: from.x + at.x, top: from.y + at.y }}
-      onClickCapture={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
       onPointerDown={(e) => e.stopPropagation()}
       onContextMenu={(e) => e.preventDefault()}>
       {entries.map((it) => (
@@ -62,6 +63,21 @@ function ChatMenu({ x, y, label, entries, onClose }: { x: number; y: number; lab
       ))}
     </div>,
     document.body,
+  );
+}
+
+/** The ⋯ a phone's row keeps when it has no room for a button each: what they did, as a menu under it. */
+export function MoreMenu({ label, entries }: { label: string; entries: ChatMenuEntry[] }) {
+  const button = useRef<HTMLButtonElement>(null);
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  return (
+    <>
+      <button ref={button} type="button" className="btn icon ghost" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={!!at}
+        onClick={() => { const r = button.current!.getBoundingClientRect(); setAt({ x: r.right - 200, y: r.bottom + 4 }); }}>
+        <IconMoreH size={15} />
+      </button>
+      {at && <ChatMenu x={at.x} y={at.y} label={label} entries={entries} onClose={() => setAt(null)} />}
+    </>
   );
 }
 
@@ -118,8 +134,9 @@ export function useHoldMenu(label: string, entries: () => ChatMenuEntry[]) {
       }, HOLD_MS),
     };
   };
-  const onClickCapture = (e: { preventDefault: () => void; stopPropagation: () => void }) => {
-    if (!held.current) return;
+  const onClickCapture = (e: ReactMouseEvent<HTMLElement>) => {
+    // The menu is drawn from the message, so a press on one of its rows passes here too: that one is meant.
+    if (!held.current || !e.currentTarget.contains(e.target as Node)) return;
     held.current = false;
     e.preventDefault();
     e.stopPropagation();

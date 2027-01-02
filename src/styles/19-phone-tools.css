@@ -217,6 +217,13 @@
   .job-switch { position: relative; }
   .job-switch::after { content: ""; position: absolute; inset: -10px -6px; }
   input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; }
+  /* Drawn small, touched large: the area grows past the edges. */
+  :where(input[type="checkbox"], .btn-x) { position: relative; }
+  input[type="checkbox"]::after, .btn-x::after { content: ""; position: absolute; inset: -10px; }
+  .th-arrow { width: 40px; height: 40px; }
+  .cp-pane-bar .btn, .cp-sec-acts .btn { height: 40px; }
+  .cp-pane-bar .btn.icon, .cp-sec-acts .btn { width: 40px; }
+  .cp-line-edit::after { content: ""; position: absolute; inset: -7px; }
   /* A widget's header is a window bar like the others. */
   .cell.widget .cell-top { min-height: var(--pt-bar); gap: 4px; }
   .cell.widget .cell-top .btn.icon { width: var(--pt-hit); height: var(--pt-hit); border-radius: var(--pt-r); }
@@ -418,7 +425,6 @@
 .th-comments-head small { font-size: var(--fs-sm); font-weight: 450; color: var(--text-3); }
 .th-bylines { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .th-lastreply { font-size: var(--fs-xs); color: var(--text-2); }
-.th-lastreply.is-none { color: var(--text-3); }
 /* A reply written under the comment it answers, indented with it. */
 .th-replybox { margin: 8px 0 4px; }
 .th-replies { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
@@ -434,7 +440,6 @@
   .th-replies { gap: 8px; }
   .th-comment[data-depth="2"] > .th-replies > .th-comment { padding-left: 0; border-left-color: transparent; }
 }
-.org-check input { width: auto; flex: 0 0 auto; padding: 0; }
 
 /* On a phone a wide chart would scroll sideways and open with the lead cut off, so it becomes an indented tree, as the Teams phone app does. */
 .org-tap-hint { display: none; }
@@ -454,8 +459,9 @@
     border-top: 1px solid var(--org-line) !important; border-right: 0 !important; border-radius: 0 !important;
   }
   .org-node { align-items: flex-start; padding-bottom: 0; }
-  .org-card { width: 100%; max-width: 340px; }
-  .org-toggle { position: static; transform: none; margin: 6px 0 0 14px; }
+  .org-node, .org-card { width: 100%; max-width: none; }
+  .org-toggle { position: relative; inset: auto; transform: none; margin: 6px 0 0 14px; }
+  .org-toggle::after { content: ""; position: absolute; inset: -10px -14px; }
 }
 
 /* An agent's personality: a five-point shape that grows toward its corners. Drawn, never edited. */

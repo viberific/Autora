@@ -1,16 +1,18 @@
-import { useCallback, useState, type ReactNode } from "react";
-import { IconGrid, IconSparkle, IconTerminal } from "../Icons";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { IconGrid, IconSparkle } from "../Icons";
+import { Settings } from "../Settings";
+import { McpPage } from "./McpPage";
+import { TOOL_TABS, type ToolTab } from "../../lib/toolTabs";
 import { workIcon } from "../panacea/workIcon";
 import { Unread } from "../Unread";
 import { readJson, useRead } from "../../lib/poll";
 
-type WindowKey = "widgets" | "browser" | "app" | "pdf" | "video" | "studio" | "panacea" | "pages" | "sheets" | "slides" | "cad" | "game" | "photo" | "terminal";
+type WindowKey = "widgets" | "app" | "pdf" | "video" | "studio" | "panacea" | "pages" | "sheets" | "slides" | "cad" | "game" | "photo";
 
 type ToolsState = {
   config: Record<WindowKey, { enabled: boolean }>;
   /** Which windows have their editor built into this server; a window absent from it is taken as built. */
   installed?: Partial<Record<WindowKey, boolean>>;
-  groups: { group: string; available: boolean; enabled: boolean; detail: string }[];
 };
 
 /** The icon is the one its pieces have on the canvas. `also`: the editors one switch stands for (a PDF is part of Documents, docs/PANACEA-SPEC.md, S-D4). */
@@ -20,12 +22,6 @@ const WINDOWS: { key: WindowKey; name: string; icon: ReactNode; what: string; al
     name: "Explainers",
     icon: workIcon("widget", 18),
     what: "Explanations you can play with: a mechanism you turn, a graph you drag.",
-  },
-  {
-    key: "browser",
-    name: "Web",
-    icon: workIcon("browser", 18),
-    what: "A real browser Autora uses for you. Watch it work, or take over.",
   },
   {
     key: "app",
@@ -71,12 +67,6 @@ const WINDOWS: { key: WindowKey; name: string; icon: ReactNode; what: string; al
     what: "PowerPoint decks. Autora designs and edits the slides; change any of them yourself.",
   },
   {
-    key: "terminal",
-    name: "Shell commands",
-    icon: <IconTerminal size={18} />,
-    what: "Commands Autora runs on this server to get things done. Each one is in the chat, with its output.",
-  },
-  {
     key: "cad",
     name: "3D",
     icon: workIcon("cad", 18),
@@ -97,10 +87,10 @@ const WINDOWS: { key: WindowKey; name: string; icon: ReactNode; what: string; al
 ];
 
 /**
- * Tools: what can be made on the canvas, each switched on or off. Off takes its tools
+ * What can be made on the canvas, each switched on or off. Off takes its tools
  * away from the agent from the next turn and tells it so.
  */
-export function ToolsPage() {
+function CanvasTools() {
   const [state, setState] = useState<ToolsState | null>(null);
   const [busy, setBusy] = useState<WindowKey | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -144,9 +134,8 @@ export function ToolsPage() {
           <div className="tw-grid pw-capability-settings">
             {WINDOWS.map((w) => {
               const on = state.config[w.key]?.enabled !== false;
-              const group = w.key === "browser" ? state.groups.find((g) => g.group === "browser") : null;
               const missing = state.installed?.[w.key] === false;
-              const trouble = on && missing ? "Not installed on this server, so Autora cannot use it." : on && group && !group.available ? group.detail : null;
+              const trouble = missing ? "Not installed on this server, so Autora cannot use it." : null;
               return (
                 <section key={w.key} className={`pw-capability${on ? " on" : ""}`}>
                   <div className="tw-head">
@@ -155,11 +144,11 @@ export function ToolsPage() {
                     {trouble && <span className="tool-state warn">not usable</span>}
                     <div className="spacer" />
                     <button
-                      className={`job-switch ${on ? "on" : ""}`}
+                      className={`job-switch ${on && !missing ? "on" : ""}`}
                       role="switch"
-                      aria-checked={on}
-                      aria-label={`${w.name}: ${on ? "on" : "off"}`}
-                      disabled={busy !== null}
+                      aria-checked={on && !missing}
+                      aria-label={`${w.name}: ${missing ? "not installed" : on ? "on" : "off"}`}
+                      disabled={busy !== null || missing}
                       onClick={() => void toggle(w.key, !on, w.also)}
                     >
                       <span className="job-knob" />
@@ -173,6 +162,42 @@ export function ToolsPage() {
           </div>
         )}
         </section>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Tools: everything Autora can work with, in one place. Canvas is what is made on the canvas, Computer & web is the
+ * terminal, the browser and a computer with their limits, and Integrations is the services connected to it.
+ */
+export function ToolsPage({ initialTab = "canvas", topSlot }: { initialTab?: ToolTab; topSlot?: HTMLElement | null }) {
+  const [tab, setTab] = useState<ToolTab>(initialTab);
+
+  // Kept in the address with the page, so a reload stays on the same section; an old link is rewritten to where it lives now.
+  useEffect(() => {
+    const url = new URL(location.href);
+    url.searchParams.set("page", "tools");
+    if (tab === "canvas") url.searchParams.delete("tab");
+    else url.searchParams.set("tab", tab);
+    history.replaceState(null, "", url.toString());
+  }, [tab]);
+
+  return (
+    <div className="system-page">
+      <div className="system-tabs">
+        <div className="seg" role="tablist" aria-label="Tools sections">
+          {TOOL_TABS.map((t) => (
+            <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? "on" : ""} onClick={() => setTab(t.id)}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="system-body">
+        {tab === "canvas" && <CanvasTools />}
+        {tab === "computer" && <Settings key="tools" section="tools" embedded />}
+        {tab === "integrations" && <McpPage topSlot={topSlot} />}
       </div>
     </div>
   );

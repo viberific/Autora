@@ -12,12 +12,14 @@ import {
   type ArtifactInfo, type Notebook, type NotebookEntry, type NotebookRef,
 } from "../../lib/notebooks";
 import { sure } from "../../lib/sure";
+import { moment } from "../../lib/ago";
 import { errorMessage } from "../../lib/errors";
 import { Unread } from "../Unread";
 import { useRead } from "../../lib/poll";
+import { usePhone } from "../../lib/screen";
+import { MoreMenu } from "../ChatMenu";
 
-const date = (ts: number) =>
-  new Date(ts).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+const date = (ms: number) => moment(ms / 1000);
 
 /**
  * Notebooks: artifacts grouped by purpose, with notes between them. Made here
@@ -223,6 +225,7 @@ function NotebookView({
   const [headTitle, setHeadTitle] = useState(book.title);
   const [headPurpose, setHeadPurpose] = useState(book.purpose);
   const [edit, setEdit] = useState<string | null>(null);
+  const phone = usePhone();
   const picker = useRef<HTMLInputElement>(null);
 
   // Typing anywhere on the page holds the poll off.
@@ -290,12 +293,19 @@ function NotebookView({
           <button className="btn primary" onClick={onUseInChat} title="Attach this notebook to the next message">
             <IconMessage size={14} /> Use in chat
           </button>
+          {phone ? (
+            <MoreMenu label="More for this notebook" entries={[
+              { label: "Export", icon: <IconDownload size={15} />, act: () => { location.href = `/api/notebooks/${book.id}/export`; } },
+              { label: "Delete notebook", icon: <IconTrash size={15} />, act: () => void remove() },
+            ]} />
+          ) : (<>
           <a className="btn ghost" href={`/api/notebooks/${book.id}/export`} title="Download as one Markdown document">
             <IconDownload size={14} /> Export
           </a>
           <button className="btn icon ghost" onClick={() => void remove()} title="Delete notebook" aria-label="Delete notebook">
             <IconTrash size={14} />
           </button>
+          </>)}
         </div>
 
         {editingHead ? (

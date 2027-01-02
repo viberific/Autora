@@ -69,11 +69,12 @@ const NOTHING: Snapshot = { system: null, settings: null, usage: null, mcp: null
  * that thing is managed.
  */
 export function StatusPage({
-  sessions, onOpenSession, onNavigate, onTab,
+  sessions, onOpenSession, onNavigate, onIntegrations, onTab,
 }: {
   sessions: SessionRow[];
   onOpenSession: (id: string) => void;
   onNavigate: (page: PageId) => void;
+  onIntegrations: () => void;
   /** Another section of the System page. */
   onTab: (tab: SystemTab) => void;
 }) {
@@ -155,7 +156,7 @@ export function StatusPage({
             </span>
           </button>
           <button className="stat-card" onClick={() => onNavigate("sessions")}>
-            <span className="stat-label">Sessions</span>
+            <span className="stat-label">Chats</span>
             <b className="stat-value">{snap.system?.sessions ?? "…"}</b>
             <span className={`stat-sub ${snap.system?.busy ? "is-live" : ""}`}>
               {snap.system ? `${snap.system.busy} working · ${snap.system.browsers} browser${snap.system.browsers === 1 ? "" : "s"} open` : ""}
@@ -184,7 +185,7 @@ export function StatusPage({
                 : ""}
             </span>
           </button>
-          <button className="stat-card" onClick={() => onNavigate("mcp")}>
+          <button className="stat-card" onClick={() => onIntegrations()}>
             <span className="stat-label">Integrations</span>
             <b className="stat-value">{servers.length ? `${connected.length} of ${servers.length} ready` : "none"}</b>
             <span className={`stat-sub ${broken ? "is-warn" : ""}`}>
@@ -321,11 +322,11 @@ export function StatusPage({
         <section className="set-card">
           <h3>Stored on disk</h3>
           <p className="jf-hint">
-            Sessions and their logs, the Artifacts page, and the settings file, in the directory
+            Chats and their logs, the Artifacts page, and the settings file, in the directory
             Umbrel keeps across an update. Housekeeping runs on every start and twice a day:
             {" "}
             {storage
-              ? `sessions older than ${storage.policy.sessionDays || "no"} ${storage.policy.sessionDays ? "days" : "age limit"}, ` +
+              ? `chats older than ${storage.policy.sessionDays || "no"} ${storage.policy.sessionDays ? "days" : "age limit"}, ` +
                 `artifacts older than ${storage.policy.artifactDays || "no"} ${storage.policy.artifactDays ? "days" : "age limit"}, ` +
                 `always keeping the newest ${storage.policy.keepSessions} and ${storage.policy.keepArtifacts}.`
               : "reading the policy…"}
@@ -359,7 +360,7 @@ export function StatusPage({
               disabled={pruning}
               onClick={async () => {
                 if (!(await sure(
-                  "Delete every session and artifact past the limits above? Pinned sessions are kept.",
+                  "Delete every chat and artifact past the limits above? Pinned chats are kept.",
                 ))) return;
                 setPruning(true);
                 const body = await ask("Nothing was cleaned up", "/api/storage/prune").then((r) => r?.json()).catch(() => null);
@@ -367,7 +368,7 @@ export function StatusPage({
                 setPruning(false);
               }}
             >
-              {pruning ? "Cleaning up…" : "Clean up old sessions now"}
+              {pruning ? "Cleaning up…" : "Clean up old chats now"}
             </button>
             <span className="set-note">
               Only what is past the limits above. The newest, anything pinned, and anything running are kept.
@@ -376,15 +377,15 @@ export function StatusPage({
         </section>
 
         <section className="set-card">
-          <h3>Recent sessions</h3>
-          {sessions.length === 0 && <p className="jf-hint">No sessions yet.</p>}
+          <h3>Recent chats</h3>
+          {sessions.length === 0 && <p className="jf-hint">No chats yet.</p>}
           <div className="status-sessions">
             {sessions.slice(0, 6).map((s) => (
               <button key={s.id} className="ses-row" onClick={() => onOpenSession(s.id)}>
                 {/* Green only while the agent is working in this chat. */}
                 <span className={`ses-dot ${sessionDot(s).className}`} title={sessionDot(s).title} />
                 <span className="ses-main">
-                  <b>{s.title || "Untitled session"}</b>
+                  <b>{s.title || "Untitled chat"}</b>
                   <em>{s.events ?? 0} events</em>
                 </span>
               </button>

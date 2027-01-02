@@ -211,7 +211,7 @@ async function main() {
     await test("the tools are one line with Artifacts at the end, before Send, at every width (no wrench: S-C3b)", async () => {
       // The pill keeps only its glyph on a phone to make the room (see above).
       const stripAt = (p: any) => p.evaluate(() => {
-        const bs = [...document.querySelectorAll(".composer-strip button")];
+        const bs = [...document.querySelectorAll(".composer-strip button")].filter((b) => b.getClientRects().length);
         const tops = bs.map((b) => b.getBoundingClientRect().top);
         const last = bs[bs.length - 1];
         const lr = last.getBoundingClientRect();
@@ -242,10 +242,11 @@ async function main() {
       }
     });
     await test("the permissions pill in the header: Ask shows when to ask, with ideas to tap, and it is saved", async () => {
-      const pill = page.locator(".badge.mode-pill");
-      assert.match(await pill.innerText(), /Yolo/);
+      // Yolo, the default, is behind the header's ⋯ on a phone (ui-phone-rows); once it is Ask, the pill is there.
+      await page.locator(".phone-work-btn").tap();
+      await page.getByRole("menuitemcheckbox", { name: "Ask before changes" }).tap();
+      const pill = page.locator(".badge.mode-pill.m-ask");
       await pill.tap();
-      await page.locator(".mode-option-label:text-is(\"Ask\")").tap();
       const words = page.locator(".ask-when-text");
       await words.waitFor();
       await page.locator(".ask-chip", { hasText: "Deleting anything" }).tap();
@@ -298,7 +299,7 @@ async function main() {
          work in this chat (carried on while it is in the vendor's cache). */
       app.decide = (req) => turnStart(req)
         ? { tools: [{ name: "todo", args: { todos: [{ title: "Read it", status: "completed" }, { title: "Write it", status: "in-progress" }, "Send it"] } }] }
-        : { text: "On it." };
+        : { hang: true };
       await page.goto(`${app.base}/?session=${s}`);
       await say("make a list");
       // Docked above the message box, folded to the task being worked; a tap
@@ -322,6 +323,9 @@ async function main() {
       assert.equal(look[1].marching, "todoMarch", "the item in progress is marching");
       assert.notEqual(look[2].fill, look[0].fill);
       assert.match(look[0].motion, /0\.6/, "the tick is a transition, not a jump");
+      // The plan is there while it is worked by; the turn is ended here.
+      await app.api("POST", `/api/sessions/${s}/interrupt`);
+      await page.waitForSelector(".todo-dock", { state: "detached", timeout: 10_000 });
     });
 
     console.log("settings");

@@ -78,8 +78,8 @@ const PAD = 16, PHONE_PAD = 8;
 
 /** One window's frame (see EngineFrame): a value that changes only with the window's own state, so panning the board
     does not re-render every editor on it. */
-function EngineFrameScope({ id, full, onFull, children }: { id: string; full: boolean; onFull: (id: string, next: boolean) => void; children: ReactNode }) {
-  const value = useMemo(() => ({ full, setFull: (next: boolean) => onFull(id, next) }), [id, full, onFull]);
+function EngineFrameScope({ id, full, onFull, onMenu, children }: { id: string; full: boolean; onFull: (id: string, next: boolean) => void; onMenu: (id: string) => void; children: ReactNode }) {
+  const value = useMemo(() => ({ full, setFull: (next: boolean) => onFull(id, next), menuOpened: () => onMenu(id) }), [id, full, onFull, onMenu]);
   return <EngineFrame.Provider value={value}>{children}</EngineFrame.Provider>;
 }
 
@@ -1406,7 +1406,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
         setPicked((was) => (was.length ? [] : was));
       }
       // The work has moved off the board (into the conversation, a dialog): no window is being worked in.
-      else if (el && el !== document.body && !el.closest(".pa-board")) setActiveWin(null);
+      else if (el && el !== document.body && !el.closest(".pa-board, .pa-board-menu")) setActiveWin(null);
     }, 400);
     return () => window.clearInterval(look);
   }, []);
@@ -1424,6 +1424,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     setFullscreen(next);
   };
   const onWindowFull = useCallback((id: string, next: boolean) => fullRef.current(id, next), []);
+  /* Its menu is open: that is the piece being worked in, though a right-click inside an editor's frame is no press the page hears. */
+  const onWindowMenu = useCallback((id: string) => { setActiveWin(id); setWorked(id); }, []);
   /** Maximise and Restore (S-W4): a double-click on a piece's name, its menu, its handle in the header and the dock. */
   const toggleMax = (id: string) => {
     const work = hostedRef.current.find((w) => w.id === id);
@@ -1879,7 +1881,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
                 <span>{joinDrag.armed ? joinOffer(joinDrag.from, work.id) : "Hold here to join"}</span>
               </div>
             )}
-            <div className="pw-engine-body"><EngineFrameScope id={work.id} full={isMaxed(work.id)} onFull={onWindowFull}>{work.content}</EngineFrameScope></div>
+            <div className="pw-engine-body"><EngineFrameScope id={work.id} full={isMaxed(work.id)} onFull={onWindowFull} onMenu={onWindowMenu}>{work.content}</EngineFrameScope></div>
             {!pickedWith(work.id).length && <i className="pa-resize" role="presentation" title="Drag to resize" onPointerDown={engineResize(work.id)} />}
           </section>;
         })}</div>

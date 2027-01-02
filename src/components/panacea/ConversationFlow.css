@@ -314,8 +314,14 @@
   border-bottom-left-radius: var(--r-2xs);
 }
 
-.conversation-flow .msg-body {
+/* The bubble is .msg: what is in it has no card of its own. */
+.conversation-flow .turn .msg-body {
   flex: 1 1 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
 }
 
 .conversation-flow .work {

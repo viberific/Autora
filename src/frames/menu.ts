@@ -684,7 +684,7 @@ export function pieceMenu(host: MenuHost) {
         const b = button("");
         b.dataset.entry = e.id; b.innerHTML = `${e.icon}<i class="pm-why ${w}"></i>`;
         b.setAttribute("role", e.on !== undefined ? "menuitemcheckbox" : "menuitem");
-        b.title = `${labelled(e)}\n${why(w)}`; b.setAttribute("aria-label", `${e.label}. ${why(w)}.`);
+        b.title = `${labelled(e)}\n${why(w)}`; b.setAttribute("aria-label", e.label); b.setAttribute("aria-description", why(w));
         if (e.on !== undefined) b.setAttribute("aria-pressed", String(!!e.on));
         pointed(b, 0, null);
         b.addEventListener("click", () => (leads(e) ? openTo(e) : fire(e, b)));

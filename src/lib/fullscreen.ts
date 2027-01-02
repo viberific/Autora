@@ -31,7 +31,7 @@ export function useFullscreen(): [boolean, (next: boolean) => void] {
  * for work, at its real size), and on a phone the conversation sheet drops to its strip as well; the window's Full screen
  * button and its title bar's Maximise are one control. Outside the board a window has no frame and uses the flag above.
  */
-export const EngineFrame = createContext<{ full: boolean; setFull: (next: boolean) => void } | null>(null);
+export const EngineFrame = createContext<{ full: boolean; setFull: (next: boolean) => void; /** Its menu has opened: this is the piece being worked in. */ menuOpened?: () => void } | null>(null);
 
 /** Whether this window is full screen, and how to change it: the board's frame when it has one, else the shared flag. */
 export function useWindowFull(): [boolean, (next: boolean) => void] {

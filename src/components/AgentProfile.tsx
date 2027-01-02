@@ -4,6 +4,7 @@ import { PersonalityShape } from "./PersonalityShape";
 import { AutoraMark } from "./AutoraMark";
 import { IconCheck, IconChevron, IconX } from "./Icons";
 import { MindViewButton } from "./MindViewButton";
+import { usePhone } from "../lib/screen";
 import { TRAITS, fetchMind, forgetMemory, updateAgent, type Agent, type AgentMemory, type TraitName } from "../lib/organization";
 
 /** The five-point shape, which any point of can be pulled out or in; the agent grows on from where it is left. */
@@ -116,6 +117,7 @@ export function MindHero({ agent, lead, current, choices, onPick, recent }: {
     ? `${done} of ${done + failed} task${done + failed === 1 ? "" : "s"} finished`
     : "No tasks finished yet";
   const traits = agent?.traits;
+  const phone = usePhone();
   return (
     <section className="set-card mind-hero" aria-label={`${name}'s mind`}>
       <div className="mind-hero-body">
@@ -144,7 +146,9 @@ export function MindHero({ agent, lead, current, choices, onPick, recent }: {
             </div>
           )}
         </div>
-        {agent?.traits && <PersonalityCard agent={agent} />}
+        {agent?.traits && (phone ? (
+          <details className="mind-shape"><summary>Change its personality</summary><PersonalityCard agent={agent} /></details>
+        ) : <PersonalityCard agent={agent} />)}
       </div>
     </section>
   );

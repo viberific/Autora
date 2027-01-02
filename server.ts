@@ -395,7 +395,7 @@ function createInitialSession(): Session {
   const now = Math.floor(Date.now() / 1000);
   const session: Session = {
     id: "session-init",
-    title: "New Session",
+    title: "New chat",
     createdAt: now,
     busy: false,
     events: [],
@@ -2605,7 +2605,7 @@ async function systemInstructionFor(
 /** A title nobody chose: what a new session is called until its first message. */
 function isDefaultTitle(title: string): boolean {
   const t = title.trim();
-  return !t || t === "New Session" || /^Session [a-z0-9]{1,8}$/i.test(t);
+  return !t || /^(New chat|New Session|Session [a-z0-9]{1,8})$/i.test(t);
 }
 
 function newSession(title: string, incognito = false, origin: SessionOrigin = "person"): Session {

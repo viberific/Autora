@@ -45,7 +45,7 @@ export function SlashMenu({
             type="button"
             role="option"
             aria-selected={index === active}
-            className={`slash-item ${index === active ? "on" : ""}`}
+            className={`slash-item${item.kind === "choice" ? " is-choice" : ""} ${index === active ? "on" : ""}`}
             // Keep focus in the box: a mousedown on a button would take it.
             onMouseDown={(e) => e.preventDefault()}
             onMouseEnter={() => onHover(index)}

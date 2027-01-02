@@ -1,6 +1,7 @@
-import { Fragment, cloneElement, isValidElement, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { Fragment, cloneElement, isValidElement, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { closeOnResize, menuTop, roomLeft } from "../../lib/panacea/menuResize";
 import { usePointing } from "../../lib/panacea/menuPointer";
+import { EngineFrame } from "../../lib/fullscreen";
 import { useRaised } from "../../lib/topLayer";
 import { keepAndShare } from "../../lib/frameStore";
 import { createPortal, flushSync } from "react-dom";
@@ -276,6 +277,8 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
   live?: boolean;
 }) {
   const docked = usePhone();
+  const opened = useContext(EngineFrame)?.menuOpened;
+  useEffect(() => opened?.(), [opened]);
   const box = useRef<HTMLDivElement>(null);
   const { host, from } = useRaised(box, !docked);
   const dock = useMenuDock(docked, box);
@@ -608,7 +611,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
   /** Docked, a menu of a few groups and no icons (the canvas's) shows what is in them at once (S-F2b). */
   const inline = docked && !row.length && root.length <= 7;
   const iconButton = (it: BarIcon) => (
-    <button key={it.label} type="button" role="menuitem" data-icon={it.label} aria-label={it.why ? `${it.label}. ${it.why}.` : it.label}
+    <button key={it.label} type="button" role="menuitem" data-icon={it.label} aria-label={it.label} aria-description={it.why}
       title={`${it.label}${it.why ? ` (${it.why})` : ""}${it.keys ? ` · ${keyLabel(it.keys)}` : ""}`}
       aria-pressed={it.on === undefined ? undefined : it.on}
       className={`${it.on ? "is-on" : ""}${it.why === "Pinned" ? " is-pinned" : it.why === "Used often" ? " is-used" : ""}`.trim() || undefined}

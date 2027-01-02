@@ -12,12 +12,13 @@ import { SYSTEM_TABS, type SystemTab } from "../../lib/systemTabs";
  * machine and the checks that used to be the whole of this page.
  */
 export function SystemPage({
-  initialTab = "status", sessions, onOpenSession, onNavigate,
+  initialTab = "status", sessions, onOpenSession, onNavigate, onIntegrations,
 }: {
   initialTab?: SystemTab;
   sessions: SessionRow[];
   onOpenSession: (id: string) => void;
   onNavigate: (page: PageId) => void;
+  onIntegrations: () => void;
 }) {
   const [tab, setTab] = useState<SystemTab>(initialTab);
 
@@ -54,6 +55,7 @@ export function SystemPage({
             sessions={sessions}
             onOpenSession={onOpenSession}
             onNavigate={onNavigate}
+            onIntegrations={onIntegrations}
             onTab={setTab}
           />
         )}

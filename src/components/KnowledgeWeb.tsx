@@ -155,7 +155,7 @@ export function KnowledgeWeb({
                 ? "No record matches that search."
                 : agent
                   ? `What ${agent.name} learns on its jobs, and what Autora hands it, appears here.`
-                  : "After a session finishes, what was worth keeping appears here."}
+                  : "After a chat finishes, what was worth keeping appears here."}
             </p>
           </div>
         ) : (
@@ -223,7 +223,7 @@ export function KnowledgeWeb({
                 aria-pressed={!!record.pinned}
                 onClick={() => void change(() => patchRecord(record.id, { pinned: !record.pinned }))}
               >
-                {record.pinned ? "Used in every session" : "Use in every session"}
+                {record.pinned ? "Used in every chat" : "Use in every chat"}
               </button>}
               <button
                 className="btn danger"

@@ -79,7 +79,6 @@ function lazyPage<T extends React.ComponentType<any>>(
    Each is a separate chunk fetched on first visit, then kept. */
 const SessionsPage = lazyPage(() => import("./components/pages/SessionsPage"), "SessionsPage");
 const SystemPage = lazyPage(() => import("./components/pages/SystemPage"), "SystemPage");
-const McpPage = lazyPage(() => import("./components/pages/McpPage"), "McpPage");
 const ArtifactsPage = lazyPage(() => import("./components/pages/ArtifactsPage"), "ArtifactsPage");
 const OrganizationPage = lazyPage(() => import("./components/pages/OrganizationPage"), "OrganizationPage");
 const ThreadsPage = lazyPage(() => import("./components/pages/ThreadsPage"), "ThreadsPage");
@@ -108,6 +107,7 @@ import {
 } from "./lib/theme";
 import { Sessions, type SessionRow } from "./components/Sessions";
 import { Approvals } from "./components/Approvals";
+import { toolTabFrom, type ToolTab } from "./lib/toolTabs";
 import { isConfigTab, type ConfigTab } from "./lib/configTabs";
 import { DictateButton } from "./components/DictateButton";
 import { ModeSwitch } from "./components/ModeSwitch";
@@ -142,8 +142,8 @@ import {
   splitSpeakable, useSpeech,
 } from "./lib/voice";
 import {
-  IconAlert, IconArrow, IconArrowUp, IconChevron, IconFile, IconFolder, IconMask, IconMenu, IconNotebook, IconPlus, IconSave, IconStop,
-  IconX,
+  IconAlert, IconArrow, IconArrowUp, IconCheck, IconChevron, IconFile, IconFolder, IconMask, IconMenu, IconNotebook, IconPlus, IconSave,
+  IconShield, IconSparkle, IconStop, IconX,
 } from "./components/Icons";
 import { faultOf, type Fault } from "./lib/fault";
 import { openHarnessIssue } from "./components/FaultMark";
@@ -160,6 +160,7 @@ import { useSessionTrash } from "./lib/sessionTrash";
 import { useAppShortcuts } from "./lib/shortcuts";
 import { onWordsBack, sendWords } from "./lib/sendWords";
 import { useAway } from "./lib/useAway";
+import { PhoneChatProvider, useMoreShown } from "./lib/phoneChat";
 
 /** A phone or tablet keyboard: Enter stays a new line there (the composer). */
 const TOUCH_KEYBOARD = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
@@ -174,6 +175,8 @@ const SPEAK_FRESH_S = 30;
 const LIBRARY_TABS: LibraryTab[] = ["notebooks", "files"];
 /** Saved files, and project folders from the Artifacts page, as the composer's Artifacts button offers them. */
 const ARTIFACT_TABS: LibraryTab[] = ["files", "folders"];
+/** On a phone it offers the notebooks too: the narrowest has no room for a button of their own. */
+const PHONE_TABS: LibraryTab[] = [...ARTIFACT_TABS, "notebooks"];
 
 /** The windows that can sit beside the chat on a wide screen, one at a time. */
 type SideWindow = WorkspaceMode;
@@ -285,6 +288,8 @@ export function App() {
     const tab = pageFromAddress(location.search) === "config" ? params.get("tab") : null;
     return { tab: isConfigTab(tab) ? tab : "model" };
   });
+  /** Which section of Tools to open on, from the address; the menu opens the first. */
+  const [toolTab, setToolTab] = useState<ToolTab>(() => toolTabFrom(location.search));
   /** Which section of System to open on, from the address. */
   const [systemTab, setSystemTab] = useState<SystemTab>(() => {
     const params = new URLSearchParams(location.search);
@@ -841,13 +846,14 @@ export function App() {
   }, [setAttached, setAttachedBooks]);
 
   /** Saved files and project folders picked from Artifacts go into the next message. */
-  const addFromArtifacts = useCallback((picked: { files: Attachment[]; folders: Array<{ id: string; name: string }> }) => {
+  const addFromArtifacts = useCallback((picked: { files: Attachment[]; folders: Array<{ id: string; name: string }>; notebooks?: NotebookRef[] }) => {
     setArtifactsOpen(false);
+    setAttachedBooks((list) => [...list, ...(picked.notebooks ?? []).filter((b) => !list.some((x) => x.id === b.id)).map((b) => ({ id: b.id, title: b.title }))]);
     setAttached((list) => [...list, ...picked.files.filter((f) => !list.some((x) => x.id === f.id))
       .map((f) => ({ id: f.id, name: f.name, mime: f.mime, size: f.size }))]);
     setAttachedFolders((list) => [...list, ...picked.folders.filter((f) => !list.some((x) => x.id === f.id))
       .map((f) => ({ id: f.id, name: f.name }))]);
-  }, [setAttached, setAttachedFolders]);
+  }, [setAttached, setAttachedBooks, setAttachedFolders]);
 
   const closeLibrary = useCallback(() => setLibraryOpen(false), []);
   const closeArtifacts = useCallback(() => setArtifactsOpen(false), []);
@@ -1656,6 +1662,17 @@ export function App() {
   /* First what is not about the chat or the piece on the canvas and is in reach elsewhere: the theme switch, the cost, the open page's
      badge, a piece's detail. Then the pills' words ("Yolo", and what Auto picked). Last the model's name. */
   const headerTight = useRowFit(headerRef, 3);
+  /* On a phone the chat's name has their room: Yolo and a Learn that is off are in the ⋯ beside it. Ask, and a Learn that is on, always show. */
+  const behindMore = useMoreShown() && phoneLayout;
+  const chatRows = useMemo(() => (behindMore && sessionId ? <>
+    <button type="button" role="menuitemcheckbox" aria-checked={sessionPermissions === "ask"} className={`phone-work-row${sessionPermissions === "ask" ? " is-on" : ""}`}
+      onClick={() => setSessionPermissions(sessionPermissions === "ask" ? "yolo" : "ask")}>
+      <IconShield size={16} /><span>Ask before changes</span>{sessionPermissions === "ask" && <IconCheck size={13} />}
+    </button>
+    <button type="button" role="menuitemcheckbox" aria-checked={sessionLearn} className={`phone-work-row${sessionLearn ? " is-on" : ""}`} onClick={() => setSessionLearn(!sessionLearn)}>
+      <IconSparkle size={16} /><span>Learn: show me how</span>{sessionLearn && <IconCheck size={13} />}
+    </button>
+  </> : null), [behindMore, sessionId, sessionPermissions, sessionLearn, setSessionPermissions, setSessionLearn]);
   /* The composer's row, not just the toolstrip inside it: the strip is as wide as
      its own contents, so the room it has is the foot's -- from the first tool to
      the Send button. The mode pill's word is what gives way. */
@@ -1821,7 +1838,7 @@ export function App() {
   const currentName =
     sessions.find((s) => s.id === sessionId)?.title?.trim() ||
     view.title ||
-    (sessionsLoaded ? "Untitled session" : "…");
+    (sessionsLoaded ? "Untitled chat" : "…");
 
   const openKnowledge = useCallback(() => navigate("mind"), [navigate]);
   /* The model chip opens the composer's own /model list, so a switch goes the one way it always has (and asks first
@@ -1835,6 +1852,16 @@ export function App() {
   // Stable, like every other handler the thread gets: a new function each
   // render would make every card in it redraw on every streamed word.
   const stopFromThread = useCallback(() => void stopTurn(), [stopTurn]);
+  /* Try again, on the card of a turn that failed: the same as /retry. */
+  const retry = useRef<() => void>(() => undefined);
+  retry.current = () => runCommand({ id: "retry", name: "retry", hint: "" }, "");
+  useEffect(() => {
+    const again = () => retry.current();
+    window.addEventListener("autora:retry", again);
+    return () => window.removeEventListener("autora:retry", again);
+  }, []);
+
+  const openIntegrations = useCallback(() => { setToolTab("integrations"); navigate("tools"); }, [navigate]);
   const openModelSettings = useCallback(() => {
     setConfigJump({ tab: "model" });
     navigate("config");
@@ -1947,6 +1974,7 @@ export function App() {
   }, []);
 
   return (
+    <PhoneChatProvider value={chatRows}>
     <div
       className={`app${railMini ? " rail-mini" : ""}${railIcons ? " rail-icons" : ""}${railWidth ? " rail-set" : ""}`}
       style={{
@@ -1971,6 +1999,7 @@ export function App() {
               // From the menu, a page opens on its first section.
               if (next === "config") setConfigJump({ tab: "model" });
               if (next === "system") setSystemTab("status");
+              if (next === "tools") setToolTab("canvas");
               navigate(next);
             }}
             onOpenSession={(id) => { openSession(id); setDrawerOpen(false); }}
@@ -1993,7 +2022,7 @@ export function App() {
             mini={railIcons}
             onMini={foldRail}
             onNeed={setRailNeed}
-            sessions={sessions}
+            sessions={sessionsLoaded ? sessions : undefined}
             sessionId={sessionId}
           />
         </div>
@@ -2036,14 +2065,14 @@ export function App() {
             <AutoraMark size={24} state={mood} attention={attention} pulse={welcome} />
           </span>
 
-          {/* The menu folded to icons: the way back to the whole menu and New session, in a row just right of the
+          {/* The menu folded to icons: the way back to the whole menu and New chat, in a row just right of the
               strip and left of the chat's name, rather than stacked over the icons. A desktop only (styles.css). */}
           {railIcons && (
             <span className="top-rail-acts">
               <button className="btn icon ghost" onClick={() => foldRail(false)} title="Show the whole menu" aria-label="Show the whole menu">
                 <IconChevron size={13} className="rail-chev-right" />
               </button>
-              <button className="btn icon ghost" onClick={() => { void newSession(); navigate("chat"); }} title="New session" aria-label="New session">
+              <button className="btn icon ghost" onClick={() => { void newSession(); navigate("chat"); }} title="New chat" aria-label="New chat">
                 <IconPlus size={15} />
               </button>
             </span>
@@ -2056,7 +2085,7 @@ export function App() {
             className="session-btn"
             data-name-room={phoneLayout ? 64 : 120}
             onClick={() => setSessionsOpen(true)}
-            title="Switch session"
+            title="Switch chat"
           >
             <span className={`ses-dot ${live && !away ? "is-live" : ""}`} />
             <span className="session-name">{currentName}</span>
@@ -2068,7 +2097,7 @@ export function App() {
 
           {/* What this chat may do on its own. Beside the session name,
               because it is a property of the conversation. */}
-          {page === "chat" && sessionId && (
+          {page === "chat" && sessionId && (!behindMore || sessionPermissions === "ask") && (
             <PermissionsPill
               permissions={sessionPermissions}
               askWhen={sessionAskWhen}
@@ -2085,7 +2114,7 @@ export function App() {
           {page === "chat" && sessionId && providerId && !(phoneLayout && sessionEffort === null) && (
             <EffortPill effort={sessionEffort} route={view.route} onChange={setSessionEffort} compact={headerTight > 1} />
           )}
-          {page === "chat" && sessionId && <LearnToggle on={sessionLearn} onChange={setSessionLearn} dot />}
+          {page === "chat" && sessionId && (!behindMore || sessionLearn) && <LearnToggle on={sessionLearn} onChange={setSessionLearn} dot />}
           {/* The desktop header's right half: the model this chat is on, and whether the harness log has news. */}
           {page === "chat" && sessionId && !phoneLayout && (
             <ChatStatus
@@ -2141,7 +2170,7 @@ export function App() {
               onClick={() => navigate("analytics")}
               title={`${fmt(view.tokens.in)} tokens in · ${fmt(view.tokens.out)} out · ${fmt(view.tokens.cached)} cached. Open Usage`}
             >
-              {sessionCost > 0 ? `${usd(sessionCost)} this session` : `${fmt(view.tokens.in + view.tokens.out)} tokens`}
+              {sessionCost > 0 ? `${usd(sessionCost)} in this chat` : `${fmt(view.tokens.in + view.tokens.out)} tokens`}
             </button>
           )}
 
@@ -2152,6 +2181,12 @@ export function App() {
           {/* A phone's work menu: the board and every app open, at the top right, over a card as well as over the board. */}
           {phoneLayout && page === "chat" && <div id={PHONE_MENU_SLOT} className="top-phone-menu" />}
 
+          {/* The page's own action, in the corner it is looked for in: a page
+              that can make something should say so where its name is, rather
+              than in a bar of its own under the title. Before the switch, which
+              stays in its corner whatever the page has. */}
+          <div className="top-action-slot" ref={setTopSlot} />
+
           {/* Dark / light / auto, always in reach at the top right on a desktop. A phone has no room in its header:
               the same switch is in Settings -> Appearance, and both write the one setting. */}
           {!phoneLayout && (
@@ -2159,12 +2194,6 @@ export function App() {
               <ModeSwitch appearance={appearance} onAppearance={changeAppearance} />
             </span>
           )}
-
-          {/* The page's own action, in the corner it is looked for in: a page
-              that can make something should say so where its name is, rather
-              than in a bar of its own under the title. Rightmost, because a
-              page's one button is the thing the eye should land on last. */}
-          <div className="top-action-slot" ref={setTopSlot} />
         </header>
 
         {page !== "chat" && (
@@ -2190,6 +2219,7 @@ export function App() {
                 sessions={sessions}
                 onOpenSession={openSession}
                 onNavigate={navigate}
+                onIntegrations={openIntegrations}
               />
             )}
             {page === "sessions" && (
@@ -2207,8 +2237,7 @@ export function App() {
             )}
             {page === "organization" && <OrganizationPage topSlot={topSlot} />}
             {page === "threads" && <ThreadsPage topSlot={topSlot} />}
-            {page === "tools" && <ToolsPage />}
-            {page === "mcp" && <McpPage topSlot={topSlot} />}
+            {page === "tools" && <ToolsPage key={toolTab} initialTab={toolTab} topSlot={topSlot} />}
             {page === "automations" && (
               <AutomationsPage topSlot={topSlot} onOpenSession={openSession} initialFlow={new URLSearchParams(location.search).get("flow")} />
             )}
@@ -2673,7 +2702,7 @@ export function App() {
                       />
                       <button
                         type="button"
-                        className="btn ghost icon attach-btn"
+                        className="btn ghost icon attach-btn is-notebook"
                         onClick={() => setLibraryOpen(true)}
                         title="Add a notebook or a saved file"
                         aria-label="Add a notebook or a saved file"
@@ -2693,10 +2722,10 @@ export function App() {
                       </div>
                       {artifactsOpen && (
                         <Suspense fallback={null}><LibraryPicker
-                          tabs={ARTIFACT_TABS}
+                          tabs={phoneLayout ? PHONE_TABS : ARTIFACT_TABS}
                           title={phoneLayout ? "Artifacts" : "Add from Artifacts"}
                           action="Add"
-                          exclude={new Set(attached.map((f) => f.id))}
+                          exclude={new Set([...attached, ...attachedBooks].map((f) => f.id))}
                           open={phoneLayout ? canvasOpen : undefined}
                           extra={phoneLayout && canKeepCanvas() ? (
                             <button type="button" className="lib-row lib-keep" onClick={keepFromSheet}>
@@ -2907,6 +2936,7 @@ export function App() {
         </div>
       )}
     </div>
+    </PhoneChatProvider>
   );
 }
 

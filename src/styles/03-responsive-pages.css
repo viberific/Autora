@@ -657,6 +657,17 @@ html[data-theme="sandstone"] .live-bar:not(.has-view) .live-bar-exit {
   background: var(--text-3); transition: transform var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
 }
 .job-switch.on .job-knob { transform: translateX(14px); background: var(--accent); }
+/* The same switch where the control is a real checkbox with its words beside it: it turns something on or off. A box with a
+   tick is for choosing among things (what to send, which files). */
+:is(.opt-check, .mind-learning, .org-check, .set-switch, .set-card > .set-check) > input[type="checkbox"] {
+  width: 34px; height: 20px; padding: 2px; place-content: center start; border-radius: var(--r-pill); background: var(--s3); border-color: var(--border);
+}
+:is(.opt-check, .mind-learning, .org-check, .set-switch, .set-card > .set-check) > input[type="checkbox"]::before {
+  width: 14px; height: 14px; border-radius: 50%; background: var(--text-3); -webkit-mask: none; mask: none;
+  transform: none; transition: transform var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
+}
+:is(.opt-check, .mind-learning, .org-check, .set-switch, .set-card > .set-check) > input[type="checkbox"]:checked { background: var(--accent-soft); border-color: var(--accent-line); }
+:is(.opt-check, .mind-learning, .org-check, .set-switch, .set-card > .set-check) > input[type="checkbox"]:checked::before { transform: translateX(14px); background: var(--accent); }
 
 .job-when { display: flex; align-items: center; gap: 9px; margin-top: 9px; flex-wrap: wrap; }
 .job-when code {
@@ -808,6 +819,10 @@ label + .jf-hint { margin-top: -5px; }
 .set-choice.on { border-color: var(--accent-line); background: var(--accent-soft); }
 
 .set-key { padding: 11px 0; border-top: 1px solid var(--border); }
+/* Its button at the right of its name and what it is for, not on a line of its own under them. */
+.set-key:has(> .btn:last-child) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; }
+.set-key:has(> .btn:last-child) > :not(.btn) { grid-column: 1; }
+.set-key:has(> .btn:last-child) > .btn { grid-column: 2; grid-row: 1 / span 2; }
 .set-key:first-of-type { border-top: 0; padding-top: 0; }
 .set-key-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .set-key-head b { font-size: var(--fs-base); font-weight: 600; }

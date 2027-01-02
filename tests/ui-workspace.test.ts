@@ -74,7 +74,6 @@ async function main() {
       const nameNow = () => name.innerText();
       await music.evaluate((node) => node.setAttribute("data-kept-work", "yes"));
       app.script.push({ tools: [
-        { name: "todo", args: { todos: ["Review the notes", "Arrange the music"] } },
         { name: "panacea_surface", args: { board: "Project notes" } },
       ] });
       app.script.push({ text: "The notes are ready." });
@@ -82,11 +81,16 @@ async function main() {
       await app.turn(session, "open my project notes", 90_000);
       const thread = page.locator(".conversation-flow .thread");
       await thread.evaluate((node) => node.setAttribute("data-history-kept", "yes"));
+      // The plan is at the message box while the agent works by it, and only then.
       const todo = page.locator(".conversation-flow__todos .todo-dock");
+      app.script.push({ tools: [{ name: "todo", args: { todos: ["Review the notes", "Arrange the music"] } }] }, { hang: true });
+      await app.say(session, "what is left?");
       await todo.waitFor();
       await retract();
       assert.equal(await thread.getAttribute("data-history-kept"), "yes", "retracting keeps the original history viewport mounted");
       assert.equal(await todo.isVisible(), true, "TODO stays attached to the entry when chat retracts");
+      await app.api("POST", `/api/sessions/${session}/interrupt`);
+      await todo.waitFor({ state: "detached" });
       if (phone) await page.waitForTimeout(700); // at rest: what follows is one glide, from its first frame
       await page.evaluate(`(() => { const seen = window.__covered = []; const end = performance.now() + 900; const box = (s) => document.querySelector(s).getBoundingClientRect();
         // After each frame has been painted, so what is read is what was seen.

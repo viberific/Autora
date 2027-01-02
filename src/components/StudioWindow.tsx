@@ -462,7 +462,7 @@ export function StudioWindow({ sessionId, phone }: { sessionId: string; phone: b
         { label: "Rename", icon: <IconEdit size={15} />, act: run(() => { if (clip) setRenaming(clip.id); }) },
         { label: "Duplicate", icon: <IconCopyPlus size={15} />, act: run(duplicate), keys: shortcut("duplicate") },
         { label: "Copy", icon: <IconCopy size={15} />, act: run(() => { if (clip) copiedClip = structuredClone(clip); }), keys: shortcut("copy") },
-        { label: "Cut", act: run(() => { if (clip) { copiedClip = structuredClone(clip); removeClip(); } }), keys: shortcut("cut") },
+        { label: "Cut", icon: <IconScissors size={15} />, act: run(() => { if (clip) { copiedClip = structuredClone(clip); removeClip(); } }), keys: shortcut("cut") },
         { label: "Delete", icon: <IconTrash size={15} />, act: run(removeClip), keys: shortcut("remove") },
         ...(shownDock !== "editor" ? [{ label: `Open in the ${roll}`, icon: <IconTable size={15} />, act: run(() => setDock("editor")) }] : []),
       ] }] : []),

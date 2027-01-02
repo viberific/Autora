@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { usePhoneChatRows, useSayMoreShown } from "../../lib/phoneChat";
 import { createPortal } from "react-dom";
 import { IconCheck, IconEye, IconEyeOff, IconGrid, IconMoreH } from "../Icons";
 import type { DockPiece } from "./DockPieces";
@@ -18,6 +19,8 @@ export function PhoneWorkMenu({ host, pieces, focused, follow, onBoard, onGo }: 
   onGo: (piece: DockPiece) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const chat = usePhoneChatRows();
+  useSayMoreShown();
   const wrap = useRef<HTMLDivElement>(null), menu = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -35,11 +38,11 @@ export function PhoneWorkMenu({ host, pieces, focused, follow, onBoard, onGo }: 
   const button = (
     <div className="phone-work-menu" ref={wrap}>
       <button type="button" className="btn icon ghost phone-work-btn" aria-haspopup="menu" aria-expanded={open}
-        aria-label="Go to the board or an app" title="The board and every app" onClick={() => setOpen((was) => !was)}>
+        aria-label="The board, every app, and this chat" title="The board, every app, and this chat" onClick={() => setOpen((was) => !was)}>
         <IconMoreH size={18} />
       </button>
       {open && createPortal(
-        <div ref={menu} className="phone-work-list pa-chrome" role="menu" aria-label="The board and every app">
+        <div ref={menu} className="phone-work-list pa-chrome" role="menu" aria-label="The board, every app, and this chat">
           <button type="button" role="menuitem" className={`phone-work-row${focused === null ? " is-on" : ""}`} onClick={() => go(onBoard)}>
             <IconGrid size={16} /><span>The board</span>{focused === null && <IconCheck size={13} />}
           </button>
@@ -56,6 +59,7 @@ export function PhoneWorkMenu({ host, pieces, focused, follow, onBoard, onGo }: 
             </section>
           ))}
           {!pieces.length && <p className="pw-jump-none">Nothing is open yet.</p>}
+          {chat && <section aria-label="This chat" onClick={() => setOpen(false)}><h4>This chat</h4>{chat}</section>}
           <button type="button" role="menuitemcheckbox" aria-checked={follow.on} className={`phone-work-row phone-work-follow${follow.on ? " is-on" : ""}`}
             onClick={() => go(follow.act)}>
             {follow.on ? <IconEye size={16} /> : <IconEyeOff size={16} />}

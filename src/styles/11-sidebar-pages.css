@@ -409,8 +409,6 @@ button.stat-card:hover { border-color: var(--accent-line); transform: translateY
 .ses-dot.is-busy { background: var(--live); animation: halo 1.2s ease-out infinite; }
 .ses-dot.is-idle { background: var(--text-3); }
 @media (--phone) {
-  .ses-item { flex-wrap: wrap; }
-  .ses-acts { margin-left: auto; }
 }
 
 /* Logs */

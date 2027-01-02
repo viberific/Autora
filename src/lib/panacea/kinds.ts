@@ -151,10 +151,10 @@ const BOARD: SurfaceKindDef = {
   },
   meta: (s) => {
     const n = Number(s.params.cards ?? 0);
-    if (s.board?.diagram === "flowchart") return `${n} ${n === 1 ? "node" : "nodes"} · flowchart`;
+    if (s.board?.diagram === "flowchart") return n ? `${n} ${n === 1 ? "node" : "nodes"}` : "";
     // Autora's questions are cards on the board too: "0 cards" over two of them read as a miscount.
     const q = Number(s.params.questions ?? 0);
-    return `${n} ${n === 1 ? "card" : "cards"}${q ? ` · ${q} ${q === 1 ? "question" : "questions"}` : ""}`;
+    return [n ? `${n} ${n === 1 ? "card" : "cards"}` : "", q ? `${q} ${q === 1 ? "question" : "questions"}` : ""].filter(Boolean).join(" · ");
   },
   read: (raw) => {
     const board = readBoardState(raw.board);

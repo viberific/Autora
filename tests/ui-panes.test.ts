@@ -252,12 +252,12 @@ async function main() {
       assert.ok(squeezed, "the folded menu never scrolls");
       await page.setViewportSize({ width: 1280, height: 800 });
       await sleep(300);
-      // The way back and New session are in the header, just right of the strip, left of the chat's name.
+      // The way back and New chat are in the header, just right of the strip, left of the chat's name.
       const back = (await page.getByRole("button", { name: "Show the whole menu" }).boundingBox())!;
-      const plus = (await page.locator(".top-rail-acts").getByRole("button", { name: "New session" }).boundingBox())!;
+      const plus = (await page.locator(".top-rail-acts").getByRole("button", { name: "New chat" }).boundingBox())!;
       const name = (await page.locator(".session-btn").boundingBox())!;
       assert.ok(back.x >= rail.x + rail.width && back.x < rail.x + rail.width + 40 && back.y < 60, `the way back sits beside the strip (${back.x}, ${back.y})`);
-      assert.ok(plus.x > back.x && plus.x + plus.width <= name.x && Math.abs(plus.y - back.y) < 4, "New session beside it, before the name, on one row");
+      assert.ok(plus.x > back.x && plus.x + plus.width <= name.x && Math.abs(plus.y - back.y) < 4, "New chat beside it, before the name, on one row");
       await page.reload();
       await page.waitForSelector(".rail-ctxbar");
       await page.getByRole("button", { name: "Show the whole menu" }).click();

@@ -100,6 +100,8 @@
 @keyframes office-click { from { transform: scale(0.4); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .office-click { animation: none; } }
 .game-stage { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.game-stage > .pdf-frame { transition: opacity var(--dur-2) var(--ease); }
+.game-stage > .pdf-frame.is-starting { opacity: 0; }
 /* Over the editor when it shows something other than the scene (the rules, the pictures): the way back, now the tab strip is away. */
 .gm-back {
   position: absolute; left: 12px; bottom: 12px; z-index: 3; display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: var(--r-pill); cursor: pointer;
@@ -275,6 +277,7 @@
 .opt-check.is-gap { margin: 14px 0 0; }
 .opt-check .opt-note { display: block; color: var(--text-3); font-size: var(--fs-xs); }
 .jf-row.is-spaced { margin-top: 10px; }
+.jf-row.is-spaced + .jf-hint { margin-top: 6px; }
 .set-note.is-boxed { margin-top: 8px; font-size: var(--fs-sm); background: rgba(var(--line-rgb), 0.03); padding: 8px 12px; border-radius: var(--r-xs); }
 
 /* Mind: the tidy-up button and what it found. */

@@ -43,7 +43,7 @@ export type SessionRow = {
  * It is also where sessions are kept tidy: search by title, pin one to keep it
  * at the top, delete one (one tap: the app offers Undo for a few seconds
  * before anything is actually removed). Renaming, exporting and sorting live
- * on the Sessions page, one link away.
+ * on the Chats page, one link away.
  */
 export function Sessions({
   sessions, current, onPick, onNew, onIncognito, onClose, onChanged, onDelete, onOpenPage, loaded = true,
@@ -59,7 +59,7 @@ export function Sessions({
   onChanged: () => void;
   /** Delete, with Undo: the app holds the actual removal back a moment. */
   onDelete: (row: SessionRow) => void;
-  /** The full Sessions page. */
+  /** The full Chats page. */
   onOpenPage: () => void;
   /** False until the list has come back once: an empty list before then is "not here yet", not "none". */
   loaded?: boolean;
@@ -91,7 +91,7 @@ export function Sessions({
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return rows
-      .filter((s) => !needle || (s.title?.trim() || "Untitled session").toLowerCase().includes(needle))
+      .filter((s) => !needle || (s.title?.trim() || "Untitled chat").toLowerCase().includes(needle))
       .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
   }, [rows, query]);
 
@@ -119,11 +119,11 @@ export function Sessions({
         ref={panel}
         role="dialog"
         aria-modal="true"
-        aria-label="Sessions"
+        aria-label="Chats"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-top">
-          <b>Sessions</b>
+          <b>Chats</b>
           <div className="spacer" />
           <button
             className="btn icon"
@@ -133,10 +133,10 @@ export function Sessions({
           >
             <IconMask size={14} />
           </button>
-          <button className="btn icon" onClick={onNew} title="New session" aria-label="New session">
+          <button className="btn icon" onClick={onNew} title="New chat" aria-label="New chat">
             <IconPlus size={14} />
           </button>
-          <button className="btn icon ghost" onClick={onClose} aria-label="Close sessions">
+          <button className="btn icon ghost" onClick={onClose} aria-label="Close chats">
             <IconX size={14} />
           </button>
         </div>
@@ -146,20 +146,20 @@ export function Sessions({
           <input
             ref={search}
             type="search"
-            placeholder="Search sessions"
+            placeholder="Search chats"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            aria-label="Search sessions"
+            aria-label="Search chats"
           />
         </label>
 
         <div className="modal-body">
           {error && <p className="set-warn ses-error">{error}</p>}
           {rows.length === 0 && (
-            <p className="jf-hint">{loaded ? "No sessions yet." : "Loading sessions…"}</p>
+            <p className="jf-hint">{loaded ? "No chats yet." : "Loading chats…"}</p>
           )}
           {rows.length > 0 && shown.length === 0 && (
-            <p className="jf-hint">No session matches “{query.trim()}”.</p>
+            <p className="jf-hint">No chat matches “{query.trim()}”.</p>
           )}
           {shown.map((s) => {
             const dot = sessionDot(s);
@@ -175,7 +175,7 @@ export function Sessions({
                 <span className="ses-main">
                   {/* The id is the fallback, not the headline: an unnamed session
                       is one nobody has asked anything yet. */}
-                  <b>{s.title?.trim() || "Untitled session"}</b>
+                  <b>{s.title?.trim() || "Untitled chat"}</b>
                   <em>
                     {s.pinned ? "pinned · " : ""}
                     {s.created_at ? ago(s.created_at) : ""}
@@ -191,7 +191,7 @@ export function Sessions({
                 className={`ses-act ${s.pinned ? "is-pinned" : ""}`}
                 onClick={() => void pin(s)}
                 aria-pressed={!!s.pinned}
-                aria-label={s.pinned ? "Unpin session" : "Pin session"}
+                aria-label={s.pinned ? "Unpin chat" : "Pin chat"}
                 title={s.pinned ? "Unpin" : "Pin to the top"}
               >
                 <IconPin size={14} />
@@ -199,7 +199,7 @@ export function Sessions({
               <button
                 className="ses-act"
                 onClick={() => remove(s)}
-                aria-label="Delete session"
+                aria-label="Delete chat"
                 title="Delete"
               >
                 <IconTrash size={14} />

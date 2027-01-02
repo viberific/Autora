@@ -35,7 +35,7 @@ type SpendInputs = {
 type SpendView = {
   /** The month's money as a share of the bar, 0..1. */
   used: number;
-  /** This session's money as a share of the same bar, never past `used`. */
+  /** This chat's money as a share of the same bar, never past `used`. */
   slice: number;
   /** The ceiling the bar is measured against, or null when there is none. */
   cap: number | null;

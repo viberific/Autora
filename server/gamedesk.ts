@@ -777,7 +777,7 @@ function countEvents(events: unknown): number {
 function describeProject(project: Json): string {
   const props = project.properties ?? {};
   const lines = [
-    `Game "${props.name || "Untitled"}" -- ${props.windowWidth ?? 800}x${props.windowHeight ?? 600}, ${props.orientation ?? "landscape"}${props.author ? `, by ${props.author}` : ""}.`,
+    `Game "${props.name || "Untitled game"}" -- ${props.windowWidth ?? 800}x${props.windowHeight ?? 600}, ${props.orientation ?? "landscape"}${props.author ? `, by ${props.author}` : ""}.`,
     `Scenes (${asArray(project.layouts).length}; first: "${project.firstLayout}"):`,
     ...asArray(project.layouts).map((l: Json) => `  ${sceneLine(l)}`),
   ];

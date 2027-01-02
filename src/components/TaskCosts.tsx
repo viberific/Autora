@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { IconCheck, IconCoin, IconRepeat, IconX } from "./Icons";
 import { money } from "../lib/spend";
+import { moment } from "../lib/ago";
 import { groupByKind, modelLabel, perGoodText, tokensText, verdictText, type Mark, type TaskRow, type TaskSummary } from "../lib/taskcost";
 
-const when = (ts: number) =>
-  new Date(ts * 1000).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+const when = moment;
 
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 

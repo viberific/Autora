@@ -138,7 +138,7 @@ export function LogsPage() {
         </select>
         <input className="page-search" placeholder="Filter text…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Filter" />
         <label className="page-check">
-          <input type="checkbox" checked={debug} onChange={(e) => setDebug(e.target.checked)} /> debug
+          <input type="checkbox" checked={debug} onChange={(e) => setDebug(e.target.checked)} /> Debug
         </label>
         <button className={`btn ${live && !past ? "primary" : ""}`} onClick={() => setLive((v) => !v)} aria-pressed={live && !past} disabled={past} title={past ? "That version is not running any more" : undefined}>
           {live && !past ? "● Live" : "Paused"}

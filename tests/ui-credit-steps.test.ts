@@ -87,7 +87,8 @@ async function main() {
         ] },
         { title: "Tell the person", status: "not-started" },
       ] } }] },
-      { text: "On it." },
+      // The list is above the message box while it is worked by.
+      { hang: true },
     );
     await page.fill('textarea[aria-label="Ask Autora"]', "ship the feature");
     /* Enter writes a line in the composer; Ctrl+Enter is what sends. */
@@ -143,9 +144,11 @@ async function main() {
       assert.ok(shown.height > 40, `the steps have no room on screen: ${JSON.stringify(shown)}`);
     });
 
+    await app.api("POST", `/api/sessions/${s}/interrupt`);
+    await page.waitForSelector(".todo-dock", { state: "detached", timeout: 10_000 });
     app.script.push(
       { tools: [{ name: "todo", args: { todos: ["A plain item, no steps"] } }] },
-      { text: "Right." },
+      { hang: true },
     );
     await page.fill('textarea[aria-label="Ask Autora"]', "and now a plain one");
     await page.keyboard.press("Control+Enter");

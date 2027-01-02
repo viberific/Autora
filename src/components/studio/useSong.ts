@@ -36,7 +36,7 @@ const HISTORY = 100;
  *   - a change made here while the agent made another is put together with it, and both are kept (`flush`, `catchUp`).
  */
 export function useSong(sessionId: string) {
-  const [project, setProject] = useState<Project>(() => newProject("My song"));
+  const [project, setProject] = useState<Project>(() => newProject("Untitled song"));
   const [ready, setReady] = useState(false);
   const [save, setSave] = useState<SaveState>("saved");
   const [notice, setNotice] = useState<string | null>(null);

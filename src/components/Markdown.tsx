@@ -279,7 +279,7 @@ function CodeBlock({ lang, body }: { lang: string; body: string }) {
           aria-label="Copy code"
         >
           {copied ? <IconCheck size={12} /> : <IconCopy size={12} />}
-          {copied ? "copied" : "copy"}
+          {copied ? "Copied" : "Copy"}
         </button>
       </div>
       <pre ref={box}><code>{body}</code></pre>

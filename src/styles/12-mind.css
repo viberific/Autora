@@ -72,7 +72,14 @@
 
 .mind-list-head { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 /* The list's own search, kept in view while the list scrolls under it. */
-.mind-list-head.is-sticky { position: sticky; top: 0; z-index: 2; padding: 8px 0; background: var(--s1); }
+.mind-list-head.is-sticky { position: sticky; top: 0; z-index: 2; padding: 8px 0; }
+/* A band behind it only once what is under it scrolls past: over the stone it was a flat strip across the page. */
+.mind-list-head.is-sticky::before { content: ""; position: absolute; inset: 0 -10px; z-index: -1; background: var(--s1); }
+@supports (container-type: scroll-state) {
+  .mind-list-head.is-sticky { container-type: scroll-state; }
+  .mind-list-head.is-sticky::before { opacity: 0; transition: opacity var(--dur-1) var(--ease); }
+  @container scroll-state(stuck: top) { .mind-list-head.is-sticky::before { opacity: 1; } }
+}
 .mind-list-head .page-search { flex: 0 1 260px; min-width: 120px; }
 .org-mind .mind-list-head { flex-wrap: wrap; }
 .mind-list { display: flex; flex-direction: column; gap: 8px; }
@@ -132,7 +139,7 @@
 @media (--phone) { .system-tabs { padding: 10px 12px 0; } }
 .system-body { position: relative; flex: 1; min-height: 0; }
 .system-body > .sched.is-embedded {
-  position: absolute; inset: 0; z-index: auto; animation: none; background: var(--s1);
+  position: absolute; inset: 0; z-index: auto; animation: none; background: none;
 }
 
 /* What the agent says while it works a page or the desktop, inside the card:
@@ -175,7 +182,12 @@
 .art-selall:hover:not(:disabled) { text-decoration: underline; }
 .art-act { height: 34px; padding: 0 11px; gap: 7px; }
 .art-act.is-danger { --btn-fg: var(--danger); --btn-bg-hover: rgba(var(--danger-rgb), 0.14); }
-.art-section { display: flex; flex-direction: column; gap: 10px; }
+.art-section { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+/* A chat that made one file is as wide as the file, and several of them stand side by side. */
+.art-sections { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(180px, 42vw), 1fr)); gap: 18px 10px; }
+.art-section:not(.is-one) { grid-column: 1 / -1; }
+.art-section.is-one :is(.art-when, .spacer) { display: none; }
+.art-section.is-one .art-grid { grid-template-columns: 1fr; }
 .art-head { display: flex; align-items: center; gap: 9px; min-height: 36px; }
 .art-head h3 { margin: 0; font-size: var(--fs-md); font-weight: 600; }
 .art-count {
@@ -302,7 +314,7 @@
   border-radius: var(--r-xs); background: var(--s2); border: 1px solid var(--border);
   color: var(--text-3); font-size: var(--fs-2xs); line-height: 1;
 }
-.art-when { font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; }
+.art-when { font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; }
 .art-toggle h3 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .art-more { align-self: flex-start; }
 .art-owner {
@@ -620,7 +632,8 @@ span.learned-open { cursor: default; }
 .job-watch { color: var(--text-2); }
 .job-live { color: var(--live); font-weight: 600; }
 .job-runs { margin-top: 8px; font-size: var(--fs-sm); color: var(--text-3); }
-.job-runs summary { cursor: pointer; width: fit-content; }
+.job-runs summary, .mind-shape summary { cursor: pointer; width: fit-content; }
+.mind-shape summary { padding: 10px 0; font-size: var(--fs-sm); color: var(--text-2); }
 .job-run {
   display: flex; align-items: baseline; gap: 8px; width: 100%; margin-top: 4px; padding: 3px 0;
   background: none; border: 0; font: inherit; color: var(--text-2); text-align: left; cursor: pointer;
@@ -657,7 +670,7 @@ span.learned-open { cursor: default; }
   display: flex; align-items: flex-start; gap: 10px; margin: 4px 0 14px;
   font-size: var(--fs-sm); line-height: 1.5; color: var(--text-3); cursor: pointer;
 }
-.mind-learning input { margin: 3px 0 0; accent-color: var(--accent); }
+.mind-learning input { margin: 1px 0 0; }
 .mind-learning b { display: block; color: var(--text); font-weight: 600; }
 .mind-review h3 { display: flex; align-items: center; gap: 8px; }
 .mind-review-item {
@@ -768,6 +781,10 @@ span.learned-open { cursor: default; }
   color: var(--text); font-family: inherit; text-align: left; cursor: pointer;
 }
 .slash-item.on { background: var(--accent-soft); }
+/* A choice (a model) is told apart by the end of its name: the whole of it, and who sells it on a line under it. */
+.slash-item.is-choice { flex-direction: column; align-items: flex-start; gap: 2px; }
+.slash-item.is-choice .slash-name { max-width: 100%; overflow-wrap: anywhere; }
+.slash-item.is-choice .slash-hint { max-width: 100%; white-space: normal; }
 .slash-name { flex: 0 0 auto; font-family: var(--mono); font-size: var(--fs-base); color: var(--accent); }
 .slash-name em { font-style: normal; color: var(--text-3); }
 .slash-hint {

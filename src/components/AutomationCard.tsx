@@ -82,7 +82,7 @@ export function AutomationCard() {
       <h3>Automation budget</h3>
       <p className="jf-hint">
         A daily cap on what jobs and watchers may spend. A watcher on something that changes often starts a fresh
-        session every time it fires. A held-back job runs again after midnight; a stopped run, at its next time.
+        chat every time it fires. A held-back job runs again after midnight; a stopped run, at its next time.
         Nothing is switched off or deleted.
       </p>
 

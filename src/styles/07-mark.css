@@ -249,7 +249,7 @@ select.set-select {
 .bill-refresh { margin: 0 0 11px auto; }
 
 /* The headline is three numbers, and the month is the one people came for. */
-.bill-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.bill-tiles { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
 /* Spoken the way the Status page's and the Sessions page's number cards are (.stat-card): the interface's own face,
    tabular so a changing figure does not jitter, rather than a code font that made money look like a log line. */
 .bill-tile {

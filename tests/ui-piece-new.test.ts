@@ -57,7 +57,7 @@ async function main() {
       await until("the song is kept", async () => (await app.api("GET", `/api/studio/${s}/doc`)).body.doc.tracks.length === 1);
       await start(page, /^Music/);
       await until("the starters again", async () => (await page.locator(".st-start").count()) === 4);
-      await page.getByText(/is in Artifacts as “My song”/).waitFor({ timeout: 5000 });
+      await page.getByText(/is in Artifacts as “Untitled song”/).waitFor({ timeout: 5000 });
       await sleep(1500); // longer than the window's pause before it saves: nothing it had puts the old song back
       assert.equal((await app.api("GET", `/api/studio/${s}/doc`)).body.doc.tracks.length, 0);
     });
@@ -65,7 +65,7 @@ async function main() {
       const b = (await page.locator(".pa-board").boundingBox())!;
       await page.mouse.click(b.x + b.width - 60, b.y + b.height - 14, { button: "right" });
       await page.getByRole("menuitem", { name: /^Open a file/ }).click();
-      await page.getByRole("radio", { name: /My song\.song\.json/ }).click();
+      await page.getByRole("radio", { name: /Untitled song\.song\.json/ }).click();
       await page.locator(".lib-foot .btn.primary").click();
       const yes = page.getByRole("button", { name: "Replace work" });
       await yes.waitFor({ timeout: 10_000 });

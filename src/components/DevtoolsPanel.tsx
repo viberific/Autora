@@ -51,7 +51,7 @@ export function DevtoolsPanel({
         <button className={`cell-act${tab === "console" ? " on" : ""}`} onClick={() => setTab("console")}>Console</button>
         <button className={`cell-act${tab === "network" ? " on" : ""}`} onClick={() => setTab("network")}>Network</button>
         <label className="shot-dev-only">
-          <input type="checkbox" checked={errorsOnly} onChange={(e) => setErrorsOnly(e.target.checked)} /> errors
+          <input type="checkbox" checked={errorsOnly} onChange={(e) => setErrorsOnly(e.target.checked)} /> Errors
         </label>
         <span className="spacer" />
         <button

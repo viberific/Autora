@@ -20,15 +20,13 @@ async function main() {
 
     await test("every tab stands still as they are gone through, and none is written in code", async () => {
       const at = new Set<string>();
-      for (const name of ["Model", "Tools", "Keys", "Voice & alerts", "Appearance"]) {
+      for (const name of ["Model", "Keys", "Voice & alerts", "Appearance"]) {
         await tab(name).click();
         await sleep(300);
         const box = (await tab("Model").boundingBox())!, card = (await page.locator(".page-host .set-card, .page-host .sched-body > *").first().boundingBox())!;
         at.add(`${Math.round(box.y)} ${Math.round(card.y)}`);
         const words = await page.locator("#set-panel").innerText();
         assert.doesNotMatch(words, /—/, `${name}: no long dash`);
-        // A name to type (a variable, a command, a path) is in capitals or in code; a tool's own name is neither.
-        if (name === "Tools") assert.doesNotMatch(words, /\b(browser_\w+|run_background|memory_\w+|edit_file)\b/, "no tool names");
       }
       assert.equal(at.size, 1, `the tabs and the first card keep their place: ${[...at].join(" / ")}`);
     });
@@ -40,8 +38,23 @@ async function main() {
       assert.doesNotMatch(words, /subscription/i);
     });
 
+    await test("Tools holds all three: an old link to Settings' Tools or to Integrations opens its section there", async () => {
+      for (const [old, name] of [["config&tab=tools", "Computer & web"], ["mcp", "Integrations"], ["tools", "Canvas"]] as const) {
+        await page.goto(`${app.base}/?page=${old}`);
+        await tab(name).waitFor();
+        assert.equal(await tab(name).getAttribute("aria-selected"), "true", old);
+        await sleep(400);
+        // A name to type (a variable, a command, a path) is in capitals or in code; a tool's own name is neither.
+        assert.doesNotMatch(await page.locator(".system-body").innerText(), /\b(browser_\w+|run_background|memory_\w+|edit_file)\b|—/, "no tool names, no long dash");
+      }
+      await tab("Integrations").click();
+      await page.reload();
+      await tab("Integrations").waitFor();
+      assert.equal(await tab("Integrations").getAttribute("aria-selected"), "true", "a reload stays on the section");
+    });
+
     await test("a change says it is saved, for a moment", async () => {
-      await tab("Tools").click();
+      await tab("Computer & web").click();
       const field = page.locator(".limit-grid input").first();
       await field.fill("4");
       const said = page.locator(".save-state");

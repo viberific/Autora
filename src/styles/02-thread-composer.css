@@ -208,6 +208,8 @@
   font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--text-3);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0;
 }
+/* A phone's reply has its buttons beside the name, and left the model "f…": it is in the reply's details. */
+@media (max-width: 480px) { .msg-model { display: none; } }
 .msg-text {
   font-size: var(--fs-md); line-height: 1.6; white-space: pre-wrap;
   overflow-wrap: anywhere; color: var(--text);
@@ -399,12 +401,10 @@
 .composer-tools .composer-strip .btn.icon { flex: 0 1 auto; min-width: 32px; }
 .composer-strip .mode-sel-wrap { flex: 0 0 auto; min-width: 0; }
 .composer-strip .mode-sel-pill { min-width: 0; white-space: nowrap; }
-/* A phone is the one place the pill's own box still gives: eight tools and a glyph
-   in 260px is more than fits at 320px, and there the row has always kept its one
-   line by squeezing the pill rather than by moving a tool (tests/ui-flows.test.ts).
-   On a desktop the pill drops its word instead and is never cut. */
-@media (pointer: coarse), (--phone) {
-  .composer-strip .mode-sel-wrap { flex: 0 1 auto; overflow: hidden; }
+/* The narrowest phones (320px) have room for seven of the eight: the notebooks are a tab of Artifacts there
+   (PHONE_TABS in App.tsx), and the pill is never cut. */
+@media (max-width: 374px) {
+  .composer-tools .is-notebook { display: none; }
 }
 .composer-acts { display: flex; align-items: center; gap: 8px; }
 .composer-send {
@@ -656,6 +656,8 @@ button.hint.voice-note:hover { text-decoration: underline; }
   --btn-fg: var(--text-2); --btn-border: transparent;
 }
 .btn.ghost:hover:not(:disabled) { color: var(--text); }
+/* With words in it, a faint edge: without one it read as indented text and lined up with nothing. A lone glyph needs none. */
+.btn.ghost:not(.icon) { --btn-border: var(--border); }
 
 /* The X that closes or dismisses something small: a tab, a chip, a note, a card's corner, a search field (docs/DESIGN.md,
    Buttons). Round, borderless, quiet until pointed at. Written in :where(), so the place it sits sets its size (`--x`),
