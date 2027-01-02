@@ -234,7 +234,11 @@ async function main() {
       await menu.waitFor({ state: "detached", timeout: 5_000 });
       for (let i = 0; i < 30 && (await editor.locator("[data-element-id]").count()) <= clips; i++) await sleep(150);
       assert.equal(await editor.locator("[data-element-id]").count(), clips + 1, "Duplicate made a copy of the clip");
+      // It saves itself at a pause, and Undo goes on past that.
+      await sleep(4000);
       await editor.evaluate(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true })));
+      for (let i = 0; i < 30 && (await editor.locator("[data-element-id]").count()) > clips; i++) await sleep(150);
+      assert.equal(await editor.locator("[data-element-id]").count(), clips, "Undo takes the copy away after it was saved");
       await sleep(400);
     });
 

@@ -38,7 +38,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   relay), `store.ts` / `state.ts` (what is kept on disk under `AUTORA_HOME`),
   `LiveBrowser.devtools()` (every console line and request of every tab, 400 kept; the menu's
   Developer tools panel polls `GET /browser/devtools`, the agent has `browser_devtools`),
-  `snapshots.ts` (version history of the working folder: a git directory of its own under the state
+  `snapshots.ts` (version history of the project an app is made from, `projectOf`, or else of the working folder; never of Autora's own folder, and not of one with more than 5,000 files: a git directory of its own under the state
   dir with the project as work tree, so the project's `.git` is never touched; a version is saved
   at the end of a turn that wrote code (`codeTouched` in `server.ts`), `restore` saves the present
   first and uses `read-tree --reset -u`; its list and going back are the shared History, `keepsHistory("app")` in `routes/browser.ts`; the app
@@ -1457,6 +1457,18 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   `scripts/make-old-data.mjs`), and `scripts/check-image.mjs` starts the built image on what the version Umbrel offers now left,
   in the image workflow. `scripts/old-chats.mjs` is what both put in, look for and go on with, all of it made up.
 - `docs/ARCHITECTURE.md`: why it is built this way.
+
+## Smaller files that stand on their own (0.9.559)
+
+- `server/find.ts` and `src/components/FindBox.tsx`: Find (Ctrl+K), over chats and what was said in them, files, notebooks, memories,
+  skills and the app's own pages. No index: logs are read newest first for a second at most, and what was not reached is said.
+- `server/untouched.ts`: New chat goes back to an empty chat nobody used. A new per-chat file counts as work there by its name alone.
+- `server/spell.ts`: what a misspelt word was meant to be, for the top of a document's menu. English only.
+- `server/docxstyles.ts`: gives a Word file with no styles Word's usual few as it is opened.
+- `server/gamelog.ts`: what changed between two versions of a game, in words, for its History. `server/placeholder.ts`: plain pictures
+  for game objects with no art yet.
+- `src/lib/panacea/tableEdit.ts` and `src/components/panacea/DataView.tsx`: typing and pasting in a table on the canvas.
+- `src/components/panacea/PanelMenu.tsx`: a panel's menu, and that of several picked ones. `src/lib/panacea/linkLine.ts`: how a link is drawn.
 
 ## The agent loop (`server/turn/`)
 
