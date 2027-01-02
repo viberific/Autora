@@ -34,7 +34,8 @@ import { artifactPath, getArtifact, type Artifact } from "./artifacts";
 import { keepBefore, pieceName, savePiece, startOver } from "./piecefile";
 import { chatTitle } from "./folders";
 import { playPreview, parseSteps, type Played } from "./gameplay";
-import { CONTROLS_VARIABLE, FEEL_VARIABLE, JS_EVENT, PLAYER_3D_EVENT } from "./game-rules";
+import { CONTROLS_VARIABLE, FEEL_VARIABLE, JS_EVENT, PLAYER_3D_EVENT, TEMPLATE_NOTES } from "./game-rules";
+import { playability } from "./game-playable";
 import type { ChatImage } from "./llm";
 import { PdfRenderError } from "./pdfrender";
 import { stateDir } from "./state";
@@ -670,42 +671,6 @@ function audit(project: Json, scenes?: Set<string>): string[] {
   return warnings;
 }
 
-/** Behaviors the engine moves with the arrows by itself (each can be told not to), and objects that are made to be touched. */
-const SELF_STEERED = /^(PlatformBehavior::PlatformerObjectBehavior|TopDownMovementBehavior::TopDownMovementBehavior|Physics3D::PhysicsCharacter3D|Physics3D::PhysicsCar3D)$/;
-const TOUCHED = /^(DraggableBehavior::Draggable)$|Button|Joystick|TextInput/;
-/** An instruction or a line of code that reads the keys, the pointer or a gamepad. */
-const LISTENS = /Key(FromText)?(Just)?(Pressed|Released)|AnyKey|MouseButton|SourisSurObjet|CursorX|CursorY|MouseX|MouseY|Touch|Gamepad|isKeyPressed|wasKey|getInputManager|addEventListener/;
-
-/** What would make the game a poor one to play though nothing in it is wrong: said by game_check, before the agent calls it ready. */
-function playability(project: Json): string[] {
-  const found: string[] = [];
-  const own = new Set(asArray(project.eventsFunctionsExtensions).map((e: Json) => String(e?.name)));
-  const shared = asArray(project.objects);
-  const answers = (o: Json) => TOUCHED.test(String(o?.type)) || asArray(o?.behaviors).some((b: Json) => (SELF_STEERED.test(String(b?.type)) && b.ignoreDefaultControls !== true) || TOUCHED.test(String(b?.type)) || own.has(String(b?.type).split("::")[0]!));
-  const everything = JSON.stringify([asArray(project.layouts).map((l: Json) => l?.events), project.externalEvents, project.eventsFunctionsExtensions]);
-  const anything = asArray(project.layouts).some((l: Json) => asArray(l?.instances).length || asArray(l?.events).length);
-  if (anything && !LISTENS.test(everything) && ![...shared, ...asArray(project.layouts).flatMap((l: Json) => asArray(l?.objects))].some(answers)) {
-    found.push("Nothing in the game answers the person: no rule reads a key, the mouse or a touch, and no object moves by itself with the arrows. Unless it is only to be watched, give the player controls (game_catalog \"key pressed\", a Platformer or Top-down behavior, or game_template player-3d).");
-  }
-  for (const layout of asArray(project.layouts)) {
-    const solid = new Set([...shared, ...asArray(layout?.objects)].filter((o: Json) => String(o?.type).startsWith("Scene3D::")).map((o: Json) => o.name));
-    if (!asArray(layout?.instances).some((i: Json) => solid.has(i?.name))) continue;
-    const rules = JSON.stringify(layout.events ?? []);
-    if (!asArray(layout.layers).some((l: Json) => asArray(l?.effects).some((e: Json) => /Light$/.test(String(e?.effectType)))) && !/THREE\.\w*Light|::\w*Light/.test(rules)) {
-      found.push(`The 3D scene "${layout.name}" has no light, so lit things in it are black: give its base layer the effects Scene3D::HemisphereLight and Scene3D::DirectionalLight (isCastingShadow for shadows).`);
-    }
-    if (!/Scene3D::(SetCamera|TurnCamera|Camera)|scene3d\.camera|getThreeCamera/.test(rules) && !/Scene3D::(SetCamera|TurnCamera)|scene3d\.camera|ThirdPerson|FirstPerson/.test(everything)) {
-      found.push(`Nothing places the camera in the 3D scene "${layout.name}", so it is seen flat from above: copy game_template player-3d (a camera behind the player) or camera-3d.`);
-    }
-  }
-  const code = asArray(project.layouts).some((l: Json) => /"inlineCode":"(?:[^"\\]|\\.){600,}/.test(JSON.stringify(l?.events ?? [])));
-  const has = (name: string) => [project, ...asArray(project.layouts)].some((h: Json) => asArray(h?.variables).some((v: Json) => v?.name === name && v.type === "structure" && asArray(v.children).length));
-  if (code && !has(FEEL_VARIABLE.name)) {
-    found.push("The game has rules in JavaScript but no Feel variable, so the person cannot change how it plays without reading code: keep the speeds, jump, gravity and camera distance in it (game_template feel) and read them from there every frame. They then have them as sliders in the menu, while they play.");
-  }
-  return found;
-}
-
 const objectTypeKnown = (type: string, project: Json): boolean =>
   catalog.extensions.some((e) => e.objects.some((o) => o.type === type)) || asArray(project.eventsFunctionsExtensions).some((e: Json) => asArray(e?.eventsBasedObjects).some((o: Json) => `${e.name}::${o?.name}` === type));
 const behaviorTypeKnown = (type: string, project: Json): boolean =>
@@ -1046,13 +1011,6 @@ const EVENT_TEMPLATES: Record<string, Json> = {
   variable: { name: "Score", type: "number", value: 0 },
   "variable-structure": { name: "Player", type: "structure", children: [{ name: "Health", type: "number", value: 100 }] },
   "object-group": { name: "Enemies", objects: [{ name: "Enemy1" }, { name: "Enemy2" }] },
-};
-
-const TEMPLATE_NOTES: Record<string, string> = {
-  js: " A rule in JavaScript, run every frame; insert it into a scene's events. Use it when the engine's own actions cannot do the thing. Keep every number a person would tune in the Feel variable (kind feel), and the keys through gdjs.evtTools.input.isKeyPressed(runtimeScene, \"Space\") so the phone's pad has them.",
-  "player-3d": " A whole 3D player in one rule: it walks, jumps, stands on and is stopped by every 3D box (turned and sloping ones too), with the camera behind it. It needs a 3D object called Player standing on a box, lights on the base layer, and the global variables from kinds feel and controls. Insert it into the scene's events as it is, then add your own rules after it: coins, doors, enemies. Do not write a camera rule beside it.",
-  feel: " The numbers that decide how the game plays, for the project's variables (path: variables). Every number in a structure called Feel is a slider in the game's menu, which the person moves while they play: name them as a person would say them, and read them in rules every frame, never once at the start. These are the ones player-3d reads; add your game's own.",
-  controls: " What each key does, in a word, for the project's variables (path: variables): the name is the key as the rule reads it (Space, x, Return), the value is what the button says on a phone's pad and in the menu's Controls. The arrows and WASD need none.",
 };
 
 function templateFor(args: Record<string, any>): { ok: boolean; text: string } {

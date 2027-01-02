@@ -1159,7 +1159,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   checks it and passes it to Autora as `{autoraGame:true, ...}`. **Feel** (`feelOf`/`writeFeel`/`liveChange` in `src/lib/panacea/apps/game.ts`): every number of a
   structure variable called `Feel`, bound as `feel.<Name>`, and the movers' and bodies' settings; `POST /panel` keeps one and returns `live`, which goes to the
   running game as `autoraGameCmd:"live"` so it need not start again. Any other change made elsewhere restarts a playing game 1.5 s after the last one
-  (`playAsChanged` in `rail.js`). `game_check` adds `playability()` (nothing answers the person, no light or camera in 3D, code with no Feel);
+  (`playAsChanged` in `rail.js`). `game_check` adds `playability()` in `server/game-playable.ts` (nothing answers the person, no light or camera in 3D, code with no Feel);
   `server/game-rules.ts` is the 3D player the agent copies (`game_template player-3d`). Example: `docs/examples/skate-3d/`. Test: `tests/ui-game-play.test.ts`.
   **Trap:** `focus()` on a frame that is already its page's active element does nothing, even when the page itself has lost the keys (GDevelop's preview dialog
   holds them and lets go of them as it closes), so a game started that heard no key: `giveKeysToGame` waits for the dialog, then focuses the window first. It

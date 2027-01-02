@@ -84,3 +84,11 @@ export const CONTROLS_VARIABLE = { name: "Controls", type: "structure", children
 const jsRule = (inlineCode: string) => ({ type: "BuiltinCommonInstructions::JsCode", inlineCode, parameterObjects: "", useStrict: true, eventsSheetExpanded: false });
 export const PLAYER_3D_EVENT = jsRule(PLAYER_3D);
 export const JS_EVENT = jsRule('// runtimeScene is the scene; gdjs is the engine, THREE draws the 3D.\nconst player = runtimeScene.getObjects("Player")[0];\n');
+
+/** What the agent is told with each of them. */
+export const TEMPLATE_NOTES: Record<string, string> = {
+  js: " A rule in JavaScript, run every frame; insert it into a scene's events. Use it when the engine's own actions cannot do the thing. Keep every number a person would tune in the Feel variable (kind feel), and the keys through gdjs.evtTools.input.isKeyPressed(runtimeScene, \"Space\") so the phone's pad has them.",
+  "player-3d": " A whole 3D player in one rule: it walks, jumps, stands on and is stopped by every 3D box (turned and sloping ones too), with the camera behind it. It needs a 3D object called Player standing on a box, lights on the base layer, and the global variables from kinds feel and controls. Insert it into the scene's events as it is, then add your own rules after it: coins, doors, enemies. Do not write a camera rule beside it.",
+  feel: " The numbers that decide how the game plays, for the project's variables (path: variables). Every number in a structure called Feel is a slider in the game's menu, which the person moves while they play: name them as a person would say them, and read them in rules every frame, never once at the start. These are the ones player-3d reads; add your game's own.",
+  controls: " What each key does, in a word, for the project's variables (path: variables): the name is the key as the rule reads it (Space, x, Return), the value is what the button says on a phone's pad and in the menu's Controls. The arrows and WASD need none.",
+};
