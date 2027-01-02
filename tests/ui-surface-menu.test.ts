@@ -132,7 +132,7 @@ async function main() {
       assert.equal(await menu.count(), 0);
     });
 
-    await test("Ask Autora finds a tool as you type, with Ask as the last row; a question finds none (S-M9)", async () => {
+    await test("Ask Autora finds a tool as you type, with Ask and Show me how as the last rows; a question finds none (S-M9)", async () => {
       await page.locator(".pa-surface.is-image").focus();
       await page.keyboard.press("Shift+F10");
       await menu.waitFor();
@@ -145,7 +145,9 @@ async function main() {
       assert.deepEqual(got.slice(-2), ["Ask Autora: “export p”", "Show me how: “export p”"]);
       assert.equal(await found.getByRole("option", { selected: true }).innerText().then((t) => t.startsWith("Export PNG")), true, "the first find is picked");
       await field.press("ArrowUp");
-      assert.match(await found.getByRole("option", { selected: true }).innerText(), /^Ask Autora/, "up wraps to Ask");
+      assert.match(await found.getByRole("option", { selected: true }).innerText(), /^Show me how/, "up wraps to the last row");
+      await field.press("ArrowUp");
+      assert.match(await found.getByRole("option", { selected: true }).innerText(), /^Ask Autora/, "and Ask is over it");
       await field.fill("make the sky brighter");
       got = await rows();
       assert.deepEqual(got, ["Ask Autora: “make the sky brighter”", "Show me how: “make the sky brighter”"], "a question finds no tool");

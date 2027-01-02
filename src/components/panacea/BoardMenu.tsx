@@ -625,7 +625,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
   /** Docked, a menu of a few groups and no icons (the canvas's) shows what is in them at once (S-F2b). */
   const inline = docked && !row.length && root.length <= 7;
   const iconButton = (it: BarIcon) => (
-    <button key={it.label} type="button" role="menuitem" data-icon={it.label} aria-label={it.label} aria-description={it.why}
+    <button key={it.label} type="button" role="menuitem" data-icon={it.label} aria-label={it.label} aria-description={it.why || undefined}
       title={`${it.label}${it.why ? ` (${it.why})` : ""}${it.keys ? ` · ${keyLabel(it.keys)}` : ""}`}
       aria-pressed={it.on === undefined ? undefined : it.on}
       className={`${it.on ? "is-on" : ""}${it.why === "Pinned" ? " is-pinned" : it.why === "Used often" ? " is-used" : ""}`.trim() || undefined}

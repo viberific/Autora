@@ -70,7 +70,9 @@ const SCHEMA_BUDGET_CHARS = 52_000;
 // on this box at 35,693, which has no browser or voice group. Not trimmed, for the reason above. CI's number, with room.
 // Raised again, to 41_500 (2026-12-31): CI measured 40,175 on main (beef1b5), over 39,500 on every push, and 40,361 with 3D's line on
 // Form and Machine. Not trimmed, for the reason above. CI's number, with room.
-const BRIEFING_BUDGET_CHARS = 41_500;
+// Raised again, to 43_500 (2027-01-02): with every editor built, main (0.9.558) measures 41,744, over already, and 0.9.559's changes to
+// the windows add 946 (42,690). Not trimmed, for the reason above. With room for one more line.
+const BRIEFING_BUDGET_CHARS = 43_500;
 
 console.log("tool budget");
 

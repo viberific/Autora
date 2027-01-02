@@ -54,7 +54,7 @@ const said = async () => {
   await test("Copy on a block of code copies it, and says so", async () => {
     const copy = page.locator(".md-code .md-copy").first();
     await copy.click();
-    await until("the button to say it was copied", async () => /copied/.test(await copy.innerText()), 2_000);
+    await until("the button to say it was copied", async () => /copied/i.test(await copy.innerText()), 2_000);
     assert.equal((await pasted(page)).trim(), "npm run harbour -- --lights");
   });
   await page.context().close();

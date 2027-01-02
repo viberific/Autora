@@ -81,7 +81,7 @@ test("New is four short groups, each kind once, and each opens with no turn or s
   const kinds = NEW_GROUPS.flatMap((g) => g.entries.map((e) => e.kind));
   assert.equal(new Set(kinds).size, kinds.length, "each kind once");
   for (const e of NEW_GROUPS.flatMap((g) => g.entries)) {
-    const opens = ["docx", "xlsx", "pptx", "board", "flowchart"].includes(e.kind) || openRoute(e.kind, "s") !== null;
+    const opens = ["docx", "xlsx", "pptx", "board", "flowchart", "table"].includes(e.kind) || openRoute(e.kind, "s") !== null;
     assert.ok(opens !== Boolean(e.ask), `${e.label} either opens blank work or starts a sentence, not both`);
     if (e.ask) assert.ok(e.label.endsWith("…") && e.ask.endsWith(" "), `${e.label} says it goes on, and the sentence waits to be finished`);
   }

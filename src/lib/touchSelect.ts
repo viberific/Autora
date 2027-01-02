@@ -75,6 +75,13 @@ export function useHoldToSelect(opts: HoldOptions): Hold {
     press.current = null;
   }, []);
   useEffect(() => cancel, [cancel]);
+  // Any new press ends a hold, wherever it lands: the menu a hold opens is drawn over the surface and keeps its presses to itself,
+  // and the click of the lift may never come (longPressClick.ts), so a flag left set ate the first tap in that menu.
+  useEffect(() => {
+    const fresh = () => { held.current = false; };
+    window.addEventListener("pointerdown", fresh, true);
+    return () => window.removeEventListener("pointerdown", fresh, true);
+  }, []);
 
   const props: HoldHandlers = {
     onPointerDown: (e) => {
