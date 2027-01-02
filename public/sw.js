@@ -41,6 +41,20 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+/** The new shell kept. A release names new files: what the one before it used is dropped, or the cache grows with every
+    update. Anything of this release that is not named in the shell is fetched again the first time it is wanted. */
+async function keepShell(response) {
+  const cache = await caches.open(CACHE);
+  const before = await cache.match("/").then((hit) => hit && hit.text());
+  const now = await response.clone().text();
+  await cache.put("/", response);
+  if (!before || before === now) return;
+  for (const request of await cache.keys()) {
+    const { pathname } = new URL(request.url);
+    if (pathname.startsWith("/assets/") && !now.includes(pathname)) await cache.delete(request);
+  }
+}
+
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET") return;
@@ -62,8 +76,7 @@ self.addEventListener("fetch", (event) => {
           // A frame's page (the PDF window's editor) is a navigation too, but
           // it is not the shell.
           if (response.ok && request.destination === "document") {
-            const copy = response.clone();
-            caches.open(CACHE).then((cache) => cache.put("/", copy)).catch(() => {});
+            event.waitUntil(keepShell(response.clone()).catch(() => {}));
           }
           return response;
         })

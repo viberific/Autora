@@ -214,7 +214,8 @@ export function sheetMotion(root: HTMLElement, host: SheetHost): SheetMotion {
   const toLevel = () => {
     halt();
     if (press?.active) return;
-    if (root.classList.contains("is-beside") || typeof root.animate !== "function" || matchMedia("(prefers-reduced-motion: reduce)").matches) { settle(); return; }
+    // Off the screen (another page is open) there is nothing to move, and nothing of it can be measured.
+    if (!root.getClientRects().length || root.classList.contains("is-beside") || typeof root.animate !== "function" || matchMedia("(prefers-reduced-motion: reduce)").matches) { settle(); return; }
     begin();
     const from = shown, to = room!.rest[host.level()];
     // Held here until the glide takes over: one cut short is somewhere between its two ends.

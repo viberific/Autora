@@ -5024,7 +5024,7 @@ async function startServer() {
         const at = jobs.findIndex((j) => j.id === id);
         if (at < 0) return null;
         const { input, memory } = flowFromJob(jobs[at]);
-        const made = flowService.adopt(input, { memory, created: jobs[at].created });
+        const made = flowService.adopt(input, { memory, created: jobs[at].created, legacy: id });
         jobs.splice(at, 1);
         saveJobs();
         return made;

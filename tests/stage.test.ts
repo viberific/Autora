@@ -87,6 +87,7 @@ test("the plan docked above the message box: unfinished, or the latest turn's", 
   assert.equal(dockedPlan([turn(plan(2, "completed", "completed")), later]), null);
   assert.equal(dockedPlan([turn(page(1), plan(2, "completed", "completed"))]), null, "a finished one leaves the dock for the thread");
   assert.equal(dockedPlan([turn(page(1), widget(2))]), null);
+  assert.equal(dockedPlan([turn(plan(2, "completed", "in-progress"))], false), null, "the turn is over: the thread says how far it got");
 });
 
 test("a widget from an earlier turn is a record, not the pinned thing", () => {

@@ -57,6 +57,9 @@ class Clip {
   private rest: ReturnType<typeof setTimeout> | undefined;
   /** The editor playing it: from which moment, when that was, the last moment asked for, and when. */
   private run: { time: number; at: number; last: number; seen: number } | null = null;
+  /** Being moved on to another moment: since when; and how long the last move took, in seconds. */
+  private moving: number | null = null;
+  private slow = 0;
   /** When it was last seen that two places in the picture show this clip, at two moments: one <video> cannot play both. */
   private shared = -Infinity;
   /** The browser said nothing of the last picture it was asked for: the page is out of sight. */
@@ -153,6 +156,7 @@ class Clip {
     run.last = time;
     run.seen = now;
     if (video.seeking || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return this.shown;
+    if (this.moving !== null) { this.slow = Math.min(1, (now - this.moving) / 1000); this.moving = null; }
     // A clip that was sped up or slowed down: how fast the editor goes through it, once that is more than being asked late.
     const gone = (now - run.at) / 1000, went = time - run.time;
     const speed = Math.abs(went - gone) < LATE + gone * 0.06 ? 1 : went / gone;
@@ -162,7 +166,8 @@ class Clip {
     const rate = Math.min(16, Math.max(0.1, speed * (Math.abs(behind) < 0.05 ? 1 : Math.max(0.25, 1 + behind * 1.5))));
     if (Math.abs(rate - video.playbackRate) > 0.06) video.playbackRate = Math.abs(rate - 1) < 0.06 ? 1 : rate;
     const picture = this.draw(video.currentTime);
-    if (behind > DRIFT && !video.ended) video.currentTime = time;
+    // Moved on to where the editor will be by the time the move is done: aimed at where it is now, a slow machine was behind again each time.
+    if (behind > DRIFT && !video.ended) { this.moving = now; video.currentTime = time + speed * this.slow; }
     else if (behind < -DRIFT) video.pause();
     else if (video.paused && !video.ended) void video.play().catch(() => undefined);
     return picture;

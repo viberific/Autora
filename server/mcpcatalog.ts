@@ -206,7 +206,7 @@ export const CATALOG: CatalogEntry[] = [
     title: "Sequential thinking",
     summary: "A structured tool for working through a problem step by step.",
     better: "Helps with long, branching reasoning.",
-    keywords: ["think step by step", "plan"],
+    keywords: ["think step by step"],
     command: "npx",
     args: ["-y", "@modelcontextprotocol/server-sequential-thinking"],
   },
@@ -297,6 +297,11 @@ function hasWord(text: string, word: string): boolean {
   return new RegExp(`(^|[^a-z0-9])${esc}([^a-z0-9]|$)`).test(text);
 }
 
+/** Words everybody uses, which say nothing on their own about a server: "the plan", "a table", "my address". They add to a word that
+    does, and one of them alone suggests nothing. */
+const EVERYDAY = new Set(["issue", "issues", "branch", "commit", "query", "table", "schema", "news", "look up", "route", "distance", "address",
+  "nearby", "directions", "library", "framework", "docs", "files", "folder", "directory", "documents"]);
+
 export function suggested(
   options: {
     /** Server names already set up on this install. */
@@ -319,7 +324,7 @@ export function suggested(
     const needs = entry.needs ?? [];
     const haveKey = needs.filter((n) => secrets.has(n.env.toUpperCase()));
     const words = entry.keywords.filter((k) => k.length > 2 && hasWord(text, k.toLowerCase()));
-    if (haveKey.length === 0 && words.length === 0) continue;
+    if (haveKey.length === 0 && words.every((k) => EVERYDAY.has(k))) continue;
 
     /* A key they already hold outranks a word they said: one is a fact about
        the install, the other is a subject that came up. */

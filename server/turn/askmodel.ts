@@ -264,14 +264,13 @@ export async function askModel(run: TurnRun): Promise<ChatTurn | null> {
       }
 
       if (again) {
-        /* A quiet model is the one retry the person would otherwise sit through blind: the line under the thread
-           says so, and the Logs page keeps it. */
-        if (stalled) {
-          run.emit("system.log", "system", {
-            message: `${vendorLabel(answering.provider)} (${answering.model}) went quiet: ${detail}. Asked again.`,
-            quiet: true, activity: `${vendorLabel(answering.provider)} went quiet; asking again`,
-          });
-        }
+        /* The wait before it is asked again can be most of a minute: the line under the thread says who is not answering,
+           and the Logs page keeps it. */
+        const who = vendorLabel(answering.provider);
+        run.emit("system.log", "system", {
+          message: `${who} (${answering.model}) ${stalled ? "went quiet" : "did not answer"}: ${detail}. Asked again.`,
+          quiet: true, activity: stalled ? `${who} went quiet; asking again` : `${who} is not answering; asking again`,
+        });
         await sleep(retryDelay(attempt, err instanceof ProviderError ? err.retryAfterMs : null));
         continue;
       }

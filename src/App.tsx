@@ -8,6 +8,9 @@ import { derive, isRunning, type Cell, type Derived } from "./lib/derive";
 import { share } from "./lib/share";
 import { every, readJson } from "./lib/poll";
 import { useThreadsUnread } from "./lib/threadsUnread";
+import { ask, sayTrouble, whyNot } from "./lib/ask";
+import { joined, useComposerDraft, withCommand } from "./lib/useComposerDraft";
+import { Trouble } from "./components/Trouble";
 import { paintChrome, type Chrome } from "./lib/chrome";
 import { Kind, type AutoraEvent, type BrowserState, type ReactionFace } from "./lib/types";
 import { setLiveFields, setLiveFrame, setLivePaneOwns, setLiveTabs } from "./lib/liveFrame";
@@ -28,7 +31,7 @@ import { ResizeHandle } from "./components/ResizeHandle";
 import { RAIL, setRailWidth, usePane } from "./lib/panes";
 import { useRailLayout } from "./lib/railfit";
 import { useRowFit } from "./lib/rowfit";
-import { clearOfficePick, getOfficePick, pickLabel, pickSentence, useOfficePick } from "./lib/officeSelection";
+import { clearOfficePick, setOfficePick, getOfficePick, pickLabel, pickSentence, useOfficePick } from "./lib/officeSelection";
 import { emitOfficePush, officeBack, resetOffice, setOfficeState, useOfficeState, type OfficeKind } from "./lib/officedesk";
 import { resetDesk, setDeskState, useDeskState } from "./lib/pdfdesk";
 import { emitVideoCommand, resetVideo, setVideoState, useVideoState } from "./lib/opencut";
@@ -234,6 +237,8 @@ export function App() {
   const [incognitoId, setIncognitoId] = useState<string | null>(null);
   /** The same, for the poll and the unload handler, which are set up once. */
   const incognitoRef = useRef<string | null>(null);
+  const openChat = useRef(sessionId);
+  openChat.current = sessionId;
 
   /** This month's spend, for the bar over the composer. Read here, never
       written: the ledger is the turns' own, one row each as they finish. */
@@ -245,16 +250,11 @@ export function App() {
       one frame at a time and never accumulates, so re-rendering on it costs a
       picture swap and nothing else. */
   const [browser, setBrowser] = useState<BrowserState | null>(null);
-  const [draft, setDraft] = useState("");
-  /* Files on their way out with the next message. Uploaded the moment they
-     were picked or taken, so what is held here is already an artifact id and
-     Send does not have to wait for a photograph to travel. */
-  const [attached, setAttached] = useState<Attachment[]>([]);
-  /** Notebooks going with the next message, and whether the picker is open. */
-  const [attachedBooks, setAttachedBooks] = useState<NotebookRef[]>([]);
+  /* The message box, each chat its own (lib/useComposerDraft.ts). Files are uploaded the moment they are picked or taken,
+     so what is held is already an artifact id and Send does not have to wait for a photograph to travel; `attachedFolders`
+     are project folders from Artifacts (the files in them go, and the chat joins the project). */
+  const { draft, attached, attachedBooks, attachedFolders, change: changeDraft, setDraft, setAttached, setAttachedBooks, setAttachedFolders } = useComposerDraft(sessionId, incognitoId);
   const [libraryOpen, setLibraryOpen] = useState(false);
-  /** Project folders from Artifacts going with the next message (the files in them go, and the chat joins the project), and whether that picker is open. */
-  const [attachedFolders, setAttachedFolders] = useState<Array<{ id: string; name: string }>>([]);
   const [artifactsOpen, setArtifactsOpen] = useState(false);
   /** The toolbox: the apps the person opens themselves, with a new blank file. */
   const [sessionsLoaded, setSessionsLoaded] = useState(false);
@@ -350,17 +350,20 @@ export function App() {
   const focusComposer = useCallback(() => composerRef.current?.focus(), []);
   // The frames' pins kept on the server (MN-2): a browser that has not seen them starts with them.
   useEffect(() => { void pullFrameStore(); }, []);
+  /** The start of a sentence, under whatever is being written, with the caret at its end. */
+  const addSentence = useCallback((text: string) => {
+    setDraft((now) => joined(now, text));
+    window.setTimeout(() => focusComposerAt(composerRef.current?.value.length ?? 0), 0);
+  }, [setDraft, focusComposerAt]);
   // New's Apps, Table and Web page (lib/panacea/newWork.ts) start a sentence to Autora here, for the person to finish.
   useEffect(() => {
     const start = (e: Event) => {
       const text = (e as CustomEvent<unknown>).detail;
-      if (typeof text !== "string") return;
-      setDraft(text);
-      focusComposerAt(text.length);
+      if (typeof text === "string") addSentence(text);
     };
     window.addEventListener(DRAFT_EVENT, start);
     return () => window.removeEventListener(DRAFT_EVENT, start);
-  }, [focusComposerAt]);
+  }, [addSentence]);
   /** The strip the message box lives in. The scheduled-task notices sit on
       its top edge, so its geometry is published to CSS and kept current. */
   const composerEl = useRef<HTMLDivElement>(null);
@@ -379,6 +382,7 @@ export function App() {
 
   useEffect(() => {
     let alive = true;
+    let asked = new URLSearchParams(location.search).get("session");
     const load = () =>
       fetch("/api/sessions")
         .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`sessions: HTTP ${r.status}`))))
@@ -389,15 +393,17 @@ export function App() {
           if (!alive || !Array.isArray(rows)) return;
           setSessions(rows);
           setSessionsLoaded(true);
-          // Functional update so polling never needs `sessionId` as a dep --
-          // otherwise every session switch restarts the poll. A session that
-          // has been deleted gives way to the newest one.
-          setSessionId((current) =>
-            // A session that is not in the list because it is never written
-            // down -- incognito -- is still the one that is open.
-            current && (rows.some((r: SessionRow) => r.id === current) || current === incognitoRef.current)
-              ? current
-              : rows.length > 0 ? rows[0].id : null);
+          /* The open chat, read through a ref so polling never restarts when another is opened. One that is in the list
+             stays, and so does an incognito one, which is never listed. One that is gone gives way to the newest, and
+             says so when it was asked for by its address. */
+          const open = openChat.current;
+          if (open && (open === incognitoRef.current || rows.some((r: SessionRow) => r.id === open))) return;
+          if (open && open === asked) {
+            sayTrouble("That chat is not here any more. This is your latest one.");
+            history.replaceState(null, "", rows[0]?.id ? `?session=${rows[0].id}` : location.pathname);
+          }
+          asked = null;
+          setSessionId(rows[0]?.id ?? null);
         })
         .catch(() => undefined);
     void load();
@@ -725,14 +731,14 @@ export function App() {
   }, [outbox]);
   useEffect(() => { setOutbox([]); }, [sessionId]);
 
-  const send = useCallback(async (spoken?: string, interrupt?: boolean, provisional?: string) => {
+  const send = useCallback(async (spoken?: string, interrupt?: boolean, provisional?: string, again?: Attachment[]) => {
     const typed = (spoken ?? draft).trim();
     /* What they pointed at in a document's pages goes in front of what they say about it. */
     const pointed = getOfficePick();
     const text = pointed && pointed.session === sessionId && typed ? `${pickSentence(pointed)}\n${typed}` : typed;
     /* A dictated turn carries nothing but words, and a message may be nothing
        but files: "look at this" with the photo is a whole request. */
-    const files = spoken === undefined ? attached : [];
+    const files = spoken === undefined ? attached : again ?? [];
     const books = spoken === undefined ? attachedBooks : [];
     const folders = spoken === undefined ? attachedFolders : [];
     if ((!text && files.length === 0 && books.length === 0 && folders.length === 0) || !sessionId) return;
@@ -786,22 +792,24 @@ export function App() {
     if (!res?.ok) {
       setOutbox((list) => list.filter((m) => m.id !== outgoing.id));
       if (spoken === undefined) {
-        setDraft((now) => now || text);
+        setDraft((now) => now || typed, sessionId);
         // The files are not lost either: the artifacts are still there, so
         // the chips come back and Send can be pressed again.
-        setAttached((now) => (now.length > 0 ? now : files));
-        setAttachedBooks((now) => (now.length > 0 ? now : books));
-        setAttachedFolders((now) => (now.length > 0 ? now : folders));
+        setAttached((now) => (now.length > 0 ? now : files), sessionId);
+        setAttachedBooks((now) => (now.length > 0 ? now : books), sessionId);
+        setAttachedFolders((now) => (now.length > 0 ? now : folders), sessionId);
+        if (pointed && typed) setOfficePick(pointed);
       }
-      setNotice("Could not reach the server; your message was not sent.");
+      setNotice(`${await whyNot(res)}. Your message was not sent.`);
     }
-  }, [draft, attached, attachedBooks, attachedFolders, sessionId, speaking, prime]);
+  }, [draft, attached, attachedBooks, attachedFolders, sessionId, speaking, prime, setDraft, setAttached, setAttachedBooks, setAttachedFolders]);
 
   /** Put files into the message: up to the artifacts store now, into a chip
       beside the box while they travel, and into the message as their ids. */
   const addFiles = useCallback(async (files: File[]) => {
     if (files.length === 0) return;
     setNotice(null);
+    const chat = sessionId ?? undefined;
     for (const file of files) {
       if (file.size > MAX_UPLOAD_BYTES) {
         setNotice(`${file.name} is ${sizeLabel(file.size)}; the limit is ${sizeLabel(MAX_UPLOAD_BYTES)}.`);
@@ -810,18 +818,18 @@ export function App() {
       setAttaching((n) => n + 1);
       try {
         const attachment = await uploadAttachment(file);
-        setAttached((list) => [...list, attachment]);
+        setAttached((list) => [...list, attachment], chat);
       } catch (err) {
         setNotice(errorMessage(err, `Could not attach ${file.name}.`));
       } finally {
         setAttaching((n) => n - 1);
       }
     }
-  }, []);
+  }, [sessionId, setAttached]);
 
   const dropAttachment = useCallback((id: string) => {
     setAttached((list) => list.filter((file) => file.id !== id));
-  }, []);
+  }, [setAttached]);
 
   /** Notebooks and saved files picked in the library go into the next message. */
   const addFromLibrary = useCallback((picked: { notebooks: NotebookRef[]; files: Attachment[] }) => {
@@ -830,7 +838,7 @@ export function App() {
       .map((b) => ({ id: b.id, title: b.title }))]);
     setAttached((list) => [...list, ...picked.files.filter((f) => !list.some((x) => x.id === f.id))
       .map((f) => ({ id: f.id, name: f.name, mime: f.mime, size: f.size }))]);
-  }, []);
+  }, [setAttached, setAttachedBooks]);
 
   /** Saved files and project folders picked from Artifacts go into the next message. */
   const addFromArtifacts = useCallback((picked: { files: Attachment[]; folders: Array<{ id: string; name: string }> }) => {
@@ -839,7 +847,7 @@ export function App() {
       .map((f) => ({ id: f.id, name: f.name, mime: f.mime, size: f.size }))]);
     setAttachedFolders((list) => [...list, ...picked.folders.filter((f) => !list.some((x) => x.id === f.id))
       .map((f) => ({ id: f.id, name: f.name }))]);
-  }, []);
+  }, [setAttached, setAttachedFolders]);
 
   const closeLibrary = useCallback(() => setLibraryOpen(false), []);
   const closeArtifacts = useCallback(() => setArtifactsOpen(false), []);
@@ -847,14 +855,13 @@ export function App() {
   /* The Code page hands a bigger change to the chat: the message box gets the start of it, to finish and send. */
   const codeToChat = useCallback((text: string) => {
     navigate("chat");
-    setDraft(text);
-    focusComposerAt(text.length);
-  }, [navigate, focusComposerAt]);
+    addSentence(text);
+  }, [navigate, addSentence]);
 
   const notebookToChat = useCallback((ref: NotebookRef) => {
     setAttachedBooks((list) => (list.some((b) => b.id === ref.id) ? list : [...list, ref]));
     navigate("chat");
-  }, [navigate]);
+  }, [navigate, setAttachedBooks]);
 
   // A notebook chip in the thread opens the notebook.
   useEffect(() => {
@@ -954,17 +961,13 @@ export function App() {
     endIncognito();
   }, [incognitoId, page, endIncognito]);
 
-  /* And the window going ends it: a reload, a closed tab, a phone put away.
-     The server has the same rule for a tab that dies without saying anything. */
+  /* And the window going ends it: a reload, a closed tab. Not `beforeunload`, which also comes when a file is downloaded
+     and when the person chooses to stay. The server has the same rule for a tab that dies without saying anything. */
   useEffect(() => {
     if (!incognitoId) return;
     const leaving = () => endIncognito();
     window.addEventListener("pagehide", leaving);
-    window.addEventListener("beforeunload", leaving);
-    return () => {
-      window.removeEventListener("pagehide", leaving);
-      window.removeEventListener("beforeunload", leaving);
-    };
+    return () => window.removeEventListener("pagehide", leaving);
   }, [incognitoId, endIncognito]);
 
   const newSession = useCallback(async () => {
@@ -1036,14 +1039,14 @@ export function App() {
 
   const live = status.state === "live";
   const away = useAway(live || !sessionId);
-  /** The to-do list docked above the message box (lib/stage.ts says which):
-      only in a live session -- a recorded one keeps its list in the thread. */
-  const dockPlan = useMemo(() => (live ? dockedPlan(view.buckets) : null), [live, view.buckets]);
   const nothingAttached = attached.length === 0 && attachedBooks.length === 0 && attachedFolders.length === 0;
 
   // Whether a turn is running now, read from the tail of the log so a reload
   // mid-turn comes back knowing one is in flight.
   const running = useMemo(() => isRunning(events), [events]);
+  /** The to-do list docked above the message box (lib/stage.ts says which): while the agent works, and only in a live
+      session -- a recorded one keeps its list in the thread. */
+  const dockPlan = useMemo(() => (live ? dockedPlan(view.buckets, running) : null), [live, view.buckets, running]);
 
   /** The agent has its hands on things: a turn is running and it is not
       stopped on a question for you. The browser is locked while this holds. */
@@ -1187,11 +1190,7 @@ export function App() {
   const rateReply = useCallback(
     async (turn: number, reply: number, up: boolean | null, reason?: string) => {
       if (!sessionId) return;
-      await fetch(`/api/sessions/${sessionId}/rating`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ turn, reply, up, reason }),
-      }).catch(() => undefined);
+      await ask("Your mark was not saved", `/api/sessions/${sessionId}/rating`, { turn, reply, up, reason });
     },
     [sessionId],
   );
@@ -1204,11 +1203,7 @@ export function App() {
   const reactTo = useCallback(
     async (turn: number, reply: number | undefined, face: ReactionFace | null) => {
       if (!sessionId) return;
-      await fetch(`/api/sessions/${sessionId}/reaction`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ turn, ...(reply === undefined ? {} : { reply }), by: "user", face }),
-      }).catch(() => undefined);
+      await ask("Your reaction was not saved", `/api/sessions/${sessionId}/reaction`, { turn, ...(reply === undefined ? {} : { reply }), by: "user", face });
     },
     [sessionId],
   );
@@ -1278,7 +1273,7 @@ export function App() {
     // No focus() -- on a phone that throws the keyboard over the thread you
     // were watching, which is the thing dictation was meant to avoid.
     setDraft((current) => (current ? `${current.replace(/\s+$/, "")} ${text}` : text));
-  }, []);
+  }, [setDraft]);
 
   const voiceReady = dictationSupported && canSpeak;
   /* An http page cannot have voice. The controls stay anyway, disabled, and
@@ -1311,7 +1306,7 @@ export function App() {
     setAttached((list) => (list.some((f) => f.id === file.id) ? list
       : [...list, { id: file.id, name: file.name, mime: file.mime, size: file.size }]));
     focusComposerAt(next.caret);
-  }, [fileTyping, draft, caret, focusComposerAt]);
+  }, [fileTyping, draft, caret, focusComposerAt, setAttached, setDraft]);
 
   // --------------------------------------------------------- slash commands --
   /** Where the highlight is in the "/" menu, and whether Escape put the
@@ -1327,11 +1322,7 @@ export function App() {
   /* The chat back to Autora: the agent's pill is taken off (server: POST /api/sessions/:id/agent). */
   const leaveChatAgent = useCallback(() => {
     if (!sessionId) return;
-    void fetch(`/api/sessions/${sessionId}/agent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ agent: null }),
-    }).catch(() => undefined);
+    void ask("This chat is still with that agent", `/api/sessions/${sessionId}/agent`, { agent: null });
     composerRef.current?.focus();
   }, [sessionId]);
 
@@ -1341,7 +1332,7 @@ export function App() {
     setDraft(next.text);
     setCaret(next.caret);
     focusComposerAt(next.caret);
-  }, [typing, draft, caret, focusComposerAt]);
+  }, [typing, draft, caret, focusComposerAt, setDraft]);
 
   /* How this chat works and what it may do without asking: both live on the
      server, per chat, and this is the one place they change. What the server
@@ -1437,7 +1428,7 @@ export function App() {
         break;
       case "retry": {
         const last = [...view.transcript].reverse().find((t) => t.role === "user");
-        if (last?.text) void send(last.text);
+        if (last?.text || last?.attachments?.length) void send(last.text, undefined, undefined, last.attachments);
         else setNotice("Nothing to send again yet.");
         break;
       }
@@ -1494,7 +1485,7 @@ export function App() {
         navigate(command.id);
         break;
     }
-  }, [stopTurn, send, view.transcript, newSession, closeBrowser, voiceReady, noVoiceEngine, live, toggleLive, navigate, sessionId, setSessionEffort, changeSession, modelChoices]);
+  }, [stopTurn, send, view.transcript, newSession, closeBrowser, voiceReady, noVoiceEngine, live, toggleLive, navigate, sessionId, setSessionEffort, changeSession, modelChoices, setDraft]);
 
   /** A row of the "/" menu: a command runs (or waits for its argument), a file is referenced. */
   const pickSlash = useCallback((item: SlashItem) => {
@@ -1554,8 +1545,8 @@ export function App() {
       : running ? "working" : "live";
 
   useEffect(() => {
-    paintChrome(chromeState, view.title);
-  }, [chromeState, view.title]);
+    paintChrome(chromeState, page === "chat" ? view.title : pageLabel(page));
+  }, [chromeState, view.title, page]);
 
   /** What the mark on the live button is doing.
    *
@@ -1604,7 +1595,7 @@ export function App() {
   useEffect(() => (sessionId ? onWordsBack(sessionId, (words) => {
     setDraft((now) => (now.trim() ? `${now}\n${words}` : words));
     setNotice("Could not reach the server; your message was not sent.");
-  }) : undefined), [sessionId]);
+  }) : undefined), [sessionId, setDraft]);
   const setSessionAskWhen = useCallback(
     (ask_when: string) => void changeSession({ ask_when }),
     [changeSession],
@@ -1837,9 +1828,9 @@ export function App() {
      when the new model costs more). */
   const switchModel = useCallback(() => {
     const text = "/model ";
-    setDraft(text);
+    changeDraft((now) => withCommand(now, text));
     focusComposerAt(text.length);
-  }, [focusComposerAt]);
+  }, [changeDraft, focusComposerAt]);
   const openHarnessLog = useCallback(() => openHarnessIssue(), []);
   // Stable, like every other handler the thread gets: a new function each
   // render would make every card in it redraw on every streamed word.
@@ -1851,10 +1842,7 @@ export function App() {
 
   /** A starting task goes into the box to be read and edited, not straight
       out: it is an example, and the person may want it slightly different. */
-  const startFrom = useCallback((text: string) => {
-    setDraft(text);
-    composerRef.current?.focus();
-  }, []);
+  const startFrom = addSentence;
 
   /** A suggestion tapped -- a next step, a task on a new chat: sent as it
       is, in this chat, without touching anything half-typed in the box. */
@@ -1868,7 +1856,7 @@ export function App() {
       // The card's own words name a new chat better than the instruction does.
       body: JSON.stringify({ text, ...(title ? { title } : {}) }),
     }).catch(() => null);
-    if (!res?.ok) setNotice("Could not reach the server; that was not sent.");
+    if (!res?.ok) setNotice(`${await whyNot(res)}. That was not sent.`);
   }, [sessionId, speaking, prime]);
   const suggestFromThread = useCallback(
     (text: string, title?: string) => void sendSuggestion(text, title),
@@ -1886,7 +1874,7 @@ export function App() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text, ...(title ? { title } : {}) }),
     }).catch(() => null);
-    if (!res?.ok) setNotice("Could not reach the server; that was not sent.");
+    if (!res?.ok) setNotice(`${await whyNot(res)}. That was not sent.`);
   }, [newSession, navigate]);
 
 
@@ -2070,7 +2058,7 @@ export function App() {
             onClick={() => setSessionsOpen(true)}
             title="Switch session"
           >
-            <span className={`ses-dot ${live ? "is-live" : ""}`} />
+            <span className={`ses-dot ${live && !away ? "is-live" : ""}`} />
             <span className="session-name">{currentName}</span>
             <IconChevron size={12} />
           </button>
@@ -2896,6 +2884,7 @@ export function App() {
         />
       )}
 
+      <Trouble />
       <LearnGuide state={lesson} sessionId={sessionId} onDoForMe={askForStep} />
 
       {!trash && !trashError && faultNote && (

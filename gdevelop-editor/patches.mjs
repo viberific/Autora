@@ -11,6 +11,14 @@ const SRC = "newIDE/app/src/";
 const play = (file) => fs.readFileSync(new URL(`./overlay/GDJS/Runtime/${file}`, import.meta.url), "utf8");
 
 export const PATCHES = [
+  // ---- GDevelop asked its own servers for its shop, its courses and its awards each time the editor opened. Autora has none of these: the
+  // question is answered here, before it is sent (overlay Autora/offline.js, loaded before anything that asks). ----
+  {
+    file: SRC + "index.js",
+    find: `import 'element-closest';`,
+    replace: `import './Autora/offline';
+import 'element-closest';`,
+  },
   // ---- A 3D box with no picture is its own colour. GDevelop draws its "missing picture" (a magenta mark) on it, over the tint the person
   // or the agent chose, so every plain box of a 3D game looked broken, in the editor and in the game. ----
   {

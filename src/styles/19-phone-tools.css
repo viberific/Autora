@@ -690,7 +690,7 @@ header.top .badge.mode-pill.is-dot { width: var(--top-pill-h); }
 .vendor-steps {
   margin: 8px 0 0; padding: 0 0 0 14px; list-style: none;
   display: flex; flex-direction: column; gap: 2px;
-  font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--fs-xs);
+  font-family: var(--mono); font-size: var(--fs-xs);
   color: var(--text-3); max-height: 180px; overflow-y: auto;
 }
 .vendor-steps li { position: relative; line-height: 1.45; overflow-wrap: anywhere; }

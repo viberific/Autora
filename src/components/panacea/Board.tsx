@@ -475,17 +475,17 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     quiet((d) => { const wins = d.windows ?? (d.windows = []); for (const id of missing) if (!wins.some((w) => w.id === id)) placeWindow(wins, id, engineBoxes[id]!); });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `winsKey` stands for the windows' content
   }, [hostedKey, ready, loaded, quiet, engineBoxes, winsKey]);
-  // The room there is for work, for the agent's Tidy: written once it has come to rest, not as a step.
-  const room = useRef<{ w: number; h: number } | null>(null);
+  // The room there is for work, for the agent's Tidy: written once it has come to rest, not as a step, and only once there is work.
+  const someWork = canvas.panels.length + canvas.surfaces.length + (canvas.windows?.length ?? 0) > 0;
   useEffect(() => {
-    if (!quiet || !loaded || !root.current) return;
+    if (!quiet || !loaded || !root.current || !someWork) return;
     const el = root.current;
     let rest = 0;
     const measure = () => {
       const r = workViewport(el);
       const w = Math.round(r.width), h = Math.round(r.height);
-      if (w < 200 || h < 200 || (room.current && Math.abs(room.current.w - w) < 24 && Math.abs(room.current.h - h) < 24)) return;
-      room.current = { w, h };
+      const was = canvasRef.current.room;
+      if (w < 200 || h < 200 || (was && Math.abs(was.w - w) < 24 && Math.abs(was.h - h) < 24)) return;
       quiet((d) => { d.room = { w, h }; });
     };
     const later = () => { window.clearTimeout(rest); rest = window.setTimeout(measure, 400); };
@@ -494,7 +494,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     watch.observe(el);
     window.addEventListener(SHEET_MOVED, later);
     return () => { window.clearTimeout(rest); watch.disconnect(); window.removeEventListener(SHEET_MOVED, later); };
-  }, [quiet, loaded]);
+  }, [quiet, loaded, someWork]);
   useLayoutEffect(() => { canvasRef.current = canvas; }, [canvas]);
   const boxesOf = useCallback((): WorkBox[] => {
     const current = canvasRef.current;

@@ -77,10 +77,11 @@ export function pickSurfaces(buckets: readonly Bucket[], liveBrowserSeq: number 
 /**
  * The to-do list docked above the message box, on every screen size: the same
  * plan the stage used to hold at the top, now where the eye already is while
- * typing. Only a plan with work left: once it is finished it is a card in the
- * thread. Null when there is none.
+ * typing. Only a plan with work left, and only while the agent works: once it is finished, or the turn ended with some of it
+ * undone, it is a card in the thread that says how far it got. Null when there is none.
  */
-export function dockedPlan(buckets: readonly Bucket[]): Extract<Cell, { kind: "todo" }> | null {
+export function dockedPlan(buckets: readonly Bucket[], working = true): Extract<Cell, { kind: "todo" }> | null {
+  if (!working) return null;
   const cell = pickSurfaces(buckets, null).find((s) => s.kind === "plan")?.cell;
   // A finished list leaves the dock and stays in the thread as a record of the work.
   return cell && cell.kind === "todo" && unfinished(cell) ? cell : null;

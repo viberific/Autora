@@ -86,8 +86,9 @@ export function flowRoutes(app: Express, deps: {
   /** "Edit as blocks" on an old schedule or trigger. */
   app.post("/api/flows/adopt", (req: Request, res: Response) => {
     const kind = req.body?.kind === "trigger" ? "trigger" : req.body?.kind === "job" ? "job" : null;
-    const made = kind ? deps.adopt(kind, String(req.body?.id ?? "")) : null;
-    if (!made) return res.status(404).json({ error: "There is no such schedule or trigger." });
+    // Pressed in another window already: the automation it became is the one to open.
+    const id = String(req.body?.id ?? ""), made = kind ? deps.adopt(kind, id) ?? flows.byLegacy(id) : null;
+    if (!made) return res.status(404).json({ error: "That schedule is not here any more. It was deleted, or already made into an automation: the list is up to date now." });
     log("info", "flows", `${req.body.id} became ${made.id}`);
     res.json({ flow: view(req, made) });
   });

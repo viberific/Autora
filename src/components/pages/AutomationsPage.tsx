@@ -104,6 +104,8 @@ export function AutomationsPage({
       await load();
       setOpen(opening(out.flow.id));
     } catch (err) {
+      // Made into blocks or deleted in another window: the list here is the old one.
+      await load();
       setError((err as Error).message);
     }
   };

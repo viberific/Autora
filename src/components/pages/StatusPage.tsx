@@ -1,3 +1,4 @@
+import { ask } from "../../lib/ask";
 import { useCallback, useEffect, useState } from "react";
 import type { SessionRow } from "../Sessions";
 import { sessionDot } from "../../lib/derive";
@@ -110,8 +111,7 @@ export function StatusPage({
     document.getElementById(hash)?.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [hash, snap.harness.length]);
   const fixed = async (id: string) => {
-    const res = await fetch(`/api/harness-issues/${encodeURIComponent(id)}/fixed`, { method: "POST" }).catch(() => null);
-    if (res?.ok) setGot((s) => s && ({ ...s, harness: s.harness.map((i) => (i.id === id ? { ...i, fixedAt: Math.floor(Date.now() / 1000) } : i)) }));
+    if (await ask("That was not marked as fixed", `/api/harness-issues/${encodeURIComponent(id)}/fixed`)) setGot((s) => s && ({ ...s, harness: s.harness.map((i) => (i.id === id ? { ...i, fixedAt: Math.floor(Date.now() / 1000) } : i)) }));
   };
   const openHarness = snap.harness.filter((i) => !i.fixedAt);
   // Only what went wrong is a row, the most troubled first: twenty full bars say nothing.
@@ -308,9 +308,8 @@ export function StatusPage({
                 className="btn tiny ghost"
                 onClick={async () => {
                   if (!(await sure(`Delete my_${t.name}?`))) return;
-                  void fetch(`/api/custom-tools/${encodeURIComponent(t.name)}`, { method: "DELETE" })
-                    .then((r) => { if (r.ok) setGot((s) => s && ({ ...s, custom: s.custom.filter((c) => c.name !== t.name) })); })
-                    .catch(() => undefined);
+                  if (await ask(`my_${t.name} was not deleted`, `/api/custom-tools/${encodeURIComponent(t.name)}`, undefined, "DELETE"))
+                    setGot((s) => s && ({ ...s, custom: s.custom.filter((c) => c.name !== t.name) }));
                 }}
               >
                 Delete
@@ -363,13 +362,9 @@ export function StatusPage({
                   "Delete every session and artifact past the limits above? Pinned sessions are kept.",
                 ))) return;
                 setPruning(true);
-                void fetch("/api/storage/prune", { method: "POST" })
-                  .then((r) => r.json())
-                  .then((body) => {
-                    if (body?.storage) setStorage(body.storage as Storage);
-                  })
-                  .catch(() => undefined)
-                  .finally(() => setPruning(false));
+                const body = await ask("Nothing was cleaned up", "/api/storage/prune").then((r) => r?.json()).catch(() => null);
+                if (body?.storage) setStorage(body.storage as Storage);
+                setPruning(false);
               }}
             >
               {pruning ? "Cleaning up…" : "Clean up old sessions now"}

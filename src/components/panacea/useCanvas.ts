@@ -288,6 +288,8 @@ export function useCanvas(sessionId: string, enabled = true) {
   const quietly = useCallback((fn: Edit) => {
     const next = structuredClone(live.current);
     fn(next);
+    // Most of this is looked at on every opening and changes nothing: then there is nothing to save, and no second window to refuse it.
+    if (JSON.stringify(next) === JSON.stringify(live.current)) return;
     localRevision.current += 1;
     put(next);
     schedule(false);

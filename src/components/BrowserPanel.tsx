@@ -1,3 +1,4 @@
+import { ask } from "../lib/ask";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { IconX } from "./Icons";
 import { readJson } from "../lib/poll";
@@ -24,11 +25,7 @@ export function useBrowserData(on: boolean, refreshOn: string | null) {
 }
 
 export async function setBookmark(url: string, title: string, remove: boolean) {
-  await fetch("/api/browser/bookmarks", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ url, title, remove }),
-  }).catch(() => undefined);
+  await ask(remove ? "The bookmark is still there" : "The bookmark was not saved", "/api/browser/bookmarks", { url, title, remove });
 }
 
 const size = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
@@ -83,7 +80,7 @@ function ListPanel({
         {kind === "history" && rows.length > 0 && (
           <button
             className="cell-act"
-            onClick={() => void fetch("/api/browser/history/clear", { method: "POST" }).then(onChanged)}
+            onClick={() => void ask("The history was not cleared", "/api/browser/history/clear").then(onChanged)}
           >
             Clear
           </button>
@@ -137,28 +134,28 @@ function ExtensionsPanel({ canUse, onClose, onNewTab }: { canUse: boolean; onClo
   }, []);
   useEffect(load, [load]);
 
-  const done = (r: Response) => r.json().then((d) => {
-    if (!r.ok) throw new Error(d.error ?? "That did not work.");
+  const done = (asked: Promise<Response>) => asked.then(async (r) => {
+    if (!r.ok) throw new Error((await r.json().catch(() => null))?.error ?? "That did not work.");
     setNote(null);
     setChanged(true);
     load();
-  }).catch((e: Error) => setNote(e.message)).finally(() => setBusy(false));
+  }).catch((e: Error) => setNote(e instanceof TypeError ? "Could not reach the server." : e.message)).finally(() => setBusy(false));
 
   const install = () => {
     if (!source.trim()) return;
     setBusy(true);
-    void fetch("/api/extensions/install", {
+    void done(fetch("/api/extensions/install", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source }),
-    }).then(done).then(() => setSource(""));
+    })).then(() => setSource(""));
   };
   const upload = (f: File) => {
     setBusy(true);
-    void fetch(`/api/extensions/upload?name=${encodeURIComponent(f.name)}`, { method: "POST", body: f }).then(done);
+    void done(fetch(`/api/extensions/upload?name=${encodeURIComponent(f.name)}`, { method: "POST", body: f }));
   };
   const patch = (id: string, body: object) =>
-    void fetch(`/api/extensions/item/${id}`, {
+    void done(fetch(`/api/extensions/item/${id}`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-    }).then(done);
+    }));
 
   return (
     <div className="shot-panel">
@@ -192,7 +189,7 @@ function ExtensionsPanel({ canUse, onClose, onNewTab }: { canUse: boolean; onClo
         {changed && (
           <p className="shot-panel-empty">
             Changes apply when the browser restarts.{" "}
-            <button className="cell-act" onClick={() => void fetch("/api/extensions/restart", { method: "POST" }).then(() => setChanged(false))}>
+            <button className="cell-act" onClick={() => void ask("The browser did not restart", "/api/extensions/restart").then((ok) => { if (ok) setChanged(false); })}>
               Restart browser
             </button>
           </p>

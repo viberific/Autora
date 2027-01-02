@@ -147,6 +147,14 @@ async function main() {
       app.decide = null;
     });
 
+    await test("a chat's change that is refused changes nothing of it", async () => {
+      const s = await app.newSession("Kept name");
+      const before = (await app.api("GET", "/api/sessions")).body.find((x: any) => x.id === s);
+      assert.equal((await app.api("PATCH", `/api/sessions/${s}`, { title: "  ", mode: "plan", permissions: "ask" })).status, 400);
+      const after = (await app.api("GET", "/api/sessions")).body.find((x: any) => x.id === s);
+      assert.deepEqual([after.title, after.mode, after.permissions], [before.title, before.mode, before.permissions]);
+    });
+
     console.log("the clock");
     await test("a time zone is chosen, schedules are planned on it, and it survives a restart", async () => {
       assert.equal((await app.api("PATCH", "/api/settings", { timezone: "Not/AZone" })).status, 400, "an unknown zone was taken as UTC");

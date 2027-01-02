@@ -110,6 +110,9 @@ try {
     assert.equal(adopted.body.flow.when.cron, "0 4 * * *");
     assert.deepEqual(adopted.body.flow.steps.map((s: any) => s.kind), ["run_command"]);
     assert.ok(!(await app.api("GET", "/api/jobs")).body.some((j: any) => j.id === job.body.id));
+    const again = await app.api("POST", "/api/flows/adopt", { kind: "job", id: job.body.id });
+    assert.equal(again.body.flow?.id, adopted.body.flow.id, "pressed in a second window, it opens the automation it became");
+    assert.equal((await app.api("POST", "/api/flows/adopt", { kind: "job", id: "never-was" })).status, 404);
   });
 } finally {
   await app.stop();

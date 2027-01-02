@@ -17,7 +17,7 @@ export function VersionsPanel({ sessionId, busy, onClose }: { sessionId: string;
   const [asking, setAsking] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    readJson<any>("/api/versions").then((d) => setList(d.versions ?? [])).catch(() => setList([]));
+    readJson<any>("/api/versions").then((d) => setList(d.versions ?? [])).catch(() => setNote("The versions could not be read. Close this and open it again."));
   }, []);
   useEffect(load, [load]);
 
@@ -30,7 +30,7 @@ export function VersionsPanel({ sessionId, busy, onClose }: { sessionId: string;
       if (!r.ok) throw new Error(d.error ?? "Could not restore that.");
       setList(d.versions ?? []);
       setNote("Restored. The previous state is the version below it, if you want it back.");
-    })).catch((e: Error) => setNote(e.message));
+    })).catch((e: Error) => setNote(e instanceof TypeError ? "Could not reach the server; nothing was changed." : e.message));
   };
 
   return (
@@ -40,7 +40,7 @@ export function VersionsPanel({ sessionId, busy, onClose }: { sessionId: string;
         <button className="shot-tool" onClick={onClose} aria-label="Close versions"><IconX size={13} /></button>
       </div>
       <div className="shot-panel-list">
-        {list === null && <p className="shot-panel-empty">Loading…</p>}
+        {list === null && !note && <p className="shot-panel-empty">Loading…</p>}
         {list?.length === 0 && <p className="shot-panel-empty">Nothing saved yet. A version is saved each time the agent finishes a turn that changed code.</p>}
         {list?.map((v, i) => (
           <div key={v.id} className="shot-ext">

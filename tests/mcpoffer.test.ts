@@ -13,7 +13,7 @@ import path from "node:path";
 
 process.env.AUTORA_STATE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "autora-mcpoffer-"));
 
-const { matchCatalog, fillEnvParams } = await import("../server/mcpcatalog");
+const { matchCatalog, suggested, fillEnvParams } = await import("../server/mcpcatalog");
 const { BROWSING_GUIDE, WEB_RESEARCH_GUIDE } = await import("../server/guides");
 const { planOffer } = await import("../server/mcpoffer");
 const { capabilityBriefing, findTool, runTool } = await import("../server/tools");
@@ -64,6 +64,13 @@ await test("requests are matched to the servers that fit", () => {
   assert.equal(fetch?.command, "uvx");
   assert.deepEqual(fetch?.args, ["--python", "3.13", "mcp-server-fetch"]);
   assert.deepEqual(matchCatalog("tell me a joke"), []);
+});
+
+await test("a word everybody uses suggests no server on its own", () => {
+  const ids = (text: string) => suggested({ text }).map((x) => x.id);
+  assert.deepEqual(ids("Plan the garden. A table of the files, and the issue with my address"), []);
+  assert.ok(ids("The pull request on my repo").includes("github"));
+  assert.ok(ids("A query for the postgres table").some((id) => /postgres/.test(id)));
 });
 
 await test("web research guidance names the enforced tiers and leaves browser use to the person", async () => {

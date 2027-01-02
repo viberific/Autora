@@ -31,6 +31,16 @@ async function main() {
       assert.equal(ev.at(-1)?.kind, "turn.agent.done");
     });
 
+    await test("a model that is down for a moment: who is not answering is said while it is asked again", async () => {
+      app.script.push({ status: 503, error: "overloaded" }, { text: "Up again." });
+      const s = await app.newSession();
+      const ev = await app.turn(s, "hi", 30_000);
+      assert.equal(texts(ev), "Up again.");
+      const said = ev.find((e) => e.kind === "system.log" && /did not answer/.test(String(e.payload.message)));
+      assert.ok(said, "the retry is said");
+      assert.match(String(said.payload.activity), /is not answering; asking again$/);
+    });
+
     await test("a model that stays quiet ends the turn with a readable error, after a few tries", async () => {
       app.seen.length = 0;
       app.script.push({ hang: true }, { hang: true }, { hang: true }, { hang: true }, { text: "never reached" });

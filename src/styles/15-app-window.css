@@ -51,7 +51,7 @@
 .pw-engine.is-windowless { overflow: visible; border: 0; background: transparent; box-shadow: none; border-radius: 0; }
 .pw-engine.is-windowless > .pw-engine-body { border-radius: var(--r-sm); }
 .pw-engine.is-windowless > .pw-engine-body > .app-pane { background: transparent; }
-.pw-engine.is-windowless::after { content: ""; position: absolute; inset: calc(var(--sp-1, 4px) * -1.5); border-radius: var(--r-lg); border: 1.5px solid transparent; pointer-events: none; transition: border-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease); }
+.pw-engine.is-windowless::after { content: ""; position: absolute; inset: -6px; border-radius: var(--r-lg); border: 1.5px solid transparent; pointer-events: none; transition: border-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease); }
 /* Worked in by pointer or by keys (S-Y3): a Tab into the page's frame rings it as a press does. */
 .pw-engine.is-windowless:is(.is-active, .is-picked, :focus-within)::after { border-color: var(--accent-line); box-shadow: 0 0 0 4px var(--accent-soft); }
 .pw-engine.is-windowless.is-max::after { display: none; }
@@ -67,7 +67,7 @@
 .pa-edge.is-e { top: 0; bottom: 0; right: calc(var(--pa-edge) * -1); width: var(--pa-edge); }
 .pw-handle {
   position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 3; display: flex; align-items: center; gap: 2px; height: 30px; padding: 0 3px 0 8px;
-  transform-origin: 0 100%; border-radius: var(--r-pill); background: var(--glass-bg, var(--s2)); border: 1px solid var(--border-strong); box-shadow: var(--shadow-sm, var(--shadow-lg));
+  transform-origin: 0 100%; border-radius: var(--r-pill); background: var(--s2); border: 1px solid var(--border-strong); box-shadow: var(--shadow-sm, var(--shadow-lg));
   color: var(--text); white-space: nowrap; cursor: grab; touch-action: none; user-select: none;
   opacity: 0; pointer-events: none; translate: 0 4px; transition: opacity var(--dur-1) var(--ease), translate var(--dur-2) var(--ease);
 }
@@ -85,7 +85,7 @@
 .pa-board.is-far :is(.pa-surface:is(:hover, .is-focus, .is-picked), .pa-wins:has(> .pw-engine:is(:hover, .is-active, .is-picked))) { z-index: 1; }
 .pa-board.is-far .pw-engine:not(.is-windowless)::before {
   content: attr(data-name); position: absolute; left: 8px; top: 8px; z-index: 4; transform-origin: 0 0; transform: scale(calc(1 / var(--pa-z, 1)));
-  padding: 3px 10px; border-radius: var(--r-pill); background: var(--glass-bg, var(--s2));
+  padding: 3px 10px; border-radius: var(--r-pill); background: var(--s2);
   font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); opacity: 0.8; white-space: nowrap; pointer-events: none;
 }
 .pw-engine.is-windowless:is(:hover, :focus-within, .is-active, .is-max, .is-picked) > .pw-handle, .pw-handle.is-working, .pw-handle.is-renaming { opacity: 1; pointer-events: auto; translate: 0 0; }

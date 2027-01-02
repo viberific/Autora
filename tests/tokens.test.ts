@@ -114,6 +114,10 @@ test("every var(--token) is defined somewhere (or given a fallback)", () => {
   }
   // lib/widget.ts styles a sandboxed frame with its own palette: --surface and --muted are defined there.
   assert.deepEqual([...missing].filter((n) => !["--surface", "--muted"].includes(n)), []);
+  // A fallback hides a name that was mistyped or never made: the rule looks right and does not follow the theme.
+  const code = walk("src").filter((f) => f.endsWith(".tsx") || f.endsWith(".ts")).map(read).join("\n");
+  const guessed = [...new Set([...rules.matchAll(/var\((--[a-zA-Z0-9-]+)\s*,/g)].map((m) => m[1]!))].filter((n) => !defined.has(n) && !code.includes(n));
+  assert.deepEqual(guessed, [], "nothing ever sets these: use a token that exists");
   assert.ok(!/var\(--surface\)/.test(rules), "--surface is the widget frame's, not the app's: use --s1 / --s2");
 });
 

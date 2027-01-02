@@ -131,7 +131,7 @@
 /* Link mode (S-L1a): the windows that can take the work are lit (data-link above), and their names sit in one slim row at the
    top of the board, the same choice for the keyboard and a phone. A layer over each window takes the click its frame would keep. */
 .pa-link-mode {
-  position: absolute; z-index: var(--z-menu); top: var(--sp-3, 12px); left: 50%; translate: -50% 0; max-width: calc(100% - 32px);
+  position: absolute; z-index: var(--z-menu); top: 12px; left: 50%; translate: -50% 0; max-width: calc(100% - 32px);
   display: flex; align-items: center; flex-wrap: wrap; gap: 2px; padding: 4px; border: 1px solid var(--border-strong); border-radius: var(--r-pill);
   background: var(--s1); box-shadow: var(--shadow-lg);
   animation: paArrive var(--dur-2) var(--ease) both;
@@ -543,7 +543,7 @@ a.history-act { padding: 0; }
 .pa-head-acts { display: flex; gap: 2px; }
 .pa-head-acts button {
   display: grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: var(--r-xs); background: transparent;
-  color: var(--text-3); cursor: pointer; font: 600 var(--fs-xs) var(--serif, Georgia, serif); font-style: italic; opacity: 0;
+  color: var(--text-3); cursor: pointer; font: 600 var(--fs-xs) Georgia, serif; font-style: italic; opacity: 0;
   transition: opacity var(--dur-1) var(--ease), background var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
 }
 .pa-panel:hover .pa-head-acts button, .pa-head-acts button:focus-visible, .pa-head-acts button.is-on { opacity: 1; }

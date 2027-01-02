@@ -81,6 +81,12 @@ export function VideoPiece({ phone, sheet, setSheet }: { phone: boolean; sheet: 
     items.push({ id: "export", label: "Export video", group: "File", needed: hasClips, run: () => document.querySelector<HTMLElement>("[data-autora-export] button")?.click() });
   }
   items.push({ id: "ease", label: "Ease between keyframes…", group: "Clip", needed: ease.canOpen, run: () => ease.onOpenChange(true) });
+  items.push({ id: "scene-new", label: "New scene", group: "Scenes", needed: hasClips || scenes.length > 1, run: () => void (async () => {
+    const taken = new Set(editor.scenes.getScenes().map((s) => s.name));
+    let n = taken.size + 1;
+    while (taken.has(`Scene ${n}`)) n += 1;
+    await editor.scenes.switchToScene({ sceneId: await editor.scenes.createScene({ name: `Scene ${n}`, isMain: false }) });
+  })() });
   // A video has one scene until another is made: there is nothing to choose before that.
   if (scenes.length > 1) {
     for (const s of scenes) items.push({ id: `scene:${s.id}`, label: s.name, group: "Scenes", on: s.id === scene.id, run: () => void editor.scenes.switchToScene({ sceneId: s.id }) });

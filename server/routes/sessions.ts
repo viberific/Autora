@@ -167,6 +167,8 @@ function chatRoutes(app: Express, deps: SessionRouteDeps) {
     if (rawWhen !== undefined && typeof rawWhen !== "string") {
       return res.status(400).json({ error: "ask_when is text: when you want to be asked." });
     }
+    const title = typeof rawTitle === "string" ? rawTitle.trim().slice(0, 120) : "";
+    if (rawTitle !== undefined && !title) return res.status(400).json({ error: "A title is required." });
     /* A switch to a model that costs much more per token (or off a subscription onto a bill) is asked about first: the
        reply is 409 with the price in words, nothing is changed, and the same request with `confirm: true` goes ahead. */
     if (rawModel !== undefined && req.body?.confirm !== true) {
@@ -257,11 +259,7 @@ function chatRoutes(app: Express, deps: SessionRouteDeps) {
       });
       log("info", "sessions", `"${session.title}" learn: ${rawLearn ? "on" : "off"}`);
     }
-    if (rawTitle !== undefined) {
-      const title = typeof rawTitle === "string" ? rawTitle.trim().slice(0, 120) : "";
-      if (!title) return res.status(400).json({ error: "A title is required." });
-      session.title = title;
-    }
+    if (title) session.title = title;
     if (typeof pinned === "boolean") session.pinned = pinned;
     saveMeta(metaOf(session));
     res.json({
@@ -288,6 +286,8 @@ function chatRoutes(app: Express, deps: SessionRouteDeps) {
     await browsers.get(session.id)?.close().catch(() => undefined);
     browsers.delete(session.id);
     await previewStop(session, false).catch(() => undefined);
+    // A turn that began while they closed (a message sent, a schedule) is stopped: nothing is left to work in.
+    if (session.busy) { stopTurn(session.id); session.busy = false; }
     forgetSession(session.id);
     if (!incognito) deleteSession(session.id);
     // No title of an incognito chat is in a log line: it may be a first message.
