@@ -480,15 +480,8 @@ a.history-act { padding: 0; }
 .pa-brd-acts button:hover { color: var(--text); border-color: var(--accent-line); }
 .pa-brd-dot { position: absolute; right: -6px; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: var(--s1); border: 2px solid var(--accent-line); cursor: crosshair; opacity: 0; transition: opacity var(--dur-1) var(--ease); }
 .pa-brd-card:hover .pa-brd-dot, .pa-brd-card.is-selected .pa-brd-dot { opacity: 1; }
-/* A finger has picked a card: the ring says so, and the "⋯" on it opens its menu (lib/touchSelect.ts). */
+/* A card that is picked: the ring says so. */
 .pa-brd-card.is-picked { border-color: var(--accent); box-shadow: var(--shadow), 0 0 0 2px rgba(var(--accent-rgb), 0.3); }
-.pa-brd-more {
-  position: absolute; right: -6px; bottom: -8px; display: grid; place-items: center; width: 32px; height: 32px;
-  border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--s1); color: var(--text-2); cursor: pointer;
-  box-shadow: var(--shadow-sm); transition: color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
-}
-.pa-brd-more:hover { color: var(--text); border-color: var(--accent-line); }
-.pa-brd-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .pa-doc-scroll { flex: 1; min-height: 0; overflow: auto; padding: 18px 26px 32px; }
 
 /* --- panels --- */
@@ -500,9 +493,9 @@ a.history-act { padding: 0; }
 }
 .pa-panel:hover { box-shadow: var(--shadow); }
 .pa-panel.is-selected { border-color: var(--accent-line); box-shadow: var(--shadow), 0 0 0 2px rgba(var(--accent-rgb), 0.25); }
-/* A finger has picked it (lib/touchSelect.ts): the ring says so, and the "⋯" on it opens its menu. */
+/* Picked: the ring says so. */
 .pa-panel.is-picked, .pa-surface.is-picked { border-color: var(--accent-line); box-shadow: var(--shadow), 0 0 0 2px rgba(var(--accent-rgb), 0.3); }
-/* The "⋯" on what is picked: a finger's way to the menu, a 32px target so it is not a miss. */
+/* More in a list of a panel's controls. */
 .pa-more {
   flex: none; display: grid; place-items: center; width: 32px; height: 32px; margin: -4px 0; border: 0; border-radius: var(--r-sm);
   background: transparent; color: var(--text-2); cursor: pointer;
@@ -510,7 +503,6 @@ a.history-act { padding: 0; }
 }
 .pa-more:hover { background: var(--s3); color: var(--text); }
 .pa-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.pa-surface .pa-more { width: 28px; height: 28px; margin: -6px 0; }
 .pa-panel.is-moving { transition: none; box-shadow: var(--shadow-lg); z-index: 3; }
 .pa-panel.is-fresh { animation: paArrive var(--dur-3) var(--ease-spring) both, paGlow 2s var(--ease) both; }
 .pa-panel.is-dim { opacity: 0.38; filter: saturate(0.4); cursor: pointer; }

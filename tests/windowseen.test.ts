@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import { classifyFailure } from "../server/harnesslog";
-import { notShownLine, onSomeoneThere, waitStarted } from "../server/windowseen";
+import { notShownLine, onSomeoneThere, waitStarted, whereNow } from "../server/windowseen";
 import { startApp } from "./e2e-harness";
 
 let passed = 0;
@@ -51,6 +51,14 @@ await test("in a chat nobody has open: a document is made and opened without a f
     assert.doesNotMatch(said, /reload the page/);
     assert.deepEqual((await app.api("GET", "/api/harness-issues")).body.issues, []);
   } finally { await app.stop(); }
+});
+
+await test("where a file can be seen: in its window, or, with the chat open nowhere, when they come back (P2-C3)", async () => {
+  onSomeoneThere(() => true);
+  assert.equal(whereNow("s", "the Documents window"), "It is open in the Documents window.");
+  onSomeoneThere(() => false);
+  assert.match(whereNow("s", "the Documents window"), /^Nobody has this chat open now.*in the Documents window when/);
+  onSomeoneThere(() => true);
 });
 
 console.log(`\n${passed} passed`);

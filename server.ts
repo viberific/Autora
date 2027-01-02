@@ -1307,7 +1307,7 @@ onGamePlayRequest((sessionId) => sendEphemeral(sessionId, { type: "gamedesk.play
 /* Music, 3D, Games and Photo (server/desks.ts): the window opens, and its state changes (by the agent's tools or the person's hands). */
 const sayDesk = (desk: typeof DESKS[number], sessionId: string) => sendEphemeral(sessionId, { type: desk.message, session: sessionId, state: desk.state(sessionId) });
 for (const desk of DESKS) desk.onChange((sessionId) => sayDesk(desk, sessionId));
-onPieceName((sessionId, which) => { for (const desk of DESKS) if (desk.id === which) sayDesk(desk, sessionId); });
+onPieceName((sessionId, which) => { for (const desk of DESKS) if (desk.id === which) sayDesk(desk, sessionId); if (which === "photo") linksTouched(sessionId); });
 
 /* Panacea, the same way; and what the person does on the canvas is heard like a touch on any shared surface. */
 onPanaceaChange((sessionId) => {

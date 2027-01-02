@@ -39,6 +39,10 @@ let someoneThere: (session: string) => boolean = () => true;
 export function onSomeoneThere(fn: (session: string) => boolean): void { someoneThere = fn; }
 export const someoneAt = (session: string): boolean => someoneThere(session);
 
+/** Where the person finds what was just made or changed: in front of them (`there`, what to say then), or, with the chat open nowhere, when they come back. */
+export const whereNow = (session: string, window: string, there = `It is open in ${window}.`): string => someoneThere(session) ? there
+  : `Nobody has this chat open now, so nobody has seen it: it will be in ${window} when the person opens the chat.`;
+
 /** How long a chat must have been open nowhere before a tool stops waiting for its page: a phone that woke, or a reload, is back sooner. */
 const ALONE_MS = 10_000;
 

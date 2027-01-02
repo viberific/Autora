@@ -346,7 +346,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   }, [hint]);
   /** The right-click menu on the empty board, where it was asked for (on the screen and in the world). */
   /** The board's menu, where it was asked for on the board (sx, sy) and where it is drawn (x, y): a right-click opens it
-   *  at the pointer, a finger at the "⋯" on what is selected, clear of it (lib/touchSelect.ts). */
+   *  at the pointer, and for a held finger where it is. */
   const [boardMenu, setBoardMenu] = useState<{ sx: number; sy: number; x: number; y: number; at: { x: number; y: number } } | null>(null);
   const closeBoardMenu = useCallback(() => setBoardMenu(null), []);
   const panacea = usePanacea();
@@ -1030,6 +1030,12 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     setSummon(null); setBoardMenu(null); setPieceMenu(null);
     setManyMenu({ x: clientX - r.left, y: clientY - r.top });
   };
+  const openPanelMenuAt = (id: string, clientX: number, clientY: number) => {
+    const r = root.current?.getBoundingClientRect();
+    if (!r) return;
+    setSummon(null); setBoardMenu(null); setPieceMenu(null);
+    setPanelMenu({ id, x: Math.max(8, clientX - r.left), y: Math.max(8, clientY - r.top) });
+  };
   /** Closing a piece always asks, wherever it is asked for, and says how many boards show it (S-W8). */
   const closePiece = (s: Surface) => {
     const boards = canvasRef.current.surfaces.filter((t) => t.id !== s.id && t.board?.cards.some((c) => c.live === s.id)).length;
@@ -1037,7 +1043,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     void sure(`Close ${s.title}?${where}`, "Close").then((yes) => { if (yes) onRemoveSurface(s); });
   };
 
-  /** A finger held on the empty board: the pieces there are picked, and the menu is offered on them by the "⋯". */
+  /** A finger held on the empty board: the panels there are picked; on none, the board's menu opens. */
   const boardHold = useHoldToSelect({
     suppressMenu: true,
     onHold: (e) => {
@@ -1061,7 +1067,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   const boardPress = boardHold.props.onPointerDown;
   const boardTravel = boardHold.props.onPointerMove;
 
-  /** What a finger has picked on the board (a piece of work or a panel): only what is picked has a "⋯". */
+  /** What a finger has picked on the board (a piece of work or a panel). */
   const [picked, setPicked] = useState<string[]>([]);
   const pickedRef = useRef(picked);
   pickedRef.current = picked;
@@ -1080,8 +1086,8 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
     const tile = (e.currentTarget as HTMLElement).closest<HTMLElement>("[data-surface]");
     return tile?.dataset.surface && !on.includes(tile.dataset.surface) ? [...on, tile.dataset.surface] : on;
   };
-  /** A finger held on a piece of work (or a mouse pressed on one): it is picked, and the "⋯" on it offers the menu. The press
-      itself never opens the menu: a mouse press counts as a hold, so it popped the board's menu over every click into a
+  /** A finger held on a piece of work or a panel picks it and opens its menu there (S-M1, CH-4); a mouse pressed on one picks it.
+      A mouse press never opens the menu: it counts as a hold, so it popped the board's menu over every click into a
       document's words, a table or a panel's control. */
   const surfaceHold = useHoldToSelect({
     suppressMenu: true,
@@ -1095,8 +1101,10 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       // A finger held on a photo, a table or a board opens its menu there and then (S-M1), at the press, as a right-click
       // does at the pointer (NA-8). Only a finger: a mouse press picks at once (touchSelect), and its menu is the right-click's.
       const piece = e.pointerType === "touch" ? (e.target as HTMLElement | null)?.closest<HTMLElement>(".pa-surface")?.dataset.surface : undefined;
+      const panel = e.pointerType === "touch" && !piece ? (e.target as HTMLElement | null)?.closest<HTMLElement>(".pa-panel")?.dataset.panel : undefined;
       const { clientX, clientY } = e;
       if (piece) requestAnimationFrame(() => openPieceMenuAt(piece, clientX, clientY));
+      else if (panel) requestAnimationFrame(() => openPanelMenuAt(panel, clientX, clientY));
     },
   });
   /** One press for a piece of work and for a panel: the menu button is pressed, not held. */
@@ -1684,13 +1692,17 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
      arrow from the window whose work goes in to the one it goes into (S-L5; linkLine.ts), unlike a sent copy, which leaves
      no line. Drawn under the windows, so it never takes a click meant for one. */
   const drawnBox = (id: string): WorkBox | undefined => (id === full && filled ? filled.box : engineBoxes[id] && drawn(engineBoxes[id]));
+  /** Every piece on the board, where it is drawn, for the lines to go round. */
+  const standing = !canvas.joins?.length ? [] : [...canvas.surfaces.map((s) => s.id), ...hosted.map((w) => w.id)].flatMap((id) => { const box = boxOf(id); return box ? [{ id, box }] : []; });
   // One end at least is out of sight while a piece fills the room (S-W7), and the line with it.
   const joinLines = (full ? [] : canvas.joins ?? []).flatMap((j, i, all) => {
     const a = drawnBox(j.from), b = drawnBox(j.to);
     /* Several parts of one sheet in one window (LK-5) share the line: each has its own chip, one step along it from the last. */
     const nth = all.slice(0, i).filter((o) => o.from === j.from && o.to === j.to).length;
     if (!a || !b) return [];
-    return [{ key: joinKeyOf(j), from: j.from, to: j.to, part: j.part, line: linkLine(a, b, z, nth) }];
+    // It goes round a piece standing between the two: a line under one would say nothing of where it goes.
+    const between = standing.filter((p) => p.id !== j.from && p.id !== j.to).map((p) => p.box);
+    return [{ key: joinKeyOf(j), from: j.from, to: j.to, part: j.part, line: linkLine(a, b, z, nth, between) }];
   });
   /* A join whose source window is closed (S-L9, LK-10): the receiver keeps the table as it was last, and says so on its top
      edge, "Sheets closed"; opening Sheets again draws the line and the table follows it again. */
@@ -1911,7 +1923,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
                 if (canvas.focus !== s.id) onFocus(s.id);
                 setWorked(s.id);
               }
-              // A finger held on the piece picks it, and the "⋯" on it offers the menu.
+              // A finger held on the piece picks it and opens its menu.
               if (!(e.target as HTMLElement).closest("button")) surfaceHold.props.onPointerDown(e);
             }}
             onPointerMove={surfaceHold.props.onPointerMove}
@@ -1985,12 +1997,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
             width={widen?.id === p.id ? widen.w : null}
             actions={panelActions}
             picked={picked.includes(p.id)}
-            onMenu={(cx, cy) => {
-              const r = root.current?.getBoundingClientRect();
-              if (!r) return;
-              setSummon(null); setBoardMenu(null); setPieceMenu(null);
-              setPanelMenu({ id: p.id, x: Math.max(8, cx - r.left), y: Math.max(8, cy - r.top) });
-            }}
+            onMenu={(cx, cy) => openPanelMenuAt(p.id, cx, cy)}
             onPress={(e) => press(e)}
             onTravel={surfaceHold.props.onPointerMove}
             onRelease={surfaceHold.props.onPointerUp}

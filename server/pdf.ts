@@ -35,6 +35,7 @@ import {
   MAX_ARTIFACT_BYTES, type Artifact,
 } from "./artifacts";
 import { readFileRef as sharedFileRef, FileRefError, type FileInput } from "./fileref";
+import { whereNow } from "./windowseen";
 import { replaceOnPage, type TextEdit } from "./pdftext";
 import { PdfRenderError, withPdf, type PageText, type PdfView, type Rect } from "./pdfrender";
 import { applyChanges, compose, ComposeError, outlineLines, type ComposeSource, type ImageLoader, type OutlineEntry } from "./compose";
@@ -2479,7 +2480,7 @@ async function editTool(args: Record<string, any>, ctx: PdfContext): Promise<Pdf
       savedLine(saved, count, given),
       (placed.length ? `The objects: ${placed.slice(0, 12).map((i) => `${i.id} (${i.type}, page ${i.pageNumber})`).join(", ")}${placed.length > 12 ? ", ..." : ""}; pass an id to change or remove to alter it later. ` : "") +
       "Each change is marked in the window for the person to accept or decline, one by one, and every state of the file is kept as a version they can go back to. " +
-      "It is open in the PDF window beside the conversation, where the person watches it change: " +
+      whereNow(ctx.session, "the PDF window", "It is open in the PDF window beside the conversation, where the person watches it change:") + " " +
         (placed.length
           ? "what you placed is there as objects they can move, resize, edit or remove, and they can add their own. "
           : "they can add their own marks to it. ") +
@@ -2566,7 +2567,7 @@ async function composeTool(args: Record<string, any>, ctx: PdfContext): Promise<
     made.source.blocks.length ? `${made.source.blocks.length} blocks in all.` : "",
     "To change it, send update / insert / remove with block ids (or blocks again for the whole document): the whole thing is laid out again, so nothing has to be repositioned.",
     ctx.desk
-      ? "It is open in the PDF window beside the conversation; pdf_edit adds stamps, notes, signatures and highlights on top, as objects the person can move."
+      ? `${whereNow(ctx.session, "the PDF window", "It is open in the PDF window beside the conversation.")} pdf_edit adds stamps, notes, signatures and highlights on top, as objects the person can move.`
       : "",
     orphans.length ? `${orphans.length} object${orphans.length === 1 ? "" : "s"} placed on it earlier now sit on page${orphans.length === 1 ? "" : "s"} beyond its end and are not drawn.` : "",
     kept.length && !orphans.length ? `The ${kept.length} object${kept.length === 1 ? "" : "s"} placed on it earlier stayed where they were; look at the pages to see they still fit.` : "",

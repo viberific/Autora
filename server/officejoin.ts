@@ -115,12 +115,14 @@ export function withJoinedTable(docx: Buffer, table: SheetTable, mark: string, c
   const xml = strFromU8(part);
   const fresh = tableXml(table, mark, caption);
   const had = markedTable(xml, mark);
+  // Its "Linked from" title (read aloud, and shown by Word) says what the sheet is called now; one the person wrote stays.
+  const captioned = (t: string) => t.replace(/<w:tblCaption w:val="Linked from [^"]*"\/>/, () => `<w:tblCaption w:val="${escapeHtml(caption)}"/>`);
   let next: string;
   if (had) {
     const now = xml.slice(had[0], had[1]);
-    if (JSON.stringify(tableWords(now)) === JSON.stringify(tableWords(fresh))) return null;
+    if (JSON.stringify(tableWords(now)) === JSON.stringify(tableWords(fresh)) && captioned(now) === now) return null;
     // Its words are the sheet's; its widths, borders and colours are the person's (server/keeplook.ts).
-    next = xml.slice(0, had[0]) + (refillDocTable(now, shownRows(table)) ?? fresh) + xml.slice(had[1]);
+    next = xml.slice(0, had[0]) + captioned(refillDocTable(now, shownRows(table)) ?? fresh) + xml.slice(had[1]);
   } else {
     // Before the body's own section properties (its last child), with the empty paragraph Word wants after a table.
     const end = xml.lastIndexOf("</w:body>");
@@ -261,7 +263,8 @@ export function joinsTouched(session: string) {
   for (const j of joins) {
     const kind = KIND_OF[j.from];
     if (!kind) continue;
-    const h = hashOf(officeData(session, kind));
+    // Its name too: a caption in the document or the deck says what the sheet is called.
+    const h = `${hashOf(officeData(session, kind))} ${hooks.nameOf(session, kind)}`;
     if (s.sheets.get(j.from) !== h) { s.sheets.set(j.from, h); due = true; }
   }
   if (!joins.length) { forgetJoins(session); return; }

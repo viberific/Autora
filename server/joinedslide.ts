@@ -100,11 +100,15 @@ export function withJoinedSlide(pptx: Buffer, table: SlideTable, mark: string, c
   const w = Number(/<p:sldSz\b[^>]*\bcx="(\d+)"/.exec(strFromU8(pres))?.[1]) || 12192000;
   const at = markedSlide(files, mark);
   if (at) {
-    const xml = strFromU8(files[at]!);
+    const was = strFromU8(files[at]!), xml = recaptioned(was, caption);
     const frame = markedShape(xml, mark, "p:graphicFrame");
     const fresh = tableFrame(table, mark, w);
     const now = frame && xml.slice(frame[0], frame[1]);
-    if (now && JSON.stringify(slideTableWords(now)) === JSON.stringify(slideTableWords(fresh))) return null;
+    if (now && JSON.stringify(slideTableWords(now)) === JSON.stringify(slideTableWords(fresh))) {
+      if (xml === was) return null;
+      files[at] = strToU8(xml);
+      return Buffer.from(zipSync(files));
+    }
     // The frame gone from the slide (deleted there): the slide is the link's, so the table goes back on it.
     const end = xml.lastIndexOf("</p:spTree>");
     if (!frame && end < 0) return null;
@@ -159,9 +163,27 @@ function appendSlide(files: Record<string, Uint8Array>, xml: string, more: reado
 
 const IMAGE_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image";
 
+/** What the caption says it was written for, in its description: how a caption the person has since changed is told from one that is
+    still the link's, which follows a rename of what is linked (S-L1). */
+const FROM = "Linked from ";
+
+/** The slide with its caption as what is linked is called now; the same slide when it is, or when the person wrote their own. */
+function recaptioned(slide: string, caption: string): string {
+  const hit = caption ? /<p:cNvPr\b[^>]*\bdescr="Linked from ([^"]*)"/.exec(slide) : null;
+  if (!hit || hit[1] === escapeHtml(caption)) return slide;
+  const start = Math.max(slide.lastIndexOf("<p:sp>", hit.index), slide.lastIndexOf("<p:sp ", hit.index)), end = slide.indexOf("</p:sp>", hit.index);
+  if (start < 0 || end < 0) return slide;
+  const box = slide.slice(start, end), runs = [...box.matchAll(/<a:t>([^<]*)<\/a:t>/g)];
+  if (runs.map((m) => m[1]).join("") !== hit[1]) return slide;
+  let n = 0;
+  const next = box.replace(/<a:t>[^<]*<\/a:t>/g, () => (n++ === 0 ? `<a:t>${escapeHtml(caption)}</a:t>` : "<a:t></a:t>"))
+    .replace(`descr="Linked from ${hit[1]}"`, () => `descr="${escapeHtml(FROM + caption)}"`);
+  return slide.slice(0, start) + next + slide.slice(end);
+}
+
 /** A slide's own XML around `shapes`, under a small caption if it has one, named by the mark. */
 function ownSlideXml(mark: string, caption: string, w: number, shapes: string): string {
-  const title = !caption ? "" : `<p:sp><p:nvSpPr><p:cNvPr id="2" name="Caption"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="457200" y="381000"/><a:ext cx="${Math.max(914400, w - 914400)}" cy="609600"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>` +
+  const title = !caption ? "" : `<p:sp><p:nvSpPr><p:cNvPr id="2" name="Caption" descr="${escapeHtml(FROM + caption)}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="457200" y="381000"/><a:ext cx="${Math.max(914400, w - 914400)}" cy="609600"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>` +
     `<p:txBody><a:bodyPr wrap="square"/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="2000" b="1" dirty="0"/><a:t>${escapeHtml(caption)}</a:t></a:r></a:p></p:txBody></p:sp>`;
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<p:sld ${NS}><p:cSld name="${escapeHtml(mark)}"><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>` +
     `<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>${title}${shapes}</p:spTree></p:cSld>` +
@@ -208,8 +230,12 @@ export function withLinkSlide(pptx: Buffer, mark: string, link: LinkSlide): Buff
   const h = Number(/<p:sldSz\b[^>]*\bcy="(\d+)"/.exec(size)?.[1]) || 6858000;
   const at = markedSlide(files, mark);
   if (at) {
-    const slide = strFromU8(files[at]!), bytes = (rid: string) => { const p = pictureAt(files, at, rid); return p ? files[p]! : null; };
-    if (link.same(slide, bytes)) return null;
+    const was = strFromU8(files[at]!), slide = recaptioned(was, link.caption), bytes = (rid: string) => { const p = pictureAt(files, at, rid); return p ? files[p]! : null; };
+    if (link.same(slide, bytes)) {
+      if (slide === was) return null;
+      files[at] = strToU8(slide);
+      return Buffer.from(zipSync(files));
+    }
     const kept = link.refresh(slide, bytes), into = kept?.rid ? pictureAt(files, at, kept.rid) : null;
     if (kept && (!link.media || into?.endsWith(".png"))) {
       if (link.media && into) files[into] = link.media.data;
@@ -257,7 +283,7 @@ export function withoutJoinedSlide(pptx: Buffer, mark: string, how: "copy" | "un
   if (!at) return null;
   if (how === "copy") {
     const m = escapeRegExp(escapeHtml(mark));
-    files[at] = strToU8(strFromU8(files[at]!).replace(new RegExp(`(<p:cSld\\b[^>]*?)\\s+name="${m}"`), "$1").replace(new RegExp(`\\s+descr="${m}"`, "g"), ""));
+    files[at] = strToU8(strFromU8(files[at]!).replace(new RegExp(`(<p:cSld\\b[^>]*?)\\s+name="${m}"`), "$1").replace(new RegExp(`\\s+descr="(?:${m}|${FROM}[^"]*)"`, "g"), ""));
     return Buffer.from(zipSync(files));
   }
   const file = at.replace(/^ppt\//, "");

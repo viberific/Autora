@@ -391,7 +391,7 @@ const rowMaker = (phone: boolean, pins: () => string[], setPin: (id: string) => 
     (`lost`: hunt.ts), on its own. */
 function showMeRow(lost: boolean, point: () => void, press: () => void): { row: HTMLButtonElement; say(typed: string): void } {
   const row = button("") as HTMLButtonElement, span = make("span");
-  row.className = "pm-askrow pm-hitrow"; row.id = "pm-hit-show"; row.tabIndex = -1; row.innerHTML = glyph("help");
+  row.className = "pm-askrow"; row.id = "pm-hit-show"; row.tabIndex = -1; row.innerHTML = glyph("help");
   row.setAttribute("role", "option"); row.append(span);
   row.addEventListener("pointermove", point); row.addEventListener("click", press);
   const say = (typed: string) => { row.hidden = !typed && !lost; span.textContent = typed ? `Show me how: “${typed}”` : "Show me how…"; };

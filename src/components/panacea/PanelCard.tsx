@@ -1,7 +1,7 @@
 import { memo, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { treeLive } from "../../lib/panacea/wiring";
 import type { Panel } from "../../lib/panacea/canvas";
-import { IconMoreH, IconX } from "../Icons";
+import { IconX } from "../Icons";
 import { Atom } from "./Atoms";
 
 export interface PanelActions {
@@ -26,7 +26,7 @@ export const PANEL_WHO: Record<Panel["by"], string> = { agent: "Autora placed it
 /**
  * A panel on the canvas: a light widget, its name and Close and then its controls (S-A3, CV-17; Brian's answer 6). Why it
  * is here, Not this, Pin and who writes its words are in its own menu: a right-click on its name, the menu key or Shift+F10
- * there, or the "⋯" a finger gets on a picked one. A draft (a bespoke piece being worked out) offers Keep in library and
+ * there, or a finger held on it. A draft (a bespoke piece being worked out) offers Keep in library and
  * Discard; a dim one (the work moved on) wakes with a click.
  */
 export const PanelCard = memo(function PanelCard({ panel, selected, fresh, offset, width, actions, picked, onMenu, onPress, onTravel, onRelease, onCancel, onClickCapture }: {
@@ -61,7 +61,7 @@ export const PanelCard = memo(function PanelCard({ panel, selected, fresh, offse
       className={`pa-panel is-${panel.state}${selected ? " is-selected" : ""}${picked ? " is-picked" : ""}${fresh ? " is-fresh" : ""}${offset ? " is-moving" : ""}${panel.pinned ? " is-pinned" : ""}`}
       data-panel={panel.id}
       style={style}
-      // A finger held picks it, and the "⋯" on it offers the menu (lib/touchSelect.ts).
+      // A finger held picks it and opens its menu there (Board.tsx, surfaceHold).
       onPointerDown={(e) => { if (dim) { e.stopPropagation(); actions.wake(panel); return; } onPress(e); }}
       onPointerMove={onTravel}
       onPointerUp={onRelease}
@@ -73,7 +73,7 @@ export const PanelCard = memo(function PanelCard({ panel, selected, fresh, offse
       <header
         className="pa-head"
         tabIndex={dim ? -1 : 0}
-        onPointerDown={(e) => { if ((e.target as HTMLElement).closest("button")) return; actions.grab(panel, e); }}
+        onPointerDown={(e) => { if ((e.target as HTMLElement).closest("button")) return; if (e.pointerType === "touch") onPress(e); actions.grab(panel, e); }}
         onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); onMenu(e.clientX, e.clientY); }}
         onKeyDown={(e: ReactKeyboardEvent<HTMLElement>) => {
           if (e.key !== "ContextMenu" && !(e.key === "F10" && e.shiftKey)) return;
@@ -86,7 +86,6 @@ export const PanelCard = memo(function PanelCard({ panel, selected, fresh, offse
         {draft && <span className="pa-draft-tag">Draft</span>}
         {panel.writes === "agent" && <span className="pa-draft-tag" title="Autora may fill its words; change it in its menu">Autora writes</span>}
         <span className="pa-head-acts">
-          {picked && <button type="button" className="pa-more" aria-label={`Menu for ${panel.title}`} aria-haspopup="menu" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); onMenu(r.left, r.bottom); }}><IconMoreH size={13} /></button>}
           <button type="button" data-act="close" aria-label="Put away" onClick={() => actions.close(panel)}><IconX size={11} /></button>
         </span>
       </header>

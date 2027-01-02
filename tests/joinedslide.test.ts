@@ -56,6 +56,19 @@ test("a change to the sheet rewrites the table in place; the same words change n
   assert.deepEqual(slideTableWords(text(two, "ppt/slides/slide2.xml")), [["Item", "Cost"], ["Paper", "15"], ["Ink & toner", "30"]]);
 });
 
+test("the caption follows the sheet's new name, until the person writes their own (P2-B11)", () => {
+  const rows = table([["Item"], ["Paper"]]);
+  const one = withJoinedSlide(deck(), rows, MARK, "budget")!;
+  const two = withJoinedSlide(one, rows, MARK, "Costs & more")!;
+  assert.match(text(two, "ppt/slides/slide2.xml"), /<a:t>Costs &amp; more<\/a:t>/);
+  assert.equal(withJoinedSlide(two, rows, MARK, "Costs & more"), null);
+  const files = parts(two);
+  files["ppt/slides/slide2.xml"] = strToU8(text(two, "ppt/slides/slide2.xml").replace("<a:t>Costs &amp; more</a:t>", "<a:t>What it takes</a:t>"));
+  const own = Buffer.from(zipSync(files));
+  assert.equal(withJoinedSlide(own, rows, MARK, "Spending"), null, "the person's own title stays");
+  assert.doesNotMatch(text(withoutJoinedSlide(two, MARK, "copy")!, "ppt/slides/slide2.xml"), /Linked from/);
+});
+
 test("Make a copy leaves an ordinary slide with the table; Unlink takes the slide out of the deck (S-L8)", () => {
   const one = withJoinedSlide(deck(), table([["A"], ["1"]]), MARK, "From s")!;
   const copy = withoutJoinedSlide(one, MARK, "copy")!;

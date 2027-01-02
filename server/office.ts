@@ -32,7 +32,7 @@ import type { ChatImage } from "./llm";
 import { FileRefError, readFileRef, type FileInput } from "./fileref";
 import { lookAtPdf, type DeskHooks } from "./pdf";
 import type { OfficeHooks } from "./officedesk";
-import { notShownLine, someoneAt, waitSeen } from "./windowseen";
+import { notShownLine, someoneAt, waitSeen, whereNow } from "./windowseen";
 import { APP_OF, OfficeRenderError, editorBuilt, renderToPdf } from "./officerender";
 import { PdfRenderError } from "./pdfrender";
 import { joinedTouched } from "./joinedtable";
@@ -720,9 +720,7 @@ async function editTool(args: Record<string, any>, ctx: OfficeContext): Promise<
     const name = outputName(file, kind, args.output, "edited", inWindow);
     const saved = deliver(ctx, name, data, MIME[kind], `${file.name} edited`);
     showInWindow(ctx, file.name, data, saved, file, "Changed by Autora");
-    const there = ctx.win
-      ? ` It is open in the ${WINDOW[kind]} window${track ? ", and the changes are tracked for the person to accept or reject" : ""}.`
-      : "";
+    const there = ctx.win ? ` ${whereNow(ctx.session, `the ${WINDOW[kind]} window`)}${track ? " The changes are tracked for the person to accept or reject." : ""}` : "";
     return {
       ok: true,
       summary: `${run.env?.summary ?? "Edited."}${refreshed} ${savedLine(saved)}${there}${warn ? ` ${warn}` : ""}${failures}${meanwhile(ctx, kind, slot)}`.trim(),
@@ -889,7 +887,7 @@ async function createTool(args: Record<string, any>, ctx: OfficeContext): Promis
     showInWindow(ctx, saved.name, bytes, saved, null, "Made by Autora");
     const warn = warningsOf(run.env);
     const issues = Array.isArray(run.env.detail?.issues) && run.env.detail.issues.length ? ` Issues: ${clip(JSON.stringify(run.env.detail.issues), 1200, "office_check shows the rest")}` : "";
-    const there = ctx.win ? ` It is open in the ${WINDOW[kind]} window.` : "";
+    const there = ctx.win ? ` ${whereNow(ctx.session, `the ${WINDOW[kind]} window`)}` : "";
     return { ok: true, summary: `${run.env.summary ?? "Created."} ${savedLine(saved)}${there}${warn ? ` ${warn}` : ""}${issues}`.trim(), preview: saved.name };
   });
 }

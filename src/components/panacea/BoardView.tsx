@@ -3,7 +3,7 @@ import { every } from "../../lib/poll";
 import type { Surface } from "../../lib/panacea/canvas";
 import { addCard, boardBounds, boardPoint, cardHeight, cardShape, connectorPoints, DIRECTION_NAME, DIRECTIONS, editCard, editLink, freeSpot, linkCards, linkDirection, linkLabelPoint, moveCard, removeCard, SHAPE_NAME, SHAPES, shapePath, unlink, type BoardState, type Card } from "../../lib/panacea/board";
 import { BoardMenu } from "./BoardMenu";
-import { IconMoreH, IconPlus, IconTrash, IconX, IconArrowRight, IconEdit, IconLink, IconOrg, IconPalette } from "../Icons";
+import { IconPlus, IconTrash, IconX, IconArrowRight, IconEdit, IconLink, IconOrg, IconPalette } from "../Icons";
 import { CARD_COLOURS } from "../../lib/panacea/pieceControls";
 import { useHoldToSelect } from "../../lib/touchSelect";
 import { usePanacea } from "./context";
@@ -77,20 +77,12 @@ export function BoardView({ surface }: { surface: Surface }) {
   const [editing, setEditing] = useState<{ id: string; text: string; fresh: boolean } | null>(null);
   const [heights, setHeights] = useState<Record<string, number>>({});
   const [error, setError] = useState<string | null>(null);
-  /** The card a finger has picked: only it has a "⋯" for the menu. */
+  /** The card picked. */
   const [picked, setPicked] = useState<string | null>(null);
   /** The card's menu: which card, and where (in the board's own scrolled space) it is drawn, clear of the card. */
   const [menu, setMenu] = useState<{ id: string; x: number; y: number; line?: boolean } | null>(null);
   /** Put away, and the board keeps the keys (Escape from the menu gives them back to it). */
   const closeMenu = useCallback(() => { setMenu(null); root.current?.focus({ preventScroll: true }); }, []);
-  const openMenu = (el: HTMLElement) => {
-    const host = root.current;
-    const id = el.closest<HTMLElement>("[data-card]")?.dataset.card;
-    if (!host || !id) return;
-    const r = host.getBoundingClientRect();
-    const box = el.getBoundingClientRect();
-    setMenu({ id, x: box.left - r.left + host.scrollLeft + box.width / 2 - 88, y: box.bottom - r.top + host.scrollTop + 6 });
-  };
   /** A right-click on a card (or its menu key): the card's own menu, at the pointer, not the canvas's (S-M1, MN-8). */
   const cardMenu = (id: string, at: { clientX: number; clientY: number }) => {
     const host = root.current;
@@ -117,16 +109,16 @@ export function BoardView({ surface }: { surface: Surface }) {
     setHeights((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
   }, [board, editing]);
 
-  /** A finger held on a card: it is picked, and the "⋯" on it offers the menu (lib/touchSelect.ts). */
+  /** A finger held on a card picks it and opens its menu there, as on a piece (S-M1, CH-4). */
   const cardHold = useHoldToSelect({
     suppressMenu: true,
     onHold: (e) => {
       const id = (e.currentTarget as HTMLElement).dataset.card;
       if (!id) return;
-      setPicked(id);
-      select(id);
-      const more = (e.currentTarget as HTMLElement).querySelector<HTMLElement>(".pa-brd-more");
-      if (more) requestAnimationFrame(() => openMenu(more));
+      // Only a finger: a mouse press counts as a hold at once (touchSelect), and its menu is the right-click's.
+      if (e.pointerType !== "touch") { setPicked(id); select(id); return; }
+      const spot = { clientX: e.clientX, clientY: e.clientY };
+      requestAnimationFrame(() => cardMenu(id, spot));
     },
   });
 
@@ -189,7 +181,7 @@ export function BoardView({ surface }: { surface: Surface }) {
   const grab = (card: Card, e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || editing?.id === card.id || (e.target as HTMLElement).closest("button, textarea, .pa-brd-dot")) return;
     e.stopPropagation();
-    // A finger held on a card picks it, and the "⋯" on it offers the menu (lib/touchSelect.ts).
+    // A finger held on a card picks it and opens its menu.
     cardHold.props.onPointerDown(e);
     const el = e.currentTarget;
     el.setPointerCapture?.(e.pointerId);
@@ -366,9 +358,6 @@ export function BoardView({ surface }: { surface: Surface }) {
                 ) : (
                   <p>{c.text || <i>Empty</i>}</p>
                 )}
-                {picked === c.id && (
-                  <button type="button" className="pa-brd-more" aria-label={`Menu for ${c.text || "this card"}`} aria-haspopup="menu" onClick={(e) => openMenu(e.currentTarget)}><IconMoreH size={13} /></button>
-                )}
                 {c.ask && (
                   <span className="pa-brd-acts">
                     <button type="button" onClick={() => newCard({ x: c.x + c.w + 24, y: c.y }, c.id)}>Answer</button>
@@ -380,7 +369,7 @@ export function BoardView({ surface }: { surface: Surface }) {
             );
             })}
           </div>
-          {/* The picked card's menu, at its "⋯" and clear of the card (a finger's way to what a right-click does). It is the
+          {/* The picked card's menu, where the right-click or the held finger was. It is the
               shared piece menu (BoardMenu, MN-1): Ask Autora at its top, the same keys and the same way of going away. */}
           {menu && !menu.line && (() => {
             const c = board.cards.find((x) => x.id === menu.id);

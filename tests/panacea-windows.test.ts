@@ -270,6 +270,16 @@ await test("a link's line, its arrow and its icon stay in the gap between the tw
   const wide = linkLine(a, { ...b, x: 1200 }, 1);
   assert.deepEqual([wide.icon, wide.end], [1, 6], "with room, the usual sizes");
   assert.deepEqual(wide.at, { x: 1050, y: 322.5 }, "the icon is halfway");
+  // A third piece between the two is gone round, over or under, never behind (P2-B12).
+  const between = { x: 1000, y: a.y - 40, w: 100, h: a.h + 400 };
+  const round = linkLine(a, { ...b, x: 1200 }, 1, 0, [between]);
+  assert.ok(round.at.y < between.y, `over it, the shorter way: ${round.at.y}`);
+  assert.equal(round.from.y, wide.from.y, "it still leaves by the middle of the side");
+  for (const m of round.d.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)) {
+    const [x, y] = [Number(m[1]), Number(m[2])];
+    assert.ok(!(x > between.x && x < between.x + between.w && y > between.y && y < between.y + between.h), `${x},${y} is clear of it`);
+  }
+  assert.equal(linkLine(a, { ...b, x: 1200 }, 1, 0, [{ ...between, y: a.y + 5000 }]).d, wide.d, "one that is not in the way changes nothing");
   const second = linkLine(a, { ...b, x: 1200 }, 1, 1);
   assert.ok(Math.hypot(second.at.x - wide.at.x, second.at.y - wide.at.y) >= 20, "a second part's icon stands beside the first");
 });

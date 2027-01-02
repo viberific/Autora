@@ -288,6 +288,48 @@ export interface SpectraContext {
   keep(name: string, data: Buffer): void;
 }
 
+/** The files the editor makes for its own work, beside its working copies: scratch, a portfolio's members, a copy to send. */
+function ownFiles(ctx: SpectraContext, command: string, args: Record<string, any>): string | null {
+  switch (command) {
+    /* A file the editor works in and puts away again: Spelling reads the document from one, and a repair or a batch step
+       writes to one. Only such a file is deleted here. Its sweep of the document's health after every change is not wanted:
+       nothing in Autora shows it, and it would start a second engine for each PDF opened. */
+    case "create_batch_scratch": {
+      if (str(args, "tag").startsWith("health-")) throw new NotHere("Autora does not sweep a document's health in the background.");
+      const dir = path.join(workFolder(ctx), "scratch");
+      fs.mkdirSync(dir, { recursive: true });
+      return path.join(dir, `${str(args, "tag").replace(/[^\w-]+/g, "") || "scratch"}-${crypto.randomUUID()}.pdf`);
+    }
+    case "delete_batch_scratch": {
+      const file = path.resolve(str(args, "path"));
+      if (path.dirname(file) !== path.resolve(workFolder(ctx), "scratch")) throw new Error("That is not one of the editor's own working files.");
+      fs.rmSync(file, { force: true });
+      return null;
+    }
+    case "restore_snapshot": {
+      const to = inside(ctx.root, str(args, "workingPath")), from = inside(ctx.root, str(args, "snapshotPath"));
+      fs.copyFileSync(from, to);
+      return null;
+    }
+    // Where the files inside a PDF portfolio are opened from: one folder for each portfolio.
+    case "portfolio_member_dir": {
+      const of = crypto.createHash("sha256").update(str(args, "portfolioPath")).digest("hex").slice(0, 16);
+      const dir = path.join(workFolder(ctx), "portfolio", of);
+      fs.mkdirSync(dir, { recursive: true });
+      return dir;
+    }
+    case "stage_send_copy": {
+      const from = inside(ctx.root, str(args, "path")), dir = path.join(workFolder(ctx), "send");
+      fs.mkdirSync(dir, { recursive: true });
+      const to = path.join(dir, path.basename(str(args, "displayName") || from));
+      fs.copyFileSync(from, to);
+      return to;
+    }
+    default:
+      return null;
+  }
+}
+
 /* ------------------------------------------------------------ the engine -- */
 
 /**
@@ -539,40 +581,8 @@ async function answer(ctx: SpectraContext, command: string, args: Record<string,
       walk(root, 0);
       return { files, skippedDirs };
     }
-    /* A file the editor works in and puts away again: Spelling reads the document from one, and a repair or a batch step
-       writes to one. Only such a file is deleted here. Its sweep of the document's health after every change is not wanted:
-       nothing in Autora shows it, and it would start a second engine for each PDF opened. */
-    case "create_batch_scratch": {
-      if (str(args, "tag").startsWith("health-")) throw new NotHere("Autora does not sweep a document's health in the background.");
-      const dir = path.join(workFolder(ctx), "scratch");
-      fs.mkdirSync(dir, { recursive: true });
-      return path.join(dir, `${str(args, "tag").replace(/[^\w-]+/g, "") || "scratch"}-${crypto.randomUUID()}.pdf`);
-    }
-    case "delete_batch_scratch": {
-      const file = path.resolve(str(args, "path"));
-      if (path.dirname(file) !== path.resolve(workFolder(ctx), "scratch")) throw new Error("That is not one of the editor's own working files.");
-      fs.rmSync(file, { force: true });
-      return null;
-    }
-    case "restore_snapshot": {
-      const to = inside(ctx.root, str(args, "workingPath")), from = inside(ctx.root, str(args, "snapshotPath"));
-      fs.copyFileSync(from, to);
-      return null;
-    }
-    // Where the files inside a PDF portfolio are opened from: one folder for each portfolio.
-    case "portfolio_member_dir": {
-      const of = crypto.createHash("sha256").update(str(args, "portfolioPath")).digest("hex").slice(0, 16);
-      const dir = path.join(workFolder(ctx), "portfolio", of);
-      fs.mkdirSync(dir, { recursive: true });
-      return dir;
-    }
-    case "stage_send_copy": {
-      const from = inside(ctx.root, str(args, "path")), dir = path.join(workFolder(ctx), "send");
-      fs.mkdirSync(dir, { recursive: true });
-      const to = path.join(dir, path.basename(str(args, "displayName") || from));
-      fs.copyFileSync(from, to);
-      return to;
-    }
+    case "create_batch_scratch": case "delete_batch_scratch": case "restore_snapshot": case "portfolio_member_dir": case "stage_send_copy":
+      return ownFiles(ctx, command, args);
     // Pages are not captured from the web here, logs are not kept by age, and the window is the person's to close.
     case "web_origins_for":
       return {};

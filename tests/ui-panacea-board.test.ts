@@ -273,6 +273,42 @@ async function main() {
       await shot("board-5-kinds");
     });
 
+    await test("a finger held on a card, and on a panel, opens its menu there; neither wears a ⋯ (CH-4, S-M1)", async () => {
+      const other = await app.newSession("Touch", "build");
+      await app.api("POST", `/api/panacea/${other}/open`);
+      const touch = await (await browser.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true })).newPage();
+      await touch.goto(`${app.base}/?session=${other}`);
+      await touch.waitForSelector(".pa-board");
+      await workspaceReady(touch, { blank: true });
+      for (const [name, recipe] of [["brainstorm", "blank.board"], ["slider", ""]]) {
+        await touch.locator(".pa-board").press("/");
+        await touch.fill(".pa-summon-q", name!);
+        await touch.locator(recipe ? `.pa-summon [data-recipe="${recipe}"]` : ".pa-summon [data-recipe]").first().click();
+        await touch.waitForSelector(".pa-summon", { state: "detached" });
+      }
+      const area = (await touch.locator(".pa-brd").boundingBox())!;
+      await touch.mouse.dblclick(area.x + 140, area.y + 80);
+      await touch.waitForSelector(".pa-brd-card textarea");
+      await touch.keyboard.type("Held");
+      await touch.keyboard.press("Enter");
+      await sleep(900); // the mouse's own click is not the finger's echo
+      const cdp = await touch.context().newCDPSession(touch);
+      const hold = async (sel: string) => {
+        const b = (await touch.locator(sel).first().boundingBox())!, at = { x: b.x + 24, y: b.y + 12, id: 1 };
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+        await sleep(650);
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      };
+      await hold(".pa-brd-card");
+      await touch.getByRole("menu", { name: "Card", exact: true }).waitFor({ timeout: 4000 });
+      await touch.keyboard.press("Escape");
+      await touch.waitForSelector(".pa-board-menu", { state: "detached" });
+      await hold(".pa-panel .pa-title");
+      await touch.getByRole("menuitem", { name: "Why it's here" }).waitFor({ timeout: 4000 });
+      assert.equal(await touch.locator(".pa-brd-more, .pa-head .pa-more").count(), 0);
+      await touch.context().close();
+    });
+
     await test("nothing went wrong in the page", async () => {
       assert.deepEqual(errors, []);
     });

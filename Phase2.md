@@ -58,7 +58,7 @@ Phase 1 was tested in Chromium in a container, with a scripted model. Everything
 |---|---|---|---|
 | P2-B1 | **DONE** (0.9.559) | **Duplicate** in Music, Video, Images, Games and 3D (FG-5, S-W3). Documents, Sheets, Slides and PDF have it: a copy named "… copy" in Artifacts, and a line that says so | `fileGroup` in `src/components/panacea/pieceMenu.tsx` already takes `duplicate`. Server: one route beside `savePiece` in `server/piecefile.ts`, each desk giving its own file as `keepBefore` gets it (`songFile`, `gameFile`, `modelFile`, the layered `.pcraft` for Images). Video: OpenCut's own `duplicateProjects`, the copy listed under Projects |
 | P2-B2 | **DONE** (0.9.559: in the menu of any picked panel) | The floating "N picked · Group · Put away" bar over several panels goes into the selection's right-click menu (CH-3, S-C5a) | `src/components/PanaceaWindow.tsx`, near `putAwaySelected` |
-| P2-B3 | **BUILD** | The "⋯" on a picked panel or board card goes; a held finger opens the menu there, as on every piece (CH-4, PH-1, S-X7) | `PanelCard.tsx`, `BoardView.tsx`, `src/lib/touchSelect.ts` |
+| P2-B3 | **DONE** (0.9.559: a held finger opens the menu of a card or a panel; the ⋯ is gone) | The "⋯" on a picked panel or board card goes; a held finger opens the menu there, as on every piece (CH-4, PH-1, S-X7) | `PanelCard.tsx`, `BoardView.tsx`, `src/lib/touchSelect.ts` |
 | P2-B4 | **BUILD** | An app's saved versions are the one tool with a list of its own (**History (Saved versions…)** opens a side panel). Give it the shared History list | `AppVersions.tsx`, `AppPreview.tsx`, `server/piecehistory.ts` |
 | P2-B5 | **BUILD** | One shape for a question asked from a piece's menu (MS-10), and one shared description of the menu for the two implementations (MS-1) | `src/lib/panacea/`, `src/frames/menu.ts`, `BoardMenu.tsx` |
 | P2-B6 | **DONE** (0.9.559: New scene in the Video menu) | A person cannot make a new scene in a video: only Autora can. The menu lists the scenes once there are two | `opencut-editor/src/autora/piece.tsx` |
@@ -68,9 +68,9 @@ Phase 1 was tested in Chromium in a container, with a scripted model. Everything
 
 | Id | Mark | What |
 |---|---|---|
-| P2-B10 | **FIX** | A PDF's linked page is made afresh when its photo changes, and notes put on that page are lost |
-| P2-B11 | **FIX** | A linked thing's caption does not follow a later rename of its source |
-| P2-B12 | **FIX** | A link's line passes behind a third piece standing between the two |
+| P2-B10 | **DONE** (0.9.559: the page is drawn again instead of made again, so its notes, size and links stay) | A PDF's linked page is made afresh when its photo changes, and notes put on that page are lost |
+| P2-B11 | **DONE** (0.9.559: a caption follows a rename until the person writes their own) | A linked thing's caption does not follow a later rename of its source |
+| P2-B12 | **DONE** (0.9.559: a line goes over or under a piece in its way (src/lib/panacea/linkLine.ts)) | A link's line passes behind a third piece standing between the two |
 | P2-B13 | **BUILD** | Double-click on linked content in a document or a deck goes to its source (LK-4) |
 | P2-B14 | **CHECK** | LK-1, LK-2 and S-L4 (a link to a part is never taken for a link to the whole): read each against the app as it is now |
 
@@ -94,7 +94,7 @@ Phase 1 was tested in Chromium in a container, with a scripted model. Everything
 |---|---|---|
 | P2-C1 | **FIX** | No spelling suggestions on right-click in Documents |
 | P2-C2 | **FIX** | A document file without `styles.xml` offers no Heading 1 |
-| P2-C3 | **FIX** | Autora tells itself a file "is open in the Documents window" even when no browser has the chat open (`server/office.ts`, two places) |
+| P2-C3 | **DONE** (0.9.559: said only when the chat is open somewhere, Word, Excel, PowerPoint and PDF) | Autora tells itself a file "is open in the Documents window" even when no browser has the chat open (`server/office.ts`, two places) |
 | P2-C4 | **FIX** | Sheets: a column narrower than its date shows `########` |
 | P2-C5 | **FIX** | Sheets: the rules pane opens with nothing but "Add a rule" on a cell without one |
 | P2-C6 | **FIX** | The Pivot table dialog is dense; on a phone the Rules pane leaves a strip of grid beside it; the equation gallery's tip repeats its caption |

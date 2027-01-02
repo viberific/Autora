@@ -6,7 +6,7 @@
  *   npx tsx tests/linkedpdf.test.ts
  */
 import assert from "node:assert/strict";
-import { PDFDocument, PDFName, PDFString } from "@cantoo/pdf-lib";
+import { PDFArray, PDFDocument, PDFName, PDFString } from "@cantoo/pdf-lib";
 import { hasLinkedPage, withLinkedPage, withoutLinkedPage } from "../server/linkedpdf";
 import { pngFixture } from "./png-fixture";
 
@@ -49,6 +49,30 @@ await test("a new picture makes the same page again, in its place, not a second 
   assert.equal(pages.length, 3, "still three pages");
   assert.equal(markOf(pages[1]!), MARK, "in its place");
   assert.equal(markOf(pages[2]!), null);
+});
+
+await test("notes put on the page stay when the photo changes, and its size and what points at it (P2-B10)", async () => {
+  const one = (await withLinkedPage(await pdf(1), MARK, pngFixture(40, 20), "Lake"))!;
+  const doc = await PDFDocument.load(one);
+  const page = doc.getPage(1);
+  const note = doc.context.register(doc.context.obj({ Type: "Annot", Subtype: "Text", Rect: [10, 10, 30, 30], Contents: PDFString.of("Crop this") }));
+  page.node.set(PDFName.of("Annots"), doc.context.obj([note]));
+  const ref = page.ref.toString();
+  const next = (await withLinkedPage(Buffer.from(await doc.save()), MARK, pngFixture(20, 40), "Lake"))!;
+  const after = (await PDFDocument.load(next)).getPage(1);
+  assert.equal(after.ref.toString(), ref, "the same page");
+  const annots = after.node.lookup(PDFName.of("Annots"), PDFArray);
+  assert.equal(annots.size(), 1, "the note is there");
+  assert.equal(after.node.Resources()!.lookup(PDFName.of("XObject"))!.toString().match(/Image/g)?.length, 1, "one picture, not one over the other");
+});
+
+await test("a photo renamed is captioned anew; one page, the same picture (P2-B11)", async () => {
+  const one = (await withLinkedPage(await pdf(1), MARK, pngFixture(40, 20), "Lake"))!;
+  assert.equal(await withLinkedPage(one, MARK, pngFixture(40, 20), "Lake"), null);
+  const two = (await withLinkedPage(one, MARK, pngFixture(40, 20), "Ólafur's lake"))!;
+  assert.ok(two, "the page is drawn again");
+  assert.equal((await pagesOf(two)).length, 2);
+  assert.equal(await withLinkedPage(two, MARK, pngFixture(40, 20), "Ólafur's lake"), null);
 });
 
 await test("Make a copy leaves the page as the PDF's own; Unlink takes it out; a PDF without it has nothing to change (S-L8)", async () => {
