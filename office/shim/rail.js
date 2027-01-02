@@ -484,7 +484,7 @@
   /** The menu itself is the same for every framed editor: how it looks, moves and is found in is src/frames/menu.ts, made into `menu.js`
       beside this by office/shims.mjs. This says what is in it and what runs. */
   const { show, now: menu, close, setZoom, noteUse, stepper, choice, swatches } = window.__autoraPieceMenu.pieceMenu({
-    what: WHAT, phone, defaults: iconsNow, bar: barNow, was: WAS, store, groups: () => groupsNow(), picked, words: keepWords,
+    what: WHAT, phone, defaults: iconsNow, bar: barNow, was: WAS, store, groups: () => groupsNow(), fixes: () => fixes, picked, words: keepWords,
     ask: (said, pick, range) => ask.send(said, pick, range),
     closed: (was, back) => {
       // A command still at work on the text has the caret and the words in it already: the ones kept are from before it, and would be gone.
@@ -515,6 +515,8 @@
   });
   /** Each opening has a number: one overtaken by a press, an Escape or another opening while the editor was being read is not drawn. */
   let opening = 0;
+  /** What the word it was opened on was probably meant to be, when it is misspelt (docs.js). */
+  let fixes = [];
   function closeMenu() { opening += 1; close(); }
   /**
    * Opens it at a place in the window. `spot`: what it is about, where a right-click or a finger was, and which the editor is asked
@@ -528,6 +530,8 @@
     const looks = DOC && surface()?.editor?.view?.domObserver;
     if (looks) { looks.forceFlush(); looks.flush(); }
     askZoom();
+    // Asked while the editor is read, so the menu opens no later; not waited for on a slow line.
+    const meant = DOC && window.__autoraSpell ? Promise.race([window.__autoraSpell(spot).catch(() => []), new Promise((done) => setTimeout(done, 400, []))]) : [];
     await rb.turn(async () => {
       if (n !== opening) return;
       await rb.putAway();
@@ -539,6 +543,7 @@
       if (DECK && window.slidesApi?.hasSlideClipboard) slideCopied = await Promise.resolve(window.slidesApi.hasSlideClipboard()).catch(() => false);
       await rb.read(pen);
     });
+    fixes = (await meant).map((m) => ({ id: "fix:word", label: m.right, icon: glyph("spell-check"), act: m.act }));
     if (n !== opening) return;
     show(x, y, finger);
     if (open) menu().openPath(open);

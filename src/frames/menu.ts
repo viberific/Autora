@@ -68,6 +68,8 @@ export interface MenuHost {
   was?: Readonly<Record<string, string>>;
   store: { get(name: string, otherwise: unknown): unknown; set(name: string, value: unknown): void };
   groups(): MenuGroup[];
+  /** What puts right the word it was opened on, over everything else: a few entries, and mostly none. */
+  fixes?(): readonly MenuEntry[];
   /** What is picked, in a few words, and the words themselves. */
   picked(): string;
   words(): Words | null;
@@ -387,6 +389,15 @@ const rowMaker = (phone: boolean, pins: () => string[], setPin: (id: string) => 
   return { r, b };
 };
 
+/** What puts right the word the menu was opened on, in rows over everything else; nothing at all when there is nothing to put right. */
+function fixRows(fixes: readonly MenuEntry[], rowOf: ReturnType<typeof rowMaker>, ready: (e: MenuEntry, b: HTMLElement) => void): HTMLElement[] {
+  if (!fixes.length) return [];
+  const box = make("div", "pm-fixes");
+  box.setAttribute("role", "group"); box.setAttribute("aria-label", "Spelling");
+  for (const e of fixes) { const { r, b } = rowOf(e.label, e.icon, { id: e.id, pin: false }); b.dataset.entry = e.id; ready(e, b); box.append(r); }
+  return [box];
+}
+
 /** The row that asks to be shown instead of told: the words typed, or, for someone who keeps opening the menu and using nothing
     (`lost`: hunt.ts), on its own. */
 function showMeRow(lost: boolean, point: () => void, press: () => void): { row: HTMLButtonElement; say(typed: string): void } {
@@ -639,7 +650,7 @@ export function pieceMenu(host: MenuHost) {
       to.innerHTML = glyph("chevron-left"); to.addEventListener("click", () => unfoldMore(false));
       top.append(to, field, shut()); launch.append(top, found, askRow, showRow);
     } else launch.append(field, found, askRow, showRow);
-    main.append(launch);
+    main.append(launch, ...fixRows(host.fixes?.() ?? [], rowOf, (e, b) => { pointed(b, 0, null); b.addEventListener("click", () => fire(e, b)); }));
     /** Docked, the first level is a bar; what it has no place for is under More, with the field that finds a tool over it. */
     const unfoldMore = (on: boolean) => { main.classList.toggle("is-more", on); if (!on && field.value) { field.value = ""; search(); } place(); };
     /** To the field. */

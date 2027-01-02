@@ -328,6 +328,7 @@
     };
     window.__autoraZoom = { step, fit };
     window.__autoraMenu = (cmd) => command(cmd);
+    window.__autoraSpell = spelling;
 
     // ---- the phone's pill
     let label = null, near = 0;
@@ -491,6 +492,28 @@
     if (document.body) boot();
     else document.addEventListener("DOMContentLoaded", boot, { once: true });
   })();
+
+  /* What a misspelt word was meant to be, for the top of the menu (rail.js). The browser underlines it and keeps its own suggestions to
+     the menu this one takes the place of, so Autora is asked (server/spell.ts). `spot` is where the press was; without one, the caret.
+     The word is changed through the editor, so its look, Undo and tracked changes are as for a word typed. */
+  async function spelling(spot) {
+    const view = document.querySelector(".ProseMirror[contenteditable='true']")?.editor?.view;
+    if (!view) return [];
+    const at = spot ? view.posAtCoords({ left: spot.x, top: spot.y })?.pos : view.state.selection.from;
+    const $at = at === undefined ? null : view.state.doc.resolve(at);
+    if (!$at || !$at.parent.isTextblock) return [];
+    const text = $at.parent.textBetween(0, $at.parent.content.size, undefined, "\ufffc"), i = at - $at.start();
+    const a = /[\p{L}'’-]*$/u.exec(text.slice(0, i))[0].length, b = /^[\p{L}'’-]*/u.exec(text.slice(i))[0].length;
+    const word = text.slice(i - a, i + b), from = at - a, to = at + b;
+    // Words picked on purpose are about more than the one under the pointer.
+    const { from: f, to: t } = view.state.selection;
+    if (word.length < 3 || (t > f && (f < from || t > to))) return [];
+    const said = await host("spell", { word, near: text.slice(Math.max(0, i - 300), i + 300) }).catch(() => null);
+    return (said?.suggestions || []).map((right) => ({ word, right, act: () => {
+      const now = view.state.doc.textBetween(from, Math.min(to, view.state.doc.content.size), undefined, "\ufffc");
+      if (now === word) view.dispatch(view.state.tr.insertText(right, from, to));
+    } }));
+  }
 
   window.__autora.atWork("input", "keydown"); // a press alone is reading, not writing
 

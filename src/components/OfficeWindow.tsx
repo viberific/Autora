@@ -249,6 +249,10 @@ export function OfficeWindow({ sessionId, kind, slot = 1, phone }: { sessionId: 
               break;
             }
             // For "/" in the document: the files it can name.
+            case "spell": {
+              const res = await fetch("/api/spell", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ word: payload.word, near: payload.near }) });
+              reply(true, res.ok ? await res.json() : {}); break;
+            }
             case "list-artifacts": reply(true, { artifacts: await chatFiles(sessionId) }); break;
             case "ask-selection": {
               // Not waited for: the box in the document closes at once, and only a failure is said.

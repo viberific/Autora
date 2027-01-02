@@ -183,6 +183,7 @@ import { dropSpectra, serveSpectra, spectraDocumentChanged, spectraRoutes, spect
 import { newFileRoutes } from "./server/newfile";
 import { loadFileRoutes, loadPanaceaFile, type FileLoadGuards } from "./server/loadfile";
 import { DESKS } from "./server/desks";
+import { spellRoutes } from "./server/spell";
 import { dropPieces, onPieceName, pieceRoutes } from "./server/piecefile";
 import { phoneRoutes } from "./server/phone";
 import { cadPickNote, cadRoutes, onCadCommand, serveCad } from "./server/caddesk";
@@ -4915,6 +4916,7 @@ async function startServer() {
      blank file and opens its window, without spending a turn. */
   /* ...and its other half: a saved file picked from Artifacts, loaded into an app's window. */
   loadFileRoutes(app, fileLoadGuards);
+  spellRoutes(app);
   /* A piece renamed by the person: kept with it, for Save and for their other devices. */
   pieceRoutes(app, (id) => sessions.has(id));
   newFileRoutes(app, {

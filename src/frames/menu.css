@@ -35,6 +35,9 @@
 #autora-pmenu .pm-askrow[aria-selected="true"] > svg { background: none; }
 /* Two rows of five on every screen (the person's choice): the icons keep their size and their places. */
 #autora-pmenu .pm-icons { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; padding: 0 0 4px; margin-bottom: 4px; border-bottom: 1px solid var(--pm-line); }
+/* What the word it was opened on was meant to be: over everything, and set off from it. */
+#autora-pmenu .pm-fixes { padding: 0 0 4px; margin-bottom: 4px; border-bottom: 1px solid var(--pm-line); }
+#autora-pmenu .pm-fixes .pm-row span { font-weight: 600; }
 #autora-pmenu .pm-icons button { position: relative; height: 34px; min-width: 0; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--pm-text-2); display: grid; place-items: center; cursor: pointer; }
 #autora-pmenu .pm-icons svg { width: 16px; height: 16px; }
 #autora-pmenu .pm-icons button:is(:hover, :focus-visible, [aria-pressed="true"]) { background: var(--pm-soft); color: var(--pm-accent); outline: none; }

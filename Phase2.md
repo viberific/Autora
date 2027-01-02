@@ -92,7 +92,7 @@ Phase 1 was tested in Chromium in a container, with a scripted model. Everything
 
 | Id | Mark | What |
 |---|---|---|
-| P2-C1 | **FIX** | No spelling suggestions on right-click in Documents |
+| P2-C1 | **DONE** (0.9.559: English words, up to three at the top of the menu, server/spell.ts) | No spelling suggestions on right-click in Documents |
 | P2-C2 | **FIX** | A document file without `styles.xml` offers no Heading 1 |
 | P2-C3 | **DONE** (0.9.559: said only when the chat is open somewhere, Word, Excel, PowerPoint and PDF) | Autora tells itself a file "is open in the Documents window" even when no browser has the chat open (`server/office.ts`, two places) |
 | P2-C4 | **FIX** | Sheets: a column narrower than its date shows `########` |
