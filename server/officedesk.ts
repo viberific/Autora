@@ -24,6 +24,7 @@
  * messages only; it never calls this server (see office/shim/common.js).
  */
 
+import { withStyles } from "./docxstyles";
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
@@ -860,6 +861,7 @@ export function officeHooks(session: string): OfficeHooks {
       // The window is the one for the file's own app: a workbook opens in Autora Sheets whatever else is open. Of that app's
       // windows, the one that holds this file already; else a free one when it is to go beside the others; else the first.
       const kind = kindOfName(next.name);
+      if (kind === "docx") next = { ...next, data: withStyles(next.data) };
       const all = ofKind(kind);
       const holding = all.find(([, d]) => holds(d, { id: next.working ?? next.source, name: next.name }) || (d.source !== null && d.source === next.source));
       let key = next.slot !== undefined ? keyOf(session, kind, next.slot) : holding?.[0] ?? keyOf(session, kind);

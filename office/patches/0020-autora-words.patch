@@ -255,7 +255,7 @@ diff --git a/packages/i18n/src/in-words.ts b/packages/i18n/src/in-words.ts
 new file mode 100644
 --- /dev/null
 +++ b/packages/i18n/src/in-words.ts
-@@ -0,0 +1,128 @@
+@@ -0,0 +1,135 @@
 +/**
 + * Autora: every word an editor says, as the rest of Autora writes it: sentence case ("Remove Duplicates" is "Remove duplicates") and one
 + * spelling. What starts a sentence or stands after a dash keeps its capital, and so do names and keys.
@@ -294,6 +294,13 @@ new file mode 100644
 +  dlgNmScope: 'Known in',
 +  dlgPivotCreateTitle: 'Pivot table',
 +  dlgPivotEditTitle: 'Edit the pivot table',
++  dlgPivotRowFields: 'Rows',
++  dlgPivotColFields: 'Columns',
++  dlgPivotNoColFields: 'None yet.',
++  dlgPivotAddField: 'Add a field',
++  dlgPivotAddValue: 'Add a value',
++  dlgPivotAddCalc: 'Add a calculated value',
++  dlgPivotGroupNone: 'Not grouped',
 +  dlgPivotNote: 'It is a pivot table in the file too: Excel opens it and refreshes it.',
 +  dlgAdvFilterTitle: 'Filter by conditions',
 +  dlgGoToTitle: 'Go to a cell',

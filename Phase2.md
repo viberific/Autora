@@ -93,11 +93,11 @@ Phase 1 was tested in Chromium in a container, with a scripted model. Everything
 | Id | Mark | What |
 |---|---|---|
 | P2-C1 | **DONE** (0.9.559: English words, up to three at the top of the menu, server/spell.ts) | No spelling suggestions on right-click in Documents |
-| P2-C2 | **FIX** | A document file without `styles.xml` offers no Heading 1 |
+| P2-C2 | **DONE** (0.9.559: given Word's usual few as it opens, server/docxstyles.ts) | A document file without `styles.xml` offers no Heading 1 |
 | P2-C3 | **DONE** (0.9.559: said only when the chat is open somewhere, Word, Excel, PowerPoint and PDF) | Autora tells itself a file "is open in the Documents window" even when no browser has the chat open (`server/office.ts`, two places) |
-| P2-C4 | **FIX** | Sheets: a column narrower than its date shows `########` |
-| P2-C5 | **FIX** | Sheets: the rules pane opens with nothing but "Add a rule" on a cell without one |
-| P2-C6 | **FIX** | The Pivot table dialog is dense; on a phone the Rules pane leaves a strip of grid beside it; the equation gallery's tip repeats its caption |
+| P2-C4 | **DONE** (earlier, seen again 2027-01-02: a column widens for a number or date typed or formatted in it; one narrowed by hand shows it, as in Excel) | Sheets: a column narrower than its date shows `########` |
+| P2-C5 | **DONE** (looked at 2027-01-02, kept: making the rule by itself would put one on the cell before the person chose what it says) | Sheets: the rules pane opens with nothing but "Add a rule" on a cell without one |
+| P2-C6 | **DONE** (0.9.559: the dialog has a line per field; on a phone a pane is the whole width; no tip on a named equation) | The Pivot table dialog is dense; on a phone the Rules pane leaves a strip of grid beside it; the equation gallery's tip repeats its caption |
 | P2-C7 | **CHECK** | Sheets: deleting a chart's rows keeps the old bars, and the foot said "Count: 9" |
 | P2-C45 | **FIX** | Documents: a section break still clears what Undo had, two seconds later (the editor learns of a section from the file only; `hasNewSection` in `office/patches/0026`), and so does a change Autora makes to the document while it is open |
 | P2-C46 | **CHECK** | Documents: a style or theme changed by hand, then saved. Since patch 0026 its look is read back from the file without the rest; looked at in the code, not on the screen |

@@ -177,6 +177,16 @@
    presses this ×, so it is out of sight and still there. A double click opens the chart's editor as before. */
 .chart-edit-button { display: none !important; }
 .shape-delete-button { visibility: hidden !important; }
+/* The pivot table's dialog was a tall stack of boxes: each field on a line with what is done to it beside it, and the order's controls only
+   once there is an order. */
+.pivot-dialog fieldset { border-width: 1px 0 0 !important; border-color: var(--autora-s3, #1d2130) !important; padding: 8px 0 4px !important; }
+.pivot-dialog fieldset > legend { padding: 0 8px 0 0; }
+.pivot-dialog fieldset > div > .gs-dd { flex: 1 1 110px; width: auto; }
+.pivot-dialog fieldset > div > .gs-dd.pivot-dd-grow { flex: 1 1 34%; }
+.pivot-dialog fieldset > div > span:not(.gs-dd) { white-space: nowrap; width: auto !important; }
+.pivot-dialog fieldset > div:only-of-type > span:first-child:not(.gs-dd), .pivot-dialog fieldset > div:only-of-type > button[disabled] { display: none; }
+/* On a phone a pane is the whole width: a strip of the grid beside it was no use and was pressed by mistake. */
+@media (max-width: 560px) { [data-u-comp='sidebar'] { width: 100vw !important; max-width: 100vw !important; } }
 `);
 
   window.__autora.atWork("input", "keydown", "pointerdown");

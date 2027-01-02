@@ -515,6 +515,9 @@
     } }));
   }
 
+  // The name of each equation in the gallery is written on it: the same words again in a tip over its neighbour say nothing.
+  document.addEventListener("pointerover", (e) => { if (e.target instanceof Element) e.target.closest(".equation-gallery-item[data-tip]")?.removeAttribute("data-tip"); }, true);
+
   window.__autora.atWork("input", "keydown"); // a press alone is reading, not writing
 
   const answer = {
