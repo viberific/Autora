@@ -1,4 +1,4 @@
-> **Newer:** `docs/REVIEW-2026-12.md` (0.9.508) adds R1–R25: regrowth since this review, the main chunk back to 721 KB,
+> **Newest:** `docs/REVIEW-2027-01.md` (0.9.558), the open list of work (J-ids). Before it: `docs/REVIEW-2026-12.md` (0.9.508) adds R1–R25: regrowth since this review, the main chunk back to 721 KB,
 > event-log and event-loop costs, and a size ratchet. The ids below still stand.
 
 # Repo review, October 2026 (0.9.159, acted on in 0.9.160 and 0.9.161)
