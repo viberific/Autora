@@ -11,6 +11,7 @@
  * `__autoraPieceMenu`. It imports only what stands beside it.
  */
 import { BAR, barOf } from "./bar";
+import { hunt, isUse, showMe } from "./hunt";
 import { scrubField } from "./scrub";
 import { meanings, means } from "./words";
 
@@ -165,9 +166,13 @@ export function quickRow<E extends { off?: boolean }>(all: ReadonlyMap<string, E
 /** A pin pressed: on if it was off, off if it was on; at most ten, the oldest let go first. */
 export const togglePin = (pins: readonly string[], id: string): string[] => (pins.includes(id) ? pins.filter((x) => x !== id) : [...pins, id].slice(-SLOTS));
 
+/** Whether the person keeps opening the menu and using nothing (hunt.ts). */
+const hunts = hunt();
+
 /* ---------------------------------------------------------------- small things it is made of */
 /** The menu's own glyphs, Lucide's (ISC license, lucide.dev); an entry brings its own. */
 const GLYPHS: Record<string, string> = {
+  help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
   pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
   "chevron-left": '<path d="m15 18-6-6 6-6"/>',
@@ -382,6 +387,18 @@ const rowMaker = (phone: boolean, pins: () => string[], setPin: (id: string) => 
   return { r, b };
 };
 
+/** The row that asks to be shown instead of told: the words typed, or, for someone who keeps opening the menu and using nothing
+    (`lost`: hunt.ts), on its own. */
+function showMeRow(lost: boolean, point: () => void, press: () => void): { row: HTMLButtonElement; say(typed: string): void } {
+  const row = button("") as HTMLButtonElement, span = make("span");
+  row.className = "pm-askrow pm-hitrow"; row.id = "pm-hit-show"; row.tabIndex = -1; row.innerHTML = glyph("help");
+  row.setAttribute("role", "option"); row.append(span);
+  row.addEventListener("pointermove", point); row.addEventListener("click", press);
+  const say = (typed: string) => { row.hidden = !typed && !lost; span.textContent = typed ? `Show me how: “${typed}”` : "Show me how…"; };
+  say("");
+  return { row, say };
+}
+
 export function pieceMenu(host: MenuHost) {
   const { phone, store } = host;
   let open: OpenMenu | null = null, gone = () => {};
@@ -439,12 +456,12 @@ export function pieceMenu(host: MenuHost) {
     const el = make("div");
     el.id = "autora-pmenu";
     host.mark?.(el);
+    for (const name of ["click", "input"]) el.addEventListener(name, (e) => { if (isUse(e.target)) hunts.used(); }, true);
     if (docked) el.className = "is-docked";
     const panels: HTMLElement[] = [];
     let hover: ReturnType<typeof setTimeout> | undefined, over: HTMLElement | null = null;
     const here = () => open?.el === el;
-    const redraw = () => show(x, y, finger);
-
+    const redraw = () => { hunts.used(); show(x, y, finger); };
     const at = (b: HTMLElement): Box => { const r = b.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }; };
     const refresh = () => {
       const now = new Map<string, MenuEntry>();
@@ -615,20 +632,21 @@ export function pieceMenu(host: MenuHost) {
     const askRow = button(""), askSpan = make("span");
     askRow.className = "pm-askrow"; askRow.id = "pm-hit-ask"; askRow.hidden = true; askRow.tabIndex = -1; askRow.innerHTML = glyph("sparkles");
     askRow.setAttribute("role", "option"); askRow.append(askSpan);
+    const { row: showRow, say: showSay } = showMeRow(hunts.opened(Date.now()), () => { if (real && field.value.trim()) choose(hits.length + 1); }, () => send(true));
     if (docked) {
       field.placeholder = "Find a tool…"; field.setAttribute("aria-label", "Find a tool");
       const top = make("div", "pm-top"); const to = button("", "Back");
       to.innerHTML = glyph("chevron-left"); to.addEventListener("click", () => unfoldMore(false));
-      top.append(to, field, shut()); launch.append(top, found, askRow);
-    } else launch.append(field, found, askRow);
+      top.append(to, field, shut()); launch.append(top, found, askRow, showRow);
+    } else launch.append(field, found, askRow, showRow);
     main.append(launch);
     /** Docked, the first level is a bar; what it has no place for is under More, with the field that finds a tool over it. */
     const unfoldMore = (on: boolean) => { main.classList.toggle("is-more", on); if (!on && field.value) { field.value = ""; search(); } place(); };
     /** To the field. */
     const toField = () => { if (docked) unfoldMore(true); field.focus({ preventScroll: true }); };
     let hits: MenuEntry[] = [], chosen = 0;
-    const offers = () => [...found.children, askRow] as HTMLElement[];
-    const send = () => { const said = field.value.trim(), range = open?.words?.range ?? null, about = open?.picked ?? picked; close(); host.ask(said, about, range); };
+    const offers = () => [...found.children, askRow, showRow] as HTMLElement[];
+    const send = (show = false) => { const q = field.value.trim(), range = open?.words?.range ?? null, about = open?.picked ?? picked; hunts.used(); close(); host.ask(show ? showMe(q) : q, about, range); };
     const choose = (i: number) => {
       chosen = i;
       offers().forEach((b, j) => { b.setAttribute("aria-selected", String(j === i)); });
@@ -652,14 +670,14 @@ export function pieceMenu(host: MenuHost) {
         b.addEventListener("click", () => take(e, b));
         found.append(b);
       });
-      askRow.hidden = !q;
+      askRow.hidden = !q; showSay(q);
       askSpan.textContent = `Ask Autora: “${q}”`;
       if (q) trim(0);
       choose(0);
       place();
     };
     askRow.addEventListener("pointermove", () => { if (real) choose(hits.length); });
-    askRow.addEventListener("click", send);
+    askRow.addEventListener("click", () => send());
     pointed(field, 0, null);
     field.addEventListener("input", search);
     field.addEventListener("keydown", (e) => {
@@ -668,10 +686,10 @@ export function pieceMenu(host: MenuHost) {
       e.stopPropagation();
       if (e.key === "Enter" && !e.isComposing) {
         e.preventDefault();
-        if (hits[chosen]) take(hits[chosen], offers()[chosen]); else if (field.value.trim()) send();
+        if (hits[chosen]) take(hits[chosen], offers()[chosen]); else if (field.value.trim()) send(chosen > hits.length);
       } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
-        const many = hits.length + 1;
+        const many = hits.length + 2;
         if (field.value.trim()) choose((chosen + (e.key === "ArrowDown" ? 1 : -1) + many) % many);
         else { const rows = stops(main); (e.key === "ArrowDown" ? rows[0] : rows[rows.length - 1])?.focus({ preventScroll: true }); }
       } else if (e.key === "Escape") { e.preventDefault(); if (field.value) { field.value = ""; search(); } else close(); }

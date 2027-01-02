@@ -877,6 +877,9 @@ export const IconAlignTop = ({ size = 16, className }: Props) => (
 export const IconInfo = ({ size = 16, className }: Props) => (
   <svg {...base(size)} className={ic(className)}><circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" /></svg>
 );
+export const IconHelp = ({ size = 16, className }: Props) => (
+  <svg {...base(size)} className={ic(className)}><circle cx="12" cy="12" r="10" /><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /><path d="M12 17h.01" /></svg>
+);
 export const IconSend = ({ size = 16, className }: Props) => (
   <svg {...base(size)} className={ic(className)}><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z" /><path d="m21.854 2.147-10.94 10.939" /></svg>
 );

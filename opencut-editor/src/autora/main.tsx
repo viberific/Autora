@@ -10,6 +10,7 @@ import Editor from "@/app/editor/[project_id]/page";
 import { EditorCore } from "@/core";
 import { announce, onTheme, ready, store, trouble } from "./bridge";
 import { installCommands } from "./commands";
+import { answerLessons } from "../../../src/frames/learn";
 import { preferences, watchPreferences } from "./storage-shim";
 import { clipFrames } from "./plain/frames";
 import { hasArrived, openProject, useCurrentProject, whenArrived, whenMoved } from "./shims/navigation";
@@ -34,6 +35,8 @@ async function restorePreferences(): Promise<void> {
     }, 800);
   });
 }
+
+answerLessons();
 
 clipFrames.isPlaying = () => EditorCore.getInstance().playback.getIsPlaying();
 

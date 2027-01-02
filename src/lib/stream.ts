@@ -1,4 +1,5 @@
 import { pushMirror } from "./liveMirror";
+import { noteTouched } from "./touched";
 import type { AutoraEvent, BrowserState, LiveFrame } from "./types";
 
 type Handlers = {
@@ -136,6 +137,7 @@ export class SessionStream {
           this.handlers.onEvents(this.accept(msg.events));
           break;
         case "event":
+          noteTouched(msg);
           this.handlers.onEvents(this.accept([msg]));
           break;
         case "live":

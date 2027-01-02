@@ -8,7 +8,8 @@
  * intent/2026-11-04-one-adaptive-engine.md.
  */
 import { cadAvailable, cadBriefing, cadState, dropCad, onCadChange } from "./caddesk";
-import { dropGame, gameAvailable, gameBriefing, gameState, onGameChange } from "./gamedesk";
+import { dropGame, gameAvailable, gameState, onGameChange } from "./gamedesk";
+import { gameBriefing } from "./gamelog";
 import { dropPhoto, onPhotoChange, photoAvailable, photoBriefing, photoState } from "./photodesk";
 import { dropPhone, onPhoneChange, phoneAvailable, phoneBriefing, phoneState } from "./phone";
 import { dropStudio, onStudioChange, studioBriefing, studioState } from "./studio";

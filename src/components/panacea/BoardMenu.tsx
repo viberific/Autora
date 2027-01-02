@@ -9,9 +9,10 @@ import { usePhone } from "../../lib/screen";
 import { useMenuDock } from "./menuDock";
 import { FILE_WORDS } from "../../lib/panacea/fileOrder";
 import { barOf } from "../../frames/bar";
+import { hunt, isUse, showMe } from "../../frames/hunt";
 import { topMatches } from "../../lib/panacea/menuSearch";
 import { keyLabel } from "../../lib/panacea/keys";
-import { IconCheck, IconChevron, IconGrid, IconPin, IconPinOff, IconRotateCcw, IconMoreH, IconSparkle, IconX } from "../Icons";
+import { IconCheck, IconChevron, IconGrid, IconHelp, IconPin, IconPinOff, IconRotateCcw, IconMoreH, IconSparkle, IconX } from "../Icons";
 
 /** One thing the menu can do. `keys`: its shortcut, shown beside it (S-S4): "Ctrl+Z", "F2". `heading`: in a group's list,
     the small heading the entry sits under (New's Write, Media, Build, Think & data, S-C3a), shown once above the first that
@@ -84,8 +85,16 @@ function noteUse(kind: string | undefined, id: string) {
 type BarIcon = BoardMenuIcon & { pin?: string };
 /** What typing in Ask Autora can find and run: an entry, an entry in a group, a group, an icon. */
 interface Hit { label: string; group?: string; icon?: ReactNode; keys?: string; run: () => void }
+const hunts = hunt();
+/** Opened again and again with nothing used: this time the menu offers to show them (src/frames/hunt.ts). */
+function useLost(can: boolean): boolean {
+  const [lost, setLost] = useState(false);
+  const counted = useRef(false);
+  useEffect(() => { if (counted.current || !can) return; counted.current = true; setLost(hunts.opened(Date.now())); }, [can]);
+  return lost;
+}
 /** What the typed words found, under the field, and after it the row that sends them to Autora (S-M9). */
-function Found({ hits, typed, picked, point, send }: { hits: Hit[]; typed: string; picked: number; point: (i: number) => void; send: () => void }) {
+function Found({ hits, typed, picked, point, send }: { hits: Hit[]; typed: string; picked: number; point: (i: number) => void; send: (show?: boolean) => void }) {
   const row = (i: number) => ({
     id: `pa-board-menu-hit-${i}`, type: "button", role: "option", tabIndex: -1, "aria-selected": picked === i,
     onPointerMove: () => point(i), onPointerDown: (e: { preventDefault: () => void }) => e.preventDefault(),
@@ -99,8 +108,11 @@ function Found({ hits, typed, picked, point, send }: { hits: Hit[]; typed: strin
           {h.keys && <kbd>{keyLabel(h.keys)}</kbd>}
         </button>
       ))}
-      <button {...row(hits.length)} className={`is-ask${picked === hits.length ? " is-picked" : ""}`} onClick={send}>
+      <button {...row(hits.length)} className={`is-ask${picked === hits.length ? " is-picked" : ""}`} onClick={() => send()}>
         <IconSparkle size={15} /><span>Ask Autora: “{typed}”</span>
+      </button>
+      <button {...row(hits.length + 1)} className={picked === hits.length + 1 ? "is-picked" : undefined} onClick={() => send(true)}>
+        <IconHelp size={15} /><span>Show me how: “{typed}”</span>
       </button>
     </div>
   );
@@ -285,6 +297,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
   /** The groups open, by name from the root (the path below is where each is now). */
   const [openNames, setOpenNames] = useState<string[]>([]);
   const [question, setQuestion] = useState("");
+  const lost = useLost(!!ask && !!icons);
   const [hit, setHit] = useState(0);
   const [pinned, setPinned] = useState<string[]>(() => readPins(pinKind));
   /** Docked, a row is a name and nothing else: its pin shows, and a press pins, while the head's pin is on. */
@@ -432,7 +445,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
       // the menu. Every other key is the field's own.
       if (question.trim() && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
         e.preventDefault();
-        const n = topMatches(question.trim(), pool, most).length + 1;
+        const n = topMatches(question.trim(), pool, most).length + 2;
         setHit((h) => (Math.min(h, n - 1) + (e.key === "ArrowDown" ? 1 : n - 1)) % n);
       } else if (e.key === "ArrowDown") { e.preventDefault(); rows(MAIN)[0]?.focus(); }
       return;
@@ -500,7 +513,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
     else run(it.act);
   };
 
-  const send = () => { const q = question.trim(); if (!q || !ask) return; onClose(); ask(q); };
+  const send = (show = false) => { const q = question.trim(); if (!q || !ask) return; hunts.used(); onClose(); ask(show ? showMe(q) : q); };
   // Ask Autora is also the menu's search (S-M9): every entry, group and icon it has, the best three for what is typed.
   const pool: Hit[] = [];
   const gather = (list: MenuNode[], parent: string | null, at: number[]) => list.forEach((it, i) => {
@@ -516,8 +529,8 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
   const typed = question.trim();
   const hits = typed ? topMatches(typed, pool, most) : [];
   // The row picked by the arrows: a tool, or past the last one, Ask Autora itself.
-  const picked = Math.min(hit, hits.length);
-  const choose = () => { const h = hits[picked]; if (h) h.run(); else send(); };
+  const picked = Math.min(hit, hits.length + 1);
+  const choose = () => { const h = hits[picked]; if (h) h.run(); else send(picked > hits.length); };
 
   /** One row of a list at level `d`: a group that opens, or an entry that runs. */
   const rowOf = (it: MenuNode, i: number, d: number, parent: string | null, list: MenuNode[]) => {
@@ -599,6 +612,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
         {...past(0)} onChange={(e) => { setQuestion(e.target.value); setHit(0); }}
         onClick={askFocus} onBlur={() => setTyping(false)} />
       {!docked && found}
+      {lost && !typed && <div className="pa-board-menu-hits"><button type="button" onClick={() => { onClose(); ask(showMe()); }}><IconHelp size={15} /><span>Show me how…</span></button></div>}
     </form>
   );
   const toSection = (name: string) => box.current?.querySelector(`[data-menu-section="${CSS.escape(name)}"]`)?.scrollIntoView({ block: "start" });
@@ -625,7 +639,7 @@ export function BoardMenu({ x, y, at, items, onClose, label = "Board", icons, as
   const drawn = (
     <div ref={box} className={`pa-board-menu pa-chrome${docked ? " is-docked" : ""}${barred ? " is-bar" : ""}${live ? " is-live" : ""}${pinning ? " is-pinning" : ""}`} tabIndex={docked ? -1 : undefined}
       style={docked ? dock ?? { visibility: "hidden" } : { left: from.x + where.x, top: from.y + where.y }} onKeyDown={key} onContextMenu={(e) => e.preventDefault()}
-      onClickCapture={stop} onPointerMoveCapture={() => { if (real()) box.current?.removeAttribute("data-keys"); }}>
+      onClickCapture={(e) => { if (isUse(e.target)) hunts.used(); stop(); }} onInputCapture={(e) => { if (isUse(e.target)) hunts.used(); }} onPointerMoveCapture={() => { if (real()) box.current?.removeAttribute("data-keys"); }}>
       {/* Where it is about: a dot at the point a right-click fell on, moved back inside the board from an edge. */}
       {docked && !barred && (
         <div className="pa-board-menu-head" onPointerDown={pull}>

@@ -7,6 +7,7 @@
     "src/components/ToolRail.tsx",
     "src/lib/toolrail.ts",
     "src/frames/menu.ts",
+    "src/frames/learn.ts",
     "src/frames/caret.js"
   ],
   "project": [

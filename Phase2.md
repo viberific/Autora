@@ -117,7 +117,7 @@ Phase 1 was tested in Chromium in a container, with a scripted model. Everything
 |---|---|---|
 | P2-C20 | **DONE** (0.9.559) | A new blank PDF closed with nothing in it leaves its file (Documents, Sheets and Slides no longer do) |
 | P2-C21 | **CHECK** | Add text, then one click on the page, places nothing. Seen in a test script; try it by hand |
-| P2-C22 | **CHECK** | Commands the editor can send that Autora's server does not answer: `create_batch_scratch`, `delete_batch_scratch`, `restore_snapshot`, `portfolio_member_dir`, `stage_send_copy`, `web_origins_for`, `request_quit`, `prune_batch_logs`, `discard_web_capture`, and the shape of `list_pdfs_recursive`. Can a person reach any of them? Answer it or take its entry out |
+| P2-C22 | **DONE** (0.9.559: Spelling, a repair, portfolios and the folder lists reach them; all are answered, and the background health sweep is refused) | Commands the editor can send that Autora's server does not answer: `create_batch_scratch`, `delete_batch_scratch`, `restore_snapshot`, `portfolio_member_dir`, `stage_send_copy`, `web_origins_for`, `request_quit`, `prune_batch_logs`, `discard_web_capture`, and the shape of `list_pdfs_recursive`. Can a person reach any of them? Answer it or take its entry out |
 | P2-C23 | **FIX** | The Accessibility pane's summary line is dense |
 | P2-C24 | **UNKNOWN** | Presenting a PDF full screen |
 

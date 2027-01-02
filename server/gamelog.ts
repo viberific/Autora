@@ -67,3 +67,22 @@ export function describeGameChange(before: Json, after: Json): string[] {
   if (!lines.length) return same(before, after) ? [] : ["changed the game"];
   return lines.length > MAX_LINES ? [...lines.slice(0, MAX_LINES), `and ${lines.length - MAX_LINES} more`] : lines;
 }
+
+/** What every turn is told of Games: that it is there, its tools, and what is the person's to choose. */
+export function gameBriefing(on: boolean): string {
+  if (!on) {
+    return "- Autora Games (the game window, GDevelop's editor): switched off on the Tools page. Do not try to make a game with it, and if asked, say it is off.";
+  }
+  return (
+    "- Autora Games (the game window, GDevelop's editor): available. Tools: game_open, game_look, game_edit, game_check, game_catalog, " +
+    "game_template, game_import and game_play (play the game and see it). The game is the project file GDevelop saves (JSON: scenes, objects, behaviors, instances, events, " +
+    "resources); read and change it with game_look and game_edit (set, insert, remove, merge at a path such as " +
+    "layouts[Scene].objects[Player].behaviors). The person sees it change in the editor beside the chat and can change anything by " +
+    "hand: call game_look again before relying on what you saw. Never write an instruction from memory: search the engine's own list " +
+    "with game_catalog (exact type and parameter order), copy shapes from game_template, and run game_check and game_play before you say a game is " +
+    "done. The technical work (events, behaviors, physics, wiring, the settings that make it run) is yours: do it completely. The " +
+    "creative choices (the idea, the story, the characters, the world, the look, how it feels, the levels) are theirs: ask, suggest " +
+    "and explain, and let them choose; if they ask for an action or a property (\"make it slippery\", \"jump\"), make it and leave " +
+    "every setting where they can change it."
+  );
+}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { LessonState, LessonStep } from "../lib/learn";
+import { FrameFinder } from "../lib/learnFrames";
 import { findTarget } from "../lib/learnTarget";
 import { raise } from "../lib/topLayer";
 import { IconX } from "./Icons";
@@ -10,11 +11,12 @@ import { IconX } from "./Icons";
  * and it waits until the person has used that control before moving on. Nothing here presses anything: the person does the
  * work and the agent coaches.
  *
- * Where the control cannot be found (a tool in a closed panel, or inside an editor's frame, which the page cannot look
- * into), there is no ring -- the card says it in words and moves on with Next, rather than pointing at a guess. "Do this
+ * A control inside an editor's frame is ringed the same way (src/lib/learnFrames.ts). Where it cannot be found (a tool in a
+ * closed panel), there is no ring -- the card says it in words and moves on with Next, rather than pointing at a guess. "Do this
  * one for me" asks the agent to do that one step at speed.
  */
 const LOOK_MS = 250;
+const USES = ["click", "input", "change", "contextmenu"] as const;
 const SETTLE_MS = 180;
 const CARD = { width: 300, gap: 12, edge: 12 };
 
@@ -30,6 +32,7 @@ export function LearnGuide({
 }) {
   const [box, setBox] = useState<Box | null>(null);
   const target = useRef<HTMLElement | null>(null);
+  const done = useRef<(e?: Event) => void>(() => undefined);
   const reported = useRef("");
   const lessonId = state?.lesson.id ?? null;
   const index = state?.index ?? 0;
@@ -62,17 +65,26 @@ export function LearnGuide({
     target.current = null;
     setBox(null);
     if (!step?.target) return;
+    const inFrames = step.target.piece ? null : new FrameFinder(step.target, () => done.current());
+    let watched: Document | null = null;
+    const used = (e: Event) => done.current(e);
+    const watch = (doc: Document | null) => {
+      if (doc === watched) return;
+      for (const name of USES) { watched?.removeEventListener(name, used, true); doc?.addEventListener(name, used, true); }
+      watched = doc;
+    };
     const look = () => {
-      const el = findTarget(step.target);
-      target.current = el;
-      if (!el) { setBox((b) => (b ? null : b)); return; }
-      const r = el.getBoundingClientRect();
+      const el = findTarget(step.target), framed = el ? null : inFrames?.look() ?? null;
+      target.current = el ?? framed?.el ?? null;
+      watch(framed?.el?.ownerDocument ?? null);
+      if (!el && !framed) { setBox((b) => (b ? null : b)); return; }
+      const r = framed?.box ?? el!.getBoundingClientRect();
       setBox((b) => (b && b.left === r.left && b.top === r.top && b.width === r.width && b.height === r.height
         ? b : { left: r.left, top: r.top, width: r.width, height: r.height }));
     };
     look();
     const timer = window.setInterval(look, LOOK_MS);
-    return () => window.clearInterval(timer);
+    return () => { window.clearInterval(timer); watch(null); inFrames?.stop(); };
   }, [step]);
 
   /* A control in an open menu: the menu is above everything on the page, so the ring goes above the menu. */
@@ -88,20 +100,26 @@ export function LearnGuide({
   useEffect(() => {
     if (!step?.target) return;
     let wait = 0;
-    const used = (e: Event) => {
-      const el = target.current;
-      if (!el || !(e.target instanceof Node) || !el.contains(e.target)) return;
-      // A piece is done when its menu opens on it, not on any click inside it: a right-click, or its "⋯".
-      if (step.target?.piece && (e.type === "input" || e.type === "change" || (e.type === "click" && !(e.target instanceof Element && e.target.closest("[aria-haspopup]"))))) return;
+    const finish = () => {
       window.clearTimeout(wait);
       wait = window.setTimeout(() => report("done"), SETTLE_MS);
     };
+    /** With an event, whether it was on the control; without one, a closed-off editor has said the person used it. */
+    const used = (e?: Event) => {
+      if (!e) { finish(); return; }
+      const el = target.current;
+      if (!el || !e.target || !el.contains(e.target as Node)) return;
+      // A piece is done when its menu opens on it, not on any click inside it: a right-click, or its "⋯".
+      if (step.target?.piece && (e.type === "input" || e.type === "change" || (e.type === "click" && !(e.target instanceof Element && e.target.closest("[aria-haspopup]"))))) return;
+      finish();
+    };
+    done.current = used;
     // A right-click counts as using it too: a step that says "open its menu" is done when the menu opens (S-G5, AG-3).
-    const events = ["click", "input", "change", "contextmenu"] as const;
-    for (const name of events) document.addEventListener(name, used, true);
+    for (const name of USES) document.addEventListener(name, used, true);
     return () => {
       window.clearTimeout(wait);
-      for (const name of events) document.removeEventListener(name, used, true);
+      done.current = () => undefined;
+      for (const name of USES) document.removeEventListener(name, used, true);
     };
   }, [step, report]);
 

@@ -60,6 +60,13 @@ async function main() {
       const r = await rows();
       assert.deepEqual(r.map((x: any) => [x.who, x.what, x.back]), [["agent", "Renamed the game to \"Coin run\"", true], ["person", "Added the objects Hero, Coin", true]]);
     });
+    await test("what is picked in the window is told to Autora on its next turn while the window is open (AG-2, S-G2)", async () => {
+      const told = async () => { let all = ""; app.decide = (req) => { all += JSON.stringify(req); return null; }; app.script.push({ text: "Sure." }); await app.turn(s, "make it bigger"); app.decide = null; return all; };
+      await app.api("POST", `/api/game/${s}/pick`, { text: 'the object "Coin" in the scene "Scene"' });
+      assert.match(await told(), /picked in the Games window: the object .{0,4}Coin/);
+      await app.api("POST", `/api/game/${s}/pick`, { text: "" });
+      assert.doesNotMatch(await told(), /picked in the Games window: the object .{0,4}Coin/);
+    });
     await test("going back is a new change on top, loads in the window, and can itself be taken back", async () => {
       const r = await rows();
       assert.equal((await app.api("POST", `/api/history/${s}/game`, { n: r[1].n })).status, 200);

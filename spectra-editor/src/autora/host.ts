@@ -98,6 +98,7 @@ export function installHost(): void {
   const piece = import("./piece"), keeping = import("./keep");
   void piece.then((m) => m.installPiece());
   void import("./wording").then((m) => m.installWording());
+  void import("../../../src/frames/learn").then((m) => m.answerLessons());
 
   window.addEventListener("message", (event: MessageEvent) => {
     /* Only Autora may drive it: the window that holds this frame, at the address this page came from (the server lets no

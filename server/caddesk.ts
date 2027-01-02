@@ -328,6 +328,7 @@ export function cadPlainly(c: Pick<CadCommand, "name" | "summary">): string {
 /** The chat is gone: let go of its model, and of the file it was kept in. */
 export function dropCad(session: string) {
   entries.delete(session);
+  picks.delete(session);
   if (!isSessionId(session)) return;
   dropDoc(savedName(session));
 }

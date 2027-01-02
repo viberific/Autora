@@ -2,20 +2,21 @@ import type { LessonTarget } from "./learn";
 
 /**
  * The control a lesson step names, found on the page: by its selector, then by its name (its accessible label or tooltip),
- * then by the words on it. Only a control a person can see and press counts. Null when it is not on screen -- a tool in a
- * closed panel, or one inside an editor's frame, which the page cannot look into -- and the lesson then points at nothing
- * and waits for Next instead of drawing a ring on a guess.
+ * then by the words on it. Only a control a person can see and press counts. Null when it is not on screen (a tool in a
+ * closed panel), and the lesson then points at nothing and waits for Next instead of drawing a ring on a guess. The same
+ * search runs in the page, in an editor's page it can reach, and inside a closed-off frame (src/frames/learn.ts).
  */
 const PRESSABLE = 'button, a[href], [role="button"], [role="tab"], [role="menuitem"], input, select, textarea, summary, label, [data-learn]';
 
 const norm = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim().toLowerCase();
 
 function shown(el: Element): boolean {
-  if (!(el instanceof HTMLElement)) return false;
+  const view = el.ownerDocument.defaultView; // an editor's page has an HTMLElement of its own
+  if (!view || !(el instanceof view.HTMLElement)) return false;
   if (el.closest("[data-learn-guide]")) return false;
   const r = el.getBoundingClientRect();
   if (r.width < 2 || r.height < 2) return false;
-  const s = getComputedStyle(el);
+  const s = view.getComputedStyle(el);
   return s.visibility !== "hidden" && s.display !== "none" && Number(s.opacity) > 0.05;
 }
 

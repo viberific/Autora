@@ -301,6 +301,14 @@ export function GameWindow({ sessionId, phone }: { sessionId: string; phone: boo
     })();
   }, [post, sessionId]);
 
+  // What the person picked, for the agent's next turn ("make it jump higher"): not a change to the game (S-G2).
+  const pick = rail?.picked ? `the object "${rail.picked}"${rail.instances > 1 ? ` (${rail.instances} things are picked on the scene)` : ""}${rail.scene ? ` in the scene "${rail.scene}"` : ""}` : "";
+  const toldPick = useRef("");
+  useEffect(() => {
+    if (pick === toldPick.current) return;
+    toldPick.current = pick;
+    void fetch(`/api/game/${encodeURIComponent(sessionId)}/pick`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: pick }) }).catch(() => undefined);
+  }, [pick, sessionId]);
   /** An entry of the menu, picked: the editor runs it. */
   const run = useCallback((id: string) => post({ autoraGameCmd: "run", id }), [post]);
   const closeMenu = useCallback(() => {

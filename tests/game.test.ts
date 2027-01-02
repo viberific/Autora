@@ -202,7 +202,7 @@ await test("the camera template is an every-frame event the checker accepts, and
 });
 
 await test("placeholder pictures: a ball is shaded and round, a button is rounded, an arrow points where it is told, and a bad shape is refused", async () => {
-  const { placeholderPng, PLACEHOLDER_SHAPES } = await import("../server/gamedesk");
+  const { placeholderPng, PLACEHOLDER_SHAPES } = await import("../server/placeholder");
   const zlib = await import("node:zlib");
   /** The pixels of a PNG made here (8-bit RGBA, no filter): [r, g, b, a] at x, y. */
   const decode = (png: Buffer) => {

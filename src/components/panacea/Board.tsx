@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { fillRoom, GRID, holdsWords, PANEL_MAX_W, PANEL_MIN_W, snap, surfaceBox, type Canvas, type Panel, type Surface } from "../../lib/panacea/canvas";
+import { fillRoom, GRID, PANEL_MAX_W, PANEL_MIN_W, snap, surfaceBox, type Canvas, type Panel, type Surface } from "../../lib/panacea/canvas";
 import { dropBox } from "../../lib/panacea/drop";
 import { SIDES, freePlace, placeWindow, raise as raiseWindow, tidy as tidyBoxes } from "../../lib/panacea/windows";
 
 import { KINDS } from "../../lib/panacea/kinds";
 import type { Recipe } from "../../lib/panacea/library";
-import { IconEye, IconFolder, IconSave, IconImage, IconOrg, IconPlus, IconTable, IconX, IconFrame, IconTidy, IconGrid, IconRotateCcw, IconCopy, IconPaste, IconSliders, IconArrowRight, IconEdit, IconInfo, IconPin, IconThumbDown } from "../Icons";
-import { PANEL_WHO, PanelCard, type PanelActions } from "./PanelCard";
+import { IconEye, IconFolder, IconSave, IconImage, IconOrg, IconPlus, IconTable, IconX, IconFrame, IconTidy, IconGrid, IconRotateCcw, IconCopy, IconPaste, IconSliders, IconArrowRight } from "../Icons";
+import { PanelMenu, type PanelsTogether } from "./PanelMenu";
+import { PanelCard, type PanelActions } from "./PanelCard";
 import { SHEET_MOVED } from "./chatLayout";
 import { FarCovers } from "./FarCovers";
 import { usePhoneRoom } from "./usePhoneRoom";
@@ -24,6 +25,7 @@ import type { HostedWork } from "../../lib/workspaceScene";
 import { pieceMode, WORKSPACE_MODES, type PieceKey, type WorkspaceMode } from "../../lib/workspace";
 import { usePhone } from "../../lib/screen";
 import { sure } from "../../lib/sure";
+import { useTouched } from "../../lib/touched";
 import { onPieceAction, pieceStatusOf, setPieceStatus, useUnsavedModes } from "../../lib/pieceBus";
 import type { DockPiece } from "./DockPieces";
 import { WorkDock } from "./WorkDock";
@@ -162,7 +164,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   /** A line shown to the person for a moment: the answer to something they just did ("Those cannot be linked: …"). */
   onSay?: (text: string) => void;
   /** Several picked panels (Shift+click), from the menu of any of them: put in a group or out of one, and put away. */
-  onPanels?: { grouped: boolean; group: () => void; putAway: () => void };
+  onPanels?: PanelsTogether;
   onSurfaceSize: (s: Surface, px: { w: number; h: number }) => void;
   onMoved: (panel: Panel, box: { x: number; y: number; w: number }) => void;
   handle: MutableRefObject<BoardHandle | null>;
@@ -292,6 +294,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
   const say = useCallback((text: string) => { if (text) setSaid(text); }, []);
   /* What the person asked for and did not get, or got somewhere they may not be looking: shown as well as read out (S-L6: refused
      with a one-line reason, never silently). What Autora does on its own is only read out (S-P4: nothing appears by itself). */
+  const touched = useTouched();
   const answer = useCallback((text: string) => { if (onSay) onSay(text); else say(text); }, [onSay, say]);
   useEffect(() => { if (!said) return; const t = setTimeout(() => setSaid(""), 6000); return () => clearTimeout(t); }, [said]);
   const allPieces = [...canvas.surfaces.map((x) => `${x.id}\u0000${x.title}`), ...hosted.map((w) => `${w.id}\u0000${w.title}`)];
@@ -1857,7 +1860,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
           const at = drawnBox(work.id) ?? box;
           const z = canvas.windows?.find((w) => w.id === work.id)?.z ?? 0;
           const windowless = isWindowless(work.mode);
-          return <section key={work.id} className={`pw-engine${windowless ? " is-windowless" : ""}${fills(work.id) ? " is-max" : ""}${activeWin === work.id ? " is-active" : ""}${picked.includes(work.id) ? " is-picked" : ""}`} data-engine={work.mode} data-name={work.title}
+          return <section key={work.id} className={`pw-engine${windowless ? " is-windowless" : ""}${fills(work.id) ? " is-max" : ""}${activeWin === work.id ? " is-active" : ""}${picked.includes(work.id) ? " is-picked" : ""}${touched.has(work.key) ? " is-touched" : ""}`} data-engine={work.mode} data-name={work.title}
             data-link={linking ? (linking === work.id ? undefined : linkingTakes?.has(work.mode) || linkingJoins?.has(work.id) ? "takes" : "no")
               : !link || link.from === work.id ? undefined : link.over === work.id ? "over" : linkTakes?.has(work.mode) || linkJoins?.has(work.id) ? "takes" : "no"}
             data-join={!joinDrag ? undefined : joinDrag.from === work.id ? (joinDrag.over ? "dragging" : undefined)
@@ -2074,27 +2077,7 @@ export function Board({ canvas, fresh, edit, quiet, loaded = true, hold, recipes
       })()}
       {panelMenu && (() => {
         const p = canvas.panels.find((x) => x.id === panelMenu.id);
-        if (!p) return null;
-        // On one of several picked panels the menu is for all of them, as it is for pieces (S-C5a).
-        if (onPanels && selected.size > 1 && selected.has(p.id)) {
-          return <BoardMenu x={panelMenu.x} y={panelMenu.y} label={`${selected.size} panels`} onClose={() => setPanelMenu(null)} items={[
-            { label: onPanels.grouped ? "Ungroup" : "Group", icon: <IconGrid size={15} />, act: onPanels.group },
-            { label: `Put away ${selected.size} panels`, icon: <IconX size={15} />, act: onPanels.putAway },
-          ]} />;
-        }
-        const items: BoardMenuItem[] = [
-          { label: "Why it's here", icon: <IconInfo size={15} />, controls: () => (
-            <div className="pa-why">
-              <p>{p.why || "No reason was given."}</p>
-              <span className="pa-why-foot"><span>{PANEL_WHO[p.by]}</span></span>
-            </div>
-          ) },
-          ...(p.state !== "draft" ? [{ label: p.pinned ? "Unpin" : "Pin: keep it", icon: <IconPin size={15} />, act: () => panelActions.pin(p) }] : []),
-          ...(holdsWords(p.tree) ? [{ label: p.writes === "agent" ? "You write its words" : "Let Autora write its words", icon: <IconEdit size={15} />, act: () => panelActions.writes(p) }] : []),
-          ...(!p.pinned ? [{ label: "Not this", icon: <IconThumbDown size={15} />, act: () => panelActions.notThis(p) }] : []),
-          { label: "Put away", icon: <IconX size={15} />, act: () => panelActions.close(p) },
-        ];
-        return <BoardMenu x={panelMenu.x} y={panelMenu.y} items={items} label={p.title} onClose={() => setPanelMenu(null)} />;
+        return p ? <PanelMenu panel={p} x={panelMenu.x} y={panelMenu.y} actions={panelActions} several={selected.size > 1 && selected.has(p.id) ? selected.size : 0} group={onPanels} onClose={() => setPanelMenu(null)} /> : null;
       })()}
       {summon && (
         <Summon

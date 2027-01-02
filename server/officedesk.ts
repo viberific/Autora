@@ -626,14 +626,17 @@ function snapshot(session: DeskKey, desk: Desk, label: string, by: "agent" | "pe
 
 // ------------------------------------------------------ the command log --
 
-const commandListeners: Array<(session: string, entry: OfficeCommand) => void> = [];
-/** Told of every command made on a chat's workbook (the agent's edits, the person's, a revert), for the event log. */
-export function onOfficeCommand(fn: (session: string, entry: OfficeCommand) => void) {
+const commandListeners: Array<(session: string, entry: OfficeCommand, piece: string) => void> = [];
+/** Told of every command made on a chat's document, workbook or deck (the agent's edits, the person's, a revert) and the window it is in, for the event log. */
+export function onOfficeCommand(fn: (session: string, entry: OfficeCommand, piece: string) => void) {
   commandListeners.push(fn);
 }
 
 /** Sheets, Slides and Pages all have a command log (commandlog.ts); a document's is a file diff, as the others are. */
 const NOUN: Record<OfficeKind, string> = { xlsx: "workbook", pptx: "deck", docx: "document" };
+
+/** The window a desk is in, as the canvas calls it: pages, pages~2, sheets, slides. */
+const pieceOfKey = (key: DeskKey): string => `${{ docx: "pages", xlsx: "sheets", pptx: "slides" }[kindOfKey(key)]}${slotOfKey(key) > 1 ? `~${slotOfKey(key)}` : ""}`;
 
 function record(key: DeskKey, desk: Desk, cmd: Omit<OfficeCommand, "n" | "rev">, run?: OfficeCommand | null) {
   desk.log ??= [];
@@ -642,12 +645,12 @@ function record(key: DeskKey, desk: Desk, cmd: Omit<OfficeCommand, "n" | "rev">,
     run.summary = cmd.summary || run.summary;
     run.at = cmd.at;
     run.rev = desk.rev;
-    for (const fn of commandListeners) fn(sessionOf(key), run);
+    for (const fn of commandListeners) fn(sessionOf(key), run, pieceOfKey(key));
     return;
   }
   desk.lseq = (desk.lseq ?? 0) + 1;
   const entry = addCommand(desk.log, desk.lseq, { ...cmd, rev: desk.rev });
-  for (const fn of commandListeners) fn(sessionOf(key), entry);
+  for (const fn of commandListeners) fn(sessionOf(key), entry, pieceOfKey(key));
 }
 
 /** Which window the agent means when it names none: a workbook if one is open, else a deck, else a document. */

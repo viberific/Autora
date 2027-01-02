@@ -207,6 +207,7 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
   5000 lines in memory for the Logs page, every line on disk, and the download), `logstore.ts` (the saved log: one file of JSON
   lines for each version of Autora in `$AUTORA_HOME/logs`, 20 MB each and 100 MB in all, the oldest version cleared first;
   incognito chats never written, a deleted chat's lines taken out), `scrub.ts` (blanks what has the shape of a secret).
+  A window Autora has just changed glows for a moment (`src/lib/touched.ts`, off the `*.command` events as they arrive).
 - How it learns and runs on its own:
   - `memory.ts`: the memory graph (ranked recall, merging near-copies,
     provisional to confirmed).
@@ -1252,6 +1253,8 @@ Two rules that hold across the code (docs/REVIEW-2026-12.md R12, R15, R19):
     presses the editor's own button (`press`: some act on the mousedown). What it opens (a grid of sizes, a dialog) is shown where the entry
     was: the ribbon is laid out there, unseen, and what appears in it is seen (`watch`, `data-autora-open`). Its drop-downs are read and drawn
     as the menu's own choices (`listOf`, `choose`). Which tab is open is always read, never remembered. All of it goes through one queue (`turn`).
+  - Under what is typed, after Ask Autora, is Show me how (a lesson: docs/LEARN.md); `src/frames/hunt.ts` offers it alone to someone who
+    keeps opening a menu and using nothing. `src/frames/learn.ts` tells the page where a lesson's control is in a closed-off editor.
   - The menu itself, its panels, field, icons, pins, keys and values, is `src/frames/menu.ts` and `menu.css`: one for Documents,
     Sheets, Slides and the PDF editor. Office's pages take it as a script that `office/shims.mjs` makes of it (`window.__autoraPieceMenu`);
     the PDF editor imports it. On a phone it is docked at the foot of its frame (`docked`, S-F2a): it cannot be drawn outside the frame, so the page is told (`menuInFrame`,

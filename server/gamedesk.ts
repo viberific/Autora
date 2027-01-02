@@ -34,8 +34,10 @@ import { artifactPath, getArtifact, type Artifact } from "./artifacts";
 import { addCommand, openPersonRun, type OfficeCommand } from "./commandlog";
 import { describeGameChange } from "./gamelog";
 import { historyRows, keepsHistory, wentBack } from "./piecehistory";
+import { pickText, rememberPick, type Pick } from "./picked";
 import { copyPiece, keepBefore, pieceName, savePiece, startOver } from "./piecefile";
 import { chatTitle } from "./folders";
+import { placeholderPng, PLACEHOLDER_SHAPES } from "./placeholder";
 import { playPreview, parseSteps, type Played } from "./gameplay";
 import { CONTROLS_VARIABLE, FEEL_VARIABLE, JS_EVENT, PLAYER_3D_EVENT, TEMPLATE_NOTES } from "./game-rules";
 import { playability } from "./game-playable";
@@ -132,6 +134,8 @@ interface Entry extends Signed {
   before: Map<number, Buffer>;
   /** Files the game let go of, and the command that did: deleted once nothing that can be gone back to has them. */
   letGo: Array<{ n: number; file: string }>;
+  /** What the person has picked in the window (an object), for the agent's next turn (S-G2). Not kept on disk. */
+  picked?: Pick;
 }
 
 /** A game object made from part of the chat's 3D model, which is made again whenever those shapes change. */
@@ -164,84 +168,6 @@ const savedName = (session: string) => `game-${session}`;
 const logName = (session: string) => `game-${session}-log`;
 
 /** The editor, built into this server (npm run build): without it the tools are not offered. */
-/** The shapes a placeholder picture can be (game_import placeholder.shape). */
-export const PLACEHOLDER_SHAPES = ["rect", "circle", "rounded", "triangle", "ring", "ball", "button", "arrow"] as const;
-
-/**
- * A picture for an object that has no art yet, as a PNG: a plain shape in one colour, or a shaded ball or button that already
- * looks like something. `direction` (right, left, up, down) points a triangle or an arrow. Null for a bad description. A first game
- * should not stop for lack of a picture (docs/archive/TRY-IT-2026-11-19-GAME.md, F3), so these are the shapes it needs first.
- */
-export function placeholderPng(spec: Json): Buffer | null {
-  const width = Math.trunc(Number(spec.width ?? 32)), height = Math.trunc(Number(spec.height ?? 32));
-  const color = /^#?([0-9a-f]{6})$/i.exec(String(spec.color ?? "#4f8cff"));
-  const shape = String(spec.shape ?? "rect");
-  const direction = String(spec.direction ?? "right");
-  if (!(width >= 1 && width <= 1024 && height >= 1 && height <= 1024) || !color || !(PLACEHOLDER_SHAPES as readonly string[]).includes(shape) || !["right", "left", "up", "down"].includes(direction)) return null;
-  const [r, g, b] = [0, 2, 4].map((i) => parseInt(color[1]!.slice(i, i + 2), 16));
-  const mix = (a: number, c: number, t: number) => Math.round(a + (c - a) * t);
-  const edge = (d: number) => Math.max(0, Math.min(1, 0.5 - d)); // coverage from a signed distance in pixels (negative inside)
-  const rounded = (px: number, py: number, radius: number) => {
-    const qx = Math.abs(px - width / 2) - (width / 2 - radius), qy = Math.abs(py - height / 2) - (height / 2 - radius);
-    return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - radius;
-  };
-  const ellipse = (px: number, py: number) => (Math.hypot((px - width / 2) / (width / 2), (py - height / 2) / (height / 2)) - 1) * Math.min(width, height) / 2;
-  /** Whether a point is in a triangle pointing `direction` that fills the picture: returns a signed distance-ish value. */
-  const triangle = (px: number, py: number) => {
-    // Work in a frame where it points right: u runs along the point, v across.
-    let u = px / width, v = py / height;
-    if (direction === "left") u = 1 - u;
-    if (direction === "up") [u, v] = [1 - py / height, px / width];
-    if (direction === "down") [u, v] = [py / height, px / width];
-    const half = (1 - u) / 2; // half the width of the triangle at u
-    return Math.max(Math.abs(v - 0.5) - half, -u) * Math.min(width, height);
-  };
-  const rows: Buffer[] = [];
-  for (let y = 0; y < height; y += 1) {
-    const row = Buffer.alloc(1 + width * 4); // filter byte 0, then RGBA
-    for (let x = 0; x < width; x += 1) {
-      const px = x + 0.5, py = y + 0.5;
-      let alpha = 1, light = 0; // light: toward white (+) or black (-)
-      switch (shape) {
-        case "circle": alpha = edge(ellipse(px, py)); break;
-        case "rounded": alpha = edge(rounded(px, py, Math.min(width, height) / 4)); break;
-        case "triangle": case "arrow": alpha = edge(triangle(px, py)); break;
-        case "ring": { const d = ellipse(px, py), t = Math.min(width, height) / 6; alpha = Math.min(edge(d), edge(-(d + t))); break; }
-        case "ball": {
-          const d = ellipse(px, py);
-          alpha = edge(d);
-          const hx = (px - width * 0.36) / (width / 2), hy = (py - height * 0.32) / (height / 2);
-          light = Math.max(0, 0.75 - Math.hypot(hx, hy)) - Math.max(0, (Math.hypot((px - width / 2) / (width / 2), (py - height / 2) / (height / 2)) - 0.7)) * 0.9;
-          break;
-        }
-        case "button": {
-          const d = rounded(px, py, Math.min(width, height) / 3);
-          alpha = edge(d);
-          light = 0.28 - (py / height) * 0.5 + (d > -2 ? 0.25 : 0);
-          break;
-        }
-        default: break; // rect
-      }
-      const shade = (c: number) => (light >= 0 ? mix(c, 255, Math.min(1, light)) : mix(c, 0, Math.min(1, -light)));
-      row.set([shade(r!), shade(g!), shade(b!), Math.round(alpha * 255)], 1 + x * 4);
-    }
-    rows.push(row);
-  }
-  const chunk = (type: string, data: Buffer): Buffer => {
-    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
-    const out = Buffer.alloc(8 + data.length + 4);
-    out.writeUInt32BE(data.length, 0);
-    body.copy(out, 4);
-    out.writeUInt32BE(zlib.crc32(body), 8 + data.length);
-    return out;
-  };
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(width, 0);
-  header.writeUInt32BE(height, 4);
-  header.set([8, 6, 0, 0, 0], 8); // 8 bits, RGBA
-  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", header), chunk("IDAT", zlib.deflateSync(Buffer.concat(rows))), chunk("IEND", Buffer.alloc(0))]);
-}
-
 const editorDir = (): string => path.join(process.cwd(), "dist", "gdevelop-editor");
 
 /** One file of the engine's runtime (GDJS), for the game played by game_play: only under /gdevelop-editor/GDJS/, and never outside it. */
@@ -317,6 +243,7 @@ function logCommand(session: string, entry: Entry, next: Json, who: "agent" | "p
   else if (line) {
     const cmd = addCommand(entry.log, ++entry.lseq, { who, name, at, rev, before: entry.lseq, summary: line, ...(said.plain ? { plain: said.plain } : {}) });
     entry.before.set(cmd.n, pack(entry.project));
+    for (const fn of commandListeners) fn(session, cmd);
     while (entry.before.size > KEPT_BEFORE) entry.before.delete(entry.before.keys().next().value as number);
     const oldest = entry.before.keys().next().value as number;
     for (const f of entry.letGo.filter((x) => x.n < oldest)) fs.rmSync(path.join(assetsDir(session), f.file), { force: true });
@@ -1179,6 +1106,10 @@ function latestPreview(session: string): { files: Map<string, PreviewFile>; entr
   return best;
 }
 
+const commandListeners: Array<(session: string, entry: OfficeCommand) => void> = [];
+/** Told of every command made on a chat's game, for the event log. */
+export const onGameCommand = (fn: (session: string, entry: OfficeCommand) => void) => void commandListeners.push(fn);
+
 const playListeners = new Set<(session: string) => void>();
 /** Told when the agent wants the game started in its window (so the editor makes a preview). */
 export function onGamePlayRequest(fn: (session: string) => void) {
@@ -1639,23 +1570,10 @@ export async function runGameTool(session: string, name: string, args: Record<st
   }
 }
 
-/** What the agent is told about the game window. */
-export function gameBriefing(on: boolean): string {
-  if (!on) {
-    return "- Autora Games (the game window, GDevelop's editor): switched off on the Tools page. Do not try to make a game with it, and if asked, say it is off.";
-  }
-  return (
-    "- Autora Games (the game window, GDevelop's editor): available. Tools: game_open, game_look, game_edit, game_check, game_catalog, " +
-    "game_template, game_import and game_play (play the game and see it). The game is the project file GDevelop saves (JSON: scenes, objects, behaviors, instances, events, " +
-    "resources); read and change it with game_look and game_edit (set, insert, remove, merge at a path such as " +
-    "layouts[Scene].objects[Player].behaviors). The person sees it change in the editor beside the chat and can change anything by " +
-    "hand: call game_look again before relying on what you saw. Never write an instruction from memory: search the engine's own list " +
-    "with game_catalog (exact type and parameter order), copy shapes from game_template, and run game_check and game_play before you say a game is " +
-    "done. The technical work (events, behaviors, physics, wiring, the settings that make it run) is yours: do it completely. The " +
-    "creative choices (the idea, the story, the characters, the world, the look, how it feels, the levels) are theirs: ask, suggest " +
-    "and explain, and let them choose; if they ask for an action or a property (\"make it slippery\", \"jump\"), make it and leave " +
-    "every setting where they can change it."
-  );
+/** For the turn's note: what is picked in the Games window while it is open and the pick is fresh. */
+export function gamePickNote(session: string): string | null {
+  const entry = entries.get(session), picked = entry?.open ? pickText(entry.picked) : null;
+  return picked ? `The person has picked in the Games window: ${picked}. When they say "it" or "this", they mean that.` : null;
 }
 
 // ------------------------------------------------------------------ routes --
@@ -1728,6 +1646,14 @@ export function gameRoutes(app: Express, opts: { exists: (session: string) => bo
     const out = await modelToGame(id, { shapes, ...(already ? { object: already } : {}), ...(physics ? { physics } : {}), ...(kind === "falls" && !already ? { ground: true } : {}) });
     if (!out.ok) return res.status(400).json({ error: out.summary });
     res.json({ ok: true, did: out.summary, rev: entry.rev });
+  });
+
+  // What the person picked in the window. Not a change to the game: told to the agent on its next turn.
+  app.post("/api/game/:session/pick", express.json({ limit: "8kb" }), (req, res) => {
+    const id = known(req, res);
+    if (!id) return;
+    entryFor(id).picked = rememberPick(req.body?.text);
+    res.json({ ok: true });
   });
 
   /* What the person did in the editor. Refused when the game moved on since the editor took it (the agent changed it), and

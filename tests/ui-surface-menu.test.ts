@@ -142,13 +142,13 @@ async function main() {
       const rows = async () => (await found.getByRole("option").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
       let got = await rows();
       assert.ok(got[0]!.startsWith("Export PNG"), got.join(" | "));
-      assert.equal(got.at(-1), "Ask Autora: “export p”");
+      assert.deepEqual(got.slice(-2), ["Ask Autora: “export p”", "Show me how: “export p”"]);
       assert.equal(await found.getByRole("option", { selected: true }).innerText().then((t) => t.startsWith("Export PNG")), true, "the first find is picked");
       await field.press("ArrowUp");
       assert.match(await found.getByRole("option", { selected: true }).innerText(), /^Ask Autora/, "up wraps to Ask");
       await field.fill("make the sky brighter");
       got = await rows();
-      assert.deepEqual(got, ["Ask Autora: “make the sky brighter”"], "a question finds no tool");
+      assert.deepEqual(got, ["Ask Autora: “make the sky brighter”", "Show me how: “make the sky brighter”"], "a question finds no tool");
       // A find says its key, as the entry does (S-S4): Duplicate is Ctrl+D on every piece.
       await field.fill("duplic");
       got = await rows();

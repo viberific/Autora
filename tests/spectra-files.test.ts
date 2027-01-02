@@ -65,6 +65,28 @@ await test("a change applied in the editor is in the document itself, so that op
   assert.deepEqual([fs.readFileSync(doc, "utf8"), saved], ["one, stamped", ["one, stamped"]]);
 });
 
+await test("the editor's working files: Spelling and a repair get a file, and only such a file can be deleted", async () => {
+  const { root, doc, run } = shown("one");
+  const a = await run("create_batch_scratch", { tag: "spelling" }), b = await run("create_batch_scratch", { tag: "../../x" });
+  assert.ok(a.startsWith(path.join(root, ".spectra")) && b.startsWith(path.join(root, ".spectra")) && a !== b);
+  fs.writeFileSync(a, "x");
+  await run("delete_batch_scratch", { path: a });
+  await run("delete_batch_scratch", { path: a });
+  assert.equal(fs.existsSync(a), false);
+  await assert.rejects(run("create_batch_scratch", { tag: "health-1" }), /background/);
+  await assert.rejects(run("delete_batch_scratch", { path: doc }));
+  assert.equal(fs.readFileSync(doc, "utf8"), "one");
+  const dir = await run("portfolio_member_dir", { portfolioPath: doc });
+  assert.ok(fs.statSync(dir).isDirectory() && dir.startsWith(root));
+  assert.equal(await run("portfolio_member_dir", { portfolioPath: doc }), dir);
+  const copy = await run("stage_send_copy", { path: doc, displayName: "To send.pdf" });
+  assert.deepEqual([path.basename(copy), fs.readFileSync(copy, "utf8")], ["To send.pdf", "one"]);
+  const listed = await run("list_pdfs_recursive", { root });
+  assert.deepEqual(listed.skippedDirs, []);
+  assert.ok(listed.files.some((f: { abs: string; rel: string }) => f.abs === doc && f.rel === "guide.pdf"));
+  assert.deepEqual([await run("web_origins_for", { paths: [doc] }), await run("prune_batch_logs", {}), await run("request_quit")], [{}, 0, { proceed: false, sessionId: null }]);
+});
+
 await test("a window that has not yet opened the newer document cannot write its older one over it", async () => {
   const { doc, saved, run, moveOn } = shown("one");
   const working = await run("create_working_copy", { filePath: doc });

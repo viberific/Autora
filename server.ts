@@ -186,7 +186,7 @@ import { DESKS } from "./server/desks";
 import { dropPieces, onPieceName, pieceRoutes } from "./server/piecefile";
 import { phoneRoutes } from "./server/phone";
 import { cadPickNote, cadRoutes, onCadCommand, serveCad } from "./server/caddesk";
-import { gameRoutes, onGamePlayRequest, serveGame } from "./server/gamedesk";
+import { gamePickNote, gameRoutes, onGameCommand, onGamePlayRequest, serveGame } from "./server/gamedesk";
 import { writersNote, writesRoutes } from "./server/writes";
 import { onPhotoCommand, photoPickNote, photoRoutes, servePhoto } from "./server/photodesk";
 import { onSomeoneThere } from "./server/windowseen";
@@ -1287,44 +1287,22 @@ onOpencutChange((sessionId) => {
 
 /* Autora Music, the same way: the window opens, and the song changes (by the agent's tools or the person's hands). */
 
-/* Every command made on a chat's 3D model, by the agent or the person, is an event: the log is the product (README.md). */
-onCadCommand((sessionId, cmd) => {
+/* Every command made in a window, by the agent or the person, is an event: the log is the product (server/commandlog.ts).
+   `piece` is the window on the canvas it was made in, which glows when the agent made it (src/lib/touched.ts). */
+const logCommands = (kind: string) => (sessionId: string, cmd: { who: "agent" | "person" }, piece?: string) => {
   const session = sessions.get(sessionId);
-  if (session) emitEvent(session, "cad.command", cmd.who, { ...cmd });
-});
-
-/* Every command made on a chat's workbook (Sheets), by the agent or the person, is an event too (server/commandlog.ts). */
-onOfficeCommand((sessionId, cmd) => {
-  const session = sessions.get(sessionId);
-  if (session) emitEvent(session, "office.command", cmd.who, { ...cmd });
-});
+  if (session) emitEvent(session, kind, cmd.who, { ...cmd, ...(piece ? { piece } : {}) });
+};
+onCadCommand(logCommands("cad.command"));
+onOfficeCommand(logCommands("office.command"));
+onPhotoCommand(logCommands("photo.command"));
+onVideoCommand(logCommands("video.command"));
+onStudioCommand(logCommands("studio.command"));
+onDeskCommand(logCommands("pdf.command"));
+onGameCommand(logCommands("game.command"));
 
 /* The agent wants the game started in its window (game_play): the page presses Play, so the editor makes a preview to play. */
 onGamePlayRequest((sessionId) => sendEphemeral(sessionId, { type: "gamedesk.play", session: sessionId }));
-
-/* And every command made on a chat's picture (server/commandlog.ts). */
-onPhotoCommand((sessionId, cmd) => {
-  const session = sessions.get(sessionId);
-  if (session) emitEvent(session, "photo.command", cmd.who, { ...cmd });
-});
-
-/* And every command made on a chat's video project (server/commandlog.ts). */
-onVideoCommand((sessionId, cmd) => {
-  const session = sessions.get(sessionId);
-  if (session) emitEvent(session, "video.command", cmd.who, { ...cmd });
-});
-
-/* And every command made on a chat's song (server/commandlog.ts). */
-onStudioCommand((sessionId, cmd) => {
-  const session = sessions.get(sessionId);
-  if (session) emitEvent(session, "studio.command", cmd.who, { ...cmd });
-});
-
-/* And every command made on a chat's PDF (server/commandlog.ts). */
-onDeskCommand((sessionId, cmd) => {
-  const session = sessions.get(sessionId);
-  if (session) emitEvent(session, "pdf.command", cmd.who, { ...cmd });
-});
 
 /* Music, 3D, Games and Photo (server/desks.ts): the window opens, and its state changes (by the agent's tools or the person's hands). */
 const sayDesk = (desk: typeof DESKS[number], sessionId: string) => sendEphemeral(sessionId, { type: desk.message, session: sessionId, state: desk.state(sessionId) });
@@ -2481,6 +2459,9 @@ async function systemInstructionFor(
   // And what is picked in the 3D window.
   const cadPick = cadPickNote(sessionId);
   if (cadPick) notes.push(cadPick);
+  // And the object picked in the Games window.
+  const gamePick = gamePickNote(sessionId);
+  if (gamePick) notes.push(gamePick);
   // And the music window, when a song is open in it.
   const studioDesk = studioTurnNote(sessionId);
   if (studioDesk) notes.push(studioDesk);
